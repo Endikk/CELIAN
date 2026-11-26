@@ -49,7 +49,7 @@ readonly CONFIG_IN_CONTAINER="/etc/zot/config.json"
 # zot, which runs as MIRROR_USER of lib/local-env.sh, can write it. A volume
 # mounted on a folder that the image does not have is created owned by root,
 # and zot then fails every write with "permission denied" (E23, tasks.md,
-# gap 174).
+# gap 179).
 readonly STORAGE_IN_CONTAINER="/home/nonroot"
 # How long the mirror gets to reach the state running, then how long it must
 # keep it. BENCH-010 did not measure its start (ADR-011); zot started in
@@ -164,7 +164,7 @@ wait_ready() {
 # node then falls back to the public registry, so a mirror that stays empty
 # goes unseen until the network is cut. A volume that an earlier task up made
 # for root, or a folder of the image that another user owns, shows at the
-# start of zot as "permission denied" in its log (E23, tasks.md, gap 175).
+# start of zot as "permission denied" in its log (E23, tasks.md, gap 180).
 check_writable() {
   local lines
   lines="$(docker logs --tail "$LOG_LINES_CHECKED" "$MIRROR_CONTAINER" 2>&1)" || lines=""
