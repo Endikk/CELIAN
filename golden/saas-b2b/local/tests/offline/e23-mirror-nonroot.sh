@@ -18,10 +18,14 @@
 #   permission error;
 # - from a pod, the read stays open (GET /v2/_catalog answers 200) and every
 #   write is refused with 401: the start of a push, a push by chunks (PATCH),
-#   the mount of a blob from another repository (POST ?mount=), the PUT and
-#   the DELETE of a manifest, the DELETE of a blob (gap 115). The anonymous
-#   read-only policy decides before any file is touched, so the UID changes
-#   none of them: that is what the test shows.
+#   the closing of an upload (PUT ?digest=), its cancellation (DELETE), the
+#   mount of a blob from another repository (POST ?mount=), the PUT and the
+#   DELETE of a manifest, on a repository of the project too, the DELETE of a
+#   blob (gap 115). The anonymous read-only policy decides before any file is
+#   touched, so the UID changes none of them: that is what the test shows;
+# - a volume that another user wrote is refused: a task up in a copy whose
+#   MIRROR_USER is root fills the volume, then the real task up stops at the
+#   mirror on "permission denied" and names task mirror:purge (gap 167).
 # The result is printed as a block for [SECU]. A failure of the trial is a
 # result too: [SECU] then says whether root stays acceptable (condition 6).
 set -uo pipefail
@@ -94,17 +98,26 @@ container_exists "$E2E_MIRROR" || {
 check_mirror_engine
 check_mirror_writes "$PROBE_NAMESPACE" || e2e_finish
 
-# 2. Reads open, every write refused.
+# 2. Reads open, every write refused: the start of an upload, its mount from
+# another repository, a chunk, its closing, its cancellation, the PUT and the
+# DELETE of a manifest on a repository of the project and on another one, the
+# DELETE of a blob.
+readonly UPLOAD_UUID="00000000-0000-0000-0000-000000000000"
 readonly BLOB_UPLOAD="POST /v2/e2e-probe/blobs/uploads/"
 readonly BLOB_MOUNT="POST /v2/e2e-probe/blobs/uploads/?mount=$OFFLINE_EMPTY_BLOB&from=$POSTGRES_REPOSITORY"
-readonly BLOB_CHUNK="PATCH /v2/e2e-probe/blobs/uploads/00000000-0000-0000-0000-000000000000"
+readonly BLOB_CHUNK="PATCH /v2/e2e-probe/blobs/uploads/$UPLOAD_UUID"
+readonly BLOB_CLOSE="PUT /v2/e2e-probe/blobs/uploads/$UPLOAD_UUID?digest=$OFFLINE_EMPTY_BLOB"
+readonly BLOB_CANCEL="DELETE /v2/e2e-probe/blobs/uploads/$UPLOAD_UUID"
 readonly MANIFEST_PUT="PUT /v2/e2e-probe/manifests/e2e-probe"
 readonly MANIFEST_DELETE="DELETE /v2/e2e-probe/manifests/e2e-probe"
+readonly PROJECT_MANIFEST_DELETE="DELETE /v2/$POSTGRES_REPOSITORY/manifests/$OFFLINE_EMPTY_BLOB"
 readonly BLOB_DELETE="DELETE /v2/$POSTGRES_REPOSITORY/blobs/$OFFLINE_EMPTY_BLOB"
-mirror_probe "$SECOND_NAMESPACE" "GET /v2/_catalog" "$BLOB_UPLOAD" "$BLOB_MOUNT" "$BLOB_CHUNK" "$MANIFEST_PUT" "$MANIFEST_DELETE" "$BLOB_DELETE" || e2e_finish
+write_requests=("$BLOB_UPLOAD" "$BLOB_MOUNT" "$BLOB_CHUNK" "$BLOB_CLOSE" "$BLOB_CANCEL" "$MANIFEST_PUT" "$MANIFEST_DELETE" "$PROJECT_MANIFEST_DELETE" "$BLOB_DELETE")
+mirror_probe "$SECOND_NAMESPACE" "GET /v2/_catalog" "$BLOB_UPLOAD" "$BLOB_MOUNT" "$BLOB_CHUNK" "$BLOB_CLOSE" "$BLOB_CANCEL" \
+  "$MANIFEST_PUT" "$MANIFEST_DELETE" "$PROJECT_MANIFEST_DELETE" "$BLOB_DELETE" || e2e_finish
 code="$(probe_code "GET /v2/_catalog")"
 [ "$code" = 200 ] || fail "a pod of the cluster gets \"${code:-no answer}\" for GET /v2/_catalog; 200 expected, the mirror stays readable"
-for request in "$BLOB_UPLOAD" "$BLOB_MOUNT" "$BLOB_CHUNK" "$MANIFEST_PUT" "$MANIFEST_DELETE" "$BLOB_DELETE"; do
+for request in "${write_requests[@]}"; do
   code="$(probe_code "$request")"
   case "$code" in
     401) printf 'result: the mirror refuses %s from a pod with %s.\n' "$request" "$code" ;;
@@ -118,5 +131,49 @@ up_within "$OFFLINE_UP_LIMIT_SECONDS" || e2e_finish
 check_mirror_engine
 check_mirror_writes "$THIRD_NAMESPACE" || e2e_finish
 printf 'result: the volume written by that user is reused by the next task up.\n'
+
+# 4. A volume that another user wrote is refused, loudly (gap 167): the same
+# check that P06 plays on a simulated engine, here on the real one. A first
+# task up, in a copy of the golden repo whose MIRROR_USER is root, fills the
+# volume with files that root owns; the real task up, under 65532, must stop
+# at the mirror and say why. No docker run of the test: the copy starts the
+# mirror through its own mirror.sh. The volume is purged at the end, so that
+# the test leaves what it found.
+must_succeed down || e2e_finish
+must_succeed mirror:purge || e2e_finish
+readonly REAL_ROOT="$E2E_ROOT"
+offline_copy_repo || {
+  fail "could not copy the golden repo into $OFFLINE_WORK"
+  e2e_finish
+}
+env_file="$E2E_ROOT/local/scripts/lib/local-env.sh"
+sed 's|^  readonly MIRROR_USER="65532:65532"$|  readonly MIRROR_USER="0:0"|' "$env_file" >"$env_file.new" && cat "$env_file.new" >"$env_file" && rm -f "$env_file.new"
+if ! grep -q '^  readonly MIRROR_USER="0:0"$' "$env_file"; then
+  fail "could not make the mirror of the copy run as root"
+  e2e_finish
+fi
+up_within "$OFFLINE_UP_LIMIT_SECONDS" || e2e_finish
+root_user="$(inspect_mirror '{{.Config.User}}')"
+[ "$root_user" = "0:0" ] || fail "the mirror of the copy runs under \"$root_user\", 0:0 expected: the volume is not made for root"
+must_succeed down || e2e_finish
+E2E_ROOT="$REAL_ROOT"
+offline_task "$OFFLINE_FAIL_LIMIT_SECONDS" up
+if [ "$STATUS" -eq 0 ]; then
+  fail "task up accepted a volume that root wrote: the mirror runs under 65532 and cannot write it (gap 167)"
+else
+  for text in "cannot write its volume" "permission denied" "task mirror:purge"; do
+    case "$OUTPUT" in
+      *"$text"*) ;;
+      *)
+        fail "the refusal of task up does not say: $text"
+        show_output
+        ;;
+    esac
+  done
+  printf 'result: a volume that root wrote is refused by mirror.sh up, which names task mirror:purge.\n'
+fi
+must_succeed down || e2e_finish
+must_succeed mirror:purge || e2e_finish
+volume_exists "$E2E_VOLUME" && fail "the volume is still there after the purge that ends the test"
 
 e2e_finish

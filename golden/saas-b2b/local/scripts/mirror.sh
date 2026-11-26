@@ -276,7 +276,16 @@ report() {
 }
 
 size() {
-  printf 'Mirror volume %s: %s.\n' "$MIRROR_VOLUME" "$(volume_size)"
+  local size
+  size="$(volume_size)"
+  printf 'Mirror volume %s: %s.\n' "$MIRROR_VOLUME" "$size"
+  # A volume still empty when task up ends held no image that the node pulled:
+  # the node went to the public registry, so the restart without a network
+  # would fail (ADR-011, complement of 2026-11-26). A warning, never a stop.
+  if [ "$size" = "0B" ]; then
+    printf 'Warning: the mirror volume %s is empty at the end of this start, so the node pulled its images from the public registries and not through the mirror. A restart without a network would fail. Run task down, task mirror:purge, then task up again with the network, and read the log of the mirror (docker logs %s) if the volume stays empty.\n' \
+      "$MIRROR_VOLUME" "$MIRROR_CONTAINER"
+  fi
 }
 
 purge() {

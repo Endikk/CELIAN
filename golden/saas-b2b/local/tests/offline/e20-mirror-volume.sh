@@ -69,6 +69,9 @@ volume_exists "$E2E_VOLUME" && fail "task mirror:purge left the volume $E2E_VOLU
 # 4. A task up with the network fills the mirror again, with the project's
 # images alone.
 up_within "$OFFLINE_UP_LIMIT_SECONDS" || e2e_finish
+case "$OUTPUT" in
+  *"Warning: the mirror volume"*) fail "task up warns that the mirror volume is empty, yet the node pulled through it" ;;
+esac
 volume_exists "$E2E_VOLUME" || fail "no volume $E2E_VOLUME after the task up that follows the purge"
 mirror_probe "$PROBE_NAMESPACE" "GET /v2/_catalog" || e2e_finish
 catalog="$(probe_body "GET /v2/_catalog")"

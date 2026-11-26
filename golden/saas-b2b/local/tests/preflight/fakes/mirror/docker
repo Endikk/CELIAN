@@ -18,6 +18,8 @@
 # FAKE_MIRROR_LOG        what the log of the mirror holds: line (default, one
 #                        ordinary line) or permission (a "permission denied" line,
 #                        as zot logs it when it cannot write its volume)
+# FAKE_MIRROR_SIZE       size of the volume in docker system df: 12.5MB (default)
+#                        or 0B
 # FAKE_LOG               file that receives one line per call
 set -euo pipefail
 
@@ -146,7 +148,7 @@ case "$*" in
       *) printf 'simulated log line of the mirror\n' ;;
     esac
     ;;
-  "system df -v --format "*) printf '%s=12.5MB;other-volume=0B;\n' "$NAME" ;;
+  "system df -v --format "*) printf '%s=%s;other-volume=0B;\n' "$NAME" "${FAKE_MIRROR_SIZE:-12.5MB}" ;;
   "image inspect --format {{.Id}} "*) printf 'sha256:2222222222222222222222222222222222222222222222222222222222222222\n' ;;
   *) unexpected "$@" ;;
 esac

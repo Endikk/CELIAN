@@ -67,6 +67,20 @@ offline_copy_repo() {
 # file). Fails when a file did not change.
 offline_cut() {
   local certs="$E2E_ROOT/local/mirror/certs.d" registry rest hosts config
+  # It writes in the copy and nowhere else: refused when E2E_ROOT is not under
+  # the work folder, or when the work folder is unset (an empty prefix would
+  # match every path). P09 plays these cases.
+  [ -n "$OFFLINE_WORK" ] || {
+    printf 'offline_cut: no work folder, nothing is written\n'
+    return 1
+  }
+  case "$E2E_ROOT" in
+    "$OFFLINE_WORK"/*) ;;
+    *)
+      printf 'offline_cut: %s is not under %s, nothing is written\n' "$E2E_ROOT" "$OFFLINE_WORK"
+      return 1
+      ;;
+  esac
   while read -r registry rest; do
     case "$registry" in "" | "#"*) continue ;; esac
     hosts="$certs/$registry/hosts.toml"
