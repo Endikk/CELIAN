@@ -25,7 +25,7 @@
 #   touched, so the UID changes none of them: that is what the test shows;
 # - a volume that another user wrote is refused: a task up in a copy whose
 #   MIRROR_USER is root fills the volume, then the real task up stops at the
-#   mirror on "permission denied" and names task mirror:purge (gap 167).
+#   mirror on "permission denied" and names task mirror:purge (gap 175).
 # The result is printed as a block for [SECU]. A failure of the trial is a
 # result too: [SECU] then says whether root stays acceptable (condition 6).
 set -uo pipefail
@@ -132,7 +132,7 @@ check_mirror_engine
 check_mirror_writes "$THIRD_NAMESPACE" || e2e_finish
 printf 'result: the volume written by that user is reused by the next task up.\n'
 
-# 4. A volume that another user wrote is refused, loudly (gap 167): the same
+# 4. A volume that another user wrote is refused, loudly (gap 175): the same
 # check that P06 plays on a simulated engine, here on the real one. A first
 # task up, in a copy of the golden repo whose MIRROR_USER is root, fills the
 # volume with files that root owns; the real task up, under 65532, must stop
@@ -159,7 +159,7 @@ must_succeed down || e2e_finish
 E2E_ROOT="$REAL_ROOT"
 offline_task "$OFFLINE_FAIL_LIMIT_SECONDS" up
 if [ "$STATUS" -eq 0 ]; then
-  fail "task up accepted a volume that root wrote: the mirror runs under 65532 and cannot write it (gap 167)"
+  fail "task up accepted a volume that root wrote: the mirror runs under 65532 and cannot write it (gap 175)"
 else
   for text in "cannot write its volume" "permission denied" "task mirror:purge"; do
     case "$OUTPUT" in

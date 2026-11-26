@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # control: P09
-# carries: FR-016; ADR-011, condition 11; tasks.md, gap 164 (relecture [SECU] de la PR #91)
+# carries: FR-016; ADR-011, condition 11; tasks.md, gap 183 (relecture [SECU] de la PR #91)
 #
 # offline_cut (local/tests/offline/lib/offline.sh) cuts the registries by
 # writing three kinds of files of the golden repo. It must only ever write in

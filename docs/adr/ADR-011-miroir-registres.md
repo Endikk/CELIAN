@@ -146,7 +146,7 @@ La condition 7 change en conséquence : la configuration du projet déclare `syn
 
 ### Complément du 2026-11-26 : UID non root et repli du nœud
 
-Décidé par le DSI sur la relecture de [SECU] de la PR #91 (étape 10 de la spec 001, écarts 166 et 167 de [specs/001-golden-repo-saas-b2b/tasks.md](../../specs/001-golden-repo-saas-b2b/tasks.md), point RS-13 de [research.md](../../specs/001-golden-repo-saas-b2b/research.md)).
+Décidé par le DSI sur la relecture de [SECU] de la PR #91 (étape 10 de la spec 001, écarts 174 et 175 de [specs/001-golden-repo-saas-b2b/tasks.md](../../specs/001-golden-repo-saas-b2b/tasks.md), point RS-13 de [research.md](../../specs/001-golden-repo-saas-b2b/research.md)).
 
 - Condition 6 : de « à essayer » à tenue. Le miroir tourne sous `65532:65532`, sans capacités, sans élévation de privilèges, en lecture seule, et son stockage est le dossier `/home/nonroot`, avec `storage.rootDirectory` à la même valeur. L'essai avec `--user` seul, volume sur `/var/lib/registry`, échoue : le volume neuf appartient à root et zot ne peut rien écrire.
 - Condition 1, précision : le repli du nœud sur l'amont quand le miroir est muet est voulu. Le `hosts.toml` ne porte pas de `server` : le registre public reste l'amont, le miroir accélère le démarrage sans être indispensable au premier. Un miroir qui ne peut pas écrire ne bloque donc pas `task up`, et il passerait inaperçu : `mirror.sh up` lit le journal de zot au démarrage et s'arrête sur `permission denied`, en proposant `task mirror:purge` ; `task up` avertit aussi, sans s'arrêter, quand le volume est vide à la fin d'un premier démarrage.
