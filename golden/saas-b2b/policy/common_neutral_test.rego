@@ -138,10 +138,10 @@ test_s06_rejects_the_mail_server if {
 
 test_s06_rejects_the_smtp_port_of_the_mail_server if {
 	service := {"apiVersion": "v1", "kind": "Service", "metadata": {"name": "relay"}, "spec": {"ports": [{"port": 1025}]}}
-	denied_with(rendered([service]), "port of the mail server")
+	denied_with(rendered([service]), "of the mail server of the local layer")
 }
 
 test_s06_rejects_the_http_port_of_the_mail_server if {
 	deployment_with_port := {"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "api"}, "spec": {"ports": [{"containerPort": 8025}]}}
-	denied_with(rendered([deployment_with_port]), "port of the mail server")
+	denied_with(rendered([deployment_with_port]), "of the mail server of the local layer")
 }

@@ -1,0 +1,115 @@
+# Mailpit of the local layer (ADR-014), profile standard: one replica, around
+# the image of the Mailpit project, by tag and digest. The gcp target runs
+# nothing of the kind (condition 13).
+#
+# - Condition 1: docker.io/axllent/mailpit, pulled by zot from docker.io,
+#   already in local/mirror/registries. The image has no signature: ADR-014
+#   admits it under a dated waiver of ENF-03.
+# - Condition 3: the image declares no user and would run as root (S7 of
+#   BENCH-013): the pod sets UID 65534, non-root, no privilege escalation,
+#   every capability dropped, seccomp RuntimeDefault, no service account
+#   token, and a read-only root. The temporary database of Mailpit, which it
+#   deletes on exit, goes to /tmp, an emptyDir bounded by sizeLimit.
+#   MP_MAX_MESSAGES times MP_MAX_MESSAGE_SIZE (megabytes) stays under that
+#   bound: 50 messages of 1 MB at most, against the defaults of 500 and 50,
+#   which would let the database outgrow the volume.
+# - Condition 4: no relay, no forward, no webhook, no POP3, no internal HTTP
+#   request, no version check (the pod has no way out anyway). S33 refuses
+#   these variables in the render.
+# - Condition 6: MP_UI_AUTH, "user:password", comes from the Secret
+#   mail-ui-auth by secretKeyRef, never from a value, an argument or a
+#   command: Mailpit refuses it as an option, and keeps the entrypoint of the
+#   image. The v1.34.0 refuses to start on an empty credential.
+# - Condition 10: memory and CPU requested, a memory limit, no CPU limit
+#   (Burstable).
+# - Condition 14: the interface and the API are served under /mail/
+#   (MP_WEBROOT), so that /api/v1/ of Mailpit never covers /api of the
+#   example. The probes follow the prefix: /readyz and /livez are served under
+#   it too (server/server.go of v1.34.0), without any credential.
+#
+# The Service selects the pod by name and by component; a pod of a test that
+# carries the name alone gets the NetworkPolicy of the server and is not
+# reached by the Service (E29). S33 checks this file once rendered, S01 the
+# digest. Renovate follows the image under the comment below, from Docker Hub,
+# which dates its tags (ADR-016 concerns the registries that do not).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mailpit
+  labels:
+    app.kubernetes.io/name: mailpit
+    app.kubernetes.io/component: server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mailpit
+      app.kubernetes.io/component: server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mailpit
+        app.kubernetes.io/component: server
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mailpit
+          # renovate: datasource=docker depName=docker.io/axllent/mailpit
+          image: docker.io/axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
+          env:
+            - name: MP_WEBROOT
+              value: mail
+            - name: MP_UI_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: mail-ui-auth
+                  key: mp-ui-auth
+            - name: MP_MAX_MESSAGES
+              value: "50"
+            - name: MP_MAX_MESSAGE_SIZE
+              value: "1"
+            - name: MP_DISABLE_VERSION_CHECK
+              value: "true"
+          ports:
+            - name: smtp
+              containerPort: 1025
+            - name: http
+              containerPort: 8025
+          readinessProbe:
+            httpGet:
+              path: /mail/readyz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /mail/livez
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              memory: 32Mi
+              cpu: 10m
+            limits:
+              memory: 96Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

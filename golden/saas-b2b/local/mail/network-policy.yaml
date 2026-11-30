@@ -1,0 +1,54 @@
+# Who reaches Mailpit on the local layer, and what it reaches (ADR-014,
+# condition 4). The pod opens no connection: it is isolated for Egress, with
+# no egress rule, so that a relay, a forward or a webhook that a setting
+# would turn on has nowhere to go, nor does a link check or a screenshot of
+# the interface.
+#
+# In: on TCP 1025 (SMTP) the pods that send mail, Keycloak (step 15, the one
+# sender of the MVP) and the probe of the tests (mail-probe, E29), in this
+# namespace alone; on TCP 8025 (interface and API) the pods of the proxy of
+# the Gateway, in the namespace of Envoy Gateway, and no other. The kubelet
+# still reaches the pod for its probes, since traffic from the node of a pod
+# is always admitted (research RS-11).
+#
+# The proxy is selected by the labels that Envoy Gateway puts on the pods it
+# runs (app.kubernetes.io/name: envoy, managed-by: envoy-gateway), in the
+# namespace of the controller: E29 reaches the interface through the Gateway
+# and proves the selector.
+#
+# kind applies NetworkPolicy from v0.24.0 on (S72 of BENCH-013, ADR-015
+# S65), and E13 proves it on the cache; E29 proves it again on this layer.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mailpit
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mailpit
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values:
+                  - keycloak
+                  - mail-probe
+      ports:
+        - protocol: TCP
+          port: 1025
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: envoy
+              app.kubernetes.io/managed-by: envoy-gateway
+      ports:
+        - protocol: TCP
+          port: 8025

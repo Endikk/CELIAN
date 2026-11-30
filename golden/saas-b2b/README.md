@@ -99,6 +99,14 @@ Le port est publié sur 127.0.0.1 seulement, et rien n'écoute ailleurs que sur 
 
 L'écouteur HTTPS (port 18443 de l'hôte, en 127.0.0.1) sert un certificat auto-signé : un navigateur le refuse et affiche un avertissement, ce qui est voulu. La section « Sécurité » dit quoi en faire.
 
+En profil standard, Mailpit capte les mails envoyés dans le cluster et les montre dans une interface web : `http://localhost:18080/mail/`, par la même gateway, donc sur 127.0.0.1 seulement. Son API est sous `/mail/api/v1/`, et `/api` reste celle de l'exemple. L'interface demande un identifiant : l'utilisateur `mailpit` et le mot de passe que `task up` a tiré. Pour les lire sans les écrire dans un fichier, la commande les affiche dans le terminal, sous la forme `mailpit:<mot de passe>` :
+
+```text
+kubectl --kubeconfig "$HOME/.kube/kind-saas-b2b" --context kind-saas-b2b --namespace saas-b2b get secret mail-ui-auth --output 'go-template={{index .data "mp-ui-auth" | base64decode}}'
+```
+
+Le SMTP est le Service `mailpit`, port 1025, sans authentification ni TLS, et il ne sort pas du cluster : une NetworkPolicy n'admet que Keycloak et le pod de test, et ne laisse au pod de Mailpit aucune connexion sortante. Rien ne quitte donc le poste, et la vérification des liens et la capture d'écran de l'interface échouent, ce qui est voulu. Les mails captés se perdent au redémarrage du pod : la base est un fichier temporaire, borné à 50 messages de 1 Mo. Le profil lite n'a pas de Mailpit.
+
 Le front affiche l'écran Notes : un formulaire d'ajout avec son état de chargement et ses erreurs par champ, la dernière note lue avec sa provenance (« Served from the cache » ou « Served from the database »), et la liste des notes les plus récentes. Les textes de l'écran sont en anglais, comme ceux des erreurs de l'API.
 
 | Route | Rôle |
@@ -192,6 +200,9 @@ Liste tenue au fil des étapes (ENF-02). Seule la couche de cible change entre l
 | Transport de Keycloak | HTTP du proxy au pod, HTTP vers Postgres sans TLS mesuré, aucun en-tête de proxy accepté | HTTPS de Google | écart voulu (ADR-013, conditions 4, 9 et 16) |
 | Compte d'amorçage et Secrets de l'identité | `idp-admin`, `idp-db`, créés par `task up` ; compte `temp-admin` temporaire | aucun | Secrets de couche, hors de la comparaison de parité (ADR-013, condition 6) |
 | Signature de l'image de Keycloak | image de `quay.io/keycloak/keycloak` sans signature, figée par condensat | sans objet | dérogation datée à ENF-03, relue au plus tard le 2027-05-23 (ADR-013) |
+| Serveur de mails de test | Mailpit 1.34.0, profil standard seulement ; interface et API sous `/mail/` de la gateway | Aucun serveur de mails de test sur GCP ; l'hôte SMTP est un réglage du projet | ADR-014 ; Identity Platform envoie lui-même les mails des parcours de connexion (méthode `DEFAULT`), vers de vraies adresses |
+| Secret `mail-ui-auth` | existe en profil standard, lu par Mailpit seulement | aucun : rien de Mailpit sur GCP | ADR-014 ; Secret de couche, hors de la comparaison de parité |
+| Route `/mail` | HTTPRoute `mail` de la couche `local`, sur la Gateway commune | aucune | écart voulu que la condition 5 de l'ADR-005 admet, par l'ADR-014 et cette ligne |
 
 Le cache ne persiste rien sur les deux cibles : ses données se perdent au redémarrage du pod sur le poste, et Memorystore n'a ni persistance ni sauvegarde. L'API n'a pas d'authentification : elle arrive avec l'ADR-013, et aucun déploiement réel sur GCP ne se fait sans elle.
 
@@ -234,6 +245,7 @@ Ce qui limite le risque : `task up` tire chaque mot de passe au hasard, 40 carac
 | `db-superuser` | `username`, `password` | le conteneur Postgres seulement |
 | `idp-admin` | `username` (`temp-admin`), `password` | Keycloak et le Job `idp-setup`, en profil standard ; jamais l'application |
 | `idp-db` | `username` (`keycloak`), `password` | Keycloak et son conteneur d'attente de la base, en profil standard ; jamais l'application |
+| `mail-ui-auth` | `mp-ui-auth` : `mailpit:<mot de passe>` | Mailpit seulement, profil standard, par `secretKeyRef` ; jamais l'application |
 
 `idp-admin` est le compte d'amorçage de Keycloak, temporaire par conception : Keycloak ne le crée qu'au premier démarrage de sa base. Pour un compte durable, créez un utilisateur administrateur dans la console, puis retirez celui-là. `task app:down` emporte la base de Keycloak avec le volume de Postgres : le `task up` suivant recrée les deux Secrets, le rôle, la base et le compte.
 
