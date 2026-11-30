@@ -59,6 +59,7 @@
         "/^local/kind/cluster\\.yaml$/",
         "/^local/tasks/.+\\.ya?ml$/",
         "/^local/data/.+\\.ya?ml$/",
+        "/^local/identity/.+\\.ya?ml$/",
         "/^local/platform/.+\\.ya?ml$/",
         "/^local/flux/kustomization\\.ya?ml$/"
       ],

@@ -1,0 +1,195 @@
+# Keycloak of the local layer, in the standard profile (ADR-013, BENCH-012): one
+# replica of the official image, by tag and digest, in mode start, in the
+# namespace of the application. The cluster of GCP runs Identity Platform
+# instead, and nothing of this file reaches it (S33; ADR-013, condition 16).
+#
+# Derived from kubernetes/keycloak.yaml of keycloak/keycloak-quickstarts, as
+# BENCH-012 measured it, and from it only:
+# - one replica, the image by digest, the shared Postgres of the stack (ADR-012)
+#   with a role and a database of its own, and the credentials from the Secrets
+#   idp-admin and idp-db by secretKeyRef, never as a value (ADR-007,
+#   condition 1; ADR-013, condition 6);
+# - the restricted profile of the namespace (condition 3): UID 1000 of the
+#   image, no privilege escalation, every capability dropped, seccomp
+#   RuntimeDefault, no service account token;
+# - KC_HOSTNAME is the full URL of the gateway on the loopback and
+#   hostname-strict keeps its default, which hostname makes without effect
+#   (condition 4). No proxy header is trusted: the page of Keycloak on reverse
+#   proxies asks for them only from an address that is known, and the pods of
+#   the proxy of Envoy have none that holds (tasks.md, gap 400);
+#   KC_HOSTNAME_BACKCHANNEL_DYNAMIC lets a pod that reaches Keycloak by its
+#   Service read the endpoints under that address (condition 4);
+# - KC_HTTP_ENABLED: the gateway speaks HTTP to the pod, on the node of kind
+#   (condition 9, listed in the README); KC_HTTP_MAX_QUEUED_REQUESTS bounds the
+#   queue (condition 9);
+# - the port 9000 of the health checks is not declared and in no Service.
+#
+# The init container waits until the role of Keycloak opens its database: task up
+# makes both once Postgres answers, after it applied this layer (local/scripts/
+# identity.sh), and Keycloak would otherwise restart until they exist. It runs
+# the image of Postgres, which carries psql and is already on the node, with the
+# password in PGPASSWORD by secretKeyRef.
+#
+# The memory is requested and limited (condition 11), and the limit was measured
+# on this layer (tasks.md, gap 401). The JVM may take up to 70 % of it as heap.
+# S33 (local/tests/static/s33-identity-layer.sh) checks this file once rendered.
+# Renovate follows both images under the comments below, the Keycloak one on its
+# minor and its digest (ADR-013, condition 2).
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: keycloak
+  labels:
+    app.kubernetes.io/name: keycloak
+spec:
+  serviceName: keycloak-discovery
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: keycloak
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: keycloak
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: wait-for-database
+          # renovate: datasource=docker depName=docker.io/library/postgres
+          image: docker.io/library/postgres:18.7-trixie@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a
+          command:
+            - bash
+            - -c
+            - |
+              until psql --no-password --no-psqlrc --quiet --tuples-only --command 'SELECT 1' \
+                "host=postgres port=5432 dbname=keycloak sslmode=disable connect_timeout=3" >/dev/null 2>&1; do
+                sleep 2
+              done
+          env:
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef:
+                  name: idp-db
+                  key: username
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: idp-db
+                  key: password
+          resources:
+            requests:
+              memory: 16Mi
+              cpu: 10m
+            limits:
+              memory: 64Mi
+          securityContext:
+            runAsUser: 999
+            runAsGroup: 999
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+      containers:
+        - name: keycloak
+          # renovate: datasource=docker depName=quay.io/keycloak/keycloak
+          image: quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+          args:
+            - start
+            - --import-realm
+          env:
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: idp-admin
+                  key: username
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: idp-admin
+                  key: password
+            - name: KC_DB
+              value: postgres
+            - name: KC_DB_URL_HOST
+              value: postgres
+            - name: KC_DB_URL_DATABASE
+              value: keycloak
+            - name: KC_DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: idp-db
+                  key: username
+            - name: KC_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: idp-db
+                  key: password
+            - name: KC_HOSTNAME
+              value: http://localhost:18080
+            - name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC
+              value: "true"
+            - name: KC_HTTP_ENABLED
+              value: "true"
+            - name: KC_HTTP_MAX_QUEUED_REQUESTS
+              value: "200"
+            - name: KC_HEALTH_ENABLED
+              value: "true"
+            - name: KC_CACHE
+              value: ispn
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: KC_CACHE_EMBEDDED_NETWORK_BIND_ADDRESS
+              value: $(POD_IP)
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: jgroups
+              containerPort: 7800
+            - name: jgroups-fd
+              containerPort: 57800
+          startupProbe:
+            httpGet:
+              path: /health/started
+              port: 9000
+            periodSeconds: 1
+            failureThreshold: 600
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 9000
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 9000
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              memory: 1000Mi
+              cpu: 500m
+            limits:
+              memory: 1250Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: realm
+              mountPath: /opt/keycloak/data/import
+              readOnly: true
+      volumes:
+        - name: realm
+          configMap:
+            name: keycloak-realm
+            defaultMode: 0444

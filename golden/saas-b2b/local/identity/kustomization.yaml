@@ -1,0 +1,32 @@
+# The identity layer of the local target: Keycloak, in the standard profile only
+# (ADR-013; spec 001, step 15). local/k8s/standard takes it in. It lives in the
+# namespace of the application, next to Postgres, whose role and database for
+# Keycloak task up makes (local/scripts/identity.sh), and under the same
+# restricted profile.
+#
+# The Secrets idp-admin (the bootstrap administrator) and idp-db (the role of the
+# database) are never here: task up creates them through a pipe (ADR-007,
+# condition 1; S03). The realm of the application, realm/app.json, goes into a
+# ConfigMap that Keycloak imports at the start; it keeps the hash suffix, so
+# that a new realm rolls the StatefulSet (the import is skipped when the realm
+# exists, ADR-013, section on the negatives).
+#
+# setup/job.yaml stays outside this list on purpose: it is the Job that task up
+# runs once Keycloak answers (local/scripts/identity.sh), not a part of the
+# layer.
+#
+# S33 (local/tests/static/s33-identity-layer.sh) checks the render of this
+# folder and the Job.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: saas-b2b
+resources:
+  - statefulset.yaml
+  - service.yaml
+  - service-discovery.yaml
+  - network-policy.yaml
+  - httproute.yaml
+configMapGenerator:
+  - name: keycloak-realm
+    files:
+      - realm/app.json

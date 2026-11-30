@@ -4,7 +4,13 @@
 # condition 1; ADR-012, conditions 3, 8 and 10; ADR-015, conditions 5, 18
 # and 19).
 #
-# Usage: bash local/scripts/secrets.sh up
+# Usage: bash local/scripts/secrets.sh up [PROFILE]
+#   PROFILE  lite or standard; the standard profile adds the two Secrets of the
+#       identity layer, idp-admin (username temp-admin) and idp-db (username
+#       keycloak), both kubernetes.io/basic-auth, each only when it is missing
+#       (ADR-013, condition 6). The role of Keycloak lives in the volume of the
+#       database, so a volume that holds that role and no idp-db stops task up
+#       like a missing db-auth (condition 15).
 #   up  checks first, and creates nothing when the check fails: the volume
 #       of the database never lives without both its Secrets. Then applies
 #       the namespace of the application from k8s/base/namespace.yaml, and
@@ -62,6 +68,15 @@ readonly SUPERUSER="postgres"
 # reads it, local/data/cache/deployment.yaml.
 readonly CACHE_SECRET="cache-auth"
 readonly CACHE_DEPLOYMENT="cache"
+# The two Secrets of the identity layer, standard profile alone (ADR-013,
+# condition 6): the bootstrap administrator of Keycloak, which is temporary by
+# design, and the role of its database, whose name local/identity/database.sh
+# writes. Layer Secrets: the application reads neither.
+readonly IDP_ADMIN_SECRET="idp-admin"
+readonly IDP_ADMIN_USER="temp-admin"
+readonly IDP_DB_SECRET="idp-db"
+readonly IDP_DB_ROLE="keycloak"
+readonly DATABASE_POD="postgres-0"
 readonly API_DEPLOYMENT="api"
 # The password: PASSWORD_LENGTH alphanumeric characters kept out of
 # RANDOM_BYTES bytes of /dev/urandom, about a quarter of which are
@@ -102,11 +117,32 @@ present() {
   fi
 }
 
-# check: when the volume of the database exists, both its Secrets exist too
-# (ADR-012, condition 3). The variables POSTGRES_* and the script of the
-# role only act on an empty volume: a new password would not open the data.
+# role_exists: yes when the role of Keycloak is in Postgres, no when it is not.
+# The superuser asks, inside the container of Postgres, which mounts its
+# Secret: the password goes from its file to the environment of psql there and
+# never through this machine. Stops task up when Postgres cannot tell (the pod
+# is not running): a missing answer is never taken for a missing role.
+role_exists() {
+  local count
+  # shellcheck disable=SC2016 # expanded by bash in the pod; the dollar quotes are the SQL's
+  count="$(kube --namespace "$APP_NAMESPACE" exec "$DATABASE_POD" --container postgres -- \
+    bash -c 'PGPASSWORD="$(cat /run/secrets/db-superuser/password)" exec psql --host=postgres --port=5432 --username="$(cat /run/secrets/db-superuser/username)" --dbname=postgres --no-password --no-psqlrc --tuples-only --no-align --command="SELECT count(*) FROM pg_roles WHERE rolname = \$\$keycloak\$\$"' 2>/dev/null)" ||
+    die "cannot tell whether Postgres holds the role $IDP_DB_ROLE of Keycloak: the pod $DATABASE_POD does not answer. Run task up again once it runs, or task down. Nothing was created."
+  if [ "$count" = 1 ]; then
+    printf 'yes\n'
+  else
+    printf 'no\n'
+  fi
+}
+
+# check [PROFILE]: when the volume of the database exists, both its Secrets
+# exist too (ADR-012, condition 3). The variables POSTGRES_* and the script of
+# the role only act on an empty volume: a new password would not open the data.
+# In the standard profile the role of Keycloak lives in the same volume: when it
+# is there, idp-db must be too (ADR-013, condition 15). A volume born in the
+# lite profile holds no such role, so idp-db may be missing: the layer makes it.
 check() {
-  local state missing=""
+  local state missing="" role_note=""
   [ -f "$NAMESPACE_FILE" ] || die "k8s/base/namespace.yaml is missing. Restore it from the repository. Nothing was created."
   state="$(present namespace "$APP_NAMESPACE")"
   [ "$state" = yes ] || return 0
@@ -116,8 +152,19 @@ check() {
   [ "$state" = yes ] || missing="$APP_SECRET"
   state="$(present secret "$SUPERUSER_SECRET")"
   [ "$state" = yes ] || missing="${missing:+$missing and }$SUPERUSER_SECRET"
+  if [ "${1:-}" = standard ]; then
+    state="$(present secret "$IDP_DB_SECRET")"
+    if [ "$state" != yes ]; then
+      # A plain assignment, so that a die inside role_exists ends the script.
+      state="$(role_exists)"
+      if [ "$state" = yes ]; then
+        missing="${missing:+$missing and }$IDP_DB_SECRET"
+        role_note=", which holds the role $IDP_DB_ROLE of Keycloak (ADR-013, condition 15)"
+      fi
+    fi
+  fi
   [ -z "$missing" ] && return 0
-  die "the volume of the database, PVC $DATA_VOLUME in $APP_NAMESPACE, exists without the Secret $missing: a new password would not open the data it holds (ADR-012, condition 3). Remove the volume and the Secrets of the database together, then run task up again: task down removes the cluster, and both with it. Nothing was created."
+  die "the volume of the database, PVC $DATA_VOLUME in $APP_NAMESPACE, exists without the Secret $missing$role_note: a new password would not open the data it holds (ADR-012, condition 3). Remove the volume and the Secrets of the database together, then run task up again: task down removes the cluster, and both with it. Nothing was created."
 }
 
 # create NAME [USER]: the Secret NAME from a pipe, of type
@@ -282,16 +329,25 @@ ensure_tls() {
 }
 
 up() {
-  check
+  local profile="${1:-lite}"
+  case "$profile" in
+    lite | standard) ;;
+    *) die "\"$profile\" is not a profile: task up passes lite or standard. Nothing was created." ;;
+  esac
+  check "$profile"
   kube apply --server-side -f "$NAMESPACE_FILE" >/dev/null ||
     die "the namespace $APP_NAMESPACE was not applied; the messages of kubectl are above. No Secret was created."
   ensure "$APP_SECRET" "$APP_USER"
   ensure "$SUPERUSER_SECRET" "$SUPERUSER"
   ensure "$CACHE_SECRET"
+  if [ "$profile" = standard ]; then
+    ensure "$IDP_ADMIN_SECRET" "$IDP_ADMIN_USER"
+    ensure "$IDP_DB_SECRET" "$IDP_DB_ROLE"
+  fi
   ensure_tls
 }
 
 case "${1:-}" in
-  up) up ;;
-  *) die "usage: bash local/scripts/secrets.sh up" ;;
+  up) up "${2:-}" ;;
+  *) die "usage: bash local/scripts/secrets.sh up [PROFILE]" ;;
 esac

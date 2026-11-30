@@ -20,6 +20,7 @@
 #   which put a value in an argument or an annotation; kubectl create -f -
 #   in local/scripts/secrets.sh alone;
 # - no trace (set -x, set -o xtrace, bash -x) in local/scripts/secrets.sh,
+#   local/scripts/identity.sh, local/identity/database.sh,
 #   in local/scripts/app.sh nor in local/tests/e2e/: a trace in E04 or E06
 #   would print a password. In local/scripts/secrets.sh, the output of
 #   /dev/urandom also never lands in a variable;
@@ -240,7 +241,7 @@ tls_findings() {
 # file of the end-to-end tests (spaces in the pattern kept out of the way).
 traced() {
   case "/$1" in
-    */secrets.sh | */local/scripts/app.sh | */local/tests/e2e/*) return 0 ;;
+    */secrets.sh | */local/scripts/app.sh | */local/scripts/identity.sh | */local/identity/database.sh | */local/tests/e2e/*) return 0 ;;
   esac
   return 1
 }
@@ -248,7 +249,7 @@ traced() {
 # trace_files: the real files that traced accepts, one per line.
 trace_files() {
   local file
-  for file in "$secrets_script" local/scripts/app.sh local/tests/e2e/*.sh local/tests/e2e/lib/*.sh; do
+  for file in "$secrets_script" local/scripts/app.sh local/scripts/identity.sh local/identity/database.sh local/tests/e2e/*.sh local/tests/e2e/lib/*.sh; do
     [ -f "$file" ] && printf '%s\n' "$file"
   done
 }

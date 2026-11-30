@@ -1,0 +1,69 @@
+# Who reaches Keycloak on the local layer (ADR-013, conditions 4 and 9): on TCP
+# 8080, the proxy of the gateway saas-b2b, in the namespace of Envoy Gateway,
+# and the pods of the API (label app.kubernetes.io/name: api), which will read
+# the keys of the realm, and the setup Job of task up (label idp-setup). Nothing
+# reaches 9000, the health checks and the metrics (the kubelet still does, for
+# the probes: the traffic of the node of a pod is always admitted), nor 7800 and
+# 57800 of the cluster of caches: one replica only runs here, so nothing speaks
+# to them.
+#
+# The rules trust labels: any pod of this namespace with app.kubernetes.io/name:
+# api, or idp-setup, is admitted, whoever created it, and the proxy rule trusts
+# the label of the gateway in the namespace of Envoy Gateway. Accepted on the
+# local layer, where whoever can create a pod already holds the cluster (the
+# reasoning of the NetworkPolicy of Postgres). E29 proves it on each run: a pod
+# without the label times out.
+#
+# The second policy opens 5432 of Postgres to the pods of Keycloak. NetworkPolicies
+# add up: it comes with this layer, and the one of local/data/ stays as it is.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: keycloak
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: keycloak
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-name: saas-b2b
+      ports:
+        - protocol: TCP
+          port: 8080
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values:
+                  - api
+                  - idp-setup
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-keycloak
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: postgres
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: keycloak
+      ports:
+        - protocol: TCP
+          port: 5432

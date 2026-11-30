@@ -1,7 +1,7 @@
 # The standard profile of the local target (contracts/layers.md, "Composition
 # Kustomize"; spec 001, step 12): the composition of the lite profile, and the
 # layers that the standard profile enters on top of it, Keycloak (step 15) and
-# Mailpit (step 16). Until then it is the lite composition, as is.
+# Mailpit (step 16). Keycloak is in since step 15; Mailpit is not yet.
 #
 # Flux is not part of it. Its controllers and its binding are applied by
 # local/scripts/flux.sh, outside this composition (contracts/layers.md), and
@@ -12,3 +12,4 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../lite
+  - ../../identity

@@ -564,6 +564,7 @@ local_manager := {
 		sprintf("/^%slocal/kind/cluster\\.yaml$/", [escaped_prefix]),
 		sprintf("/^%slocal/tasks/.+\\.ya?ml$/", [escaped_prefix]),
 		sprintf("/^%slocal/data/.+\\.ya?ml$/", [escaped_prefix]),
+		sprintf("/^%slocal/identity/.+\\.ya?ml$/", [escaped_prefix]),
 		sprintf("/^%slocal/platform/.+\\.ya?ml$/", [escaped_prefix]),
 		sprintf("/^%slocal/flux/kustomization\\.ya?ml$/", [escaped_prefix]),
 	],

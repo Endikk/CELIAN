@@ -27,9 +27,10 @@ named_groups := {
 upstream_groups := {"", "apps", "batch", "policy", "autoscaling"}
 
 # Words that name a tool of a target layer, a GitOps engine or a provider,
-# the cache engine of each target among them (ADR-015, condition 17),
-# matched in any value, case aside.
-tool_words := `(?i)(envoy|zot|flux|argocd|argoproj|configsync|config-sync|kindest|gke|google|googleapis|valkey|memorystore)`
+# the cache engine of each target among them (ADR-015, condition 17), and the
+# identity provider of the local layer with the registry of its image (ADR-013,
+# condition 14), matched in any value, case aside.
+tool_words := `(?i)(envoy|zot|flux|argocd|argoproj|configsync|config-sync|kindest|gke|google|googleapis|valkey|memorystore|keycloak|quay\.io)`
 
 objects contains [file.path, obj] if {
 	some file in input
