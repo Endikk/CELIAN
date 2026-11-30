@@ -11,7 +11,7 @@
 #   certificate;
 # - cache-ca.pem: `tofu output -raw cache_server_ca_certs`, every certificate
 #   of every CA in `managed_server_ca` of the Memorystore instance, one to
-#   four, more during a rotation (tasks.md, gaps 601 and 602). The CA belongs
+#   four, more during a rotation (tasks.md, gaps 226 and 227). The CA belongs
 #   to the instance: recreating it (ForceNew on the TLS mode or the CA mode)
 #   gives a new CA, and this bundle no longer verifies the new instance.
 # Each is a CA. S31 refuses text that is not X.509, a server certificate where
@@ -26,7 +26,7 @@
 # (the CAs are valid ten years; the new ones become available about five years
 # before the current ones expire, both active during the rotation). The bundle
 # of the repository is written from the outputs after the first apply
-# (tasks.md, gap 602).
+# (tasks.md, gap 227).
 #
 # A new bundle reaches the API at its next start: the API reads it once
 # (tasks.md, gap 131).

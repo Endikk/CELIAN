@@ -40,7 +40,7 @@
 #   on 2026-11-26); the test of ADR-007, condition 3, on GKE settles it.
 #   cache-auth is Opaque on local too. The secret of cache-auth holds no
 #   version until the token resource of the provider is published (tasks.md,
-#   gap 600): the page of Google does not say what the sync does without a
+#   gap 225): the page of Google does not say what the sync does without a
 #   version, and the volume of the API is not optional.
 #
 # Input: the render of gcp/k8s/prod given to `conftest test --combine`, one
@@ -266,6 +266,24 @@ deny contains msg if {
 	msg := sprintf("%s: %s, app-ca %s holds an expired certificate (subject %v, not after %v)", [label, path, key, cert.Subject.CommonName, cert.NotAfter])
 }
 
+# A warning, not a failure, less than a year before the end of a CA of the
+# bundle: the rotation brings the new CA about five years before the current
+# one ends (page "Manage in-transit encryption" of Memorystore for Valkey, read
+# on 2026-11-30), and the bundle is then written again with every CA that the
+# output lists (README, tasks.md, gap 227).
+year_ns := 31536000000000000
+
+warn contains msg if {
+	some [path, cm] in ca_maps
+	some key, pem in object.get(cm, "data", {})
+	trim_space(pem) != ""
+	some cert in parsed(pem)
+	remaining := time.parse_rfc3339_ns(cert.NotAfter) - time.now_ns()
+	remaining > 0
+	remaining < year_ns
+	msg := sprintf("%s: %s, app-ca %s holds a CA (subject %v) that ends in less than a year (not after %v): read the outputs again and install every CA they list", [label, path, key, cert.Subject.CommonName, cert.NotAfter])
+}
+
 # --- db-auth and cache-auth ---------------------------------------------------
 
 # The Secrets that gcp produces, each by a SecretProviderClass and a SecretSync
@@ -438,6 +456,18 @@ pod_specs contains [path, obj, spec] if {
 	some [path, obj] in objects
 	obj.kind == "Pod"
 	spec := obj.spec
+}
+
+# The volumes of db-auth and cache-auth are not optional: with the Secret
+# missing, which is the case of cache-auth until the token is written (tasks.md,
+# gap 225), the pod does not start. An optional volume would let the API start
+# without a password and fail open (ADR-015, complement of 2026-12-01).
+deny contains msg if {
+	some [path, obj, spec] in pod_specs
+	some volume in object.get(spec, "volumes", [])
+	volume.secret.secretName in object.keys(auth_keys)
+	volume.secret.optional == true
+	msg := sprintf("%s: %s, %s mounts the Secret %s with optional: true: the volume of a Secret of the contract is not optional, so that a missing Secret stops the pod", [label, path, describe(obj), volume.secret.secretName])
 }
 
 # No workload takes the account that reads Secret Manager, by either field

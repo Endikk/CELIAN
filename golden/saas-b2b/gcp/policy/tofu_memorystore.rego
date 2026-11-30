@@ -348,7 +348,7 @@ deny contains msg if {
 # condition 2). It is declared before the token resource exists in a published
 # provider: the SecretSync of gcp/k8s/ reads it. The page of Google on the sync
 # says nothing about a missing version, and the volume of the API is not
-# optional (tasks.md, gap 600). The version, written by secret_data_wo, comes
+# optional (tasks.md, gap 225). The version, written by secret_data_wo, comes
 # with the resource. Same shape as the secrets of db-auth.
 
 cache_secret_id := "${var.name}-cache-auth-password"
@@ -446,11 +446,16 @@ deny contains msg if {
 	msg := sprintf("%s: no output %s that reads %s: the user copies it into the manifests of gcp/k8s/values/ after the apply", [label("ADR-015, condition 7"), name, expression])
 }
 
+# An exact comparison on the type of the connection: `.connection_type ==
+# "CONNECTION_TYPE_PRIMARY"`, not the mere presence of the string, which `!=`,
+# another attribute or a dead branch would also carry.
+primary_comparison := `\.connection_type\s*==\s*"CONNECTION_TYPE_PRIMARY"`
+
 deny contains msg if {
 	some name in ["cache_host", "cache_port"]
 	some out in cache_outputs
 	out.name == name
 	contains(out.value, wanted_cache_outputs[name])
-	not contains(out.value, "CONNECTION_TYPE_PRIMARY")
+	not regex.match(primary_comparison, out.value)
 	msg := sprintf("%s: output %s does not select CONNECTION_TYPE_PRIMARY: the application writes to the primary endpoint of an instance without cluster mode, not to the first connection of the list", [label("ADR-015, condition 7"), name])
 }

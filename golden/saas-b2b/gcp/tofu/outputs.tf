@@ -8,7 +8,7 @@
 # decrypted (ADR-008, condition 2), and writes them into the manifests in a
 # pull request that [SECU] and the owner of the project review.
 #
-# The cache joins by the same road (tasks.md, gap 87 of main, gap 601): its
+# The cache joins by the same road (tasks.md, gap 87 of main, gap 226): its
 # host, its port and its CA. No token: S15 refuses an output that carries it.
 
 output "database_private_ip" {
@@ -65,7 +65,7 @@ output "cache_port" {
 # sensitive (schema of google_memorystore_instance at v8.12.0): all the
 # certificates of every CA that the instance lists, one after the other, for
 # cache-ca.pem of gcp/k8s/values/app-ca.yaml. A new CA joins the list about
-# five years before the current one ends (tasks.md, gap 602).
+# five years before the current one ends (tasks.md, gap 227).
 output "cache_server_ca_certs" {
   description = "PEM of every CA of the Memorystore instance: cache-ca.pem of gcp/k8s/values/app-ca.yaml."
   value = join("\n", flatten([

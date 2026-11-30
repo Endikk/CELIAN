@@ -5,7 +5,7 @@
 # The secret is declared and holds no version. The token of the `default`
 # user comes from google_memorystore_auth_token, which no published version of
 # the google provider has (8.12.0, the pinned one; releases read on
-# 2026-11-30, tasks.md, gap 600). The day it is published and [SECU] has read
+# 2026-11-30, tasks.md, gap 225). The day it is published and [SECU] has read
 # its page, a google_secret_manager_secret_version with secret_data_wo and
 # secret_data_wo_version fills this secret; the version number that
 # gcp/k8s/values/secret-provider-class.yaml reads is then 1 (tasks.md, gap 198).
@@ -13,7 +13,7 @@
 # sync says nothing about a missing version (read on 2026-11-30): if the sync
 # creates no Secret, the Secret volume of the API, which is not optional, keeps
 # the pod from starting, and nothing starts with an empty password. To read at
-# the first apply (tasks.md, gap 600). No token is copied by hand, and no
+# the first apply (tasks.md, gap 225). No token is copied by hand, and no
 # gcloud call or script fills the secret (ADR-015, condition 18).
 
 resource "google_secret_manager_secret" "cache_auth" {

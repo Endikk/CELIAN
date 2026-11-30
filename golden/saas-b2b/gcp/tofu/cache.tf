@@ -7,7 +7,7 @@
 #
 # Not here yet: the token of the `default` user. google_memorystore_auth_token
 # is not in google 8.12.0, the pinned version, nor in any later release read on
-# 2026-11-30 (research RS-11, ADR-015 condition 18; tasks.md, gap 600). The
+# 2026-11-30 (research RS-11, ADR-015 condition 18; tasks.md, gap 225). The
 # secret of Secret Manager that will receive it is in cache_secret.tf, without
 # a version, and the host, the port and the CA of the instance are in
 # outputs.tf.

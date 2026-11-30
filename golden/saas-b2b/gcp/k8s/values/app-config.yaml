@@ -14,7 +14,7 @@
 # - CACHE_PORT: `tofu output -raw cache_port`. 6379 is the port that Google
 #   gives to clients (page on the networking of Memorystore for Valkey, read
 #   on 2026-11-30); the output is read at the first apply and the value is
-#   copied only if it differs (tasks.md, gap 601).
+#   copied only if it differs (tasks.md, gap 226).
 # The hosts stay under .invalid until then, a name that never resolves: the API
 # does not start with a placeholder, and does not talk to a wrong server.
 #
@@ -25,7 +25,7 @@
 # per-instance CA makes the check of the CA enough. Require is refused, it
 # encrypts without checking the server (decision of the DSI, 2026-11-26). The
 # cache: VerifyCA retained (research RS-11, ADR-015 condition 7; tasks.md, gaps
-# 201 and 603). VerifyFull is accepted by S31, because it is stricter. It serves
+# 201 and 228). VerifyFull is accepted by S31, because it is stricter. It serves
 # only after the SAN of the server certificate are read: CACHE_HOST is a private
 # IP, so an IP SAN is needed, and the page of Google does not document one.
 # Disable and every value but VerifyCA and VerifyFull are refused by S31 for the

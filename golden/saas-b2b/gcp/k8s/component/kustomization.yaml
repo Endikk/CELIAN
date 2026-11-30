@@ -19,7 +19,7 @@
 #   share, and a SecretSync each. gateway-tls has none yet (S07 lists it as
 #   pending, tasks.md, gap 200 of main). cache-auth has its SecretSync, and
 #   its secret of Secret Manager has no version until the token resource of
-#   the provider is published (tasks.md, gap 600). The page of Google does
+#   the provider is published (tasks.md, gap 225). The page of Google does
 #   not say what the sync does without a version.
 # - The admission rule that refuses a pod without requests (S16), from ../admission,
 #   which the bootstrap lists too: Config Sync only updates it.
