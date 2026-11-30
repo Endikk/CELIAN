@@ -467,6 +467,17 @@ Ajout d'[OPS], à confirmer par le DSI : le fournisseur docker lit aussi `KIND_E
 | <https://github.com/kubernetes-sigs/kind/blob/v0.33.0/pkg/cluster/internal/providers/docker/provider.go> | 2026-11-25 | Lignes 71 à 76 : `KIND_EXPERIMENTAL_DOCKER_NETWORK` remplace le réseau des nœuds |
 | <https://github.com/kubernetes-sigs/kind/blob/v0.33.0/pkg/cluster/internal/providers/docker/network.go> | 2026-11-25 | Ligne 47 : réseau `kind` par défaut |
 
+### Relevé du 2026-11-30 : seuil du profil standard avec Flux (étape 12, T145)
+
+Fait par [OPS], avec la méthode de BENCH-005 (« Méthode des seuils des profils de US-005 ») : plancher mesuré, le plus grand du repos et du pic de démarrage, multiplié par 1,5 et arrondi au demi-gibioctet supérieur. Mesure : `docker stats --no-stream` du conteneur du nœud et du conteneur du miroir toutes les 2 secondes pendant `task up`, puis deux minutes de repos, sans autre charge sur le moteur, OrbStack, Docker 29.8.2, un seul poste, volume du miroir neuf pour le standard et déjà rempli pour le lite.
+
+| Profil | Pic du nœud | Repos du nœud (2 min) | Miroir | Plancher | × 1,5 | Seuil |
+| --- | --- | --- | --- | --- | --- | --- |
+| lite | 1 146,9 Mio | 1 113,1 Mio | 53,3 Mio | 1 200 Mio | 1 800 Mio | 2 048 Mio, inchangé |
+| standard | 1 364,0 Mio | 1 343,5 Mio | 60,7 Mio | 1 425 Mio | 2 137 Mio | 2 560 Mio, inchangé |
+
+Flux, ses quatre contrôleurs et ses CRD ajoutent 217 Mio au pic et 230 Mio au repos du nœud, contre 133,5 Mio en médiane pour les quatre pods de BENCH-009. Cette mesure n'attribue pas la différence ; BENCH-004 et BENCH-007 ont vu des CRD alourdir le serveur d'API, hypothèse que cette mesure ne vérifie pas. Le seuil du standard reste à 2 560 Mio (VM de 2,5 Gio), sans Keycloak ni Mailpit : les étapes 15 et 16 les ajoutent et recalculent le seuil. Deux autres mesures encadrent ce résultat. Le repos du nœud d'un premier essai, relevé cinq minutes après le démarrage, était de 1 455 Mio (plancher 1 516 Mio, 2 274 Mio avec le facteur). Sous la suite `task test:e2e`, avec les pods clients des tests, le pic est monté à 1 692,7 Mio (plancher 1 753 Mio, 2 630 Mio avec le facteur, au-dessus de 2 560 Mio) : ces pods ne font pas partie du profil, et une VM qui lance la suite doit être plus large que le seuil de `task up`. Le facteur 1,5 reste l'hypothèse de BENCH-005 que [OPS] devait confirmer : cette mesure ne la confirme pas.
+
 ## RS-09. Taskfile et scripts
 
 Décision : `Taskfile.yml` à la racine expose les commandes publiques et délègue aux Taskfiles inclus de `local/tasks/` et `gcp/tasks/`. La logique vit dans des scripts bash de `local/scripts/`, compatibles avec bash 3.2, sans heredoc, passés à shellcheck. Le Taskfile porte en tête l'inventaire des commandes qui créent, modifient ou suppriment un conteneur, un réseau ou un volume. Construction, chargement et application sont définis une fois et réutilisés par `task up` et `task reload`.
@@ -835,7 +846,7 @@ Mesures de l'essai. Premier `task up` sur un poste sans cluster, images du nœud
 
 Décision : l'ADR-011 tel quel, accepté par Lucas le 2026-11-21 avec ses réponses. `task down` supprime le cluster et `task app:down` le garde, noms provisoires que [PO] confirme en phase 5 ; le conteneur du miroir est retiré à chaque `task down`, son volume reste ; la purge passe par une commande explicite, `task mirror:purge`, et la rétention de zot n'entre qu'après un essai en `dryRun` et une relecture [SECU] ; un volume par projet. La liste des registres vit dans `local/mirror/registries`. La configuration zot et les `hosts.toml` en sont dérivés et versionnés ; S13 vérifie qu'ils restent d'accord, ce qui évite de générer du JSON à l'exécution sans outil dédié.
 
-Ouvert : les montages a et b pour plusieurs amonts, essayés à l'étape 12 avec ghcr.io, ou à l'étape 19 si le cache vient d'un autre registre que docker.io ; le temps de démarrage du miroir, mesuré par E17.
+Ouvert : T2 hors réseau du montage a pour plusieurs amonts (E10 standard, relevé du 2026-11-30 plus bas) ; le temps de démarrage du miroir, mesuré par E17. Le montage a est essayé avec ghcr.io depuis l'étape 12.
 
 ### Relevé du 2026-11-25 : miroir, registres du nœud et configuration de kind (étape 6)
 
@@ -937,6 +948,25 @@ Une anomalie, non expliquée. Au premier essai de E10, `task up` a échoué à l
 | `tests/bench/bench-010-offline.sh`, en-tête | 2026-11-26 | Méthode de coupure : `hosts.toml` au cul-de-sac, `_default`, zot au même cul-de-sac |
 | Essais sur le poste, 2026-11-26 | 2026-11-26 | `permission denied` sous `--user` sur `/var/lib/registry` ; volume sur `/home/nonroot` écrit ; 503 du miroir ; 84 s, 55 s, 98 s |
 
+### Relevé du 2026-11-30 : plusieurs amonts, ghcr.io (étape 12, T140 et T144)
+
+Fait par [OPS]. Code de zot au tag v2.1.23 (`pkg/extensions/sync/content.go`, `on_demand.go`), page `hosts.md` de containerd v2.3.4, essai sur kind (OrbStack, Docker 29.8.2, kind 0.33.0, nœud v1.36.4).
+
+Montage a de l'ADR-011, retenu : un seul zot, une entrée de `sync` par amont. docker.io reste à la racine du miroir, comme BENCH-010 l'a mesuré, et son entrée n'a pas de filtre. ghcr.io est rangé sous son propre espace : l'entrée a `content: [{"prefix": "**", "destination": "/ghcr.io"}]` et passe avant celle de docker.io, et `local/mirror/certs.d/ghcr.io/hosts.toml` donne au nœud `http://saas-b2b-mirror:5000/v2/ghcr.io` avec `override_path = true` et la capacité `pull` seule. `hosts.md` : `override_path` indique que « the host's API root endpoint is defined in the URL path », et son exemple écrit `/v2/upstream` dans l'adresse de l'hôte ; sans lui, containerd ajoute `/v2` par défaut. Le nœud demande donc `ghcr.io/fluxcd/...` au miroir sous ce nom, et zot connaît le dépôt local `ghcr.io/fluxcd/...`.
+
+Ce que le code et l'essai disent de zot. `GetContentByLocalRepo` cherche l'entrée dont `destination/prefix` correspond au nom local ; `getRepoSource` retire la destination et rend le nom amont (`fluxcd/source-controller`). `BaseOnDemand` parcourt ses services dans l'ordre du fichier. Journal de zot, premier `task up` standard : pour `envoyproxy/gateway`, l'entrée de ghcr.io répond « will not sync image, filtered out by content » (`remote: ghcr.io`), puis l'entrée de docker.io le synchronise ; pour `ghcr.io/fluxcd/helm-controller`, l'entrée de ghcr.io le synchronise (`remote image: ghcr.io/fluxcd/helm-controller@sha256:cc944eff…`, `local image: ghcr.io/fluxcd/helm-controller:…`). 105 lignes du journal nomment `ghcr.io/fluxcd`, et les quatre contrôleurs sont prêts. Pourquoi cet ordre : sans filtre, l'entrée de docker.io répond pour n'importe quel dépôt ; derrière celle de ghcr.io, elle ne voit jamais un nom `ghcr.io/...` que ghcr.io sait servir. Si ghcr.io ne le sert pas, la demande tombe sur Docker Hub sous un nom qui commence par `ghcr.io/` : ce qu'y répond Docker Hub n'a pas été essayé, et S13 ne peut pas le fermer sans filtre sur docker.io.
+
+Le montage b (un zot par amont) n'a pas été essayé : le montage a passe, plateforme de base et Flux compris, en ligne. T2 hors réseau (E10 standard) reste le critère de l'ADR-011 pour le retenir ; son résultat est consigné à l'étape 10, qui livre E10, puis ici.
+
+Volume du miroir après un `task up` standard à froid : 541,9 Mo, dont `ghcr.io/fluxcd/*` pour les quatre contrôleurs. Le miroir au repos pèse 53 à 61 Mio d'après `docker stats` (une instance, deux amonts).
+
+| Source | Lue le | Ce qu'on y prend |
+| --- | --- | --- |
+| <https://github.com/project-zot/zot/blob/v2.1.23/pkg/extensions/sync/content.go> | 2026-11-30 | `GetContentByLocalRepo`, `getRepoSource` : la destination et le préfixe d'une entrée, le nom amont |
+| <https://github.com/project-zot/zot/blob/v2.1.23/pkg/extensions/sync/on_demand.go> | 2026-11-30 | Les services sont essayés dans l'ordre du fichier |
+| <https://github.com/containerd/containerd/blob/v2.3.4/docs/hosts.md> | 2026-11-30 | `override_path`, `/v2` ajouté par défaut, paramètre `ns` |
+| Essai sur kind du 2026-11-30 | 2026-11-30 | Journal de zot : filtre de ghcr.io, synchronisation des quatre contrôleurs, volume de 541,9 Mo |
+
 ## RS-14. Flux dans le profil standard
 
 Décision de Lucas (2026-11-21) : Flux est livré dans le profil standard avec sa liaison suspendue (`spec.suspend`), et `task reload` reste seul maître des objets de l'application, jusqu'à ce que Lucas tranche ce que lit Flux sur le PC (ADR-010, question 1). `task up` installe Flux depuis son `install.yaml` vendoré, quatre contrôleurs, options de verrouillage de la condition 3 de l'ADR-010. Un seul acteur tient ainsi les objets de l'application, comme le demande la question 3 de l'ADR-010. S28 vérifie la suspension.
@@ -950,6 +980,51 @@ Conséquence sur E15. Une liaison suspendue ne réconcilie rien : E15 ne peut pa
 Reste ouvert, sans bloquer aucune étape : la question 1 de l'ADR-010.
 
 Alternatives : attendre la décision avant l'étape 12, écarté parce que D02 attendrait aussi ; un dépôt distant public, qui garde la dépendance au réseau contre l'ADR-011.
+
+### Relevé du 2026-11-30 : Flux 2.10.1, nombre de contrôleurs, droits (étape 12, T139 et T140)
+
+Fait par [OPS]. Sources : API des releases et des avis de `fluxcd/*`, `kubernetes-sigs/kustomize` et `GoogleContainerTools/kpt-config-sync` par `gh api`, les go.mod et Makefile lus au tag de chaque version citée, `docker buildx imagetools inspect` pour les condensats, la documentation de Flux, de Kubernetes et de Task, et un essai sur kind (OrbStack, Docker 29.8.2, kind 0.33.0, nœud v1.36.4).
+
+Décision de T139 (ADR-010, question 4) : quatre contrôleurs, `source-controller`, `kustomize-controller`, `helm-controller` et `notification-controller`. `install.yaml` en contient sept ; les trois autres, `image-reflector-controller`, `image-automation-controller` et `source-watcher`, servent à l'automatisation des images, que l'ADR-010 écarte, et à `ArtifactGenerator`, que rien n'emploie. Les retirer ôte trois pods et quatre CRD (les trois de `image.toolkit.fluxcd.io` et `artifactgenerators.source.extensions.fluxcd.io`) du serveur d'API, dont BENCH-004 et BENCH-007 ont mesuré le poids. `helm-controller` reste, bien qu'aucun `HelmRelease` ne soit livré, pour une raison de droits : le manifeste lie son compte de service à `cluster-admin` par `cluster-reconciler`, avec celui de `kustomize-controller`, et un contrôleur retiré laisserait un compte de service lié à `cluster-admin` que n'importe quel pod du namespace pourrait prendre. Réduire à deux contrôleurs (source et kustomize) n'a pas été essayé : les contrôleurs de Flux envoient leurs événements à `notification-controller` par `--events-addr`, qu'il faudrait alors retirer de leurs arguments, et les chiffres de R-04 et de BENCH-009 (les quatre contrôleurs par défaut, 133,5 Mio en médiane) ne vaudraient plus. Les trois contrôleurs écartés sont retirés par des `patches` de `local/flux/kustomization.yaml`, qui laissent `install.yaml` tel que publié ; la ClusterRoleBinding `crd-controller` n'y nomme plus que les quatre qui tournent, `cluster-reconciler` reste telle quelle (kustomize et helm).
+
+Version (T140). Flux 2.10.1, publiée le 2026-11-20 (API des releases de `fluxcd/flux2`, lue le 2026-11-30), a dix jours : elle passe le délai de 7 jours du principe VI, et c'est la version que T140 permet depuis le 2026-11-27. L'ADR-010 et BENCH-009 parlent de la 2.10.0 (publiée le 2026-10-26, SHA-256 `a8c838cc…7f28`, lu de nouveau le 2026-11-30 : le fichier de la release est celui du script de BENCH-009) ; la 2.10.1 est une version de correctif qui corrige le cache des identifiants entre contrôleurs, la lecture paresseuse du compte de décryptage de `kustomize-controller`, ORAS en 2.7.0 pour `source-controller` et deux cas de dépôts Git (notes de la release). SHA-256 de `install.yaml` de la 2.10.1 : `4db2fb9ce179622327d3a9a36a765bbfc0329fd50690e8d37da7dd0918b09392`, égal au condensat que l'API des releases donne pour l'asset, et à celui du fichier téléchargé par `gh release download`. Versions des contrôleurs de cette distribution : `source-controller` v1.10.2, `kustomize-controller` v1.10.2, `helm-controller` v1.7.2, `notification-controller` v1.10.1. Index lus le 2026-11-30 (linux/amd64 et linux/arm64 présents) :
+
+| Image | Condensat de l'index |
+| --- | --- |
+| `ghcr.io/fluxcd/source-controller:v1.10.2` | `sha256:1405a9e460833df9aff920664243c0df271f42be05e0bf38db31d2b7e9ebbaab` |
+| `ghcr.io/fluxcd/kustomize-controller:v1.10.2` | `sha256:e122808057ef0f6a3cb7fbd8e256b5a528d8a59f41d237f2d6664f54481c26d9` |
+| `ghcr.io/fluxcd/helm-controller:v1.7.2` | `sha256:cc944eff709767f9a4d22de6b52dfa330f872962465868ed7787320b056b84f8` |
+| `ghcr.io/fluxcd/notification-controller:v1.10.1` | `sha256:229b0685768aec0adf7f0d9536890c93bcffc06b17336e1c1fdd4372c4c27dca` |
+
+Avis de sécurité : aucun avis publié sur `flux2`, `source-controller`, `kustomize-controller`, `helm-controller` ni `notification-controller` depuis la 2.10.0. Le dernier de `flux2`, GHSA-mwcp-qpcg-fr7c (élevé, 2026-08-11, politique réseau `allow-webhooks` trop ouverte), est corrigé en 2.9.4 : le manifeste de la 2.10.1 limite bien `allow-webhooks` au port 9292. Ce port reste ouvert à tous les namespaces (ADR-010, conséquences) ; le projet ne livre aucun `Receiver`.
+
+Options de verrouillage (condition 3). Page « Multi-tenancy lockdown » de la documentation de Flux : `--no-cross-namespace-refs=true` pour `kustomize-controller`, `helm-controller` et `notification-controller` (la page nomme aussi trois contrôleurs que le projet n'installe pas), `--no-remote-bases=true` pour `kustomize-controller` seul, `--default-service-account=default` pour `kustomize-controller` et `helm-controller` (et `source-watcher` depuis la 2.10.0). Ajoutées par des patches JSON dans `local/flux/kustomization.yaml`, vérifiées sur le rendu par S10. `source-controller` n'en porte aucune.
+
+Kustomize embarqué (S09). `kustomize-controller` v1.10.2 : `go.mod` écrit « Pin kustomize to v5.8.1 » et remplace `sigs.k8s.io/kustomize/api` par la v0.21.1, celle de Kustomize v5.8.1. kubectl 1.36.6 (go.mod de Kubernetes au tag v1.36.6, `kustomize/v5 v5.8.1`) et le kubectl 1.37.1 du poste (`kubectl version --client`, « Kustomize Version: v5.8.1 ») embarquent la même, si bien que `kubectl kustomize` rend comme Flux, et S09 refuse un kubectl qui en embarque une autre. Config Sync 1.25.2 : `KUSTOMIZE_VERSION := v5.4.2-gke.11` du Makefile au tag v1.25.2, binaire que le script `scripts/install-kustomize.sh` télécharge depuis `gs://config-management-release/config-sync/kustomize/tag/...` ; la version de Go de son `go.mod`, `sigs.k8s.io/kustomize/api` v0.21.1, n'est pas ce que son contrôleur d'hydratation exécute. Le build « gke.11 » n'est pas publié sur GitHub : S09 le remplace par la release amont v5.4.2 (publiée le 2024-05-22, `kubernetes-sigs/kustomize`, SHA-256 de `checksums.txt` repris dans `tests/tools/SHA256SUMS`), et ce que les correctifs de Google changent n'est pas connu. Sur le dépôt de test, les trois rendus (`k8s/overlays/local`, `local/k8s/lite`, `local/k8s/standard`) sont identiques avec les deux versions.
+
+`Kustomization` suspendue sans objet source (RS-14, à vérifier). Essayée sur kind le 2026-11-30 : l'API admet la `Kustomization` (`sourceRef` est exigé, `kind` et `name`, mais l'objet n'a pas à exister, d'après la page de la ressource, qui ne dit rien de plus) ; `kustomize-controller` journalise « Reconciliation is suspended for this object » et le statut reste `observedGeneration: -1`, sans condition : elle est inerte. Le contrôleur lui pose le finalizer `finalizers.fluxcd.io`. Ce qu'il fait si le contrôleur disparaît avant l'objet n'a pas été essayé ; `task down` supprime le cluster entier et ne le rencontre pas. Le repli de RS-14 (contrôleurs seuls) n'est pas nécessaire.
+
+Interroger les droits d'un compte de service (E15). `kubectl auth can-i VERBE RESSOURCE[/NOM] --namespace NS --as system:serviceaccount:NS:NOM`, d'après la page « Authorization » de Kubernetes, section « Checking API access » (lue le 2026-11-30) : la commande passe par l'API d'autorisation et, avec `--as`, l'administrateur voit ce qu'un autre compte peut faire. Elle ne lit ni n'active rien : la liaison reste suspendue. Une règle `resourceNames` ne peut pas limiter un `create` de plus haut niveau (page « Using RBAC Authorization ») : le compte de la liaison reçoit donc `get`, `update` et `patch` sur le Namespace de l'application par son nom, jamais `create` ni `delete`. Essai de mutation du 2026-11-30 : un RoleBinding vers `edit` dans `kube-system` fait échouer E15 en 19 points.
+
+Montage du miroir (T144). Voir RS-13, relevé du 2026-11-30.
+
+Mesures de l'étape (poste de mesure, OrbStack, moteur à 11,73 Gio, 12015 Mio déclarés ; réseau du poste, non mesuré en débit). Premier `PROFILE=standard task up`, cluster et volume du miroir neufs (images du nœud, de zot et de base des constructions déjà dans le cache du moteur) : 240 s, dont plateforme 37 s, Flux 38 s, base 119 s ; volume du miroir 541,9 Mo. Second essai à froid dans les mêmes conditions : 175 s, dont Flux 54 s. Le critère de 900 s de R-04 (D02) n'est donc pas atteint par la durée sur ce poste, mais ces temps ne valent que pour ce poste et son débit, et le cache du moteur y avait déjà les images du nœud et de zot : le volume de 541,9 Mo, à 10 Mbit/s utiles, ferait 434 s de tirages à lui seul (calcul, non mesuré). Suite `PROFILE=standard task test:e2e` : 19 des 20 tests passent en 1 050 s ; E07 refuse de partir sur un arbre non propre (réécrit deux fichiers suivis), il se joue sur l'arbre validé.
+
+| Source | Lue le | Ce qu'on y prend |
+| --- | --- | --- |
+| <https://api.github.com/repos/fluxcd/flux2/releases/tags/v2.10.1> | 2026-11-30 | Publiée le 2026-11-20, composants, correctifs, condensat de `install.yaml` |
+| <https://github.com/fluxcd/flux2/releases/download/v2.10.1/install.yaml> | 2026-11-30 | Sept contrôleurs, `cluster-reconciler` lié à `cluster-admin`, NetworkPolicies, SHA-256 |
+| <https://github.com/fluxcd/kustomize-controller/blob/v1.10.2/go.mod> | 2026-11-30 | « Pin kustomize to v5.8.1 », `kustomize/api` v0.21.1 |
+| <https://github.com/GoogleContainerTools/kpt-config-sync/blob/v1.25.2/Makefile> | 2026-11-30 | `KUSTOMIZE_VERSION := v5.4.2-gke.11` |
+| <https://github.com/GoogleContainerTools/kpt-config-sync/blob/v1.25.2/scripts/install-kustomize.sh> | 2026-11-30 | Binaire téléchargé depuis `gs://config-management-release/` |
+| <https://github.com/kubernetes/kubernetes/blob/v1.36.6/go.mod> | 2026-11-30 | `kustomize/v5 v5.8.1` embarqué par kubectl |
+| <https://github.com/kubernetes-sigs/kustomize/releases/tag/kustomize%2Fv5.4.2> | 2026-11-30 | Release amont, `checksums.txt` |
+| <https://fluxcd.io/flux/installation/configuration/multitenancy/> | 2026-11-30 | Options de verrouillage et contrôleurs qui les portent |
+| <https://fluxcd.io/flux/components/kustomize/kustomizations/> | 2026-11-30 | Champs exigés, `spec.suspend`, `serviceAccountName` ; rien sur un `sourceRef` absent |
+| <https://kubernetes.io/docs/reference/access-authn-authz/authorization/> | 2026-11-30 | « Checking API access », `kubectl auth can-i --as system:serviceaccount:...` |
+| <https://kubernetes.io/docs/reference/access-authn-authz/rbac/> | 2026-11-30 | `resourceNames`, pas de `create` limité par nom ; RoleBinding vers un ClusterRole |
+| <https://taskfile.dev/docs/guide/conditional-execution> | 2026-11-30 | `if` sur une commande, condition évaluée comme une commande shell |
+| Essai sur kind du 2026-11-30 | 2026-11-30 | `Kustomization` suspendue sans source admise et inerte ; premier démarrage standard ; mutation d'E15 |
 
 ## RS-15. Keycloak et Mailpit
 

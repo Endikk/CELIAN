@@ -18,7 +18,7 @@
 #   on GitHub. The stand-in is the upstream release v5.4.2, the base of that
 #   build, installed by tests/tools/install.sh with its SHA-256. What the
 #   "-gke.11" patches change is not published: the gap is listed in the
-#   README (tasks.md, gap 177).
+#   README (tasks.md, gap 303).
 # The versions above are facts of two releases. When the vendored Flux or the
 # version of Config Sync in gcp/tofu/config_sync.tf moves, this control stops
 # and says which pin to read again, so that nobody bumps an engine and keeps
