@@ -99,7 +99,7 @@ offline_cut() {
   config="$E2E_ROOT/local/mirror/zot/config.json"
   # Written in place, not replaced: the zot container of the next task up mounts
   # this file, and one run on OrbStack saw zot fail to open a file that mv had
-  # replaced ("no such file or directory", tasks.md, gap 195).
+  # replaced ("no such file or directory", tasks.md, gap 226).
   sed 's|"https://[^"]*"|"'"$OFFLINE_DEAD_END"'"|' "$config" >"$config.new" && cat "$config.new" >"$config" && rm -f "$config.new"
   grep -q "\"$OFFLINE_DEAD_END\"" "$config" || return 1
   if grep -q 'index.docker.io' "$config"; then
@@ -275,7 +275,7 @@ mirror_logged_gets() {
 # registry of local/mirror/registries (library/postgres for the official
 # image), one per line, sorted. The namespaces of kind itself are left out:
 # kube-system and local-path-storage run images that the node image already
-# holds, which no pull brings through the mirror (tasks.md, gap 200).
+# holds, which no pull brings through the mirror (tasks.md, gap 231).
 image_repositories() {
   local registry rest image path
   kube_e2e get pods --all-namespaces --field-selector 'metadata.namespace!=kube-system,metadata.namespace!=local-path-storage' \
