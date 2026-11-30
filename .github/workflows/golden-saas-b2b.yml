@@ -150,6 +150,8 @@ jobs:
           echo "$RUNNER_TEMP/kind-tools" >> "$GITHUB_PATH"
 
       - name: Scan the images and write their SBOM (E27)
+        env:
+          SCAN_PROFILE: standard
         run: bash tests/scan/e27-pulled-images.sh --platform linux/amd64 --sbom-dir "$RUNNER_TEMP/sbom"
 
       - name: Keep the SBOM of the built images
@@ -191,6 +193,8 @@ jobs:
           echo "$RUNNER_TEMP/kind-tools" >> "$GITHUB_PATH"
 
       - name: Scan the images and write their SBOM (E27)
+        env:
+          SCAN_PROFILE: standard
         run: bash tests/scan/e27-pulled-images.sh --platform linux/arm64 --sbom-dir "$RUNNER_TEMP/sbom"
 
       - name: Keep the SBOM of the built images
@@ -277,7 +281,7 @@ jobs:
   # so on: no ruleset names it, e2e-lite below stands for all of them.
   # kind and kubectl come checked against their SHA-256 (ADR-004, condition
   # 5; research RS-18), Task from tests/tools/install.sh. The standard
-  # profile is refused until step 12, hence PROFILE=lite (tasks.md, gap 14).
+  # profile has its own parts and its own verdict, e2e-standard below (step 12).
   # Skipped when documentation alone changed (job changes).
   e2e-lite-part:
     name: e2e-lite-part (${{ matrix.part }})
@@ -336,6 +340,71 @@ jobs:
           CHANGES_RESULT: ${{ needs.changes.result }}
           CODE: ${{ needs.changes.outputs.code }}
           PARTS_RESULT: ${{ needs.e2e-lite-part.result }}
+        run: bash scripts/ci/e2e-verdict.sh "$CHANGES_RESULT" "$CODE" "$PARTS_RESULT"
+
+  # The same four parts on the standard profile (spec 001, step 12, T146):
+  # Flux with its four controllers and its suspended binding, E14 and E15 in
+  # part b, and every other test as on lite. One cluster per part, side by side,
+  # PROFILE=standard. The context of a part is "e2e-standard-part (a)" and so
+  # on, and e2e-standard below stands for all of them. The runner declares far
+  # more than the 2560 MiB that the profile asks for (P03). `task test:images`
+  # (T122) is not written yet: the scan of the standard inventory runs in
+  # scan-images (E27, SCAN_PROFILE=standard), and E25 and E26 wait for T120 to
+  # T122 (tasks.md, gap 310). Skipped when documentation alone changed.
+  e2e-standard-part:
+    name: e2e-standard-part (${{ matrix.part }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [a, b, c, d]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Task and conftest
+        working-directory: golden/saas-b2b
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/golden-tools"
+          echo "$RUNNER_TEMP/golden-tools" >> "$GITHUB_PATH"
+
+      # Before the kind and the kubectl of the runner on PATH.
+      - name: Install kind and kubectl
+        run: |
+          bash scripts/ci/install-kind-kubectl.sh "$RUNNER_TEMP/kind-tools"
+          echo "$RUNNER_TEMP/kind-tools" >> "$GITHUB_PATH"
+
+      - name: Run the tests on kind (standard profile)
+        working-directory: golden/saas-b2b
+        env:
+          PROFILE: standard
+          E2E_PART: ${{ matrix.part }}
+        run: task test:e2e
+
+  # The check that stands for the parts of the standard profile, as e2e-lite
+  # does for the lite ones: same verdict (scripts/ci/e2e-verdict.sh), same
+  # always(), so that a part that fails or is skipped never leaves it pending.
+  # Required by the ruleset of main from this PR on.
+  e2e-standard:
+    name: e2e-standard
+    needs: [changes, e2e-standard-part]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the parts
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          PARTS_RESULT: ${{ needs.e2e-standard-part.result }}
         run: bash scripts/ci/e2e-verdict.sh "$CHANGES_RESULT" "$CODE" "$PARTS_RESULT"
 
   # E16 (spec 001, T135; research RS-16): the gcp layer on a kind cluster of its

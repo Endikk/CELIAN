@@ -1,13 +1,13 @@
 name: e2e
 
-# The tests on kind of the lite profile, and the scan of the images that the
-# lite profile pulls (spec 001, tasks.md, gaps 26 and 40): what the project
+# The tests on kind of the lite and standard profiles, and the scan of the images that the
+# standard profile pulls and builds (spec 001, tasks.md, gaps 26 and 40): what the project
 # promises, played by the CI. Each job calls a task or a test script of this
 # project, so that the logic exists once.
 # kind, kubectl, Task, conftest and Trivy come from tests/tools/install.sh,
 # each checked against its SHA-256 in tests/tools/SHA256SUMS, with no
 # third-party action: the project needs nothing from CELIAN to run this.
-# Cost: e2e-lite creates a cluster from cold on every run, up to 45 minutes of
+# Cost: e2e-lite and e2e-standard each create a cluster from cold on every run, up to 45 minutes of
 # runner time. On a private repository that is billed minutes.
 # Principle X: no cloud credential, and no plan, apply or destroy; test S17
 # (tests/static/s17-workflows.sh) enforces both. Test S32
@@ -27,8 +27,7 @@ concurrency:
 
 jobs:
   # E19, E22, E24 and the parts of E03 and E08 that the steps deliver, then
-  # what the next steps add. The standard profile is refused until step 12,
-  # hence PROFILE=lite (tasks.md, gap 14). Same delay as the job of CELIAN.
+  # what the next steps add. Same delay as the job of CELIAN.
   e2e-lite:
     name: e2e-lite
     runs-on: ubuntu-latest
@@ -48,6 +47,29 @@ jobs:
       - name: Run the tests on kind (lite profile)
         env:
           PROFILE: lite
+        run: task test:e2e
+
+  # The same tests on the standard profile (spec 001, step 12, T146): Flux with
+  # its four controllers and its suspended binding, E14 and E15 on top. Same
+  # tools, same delay. The runner declares more than the 2560 MiB that the
+  # profile asks for (P03).
+  e2e-standard:
+    name: e2e-standard
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Task, kind and kubectl
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/tools" task kind kubectl
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      - name: Run the tests on kind (standard profile)
+        env:
+          PROFILE: standard
         run: task test:e2e
 
   # E27 on the images of the lite profile, without a cluster, pulled and built: first
@@ -74,7 +96,11 @@ jobs:
       # The scan builds the API and the front, scans them and the lock file of
       # the front, and writes their CycloneDX SBOM in the directory given. It
       # needs the engine of the runner, and the platform of the run: linux/amd64.
+      # The standard profile holds every image of lite and the four controllers
+      # of Flux (step 12): one scan covers both.
       - name: Scan the images and write their SBOM (E27)
+        env:
+          SCAN_PROFILE: standard
         run: bash tests/scan/e27-pulled-images.sh --platform linux/amd64 --sbom-dir "$RUNNER_TEMP/sbom"
 
       - name: Keep the SBOM

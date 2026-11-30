@@ -2,10 +2,13 @@
 # control: E27
 # carries: FR-020, FR-021, FR-022; spec 001, edge case of the unreachable database; ADR-011, condition 8
 #
-# The scan of the images of the lite profile, without a cluster (spec 001,
+# The scan of the images of a profile, without a cluster (spec 001,
 # first and second PR of step 18, T117): the pulled images, and the images
 # that the project builds, the API and the front. The file keeps the name of
-# the control, E27, which the plan gives to the scan of the inventory.
+# the control, E27, which the plan gives to the scan of the inventory. The
+# profile is SCAN_PROFILE, lite or standard, lite when it is unset: the jobs of
+# the CI scan the standard profile, which holds every image of lite and adds the
+# four controllers of Flux (step 12).
 # 1. with a database repository under .invalid, which resolves to no
 #    registry, the scan must fail and say that the database could not be
 #    downloaded; it must never pass (spec 001, edge case; research RS-22);
@@ -22,17 +25,26 @@
 # by the jobs scan-images and scan-images-arm64 of
 # .github/workflows/golden-saas-b2b.yml.
 #
-# Usage: tests/scan/e27-pulled-images.sh [--platform linux/amd64|linux/arm64] --sbom-dir <directory>
+# Usage: [SCAN_PROFILE=lite|standard] tests/scan/e27-pulled-images.sh
+#          [--platform linux/amd64|linux/arm64] --sbom-dir <directory>
 set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root"
 
 scan="tests/scan/scan-images.sh"
+profile="${SCAN_PROFILE:-lite}"
+case "$profile" in
+  lite | standard) ;;
+  *)
+    echo "E27: SCAN_PROFILE=$profile is not a profile: lite or standard." >&2
+    exit 1
+    ;;
+esac
 unreachable="registry.invalid/aquasec/trivy-db:2"
 pass_line="no blocking image carries a vulnerability at or above the threshold without a valid exception"
 
-if out="$(bash "$scan" --db-repository "$unreachable" "$@" lite 2>&1)"; then
+if out="$(bash "$scan" --db-repository "$unreachable" "$@" "$profile" 2>&1)"; then
   printf '%s\n' "$out" >&2
   echo "E27: the scan passed with the database repository $unreachable, which resolves nowhere: it must fail." >&2
   exit 1
@@ -45,4 +57,4 @@ if printf '%s\n' "$out" | grep -q -F "$pass_line" ||
 fi
 echo "E27: without a database, the scan fails and says so."
 
-bash "$scan" "$@" lite
+bash "$scan" "$@" "$profile"

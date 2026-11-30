@@ -48,7 +48,7 @@
 # a missing database stops the run before any build.
 #
 # Usage: tests/scan/scan-images.sh [--db-repository <repository>]
-#          [--platform linux/amd64|linux/arm64] --sbom-dir <directory> lite
+#          [--platform linux/amd64|linux/arm64] --sbom-dir <directory> lite|standard
 # --platform is the variant that this run is for, linux/amd64 by default. The
 # CI scans each of the two in a job of its own, the arm64 one on an arm64
 # runner, so that every build is native. --db-repository serves the E27 case
@@ -73,7 +73,7 @@ scan_tag="scan"
 trivy_timeout="10m"
 pass_line="no blocking image carries a vulnerability at or above the threshold without a valid exception"
 
-usage="usage: tests/scan/scan-images.sh [--db-repository <repository under .invalid>] [--platform linux/amd64|linux/arm64] --sbom-dir <directory> lite"
+usage="usage: tests/scan/scan-images.sh [--db-repository <repository under .invalid>] [--platform linux/amd64|linux/arm64] --sbom-dir <directory> lite|standard"
 
 fail() {
   printf 'E27: %s\n' "$1" >&2
