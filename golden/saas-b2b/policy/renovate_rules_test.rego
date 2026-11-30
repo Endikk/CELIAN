@@ -109,11 +109,11 @@ flux_expression := `# renovate: datasource=(?<datasource>docker) depName=(?<depN
 golden_local_manager := {
 	"customType": "regex",
 	"description": "Images of the local layer.",
-	"managerFilePatterns": ["/^local/kind/cluster\\.yaml$/", "/^local/tasks/.+\\.ya?ml$/", "/^local/data/.+\\.ya?ml$/", "/^local/platform/.+\\.ya?ml$/", "/^local/flux/kustomization\\.ya?ml$/"],
+	"managerFilePatterns": ["/^local/kind/cluster\\.yaml$/", "/^local/tasks/.+\\.ya?ml$/", "/^local/data/.+\\.ya?ml$/", "/^local/identity/.+\\.ya?ml$/", "/^local/platform/.+\\.ya?ml$/", "/^local/flux/kustomization\\.ya?ml$/"],
 	"matchStrings": [local_expression, flux_expression],
 }
 
-celian_local_manager := with_value(golden_local_manager, "managerFilePatterns", ["/^golden/saas-b2b/local/kind/cluster\\.yaml$/", "/^golden/saas-b2b/local/tasks/.+\\.ya?ml$/", "/^golden/saas-b2b/local/data/.+\\.ya?ml$/", "/^golden/saas-b2b/local/platform/.+\\.ya?ml$/", "/^golden/saas-b2b/local/flux/kustomization\\.ya?ml$/"])
+celian_local_manager := with_value(golden_local_manager, "managerFilePatterns", ["/^golden/saas-b2b/local/kind/cluster\\.yaml$/", "/^golden/saas-b2b/local/tasks/.+\\.ya?ml$/", "/^golden/saas-b2b/local/data/.+\\.ya?ml$/", "/^golden/saas-b2b/local/identity/.+\\.ya?ml$/", "/^golden/saas-b2b/local/platform/.+\\.ya?ml$/", "/^golden/saas-b2b/local/flux/kustomization\\.ya?ml$/"])
 
 config_for(package_rules, managers) := {
 	"extends": celian_presets,

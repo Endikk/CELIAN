@@ -12,7 +12,9 @@
 # - db-auth and db-superuser are of type kubernetes.io/basic-auth with the
 #   keys password and username and no other, cache-auth is Opaque with the
 #   key password alone (contracts/secrets.md; ADR-007, condition 5;
-#   ADR-015, condition 5), and the username of db-auth is app;
+#   ADR-015, condition 5), and the username of db-auth is app; in the
+#   standard profile idp-admin and idp-db are kept and typed like db-auth
+#   (ADR-013, condition 6), the profile being the one that task up announces;
 # - gateway-tls is kept like the others: the SHA-256 of its tls.crt and of
 #   its tls.key is the same after the second task up, so the certificate
 #   served by the gateway does not change from one start to the next
@@ -58,6 +60,7 @@ fingerprints() {
 }
 
 must_succeed up || e2e_finish
+adopt_profile
 before="$(fingerprints)"
 mark="e05-$(date +%s)"
 if ! db_query db-auth app "CREATE TABLE IF NOT EXISTS $PROBE_TABLE (mark text); INSERT INTO $PROBE_TABLE VALUES ('$mark')" >/dev/null; then
@@ -65,6 +68,7 @@ if ! db_query db-auth app "CREATE TABLE IF NOT EXISTS $PROBE_TABLE (mark text); 
 fi
 
 must_succeed up || e2e_finish
+adopt_profile
 after="$(fingerprints)"
 changed="$(printf '%s\n' "$before" | while read -r secret key sum; do
   printf '%s\n' "$after" | grep -qx "$secret $key $sum" || printf '%s.%s ' "$secret" "$key"

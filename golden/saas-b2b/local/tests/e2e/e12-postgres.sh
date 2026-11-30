@@ -47,6 +47,24 @@ role="$(db_query db-superuser postgres "SELECT rolcanlogin, rolsuper, rolcreated
 owner="$(db_query db-superuser postgres "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = 'app'")" || owner=""
 [ "$owner" = "$E2E_APP_USER" ] || fail "the database app belongs to \"$owner\", $E2E_APP_USER expected"
 
+# The role of Keycloak and its database, in the standard profile (ADR-013,
+# conditions 9 and 15): the role is no more a superuser than the one of the
+# application, owns a database of its own, and the user of the application
+# cannot open that database.
+adopt_profile
+if [ "$E2E_PROFILE" = standard ]; then
+  role="$(db_query db-superuser postgres "SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls FROM pg_roles WHERE rolname = '$E2E_IDP_DB_USER'")" || role=""
+  [ "$role" = "t|f|f|f|f|f" ] || fail "the role $E2E_IDP_DB_USER has the attributes \"$role\" (login|superuser|createdb|createrole|replication|bypassrls); t|f|f|f|f|f expected"
+  owner="$(db_query db-superuser postgres "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = 'keycloak'")" || owner=""
+  [ "$owner" = "$E2E_IDP_DB_USER" ] || fail "the database keycloak belongs to \"$owner\", $E2E_IDP_DB_USER expected"
+  if db_query db-auth keycloak "SELECT 1" >/dev/null 2>&1; then
+    fail "the user of db-auth opens the database keycloak: nobody but its owner may (ADR-013, condition 15)"
+  fi
+  if [ "$(db_query db-superuser postgres "SELECT count(*) FROM pg_roles WHERE rolsuper AND rolname NOT IN ('postgres')")" != 0 ]; then
+    fail "a role other than the superuser of db-superuser is a superuser"
+  fi
+fi
+
 # The major against platform.yaml.
 major="$(awk -F'"' '$1 ~ /^postgres_major:/ { print $2; exit }' "$E2E_ROOT/platform.yaml")"
 version="$(db_query db-auth app "SHOW server_version_num")" || version=""

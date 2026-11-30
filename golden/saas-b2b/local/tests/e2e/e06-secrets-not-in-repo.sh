@@ -15,6 +15,9 @@ set -uo pipefail
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib/e2e.sh"
 
 must_succeed up || e2e_finish
+# In the standard profile the passwords of idp-admin and idp-db are searched
+# too (ADR-013, condition 6).
+adopt_profile
 
 values=""
 for secret in $E2E_PASSWORD_SECRETS; do
