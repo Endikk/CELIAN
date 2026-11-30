@@ -9,9 +9,13 @@
 # What to write after the first apply, from the outputs of OpenTofu
 # (research RS-16):
 # - DATABASE_HOST: `tofu output -raw database_private_ip`;
-# - CACHE_HOST: the address of the endpoint of Memorystore, with the second
-#   pull request of step 20 (tasks.md, gap 87 of main).
-# They stay under .invalid until then, a name that never resolves: the API
+# - CACHE_HOST: `tofu output -raw cache_host`, the primary endpoint of
+#   Memorystore;
+# - CACHE_PORT: `tofu output -raw cache_port`. 6379 is the port that Google
+#   gives to clients (page on the networking of Memorystore for Valkey, read
+#   on 2026-11-30); the output is read at the first apply and the value is
+#   copied only if it differs (tasks.md, gap 601).
+# The hosts stay under .invalid until then, a name that never resolves: the API
 # does not start with a placeholder, and does not talk to a wrong server.
 #
 # TLS: VerifyCA for the database, with the CA of the instance alone, which
@@ -20,9 +24,10 @@
 # instance has no host name to verify, and the page of Google says that a
 # per-instance CA makes the check of the CA enough. Require is refused, it
 # encrypts without checking the server (decision of the DSI, 2026-11-26). The
-# cache takes VerifyCA as well, its mode written by the instance (research
-# RS-11, ADR-015 condition 7); the choice stays open to step 20 (tasks.md,
-# gap 201).
+# cache takes VerifyCA as well: it is the mode that the CA of the instance
+# alone lets a client check (research RS-11, ADR-015 condition 7; tasks.md,
+# gaps 201 and 603). Disable and every value but VerifyCA and VerifyFull are
+# refused by S31 for the cache, the instance having TLS from its creation.
 #
 # CACHE_TLS_CA_FILE is where the common Deployment of the API mounts app-ca
 # (tasks.md, gap 197).

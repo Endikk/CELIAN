@@ -1,5 +1,5 @@
 # S31: the values of the gcp layer that the user writes after the first apply,
-# and the producer of db-auth (spec 001, plan, matrix S31; contracts/layers.md,
+# and the producers of db-auth and cache-auth (spec 001, plan, matrix S31; contracts/layers.md,
 # "app-config"; contracts/secrets.md; ADR-007, conditions 2 and 5; ADR-012;
 # ADR-015, condition 7; research RS-16 and RS-12; tasks.md, gaps 95 and 128).
 #
@@ -28,14 +28,19 @@
 # - app-ca: one ConfigMap with the bundles of the two CAs, public by nature.
 #   Each value is empty (placeholder) or one to four PEM certificates that
 #   parse, each a CA. A private key inside is refused.
-# - SecretProviderClass and SecretSync of db-auth: the producer of the
-#   Secret on gcp (ADR-007): same name and same keys as on local, read from
-#   the two secrets of Secret Manager that OpenTofu writes, at a version
-#   written as a number. The project is a placeholder until the apply.
-#   secretObject.type is Opaque: the page of Google names Opaque, tls and
-#   docker-registry and does not say that kubernetes.io/basic-auth, the type
-#   of db-auth on local, is accepted (read on 2026-11-26); the test of
-#   ADR-007, condition 3, on GKE settles it.
+# - SecretProviderClass and SecretSync of db-auth and of cache-auth: the
+#   producers of the Secrets on gcp (ADR-007; ADR-015, condition 18): same
+#   name and same keys as on local (username and password for db-auth,
+#   password alone for cache-auth), read from the secrets of Secret Manager
+#   that OpenTofu declares, one for each key, at a version written as a
+#   number. The project is a placeholder until the apply, and it is one
+#   project for both classes. secretObject.type is Opaque: the page of Google
+#   names Opaque, tls and docker-registry and does not say that
+#   kubernetes.io/basic-auth, the type of db-auth on local, is accepted (read
+#   on 2026-11-26); the test of ADR-007, condition 3, on GKE settles it.
+#   cache-auth is Opaque on local too. The secret of cache-auth holds no
+#   version until the token resource of the provider is published (tasks.md,
+#   gap 600): the Secret is not created, and the pods that mount it wait.
 #
 # Input: the render of gcp/k8s/prod given to `conftest test --combine`, one
 # entry per YAML document with its `path` and parsed `contents`
@@ -260,32 +265,54 @@ deny contains msg if {
 	msg := sprintf("%s: %s, app-ca %s holds an expired certificate (subject %v, not after %v)", [label, path, key, cert.Subject.CommonName, cert.NotAfter])
 }
 
-# --- db-auth ------------------------------------------------------------------
+# --- db-auth and cache-auth ---------------------------------------------------
 
-provider_classes := named("SecretProviderClass", "db-auth")
+# The Secrets that gcp produces, each by a SecretProviderClass and a SecretSync
+# of its own name, and the keys of each (contracts/secrets.md). The two read
+# the secrets of Secret Manager that gcp/tofu/ declares, one secret for each
+# key, named <name>-<secret>-<key>.
+auth_keys := {
+	"db-auth": {"username", "password"},
+	"cache-auth": {"password"},
+}
 
-secret_syncs := named("SecretSync", "db-auth")
+provider_classes(name) := named("SecretProviderClass", name)
 
-secret_pattern := `^projects/(PROJECT_ID|[a-z][a-z0-9-]{4,28}[a-z0-9])/secrets/[a-z][a-z0-9-]*-db-auth-(username|password)/versions/[0-9]+$`
+secret_syncs(name) := named("SecretSync", name)
+
+all_secret_syncs := {[path, sync] |
+	some name, _ in auth_keys
+	some [path, sync] in secret_syncs(name)
+}
+
+# <name>-<key> of a secret of Secret Manager: the version is a number.
+secret_pattern(name) := sprintf(
+	`^projects/(PROJECT_ID|[a-z][a-z0-9-]{4,28}[a-z0-9])/secrets/[a-z][a-z0-9-]*-%s-(%s)/versions/[0-9]+$`,
+	[name, concat("|", sort(auth_keys[name]))],
+)
 
 deny contains msg if {
-	count(provider_classes) != 1
-	msg := sprintf("%s: %d SecretProviderClass db-auth in the render, one expected (ADR-007)", [label, count(provider_classes)])
+	some name, _ in auth_keys
+	count(provider_classes(name)) != 1
+	msg := sprintf("%s: %d SecretProviderClass %s in the render, one expected (ADR-007)", [label, count(provider_classes(name)), name])
 }
 
 deny contains msg if {
-	count(secret_syncs) != 1
-	msg := sprintf("%s: %d SecretSync db-auth in the render, one expected: it produces the Secret db-auth (contracts/secrets.md)", [label, count(secret_syncs)])
+	some name, _ in auth_keys
+	count(secret_syncs(name)) != 1
+	msg := sprintf("%s: %d SecretSync %s in the render, one expected: it produces the Secret %s (contracts/secrets.md)", [label, count(secret_syncs(name)), name, name])
 }
 
 deny contains msg if {
-	some [path, spc] in provider_classes
+	some name, _ in auth_keys
+	some [path, spc] in provider_classes(name)
 	not spc.apiVersion == "secrets-store.csi.x-k8s.io/v1"
 	msg := sprintf("%s: %s, %s has apiVersion %v, secrets-store.csi.x-k8s.io/v1 expected", [label, path, describe(spc), object.get(spc, "apiVersion", "unset")])
 }
 
 deny contains msg if {
-	some [path, spc] in provider_classes
+	some name, _ in auth_keys
+	some [path, spc] in provider_classes(name)
 	not spc.spec.provider == "gke"
 	msg := sprintf("%s: %s, %s has provider %v, gke expected", [label, path, describe(spc), object.get(object.get(spc, "spec", {}), "provider", "unset")])
 }
@@ -293,63 +320,85 @@ deny contains msg if {
 spc_entries(spc) := yaml.unmarshal(spc.spec.parameters.secrets)
 
 deny contains msg if {
-	some [path, spc] in provider_classes
+	some name, _ in auth_keys
+	some [path, spc] in provider_classes(name)
 	not spc_entries(spc)
 	msg := sprintf("%s: %s, %s has no parseable spec.parameters.secrets", [label, path, describe(spc)])
 }
 
 deny contains msg if {
-	some [path, spc] in provider_classes
+	some name, keys in auth_keys
+	some [path, spc] in provider_classes(name)
 	entries := spc_entries(spc)
 	paths := {e.path | some e in entries}
-	paths != {"username", "password"}
-	msg := sprintf("%s: %s, %s reads the paths %v, {\"password\", \"username\"} expected: the two keys of db-auth", [label, path, describe(spc), paths])
+	paths != keys
+	msg := sprintf("%s: %s, %s reads the paths %v, %v expected: the keys of %s", [label, path, describe(spc), sort(paths), sort(keys), name])
 }
 
 deny contains msg if {
-	some [path, spc] in provider_classes
+	some name, _ in auth_keys
+	some [path, spc] in provider_classes(name)
 	some entry in spc_entries(spc)
-	not regex.match(secret_pattern, entry.resourceName)
-	msg := sprintf("%s: %s, %s has the resourceName %q: projects/<project>/secrets/<name>-db-auth-<username|password>/versions/<number>", [label, path, describe(spc), entry.resourceName])
+	not regex.match(secret_pattern(name), entry.resourceName)
+	msg := sprintf("%s: %s, %s has the resourceName %q: projects/<project>/secrets/<name>-%s-<key>/versions/<number>", [label, path, describe(spc), entry.resourceName, name])
 }
 
 deny contains msg if {
-	some [path, spc] in provider_classes
+	some name, _ in auth_keys
+	some [path, spc] in provider_classes(name)
 	some entry in spc_entries(spc)
-	regex.match(secret_pattern, entry.resourceName)
-	not regex.match(sprintf("-db-auth-%s/versions/[0-9]+$", [entry.path]), entry.resourceName)
+	regex.match(secret_pattern(name), entry.resourceName)
+	not regex.match(sprintf("-%s-%s/versions/[0-9]+$", [name, entry.path]), entry.resourceName)
 	msg := sprintf("%s: %s, %s reads %q into the path %v: each path takes the secret of its own key", [label, path, describe(spc), entry.resourceName, entry.path])
 }
 
+# The secrets of Secret Manager of the two Secrets live in one project, the
+# variable project_id of the root: a project written in one class and left as
+# a placeholder, or changed, in the other would split their producers.
+projects contains project if {
+	some name, _ in auth_keys
+	some [_, spc] in provider_classes(name)
+	some entry in spc_entries(spc)
+	project := split(entry.resourceName, "/")[1]
+}
+
 deny contains msg if {
-	some [path, spc] in provider_classes
+	count(projects) > 1
+	msg := sprintf("%s: the SecretProviderClasses read secrets of %v, one project expected: the variable project_id of gcp/tofu/ holds all of them", [label, sort(projects)])
+}
+
+deny contains msg if {
+	some name, _ in auth_keys
+	some [path, spc] in provider_classes(name)
 	not spc.metadata.namespace in app_namespaces
 	msg := sprintf("%s: %s, %s is not in the namespace of the application %v", [label, path, describe(spc), app_namespaces])
 }
 
 deny contains msg if {
-	some [path, sync] in secret_syncs
+	some [path, sync] in all_secret_syncs
 	not sync.apiVersion == "secret-sync.gke.io/v1"
 	msg := sprintf("%s: %s, %s has apiVersion %v, secret-sync.gke.io/v1 expected", [label, path, describe(sync), object.get(sync, "apiVersion", "unset")])
 }
 
 deny contains msg if {
-	some [path, sync] in secret_syncs
+	some [path, sync] in all_secret_syncs
 	not sync.metadata.namespace in app_namespaces
 	msg := sprintf("%s: %s, %s is not in the namespace of the application %v: it must sit with its SecretProviderClass", [label, path, describe(sync), app_namespaces])
 }
 
 deny contains msg if {
-	some [path, sync] in secret_syncs
-	some [_, spc] in provider_classes
+	some name, _ in auth_keys
+	some [path, sync] in secret_syncs(name)
+	some [_, spc] in provider_classes(name)
 	sync.metadata.namespace != spc.metadata.namespace
 	msg := sprintf("%s: %s, %s is not in the namespace of its SecretProviderClass (page of Google: \"It must be the same namespace as the SecretProviderClass\")", [label, path, describe(sync)])
 }
 
 deny contains msg if {
-	some [path, sync] in secret_syncs
-	not sync.spec.secretProviderClassName == "db-auth"
-	msg := sprintf("%s: %s, %s reads the class %v, db-auth expected", [label, path, describe(sync), object.get(object.get(sync, "spec", {}), "secretProviderClassName", "unset")])
+	some name, _ in auth_keys
+	some [path, sync] in secret_syncs(name)
+	not sync.spec.secretProviderClassName == name
+	msg := sprintf("%s: %s, %s reads the class %v, %s expected", [label, path, describe(sync), object.get(object.get(sync, "spec", {}), "secretProviderClassName", "unset"), name])
 }
 
 service_accounts contains name if {
@@ -359,14 +408,14 @@ service_accounts contains name if {
 }
 
 deny contains msg if {
-	some [path, sync] in secret_syncs
+	some [path, sync] in all_secret_syncs
 	not sync.spec.serviceAccountName in service_accounts
 	msg := sprintf("%s: %s, %s uses the service account %v, which is not in the render (ADR-007, condition 2: the secrets are read by one account)", [label, path, describe(sync), object.get(object.get(sync, "spec", {}), "serviceAccountName", "unset")])
 }
 
 # The accounts that a SecretSync acts as, and the pod specs of the render.
 sync_accounts contains name if {
-	some [_, sync] in secret_syncs
+	some [_, sync] in all_secret_syncs
 	name := sync.spec.serviceAccountName
 }
 
@@ -401,14 +450,15 @@ deny contains msg if {
 }
 
 deny contains msg if {
-	some [path, sync] in secret_syncs
+	some [path, sync] in all_secret_syncs
 	not sync.spec.secretObject.type == "Opaque"
 	msg := sprintf("%s: %s, %s has secretObject.type %v, Opaque expected until the test of ADR-007 (condition 3) shows another type accepted", [label, path, describe(sync), object.get(object.get(object.get(sync, "spec", {}), "secretObject", {}), "type", "unset")])
 }
 
 deny contains msg if {
-	some [path, sync] in secret_syncs
+	some name, keys in auth_keys
+	some [path, sync] in secret_syncs(name)
 	pairs := {[d.sourcePath, d.targetKey] | some d in sync.spec.secretObject.data}
-	pairs != {["username", "username"], ["password", "password"]}
-	msg := sprintf("%s: %s, %s maps %v: the Secret takes the keys username and password, read from the paths of the same name (contracts/secrets.md)", [label, path, describe(sync), pairs])
+	pairs != {[k, k] | some k in keys}
+	msg := sprintf("%s: %s, %s maps %v: the Secret takes the keys %v, read from the paths of the same name (contracts/secrets.md)", [label, path, describe(sync), sort(pairs), sort(keys)])
 }

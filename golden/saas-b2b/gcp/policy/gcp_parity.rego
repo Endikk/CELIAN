@@ -22,10 +22,17 @@
 # 4. Every Secret and ConfigMap that a pod template of the common layer reads
 #    is produced by the gcp layer, with the keys it reads: a Secret by a
 #    SecretSync (contracts/secrets.md), a ConfigMap by an object of the
-#    layer. Two Secrets have a producer to come, listed in pending_secrets
-#    with the reason: they raise a warning, not a failure, and the day their
-#    producer is written the entry goes. db-superuser has none on gcp and the
-#    application never reads it (ADR-012).
+#    layer. A Secret with a producer to come is listed in pending_secrets
+#    with the reason: it raises a warning, not a failure, and the day its
+#    producer is written the entry goes (gateway-tls is the one left).
+#    db-superuser has none on gcp and the application never reads it
+#    (ADR-012).
+# 7. The Secrets of the contract, db-auth and cache-auth (contracts/secrets.md),
+#    keep their name, their keys and their reading on both targets: the
+#    SecretSync of gcp writes exactly the keys of the contract (username and
+#    password, and password alone), and the common layer, which both renders
+#    hold identically (rule 1), reads each of them by a mounted file and never
+#    by an environment variable.
 #
 # Rule 4 reads the Deployments when step 9 brings them: until then the common
 # layer has no pod template and the rule has nothing to read.
@@ -36,8 +43,10 @@ label := "S07 (FR-010; ADR-005, condition 5; ADR-007, condition 5)"
 gcp_class := "gke-l7-global-external-managed"
 
 # Secrets read by the application whose producer on gcp is not written yet.
+# cache-auth left this list with the second PR of step 20: its SecretSync is in
+# the component, and the token that fills its secret comes later (tasks.md,
+# gap 600), which keeps the pods waiting instead of failing open.
 pending_secrets := {
-	"cache-auth": "its producer is the second PR of step 20: the token of Memorystore, by Secret Manager and the sync of GKE (ADR-015, condition 18)",
 	"gateway-tls": "its producer comes with the HTTPS listener of the Gateway (research RS-16, \"gateway-tls sur gcp\")",
 }
 
@@ -321,4 +330,51 @@ warn contains msg if {
 	ref.kind == "Secret"
 	reason := pending_secrets[ref.name]
 	msg := sprintf("%s: the Secret %v has no producer on gcp yet: %s", [label, ref.name, reason])
+}
+
+# 7. The Secrets of the contract.
+contract_keys := {
+	"db-auth": {"username", "password"},
+	"cache-auth": {"password"},
+}
+
+deny contains msg if {
+	some name, keys in contract_keys
+	secret_produced(name)
+	written := secret_keys(name)
+	written != keys
+	msg := sprintf("%s: the SecretSync %s writes the keys %v, %v expected: the Secret has the same keys on both targets (contracts/secrets.md)", [label, name, sort(written), sort(keys)])
+}
+
+# Read by an environment variable: secretKeyRef, or secretRef of envFrom.
+env_reads contains name if {
+	some spec in specs
+	walk(spec, [_, node])
+	name := node.secretKeyRef.name
+}
+
+env_reads contains name if {
+	some spec in specs
+	walk(spec, [_, node])
+	name := node.secretRef.name
+}
+
+deny contains msg if {
+	some name in env_reads
+	name in object.keys(contract_keys)
+	msg := sprintf("%s: a pod of the common layer reads the Secret %v by an environment variable: the contract reads its Secrets by mounted files, on both targets (contracts/secrets.md)", [label, name])
+}
+
+# Read by a mounted file: a volume of the pod that names the Secret.
+file_reads contains name if {
+	some spec in specs
+	some volume in object.get(spec, "volumes", [])
+	name := volume.secret.secretName
+}
+
+deny contains msg if {
+	count(specs) > 0
+	some name in object.keys(contract_keys)
+	not name in file_reads
+	msg := sprintf("%s: no pod of the common layer reads the Secret %v by a mounted file: the application reads it under /run/secrets/%v on both targets (contracts/secrets.md)", [label, name, name])
 }

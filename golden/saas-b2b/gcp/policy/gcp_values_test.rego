@@ -179,7 +179,7 @@ test_s31_accepts_the_placeholders if {
 }
 
 test_s31_accepts_the_applied_values if {
-	accepted([namespace, service_account, applied_config_map, applied_ca_map, provider_class, secret_sync])
+	accepted([namespace, service_account, applied_config_map, applied_ca_map, provider_class, secret_sync, cache_provider_class, cache_secret_sync])
 }
 
 test_s31_accepts_verify_full if {
@@ -517,9 +517,9 @@ test_s31_rejects_a_swapped_path if {
 	denied_with(patched(provider_class, [{"op": "replace", "path": "/spec/parameters/secrets", "value": bad}]), "each path takes the secret of its own key")
 }
 
-test_s31_accepts_a_real_project_id if {
+test_s31_rejects_a_real_project_in_one_class_only if {
 	good := replace(secrets_block, "PROJECT_ID", "my-demo-project-1")
-	accepted(patched(provider_class, [{"op": "replace", "path": "/spec/parameters/secrets", "value": good}]))
+	denied_with(patched(provider_class, [{"op": "replace", "path": "/spec/parameters/secrets", "value": good}]), "one project expected")
 }
 
 test_s31_rejects_a_provider_class_in_another_namespace if {
@@ -569,7 +569,8 @@ test_s31_rejects_a_missing_cache_secret_sync if {
 }
 
 test_s31_rejects_a_second_cache_secret_sync if {
-	denied_with(array.concat(valid_objects, [cache_secret_sync]), "2 SecretSync cache-auth")
+	second := json.patch(cache_secret_sync, [{"op": "replace", "path": "/metadata/namespace", "value": "other"}])
+	denied_with(array.concat(valid_objects, [second]), "2 SecretSync cache-auth")
 }
 
 test_s31_rejects_another_cache_provider if {
