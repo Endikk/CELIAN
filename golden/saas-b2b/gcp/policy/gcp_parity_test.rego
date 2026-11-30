@@ -33,10 +33,11 @@ deployment := {
 			"name": "api",
 			"image": "x",
 			"envFrom": [{"configMapRef": {"name": "app-config"}}],
-			"env": [{"name": "TOKEN", "valueFrom": {"secretKeyRef": {"name": "db-auth", "key": "username"}}}],
+			"env": [{"name": "LOG_LEVEL", "value": "Information"}],
 		}],
 		"volumes": [
 			{"name": "db-auth", "secret": {"secretName": "db-auth"}},
+			{"name": "cache-auth", "secret": {"secretName": "cache-auth"}},
 			{"name": "ca", "configMap": {"name": "app-ca", "optional": true}},
 		],
 	}}},
@@ -69,11 +70,24 @@ secret_sync := {
 	},
 }
 
+cache_secret_sync := {
+	"apiVersion": "secret-sync.gke.io/v1",
+	"kind": "SecretSync",
+	"metadata": {"name": "cache-auth", "namespace": "saas-b2b"},
+	"spec": {
+		"serviceAccountName": "secret-sync",
+		"secretProviderClassName": "cache-auth",
+		"secretObject": {"type": "Opaque", "data": [
+			{"sourcePath": "password", "targetKey": "password"},
+		]},
+	},
+}
+
 common_objects := [namespace, gateway, route, deployment]
 
 gcp_gateway := json.patch(gateway, [{"op": "replace", "path": "/spec/gatewayClassName", "value": "gke-l7-global-external-managed"}])
 
-layer_objects := [app_config, service_account, secret_sync]
+layer_objects := [app_config, service_account, secret_sync, cache_secret_sync]
 
 gcp_objects := array.concat([namespace, gcp_gateway, route, deployment], layer_objects)
 
@@ -253,7 +267,7 @@ test_s07_rejects_a_secret_without_a_producer if {
 }
 
 test_s07_rejects_a_key_that_gcp_does_not_write if {
-	bad := json.patch(deployment, [{"op": "replace", "path": "/spec/template/spec/containers/0/env/0/valueFrom/secretKeyRef/key", "value": "token"}])
+	bad := json.patch(deployment, [{"op": "add", "path": "/spec/template/spec/containers/0/env/-", "value": {"name": "T", "valueFrom": {"secretKeyRef": {"name": "db-auth", "key": "token"}}}}])
 	objs := array.concat([bad], [o | some o in gcp_objects; o != deployment])
 	denied_with(render([namespace, gateway, route, bad], objs, layer_objects), "the key token of the Secret db-auth")
 }
@@ -291,13 +305,93 @@ test_s07_accepts_an_optional_reference_without_a_producer if {
 }
 
 test_s07_warns_and_accepts_a_pending_secret if {
-	pending := {"name": "x", "secret": {"secretName": "cache-auth"}}
+	pending := {"name": "x", "secret": {"secretName": "gateway-tls"}}
 	ok := json.patch(deployment, [{"op": "add", "path": "/spec/template/spec/volumes/-", "value": pending}])
 	objs := array.concat([ok], [o | some o in gcp_objects; o != deployment])
 	files := render([namespace, gateway, route, ok], objs, layer_objects)
 	accepted(files)
 	some msg in warn with input as files
-	contains(msg, "the Secret cache-auth has no producer on gcp yet")
+	contains(msg, "the Secret gateway-tls has no producer on gcp yet")
+}
+
+# --- cache-auth: the second PR of step 20 -------------------------------------
+
+without_cache_sync(objs) := [o | some o in objs; o != cache_secret_sync]
+
+# cache-auth is not pending any more: its producer is written, so a render
+# without it fails instead of warning.
+test_s07_rejects_cache_auth_without_its_producer if {
+	files := render(common_objects, without_cache_sync(gcp_objects), without_cache_sync(layer_objects))
+	denied_with(files, "the Secret cache-auth, and the gcp layer has no SecretSync that produces it")
+}
+
+test_s07_does_not_warn_about_cache_auth if {
+	msgs := warn with input as valid
+	not some_message_names(msgs, "cache-auth")
+}
+
+some_message_names(msgs, fragment) if {
+	some msg in msgs
+	contains(msg, fragment)
+}
+
+test_s07_accepts_cache_auth_read_by_file_with_its_key if {
+	vol := {"name": "x", "secret": {"secretName": "cache-auth", "items": [{"key": "password", "path": "password"}]}}
+	ok := json.patch(deployment, [{"op": "add", "path": "/spec/template/spec/volumes/-", "value": vol}])
+	objs := array.concat([ok], [o | some o in gcp_objects; o != deployment])
+	accepted(render([namespace, gateway, route, ok], objs, layer_objects))
+}
+
+test_s07_rejects_a_cache_auth_key_that_gcp_does_not_write if {
+	vol := {"name": "x", "secret": {"secretName": "cache-auth", "items": [{"key": "token", "path": "token"}]}}
+	bad := json.patch(deployment, [{"op": "add", "path": "/spec/template/spec/volumes/-", "value": vol}])
+	objs := array.concat([bad], [o | some o in gcp_objects; o != deployment])
+	denied_with(render([namespace, gateway, route, bad], objs, layer_objects), "the key token of the Secret cache-auth")
+}
+
+test_s07_rejects_a_cache_auth_sync_that_writes_a_second_key if {
+	extra := {"sourcePath": "username", "targetKey": "username"}
+	bad := json.patch(cache_secret_sync, [{"op": "add", "path": "/spec/secretObject/data/-", "value": extra}])
+	objs := array.concat([bad], without_cache_sync(gcp_objects))
+	lobjs := array.concat([bad], without_cache_sync(layer_objects))
+	denied_with(render(common_objects, objs, lobjs), "SecretSync cache-auth writes the keys")
+}
+
+test_s07_rejects_a_cache_auth_sync_that_renames_the_key if {
+	bad := json.patch(cache_secret_sync, [{"op": "replace", "path": "/spec/secretObject/data/0/targetKey", "value": "token"}])
+	objs := array.concat([bad], without_cache_sync(gcp_objects))
+	lobjs := array.concat([bad], without_cache_sync(layer_objects))
+	denied_with(render(common_objects, objs, lobjs), "SecretSync cache-auth writes the keys")
+}
+
+test_s07_rejects_a_db_auth_sync_that_drops_a_key if {
+	bad := json.patch(secret_sync, [{"op": "remove", "path": "/spec/secretObject/data/0"}])
+	objs := array.concat([bad], [o | some o in gcp_objects; o != secret_sync])
+	lobjs := array.concat([bad], [o | some o in layer_objects; o != secret_sync])
+	denied_with(render(common_objects, objs, lobjs), "SecretSync db-auth writes the keys")
+}
+
+# Reading by file, on both targets: the common layer is the same in the two
+# renders, so a pod that reads a Secret of the contract by an environment
+# variable breaks the contract on gcp as on local (contracts/secrets.md).
+test_s07_rejects_cache_auth_read_by_an_environment_variable if {
+	env := {"name": "CACHE_PASSWORD", "valueFrom": {"secretKeyRef": {"name": "cache-auth", "key": "password"}}}
+	bad := json.patch(deployment, [{"op": "add", "path": "/spec/template/spec/containers/0/env/-", "value": env}])
+	objs := array.concat([bad], [o | some o in gcp_objects; o != deployment])
+	denied_with(render([namespace, gateway, route, bad], objs, layer_objects), "reads the Secret cache-auth by an environment variable")
+}
+
+test_s07_rejects_db_auth_read_by_env_from if {
+	bad := json.patch(deployment, [{"op": "add", "path": "/spec/template/spec/containers/0/envFrom/-", "value": {"secretRef": {"name": "db-auth"}}}])
+	objs := array.concat([bad], [o | some o in gcp_objects; o != deployment])
+	denied_with(render([namespace, gateway, route, bad], objs, layer_objects), "reads the Secret db-auth by an environment variable")
+}
+
+test_s07_rejects_cache_auth_that_the_api_does_not_mount_as_a_file if {
+	# No volume at all: the Secret is read by nothing, so the contract is not held.
+	bad := json.patch(deployment, [{"op": "remove", "path": "/spec/template/spec/volumes/1"}])
+	objs := array.concat([bad], [o | some o in gcp_objects; o != deployment])
+	denied_with(render([namespace, gateway, route, bad], objs, layer_objects), "no pod of the common layer reads the Secret cache-auth by a mounted file")
 }
 
 test_s07_reads_the_certificate_of_a_listener if {

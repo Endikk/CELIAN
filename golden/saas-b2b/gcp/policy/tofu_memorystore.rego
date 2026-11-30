@@ -343,3 +343,119 @@ deny contains msg if {
 	not token_use_allowed(block, path)
 	msg := sprintf("%s: %s: %s reads the token; only secret_data_wo of a google_secret_manager_secret_version may", [label("ADR-015, condition 18"), where(block), concat(".", [sprintf("%v", [p]) | some p in path])])
 }
+
+# The secret of Secret Manager that the token will fill (condition 18; ADR-007,
+# condition 2). It is declared before the token resource exists in a published
+# provider: the SecretSync of gcp/k8s/ reads it. The page of Google on the sync
+# says nothing about a missing version, and the volume of the API is not
+# optional (tasks.md, gap 225). The version, written by secret_data_wo, comes
+# with the resource. Same shape as the secrets of db-auth.
+
+cache_secret_id := "${var.name}-cache-auth-password"
+
+cache_secrets := {block | some block in blocks_of("google_secret_manager_secret"); block.name == "cache_auth"}
+
+deny contains msg if {
+	count(instances) > 0
+	count(cache_secrets) == 0
+	msg := sprintf("%s: no google_secret_manager_secret.cache_auth; the sync of GKE has no secret to read for cache-auth, and the token has nowhere to go", [label("ADR-015, condition 18")])
+}
+
+deny contains msg if {
+	some secret in cache_secrets
+	some meta in ["count", "for_each"]
+	meta in object.keys(secret.body)
+	msg := sprintf("%s: %s: %s multiplies the secret; the cache has one token secret, read by the key password of cache-auth", [label("ADR-015, condition 18"), where(secret), meta])
+}
+
+deny contains msg if {
+	some secret in cache_secrets
+	got := object.get(secret.body, "secret_id", null)
+	got != cache_secret_id
+	msg := sprintf("%s: %s: secret_id is %s; it must be written \"%s\", the name that gcp/k8s/values/ reads (S31)", [label("ADR-015, condition 18"), where(secret), shown(got), cache_secret_id])
+}
+
+# One replica, in the region of the cluster: the sync of GKE wants the secret
+# version in the region of the cluster (ADR-007, question 3).
+cache_replicas(secret) := object.get(first(first(secret.body, "replication"), "user_managed"), "replicas", [])
+
+deny contains msg if {
+	some secret in cache_secrets
+	replicas := cache_replicas(secret)
+	not one_replica_in_the_region(replicas)
+	msg := sprintf("%s: %s: replication must be one user_managed replica in ${var.region}, the region of the cluster; the sync of GKE reads a secret version of its own region", [label("ADR-007, question 3"), where(secret)])
+}
+
+one_replica_in_the_region(replicas) if {
+	count(replicas) == 1
+	replicas[0].location == "${var.region}"
+}
+
+# Read access, secret by secret, for the principal of the application.
+cache_accessor_role := "roles/secretmanager.secretAccessor"
+
+grants_the_cache_secret(block) if {
+	block.type == "google_secret_manager_secret_iam_member"
+	block.body.role == cache_accessor_role
+	contains(sprintf("%v", [object.get(block.body, "secret_id", "")]), "google_secret_manager_secret.cache_auth.")
+}
+
+deny contains msg if {
+	count(cache_secrets) > 0
+	not some_grant
+	msg := sprintf("%s: no read access to cache_auth: write a google_secret_manager_secret_iam_member with %s on it, for the Workload Identity principal of the application", [label("ADR-007, condition 2"), cache_accessor_role])
+}
+
+some_grant if {
+	some block in resources
+	grants_the_cache_secret(block)
+}
+
+# What the user copies into gcp/k8s/values/ after the apply (tasks.md, gap 87
+# of main): the host and the port of the primary endpoint, and the CA. An
+# instance without cluster mode has a primary endpoint, which directs traffic
+# to the primary node, and a reader one; the discovery endpoint belongs to
+# cluster mode (Google, Memorystore for Valkey, product overview and instance
+# and node specification, read on 2026-11-30). The page of the resource at
+# v8.12.0 marks discovery_endpoints deprecated and not populated with the
+# auto-created endpoints, so the connections are read, and the
+# primary one is picked by its type.
+cache_outputs contains {"name": name, "value": value} if {
+	some file in tf_files
+	some name, bodies in object.get(file.contents, "output", {})
+	some body in bodies
+	value := sprintf("%v", [object.get(body, "value", "")])
+}
+
+wanted_cache_outputs := {
+	"cache_host": "google_memorystore_instance.cache.endpoints",
+	"cache_port": "google_memorystore_instance.cache.endpoints",
+	"cache_server_ca_certs": "google_memorystore_instance.cache.managed_server_ca",
+}
+
+cache_output_reads(name, expression) if {
+	some out in cache_outputs
+	out.name == name
+	contains(out.value, expression)
+}
+
+deny contains msg if {
+	count(instances) > 0
+	some name, expression in wanted_cache_outputs
+	not cache_output_reads(name, expression)
+	msg := sprintf("%s: no output %s that reads %s: the user copies it into the manifests of gcp/k8s/values/ after the apply", [label("ADR-015, condition 7"), name, expression])
+}
+
+# An exact comparison on the type of the connection: `.connection_type ==
+# "CONNECTION_TYPE_PRIMARY"`, not the mere presence of the string, which `!=`,
+# another attribute or a dead branch would also carry.
+primary_comparison := `\.connection_type\s*==\s*"CONNECTION_TYPE_PRIMARY"`
+
+deny contains msg if {
+	some name in ["cache_host", "cache_port"]
+	some out in cache_outputs
+	out.name == name
+	contains(out.value, wanted_cache_outputs[name])
+	not regex.match(primary_comparison, out.value)
+	msg := sprintf("%s: output %s does not select CONNECTION_TYPE_PRIMARY: the application writes to the primary endpoint of an instance without cluster mode, not to the first connection of the list", [label("ADR-015, condition 7"), name])
+}

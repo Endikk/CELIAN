@@ -126,7 +126,35 @@ secret_sync := {
 	},
 }
 
-valid_objects := [namespace, service_account, config_map, ca_map, provider_class, secret_sync]
+# The producer of cache-auth: the same mechanism, the one key password.
+cache_secrets_block := concat("\n", [
+	"- resourceName: \"projects/PROJECT_ID/secrets/saas-b2b-cache-auth-password/versions/1\"",
+	"  path: \"password\"",
+	"",
+])
+
+cache_provider_class := {
+	"apiVersion": "secrets-store.csi.x-k8s.io/v1",
+	"kind": "SecretProviderClass",
+	"metadata": {"name": "cache-auth", "namespace": "saas-b2b"},
+	"spec": {"provider": "gke", "parameters": {"secrets": cache_secrets_block}},
+}
+
+cache_secret_sync := {
+	"apiVersion": "secret-sync.gke.io/v1",
+	"kind": "SecretSync",
+	"metadata": {"name": "cache-auth", "namespace": "saas-b2b"},
+	"spec": {
+		"serviceAccountName": "secret-sync",
+		"secretProviderClassName": "cache-auth",
+		"secretObject": {
+			"type": "Opaque",
+			"data": [{"sourcePath": "password", "targetKey": "password"}],
+		},
+	},
+}
+
+valid_objects := [namespace, service_account, config_map, ca_map, provider_class, secret_sync, cache_provider_class, cache_secret_sync]
 
 files(objs) := [{"path": "render.yaml", "contents": obj} | some obj in objs]
 
@@ -151,7 +179,7 @@ test_s31_accepts_the_placeholders if {
 }
 
 test_s31_accepts_the_applied_values if {
-	accepted([namespace, service_account, applied_config_map, applied_ca_map, provider_class, secret_sync])
+	accepted([namespace, service_account, applied_config_map, applied_ca_map, provider_class, secret_sync, cache_provider_class, cache_secret_sync])
 }
 
 test_s31_accepts_verify_full if {
@@ -190,6 +218,47 @@ test_s31_rejects_an_empty_database_ssl_mode if {
 
 test_s31_rejects_cache_tls_disable if {
 	denied_with(config_with("CACHE_TLS_MODE", "Disable"), "CACHE_TLS_MODE is \"Disable\"")
+}
+
+# Anything but VerifyCA and VerifyFull is refused for the cache, whatever its
+# case: the instance has TLS from its creation (ADR-015, condition 7).
+test_s31_rejects_cache_tls_disable_in_lower_case if {
+	denied_with(config_with("CACHE_TLS_MODE", "disable"), "CACHE_TLS_MODE is \"disable\"")
+}
+
+test_s31_rejects_cache_tls_require if {
+	denied_with(config_with("CACHE_TLS_MODE", "Require"), "CACHE_TLS_MODE is \"Require\"")
+}
+
+test_s31_rejects_cache_tls_allow if {
+	denied_with(config_with("CACHE_TLS_MODE", "Allow"), "CACHE_TLS_MODE is \"Allow\"")
+}
+
+test_s31_rejects_cache_tls_prefer if {
+	denied_with(config_with("CACHE_TLS_MODE", "Prefer"), "CACHE_TLS_MODE is \"Prefer\"")
+}
+
+test_s31_rejects_an_empty_cache_tls_mode if {
+	denied_with(config_with("CACHE_TLS_MODE", ""), "CACHE_TLS_MODE is \"\"")
+}
+
+test_s31_rejects_an_unknown_cache_tls_mode if {
+	denied_with(config_with("CACHE_TLS_MODE", "VerifyNone"), "CACHE_TLS_MODE is \"VerifyNone\"")
+}
+
+test_s31_accepts_cache_tls_verify_full if {
+	accepted(config_with("CACHE_TLS_MODE", "VerifyFull"))
+}
+
+# The mode of the database does not excuse the one of the cache, nor the
+# reverse.
+test_s31_refuses_the_cache_mode_alone if {
+	bad := patched(config_map, [
+		{"op": "replace", "path": "/data/CACHE_TLS_MODE", "value": "Disable"},
+		{"op": "replace", "path": "/data/DATABASE_SSL_MODE", "value": "VerifyFull"},
+	])
+	denied_with(bad, "CACHE_TLS_MODE is \"Disable\"")
+	not denied_with(bad, "DATABASE_SSL_MODE is")
 }
 
 # --- app-config ------------------------------------------------------------
@@ -448,9 +517,9 @@ test_s31_rejects_a_swapped_path if {
 	denied_with(patched(provider_class, [{"op": "replace", "path": "/spec/parameters/secrets", "value": bad}]), "each path takes the secret of its own key")
 }
 
-test_s31_accepts_a_real_project_id if {
+test_s31_rejects_a_real_project_in_one_class_only if {
 	good := replace(secrets_block, "PROJECT_ID", "my-demo-project-1")
-	accepted(patched(provider_class, [{"op": "replace", "path": "/spec/parameters/secrets", "value": good}]))
+	denied_with(patched(provider_class, [{"op": "replace", "path": "/spec/parameters/secrets", "value": good}]), "one project expected")
 }
 
 test_s31_rejects_a_provider_class_in_another_namespace if {
@@ -483,4 +552,175 @@ test_s31_rejects_a_renamed_key if {
 
 test_s31_rejects_a_wrong_api_version if {
 	denied_with(patched(secret_sync, [{"op": "replace", "path": "/apiVersion", "value": "secret-sync.gke.io/v1beta1"}]), "has apiVersion secret-sync.gke.io/v1beta1")
+}
+
+# --- cache-auth ------------------------------------------------------------
+
+without(obj) := [o | some o in valid_objects; o != obj]
+
+with_cache_secrets(value) := patched(cache_provider_class, [{"op": "replace", "path": "/spec/parameters/secrets", "value": value}])
+
+test_s31_rejects_a_missing_cache_provider_class if {
+	denied_with(without(cache_provider_class), "0 SecretProviderClass cache-auth")
+}
+
+test_s31_rejects_a_missing_cache_secret_sync if {
+	denied_with(without(cache_secret_sync), "0 SecretSync cache-auth")
+}
+
+test_s31_rejects_a_second_cache_secret_sync if {
+	second := json.patch(cache_secret_sync, [{"op": "replace", "path": "/metadata/namespace", "value": "other"}])
+	denied_with(array.concat(valid_objects, [second]), "2 SecretSync cache-auth")
+}
+
+test_s31_rejects_another_cache_provider if {
+	denied_with(patched(cache_provider_class, [{"op": "replace", "path": "/spec/provider", "value": "vault"}]), "has provider vault")
+}
+
+test_s31_rejects_a_second_path_in_cache_auth if {
+	two := concat("", [cache_secrets_block, "- resourceName: \"projects/PROJECT_ID/secrets/saas-b2b-cache-auth-username/versions/1\"\n  path: \"username\"\n"])
+	denied_with(with_cache_secrets(two), "reads the paths")
+}
+
+test_s31_rejects_a_path_other_than_password_in_cache_auth if {
+	bad := replace(cache_secrets_block, "path: \"password\"", "path: \"token\"")
+	denied_with(with_cache_secrets(bad), "reads the paths")
+}
+
+test_s31_rejects_the_database_secret_in_cache_auth if {
+	bad := replace(cache_secrets_block, "saas-b2b-cache-auth-password", "saas-b2b-db-auth-password")
+	denied_with(with_cache_secrets(bad), "has the resourceName")
+}
+
+test_s31_rejects_a_username_secret_in_cache_auth if {
+	bad := replace(cache_secrets_block, "saas-b2b-cache-auth-password", "saas-b2b-cache-auth-username")
+	denied_with(with_cache_secrets(bad), "has the resourceName")
+}
+
+test_s31_rejects_latest_for_the_cache if {
+	bad := replace(cache_secrets_block, "password/versions/1", "password/versions/latest")
+	denied_with(with_cache_secrets(bad), "has the resourceName")
+}
+
+test_s31_rejects_a_cache_secret_without_a_version if {
+	bad := replace(cache_secrets_block, "password/versions/1", "password")
+	denied_with(with_cache_secrets(bad), "has the resourceName")
+}
+
+test_s31_accepts_a_real_project_id_for_both_secrets if {
+	good_db := replace(secrets_block, "PROJECT_ID", "my-demo-project-1")
+	good_cache := replace(cache_secrets_block, "PROJECT_ID", "my-demo-project-1")
+	accepted([
+		namespace, service_account, config_map, ca_map, secret_sync, cache_secret_sync,
+		json.patch(provider_class, [{"op": "replace", "path": "/spec/parameters/secrets", "value": good_db}]),
+		json.patch(cache_provider_class, [{"op": "replace", "path": "/spec/parameters/secrets", "value": good_cache}]),
+	])
+}
+
+# One project holds both secrets: a pull request that writes the project in
+# one class and leaves the placeholder, or another project, in the other
+# would split the producers of the two Secrets.
+test_s31_rejects_two_projects_for_the_two_secrets if {
+	good_cache := replace(cache_secrets_block, "PROJECT_ID", "my-demo-project-1")
+	denied_with(with_cache_secrets(good_cache), "one project")
+}
+
+test_s31_rejects_a_cache_provider_class_in_another_namespace if {
+	denied_with(patched(cache_provider_class, [{"op": "replace", "path": "/metadata/namespace", "value": "default"}]), "SecretProviderClass cache-auth is not in the namespace of the application")
+}
+
+test_s31_rejects_a_cache_secret_sync_in_another_namespace if {
+	denied_with(patched(cache_secret_sync, [{"op": "replace", "path": "/metadata/namespace", "value": "default"}]), "SecretSync cache-auth is not in the namespace of the application")
+}
+
+test_s31_rejects_a_cache_secret_sync_to_the_database_class if {
+	denied_with(patched(cache_secret_sync, [{"op": "replace", "path": "/spec/secretProviderClassName", "value": "db-auth"}]), "reads the class db-auth, cache-auth expected")
+}
+
+test_s31_rejects_a_cache_secret_sync_on_an_unknown_account if {
+	denied_with(patched(cache_secret_sync, [{"op": "replace", "path": "/spec/serviceAccountName", "value": "default"}]), "service account default")
+}
+
+test_s31_rejects_a_basic_auth_type_for_cache_auth if {
+	denied_with(patched(cache_secret_sync, [{"op": "replace", "path": "/spec/secretObject/type", "value": "kubernetes.io/basic-auth"}]), "SecretSync cache-auth has secretObject.type kubernetes.io/basic-auth")
+}
+
+test_s31_rejects_a_missing_key_in_cache_auth if {
+	denied_with(patched(cache_secret_sync, [{"op": "remove", "path": "/spec/secretObject/data/0"}]), "SecretSync cache-auth maps")
+}
+
+test_s31_rejects_a_renamed_key_in_cache_auth if {
+	denied_with(patched(cache_secret_sync, [{"op": "replace", "path": "/spec/secretObject/data/0/targetKey", "value": "token"}]), "SecretSync cache-auth maps")
+}
+
+test_s31_rejects_an_extra_key_in_cache_auth if {
+	extra := {"sourcePath": "username", "targetKey": "username"}
+	denied_with(patched(cache_secret_sync, [{"op": "add", "path": "/spec/secretObject/data/-", "value": extra}]), "SecretSync cache-auth maps")
+}
+
+test_s31_rejects_a_cache_secret_sync_with_a_wrong_api_version if {
+	denied_with(patched(cache_secret_sync, [{"op": "replace", "path": "/apiVersion", "value": "secret-sync.gke.io/v1beta1"}]), "SecretSync cache-auth has apiVersion secret-sync.gke.io/v1beta1")
+}
+
+# The account of the sync serves both Secrets: no pod takes it, whichever
+# Secret it syncs.
+test_s31_rejects_a_pod_on_the_account_that_syncs_the_cache if {
+	bad := pod_with({"serviceAccountName": "secret-sync", "containers": []})
+	denied_with(array.concat(without(secret_sync), [bad]), "runs as the service account secret-sync")
+}
+
+# --- The volumes of the two Secrets are not optional --------------------------
+
+secret_volume(name, optional) := {"name": name, "secret": {"secretName": name, "optional": optional}}
+
+test_s31_accepts_the_secret_volumes_without_optional if {
+	ok := pod_with({"containers": [], "volumes": [{"name": "db-auth", "secret": {"secretName": "db-auth"}}, {"name": "cache-auth", "secret": {"secretName": "cache-auth"}}]})
+	accepted(array.concat(valid_objects, [ok]))
+}
+
+test_s31_accepts_optional_false if {
+	ok := pod_with({"containers": [], "volumes": [secret_volume("cache-auth", false)]})
+	accepted(array.concat(valid_objects, [ok]))
+}
+
+test_s31_rejects_an_optional_cache_auth_volume if {
+	bad := pod_with({"containers": [], "volumes": [secret_volume("cache-auth", true)]})
+	denied_with(array.concat(valid_objects, [bad]), "mounts the Secret cache-auth with optional: true")
+}
+
+test_s31_rejects_an_optional_db_auth_volume if {
+	bad := pod_with({"containers": [], "volumes": [secret_volume("db-auth", true)]})
+	denied_with(array.concat(valid_objects, [bad]), "mounts the Secret db-auth with optional: true")
+}
+
+test_s31_accepts_an_optional_volume_of_another_secret if {
+	ok := pod_with({"containers": [], "volumes": [secret_volume("other", true)]})
+	accepted(array.concat(valid_objects, [ok]))
+}
+
+# --- CA close to its end --------------------------------------------------------
+
+# The CA of the tests ends on 2036-11-23. At the date of the run it is far, so
+# no warning; with the clock moved to less than a year before, one warning.
+close_to_the_end := time.parse_rfc3339_ns("2036-06-01T00:00:00Z")
+
+test_s31_does_not_warn_about_a_distant_ca if {
+	msgs := warn with input as files(valid_objects)
+	count(msgs) == 0
+}
+
+test_s31_warns_less_than_a_year_before_the_end_of_a_ca if {
+	msgs := warn with input as files([namespace, service_account, config_map, applied_ca_map, provider_class, secret_sync, cache_provider_class, cache_secret_sync]) with time.now_ns as close_to_the_end
+	some msg in msgs
+	contains(msg, "ends in less than a year")
+}
+
+test_s31_does_not_deny_a_ca_that_ends_soon if {
+	msgs := deny with input as files([namespace, service_account, config_map, applied_ca_map, provider_class, secret_sync, cache_provider_class, cache_secret_sync]) with time.now_ns as close_to_the_end
+	count(msgs) == 0
+}
+
+test_s31_does_not_warn_an_empty_bundle if {
+	msgs := warn with input as files(valid_objects) with time.now_ns as close_to_the_end
+	count(msgs) == 0
 }

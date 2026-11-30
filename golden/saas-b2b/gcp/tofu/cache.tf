@@ -5,10 +5,12 @@
 # of that policy and a budget validated by [FINOPS] (principle X, R-05).
 # Attributes: provider page at v8.12.0, read on 2026-11-26 (research RS-11).
 #
-# Not here yet: the token of the `default` user and the secret of Secret
-# Manager that receives it. google_memorystore_auth_token is not in google
-# 8.12.0, the pinned version (research RS-11, ADR-015 condition 18). The token
-# and the producer of the Secret cache-auth come with the second PR of step 20.
+# Not here yet: the token of the `default` user. google_memorystore_auth_token
+# is not in google 8.12.0, the pinned version, nor in any later release read on
+# 2026-11-30 (research RS-11, ADR-015 condition 18; tasks.md, gap 225). The
+# secret of Secret Manager that will receive it is in cache_secret.tf, without
+# a version, and the host, the port and the CA of the instance are in
+# outputs.tf.
 
 # Private Service Connect: Memorystore creates its endpoint in the network
 # through a policy of the service class gcp-memorystore (Google, networking

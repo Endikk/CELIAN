@@ -4,7 +4,7 @@
 #
 # The values that the user writes into gcp/k8s/values/ after the first apply
 # (the host and the CA of the database, the host of the cache, the project of
-# Secret Manager), and the producer of db-auth: the tests of package
+# Secret Manager), and the producers of db-auth and cache-auth: the tests of package
 # gcp_values, then the policy on the render of gcp/k8s/prod
 # (gcp/policy/gcp_values.rego). Placeholders under .invalid, an empty CA
 # bundle and the word PROJECT_ID pass: they fail closed at run time, and the
@@ -55,4 +55,4 @@ fi
 if [ -n "$pending" ]; then
   echo "Placeholders still in gcp/k8s/values/ (they are written after the first apply, principle X):${pending%,}."
 fi
-echo "The values and the producer of db-auth in the render of gcp/k8s/prod are well formed."
+echo "The values and the producers of db-auth and cache-auth in the render of gcp/k8s/prod are well formed."
