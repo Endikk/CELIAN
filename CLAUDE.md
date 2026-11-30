@@ -182,6 +182,27 @@ se construit à la main avant toute mise en template. Chaque choix structurant
 passe par un benchmark (`docs/benchmarks/BENCH-XXX-sujet.md`, grille de la
 section 8 du brief), puis par un ADR (`docs/adr/ADR-XXX-sujet.md`).
 
+### Rythme de livraison
+
+Décision de Lucas du 2026-12-01, pour aller vite sans rien relâcher sur la
+sécurité :
+
+- Un agent fusionne lui-même sa PR, en squash, quand la CI est verte et que le
+  verdict [SECU] est rendu, s'il en faut un. Une consigne de fusion du DSI vaut
+  ordre, sans autre confirmation.
+- Le rouge se prouve en local : le test et le code restent dans des commits
+  séparés, mais on ne pousse plus le rouge seul pour attendre la CI.
+- Les agents codent en local en parallèle et poussent à la fin ; la CI joue
+  les tests sur kind sur ses runners. Un essai sur kind en local ne sert qu'à
+  diagnostiquer.
+- Chaque étape note ses écarts dans sa propre section de
+  `specs/001-golden-repo-saas-b2b/tasks.md`, sous un identifiant
+  `E<étape>-<n>` (par exemple `E12-3`). La liste « Écarts relevés » s'arrête
+  à l'écart 234 et ne reçoit plus de lignes.
+- On n'écrit que ce qui sert : décisions, risques, sources datées. Les corps de
+  PR restent courts.
+- [SECU] relit une fois par lot de PR, et non une fois par PR.
+
 ## Conventions
 
 - Langue : docs de cadrage, ADR, benchmarks et README en français. Code,
