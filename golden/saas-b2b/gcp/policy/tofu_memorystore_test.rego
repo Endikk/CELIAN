@@ -35,11 +35,44 @@ cluster := {
 	"subnetwork": "${google_compute_subnetwork.main.id}",
 }
 
-valid := {"resource": {
-	"google_memorystore_instance": {"cache": [instance]},
-	"google_network_connectivity_service_connection_policy": {"cache": [connection_policy]},
-	"google_container_cluster": {"main": [cluster]},
-}}
+# The secret that will receive the token, and the read access to it.
+cache_secret := {
+	"project": "${var.project_id}",
+	"secret_id": "${var.name}-cache-auth-password",
+	"labels": "${local.labels}",
+	"replication": [{"user_managed": [{"replicas": [{"location": "${var.region}"}]}]}],
+}
+
+cache_accessor := {
+	"project": "${var.project_id}",
+	"secret_id": "${google_secret_manager_secret.cache_auth.secret_id}",
+	"role": "roles/secretmanager.secretAccessor",
+	"member": "principal://iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/p.svc.id.goog/subject/ns/saas-b2b/sa/secret-sync",
+}
+
+# Where the primary endpoint of an instance without cluster mode is read.
+primary := "flatten([for e in google_memorystore_instance.cache.endpoints : [for c in e.connections : c.psc_auto_connection]])"
+
+host_value := sprintf("${one([for c in %s : c.ip_address if c.connection_type == \"CONNECTION_TYPE_PRIMARY\"])}", [primary])
+
+port_value := sprintf("${one([for c in %s : c.port if c.connection_type == \"CONNECTION_TYPE_PRIMARY\"])}", [primary])
+
+ca_value := "${join(\"\\n\", flatten([for ca in google_memorystore_instance.cache.managed_server_ca[0].ca_certs : ca.certificates]))}"
+
+valid := {
+	"resource": {
+		"google_memorystore_instance": {"cache": [instance]},
+		"google_network_connectivity_service_connection_policy": {"cache": [connection_policy]},
+		"google_container_cluster": {"main": [cluster]},
+		"google_secret_manager_secret": {"cache_auth": [cache_secret]},
+		"google_secret_manager_secret_iam_member": {"cache_auth": [cache_accessor]},
+	},
+	"output": {
+		"cache_host": [{"value": host_value}],
+		"cache_port": [{"value": port_value}],
+		"cache_server_ca_certs": [{"value": ca_value}],
+	},
+}
 
 files(contents) := [{"path": "gcp/tofu/main.tf", "contents": contents}]
 
@@ -271,16 +304,16 @@ test_s15_rejects_an_engine_version_that_is_not_a_line if {
 token := "${google_memorystore_auth_token.cache.token}"
 
 test_s15_rejects_an_output_that_carries_the_token if {
-	denied_with(patched(set("/output", {"t": [{"value": token, "sensitive": true}]})), "output.t carries the token")
+	denied_with(patched(set("/output/t", [{"value": token, "sensitive": true}])), "output.t carries the token")
 }
 
 test_s15_rejects_an_output_that_wraps_the_token if {
 	value := "${nonsensitive(google_memorystore_auth_token.cache.token)}"
-	denied_with(patched(set("/output", {"t": [{"value": value}]})), "output.t carries the token")
+	denied_with(patched(set("/output/t", [{"value": value}])), "output.t carries the token")
 }
 
 test_s15_accepts_an_output_that_does_not_carry_the_token if {
-	accepted(patched(set("/output", {"ca": [{"value": "${google_memorystore_instance.cache.managed_server_ca}"}]})))
+	accepted(patched(set("/output/ca", [{"value": "${google_memorystore_instance.cache.managed_server_ca}"}])))
 }
 
 test_s15_rejects_a_data_source_of_the_token if {
@@ -328,7 +361,7 @@ test_s15_rejects_an_indexed_token_in_another_attribute if {
 
 test_s15_rejects_the_token_resource_in_an_output_through_values if {
 	value := "${values(google_memorystore_auth_token.cache)}"
-	denied_with(patched(set("/output", {"t": [{"value": value}]})), "output.t carries the token")
+	denied_with(patched(set("/output/t", [{"value": value}])), "output.t carries the token")
 }
 
 test_s15_rejects_the_token_resource_in_a_module_argument if {
@@ -388,4 +421,98 @@ test_s15_rejects_a_dynamic_backup_block if {
 test_s15_rejects_any_dynamic_block_on_the_instance if {
 	dynamic := {"persistence_config": [{"for_each": [1], "content": [{"mode": "AOF"}]}]}
 	denied_with(patched(set(concat("/", [instance_path, "dynamic"]), dynamic)), "dynamic \"persistence_config\" is written")
+}
+
+# The secret of Secret Manager that the token will fill (condition 18,
+# ADR-007 condition 2): declared now, read by the sync of GKE, version written
+# once the provider has the token resource.
+
+secret_path := "/resource/google_secret_manager_secret/cache_auth/0"
+
+test_s15_rejects_a_root_without_the_cache_secret if {
+	denied_with(patched(drop("/resource/google_secret_manager_secret")), "no google_secret_manager_secret.cache_auth")
+}
+
+test_s15_rejects_a_cache_secret_named_after_another_key if {
+	denied_with(patched(swap(concat("/", [secret_path, "secret_id"]), "${var.name}-cache-auth-username")), "cache_auth: secret_id is")
+}
+
+test_s15_rejects_a_cache_secret_named_after_the_database if {
+	denied_with(patched(swap(concat("/", [secret_path, "secret_id"]), "${var.name}-db-auth-password")), "cache_auth: secret_id is")
+}
+
+test_s15_rejects_a_cache_secret_without_an_id if {
+	denied_with(patched(drop(concat("/", [secret_path, "secret_id"]))), "cache_auth: secret_id is not written")
+}
+
+test_s15_rejects_an_automatic_replication_of_the_cache_secret if {
+	denied_with(patched(swap(concat("/", [secret_path, "replication"]), [{"auto": [{}]}])), "one user_managed replica")
+}
+
+test_s15_rejects_two_replicas_of_the_cache_secret if {
+	two := [{"user_managed": [{"replicas": [{"location": "${var.region}"}, {"location": "europe-west4"}]}]}]
+	denied_with(patched(swap(concat("/", [secret_path, "replication"]), two)), "one user_managed replica")
+}
+
+test_s15_rejects_a_replica_of_the_cache_secret_in_a_literal_region if {
+	other := [{"user_managed": [{"replicas": [{"location": "europe-west4"}]}]}]
+	denied_with(patched(swap(concat("/", [secret_path, "replication"]), other)), "one user_managed replica")
+}
+
+test_s15_rejects_a_cache_secret_with_for_each if {
+	denied_with(patched(set(concat("/", [secret_path, "for_each"]), "${toset([\"a\"])}")), "for_each multiplies the secret")
+}
+
+test_s15_rejects_a_root_without_access_to_the_cache_secret if {
+	denied_with(patched(drop("/resource/google_secret_manager_secret_iam_member")), "no read access to cache_auth")
+}
+
+test_s15_rejects_access_to_the_cache_secret_with_another_role if {
+	other := swap("/resource/google_secret_manager_secret_iam_member/cache_auth/0/role", "roles/secretmanager.admin")
+	denied_with(patched(other), "no read access to cache_auth")
+}
+
+test_s15_rejects_access_that_names_another_secret if {
+	other := swap("/resource/google_secret_manager_secret_iam_member/cache_auth/0/secret_id", "${google_secret_manager_secret.db_auth[\"password\"].secret_id}")
+	denied_with(patched(other), "no read access to cache_auth")
+}
+
+# What the user copies into gcp/k8s/values/ (gap 87 of main): the primary
+# endpoint of an instance without cluster mode, and its CA.
+
+test_s15_rejects_a_root_without_the_cache_host_output if {
+	denied_with(patched(drop("/output/cache_host")), "no output cache_host")
+}
+
+test_s15_rejects_a_root_without_the_cache_port_output if {
+	denied_with(patched(drop("/output/cache_port")), "no output cache_port")
+}
+
+test_s15_rejects_a_root_without_the_cache_ca_output if {
+	denied_with(patched(drop("/output/cache_server_ca_certs")), "no output cache_server_ca_certs")
+}
+
+test_s15_rejects_a_host_that_reads_the_deprecated_discovery_endpoints if {
+	bad := swap("/output/cache_host/0/value", "${google_memorystore_instance.cache.discovery_endpoints[0].address}")
+	denied_with(patched(bad), "no output cache_host")
+}
+
+test_s15_rejects_a_host_that_does_not_pick_the_primary_connection if {
+	bad := swap("/output/cache_host/0/value", "${google_memorystore_instance.cache.endpoints[0].connections[0].psc_auto_connection[0].ip_address}")
+	denied_with(patched(bad), "output cache_host does not select CONNECTION_TYPE_PRIMARY")
+}
+
+test_s15_rejects_a_host_that_picks_the_reader_connection if {
+	bad := swap("/output/cache_host/0/value", sprintf("${one([for c in %s : c.ip_address if c.connection_type == \"CONNECTION_TYPE_READER\"])}", [primary]))
+	denied_with(patched(bad), "output cache_host does not select CONNECTION_TYPE_PRIMARY")
+}
+
+test_s15_rejects_a_port_that_does_not_pick_the_primary_connection if {
+	bad := swap("/output/cache_port/0/value", "${google_memorystore_instance.cache.endpoints[0].connections[0].psc_auto_connection[0].port}")
+	denied_with(patched(bad), "output cache_port does not select CONNECTION_TYPE_PRIMARY")
+}
+
+test_s15_rejects_a_ca_output_that_reads_another_attribute if {
+	bad := swap("/output/cache_server_ca_certs/0/value", "${google_memorystore_instance.cache.server_ca_mode}")
+	denied_with(patched(bad), "no output cache_server_ca_certs")
 }
