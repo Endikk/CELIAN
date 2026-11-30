@@ -59,3 +59,10 @@ scan_policy:
       - ghcr.io/fluxcd/kustomize-controller
       - ghcr.io/fluxcd/helm-controller
       - ghcr.io/fluxcd/notification-controller
+      # Keycloak of the local layer (local/identity/), standard profile: a
+      # third-party image, on the cluster of the machine only; gcp uses Identity
+      # Platform (ADR-013). It holds the accounts of the users, and a part of its
+      # advisories has no package that a scanner sees (R-36): [SECU] reads its
+      # findings at the monthly review, and decides whether they block (class to
+      # be confirmed, tasks.md, gap 402).
+      - quay.io/keycloak/keycloak

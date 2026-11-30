@@ -1,0 +1,13 @@
+# Registry hosts of quay.io for the containerd of the node (containerd 2.3.4,
+# docs/hosts.md; research RS-13), derived from local/mirror/registries.
+# quay.io is served by the same zot as docker.io, under its own namespace of
+# the mirror: the host path /v2/quay.io is the root of the API for this
+# registry (override_path), so zot sees the repository quay.io/keycloak/keycloak and
+# its sync entry for quay.io alone answers for it. No other registry can serve
+# a name under that namespace. The mirror has the capability pull alone, as for
+# docker.io (ADR-011, condition 1). With no server line, containerd falls back
+# to quay.io itself. No credential, no certificate (ADR-011, condition 13).
+
+[host."http://saas-b2b-mirror:5000/v2/quay.io"]
+  capabilities = ["pull"]
+  override_path = true
