@@ -24,7 +24,8 @@
 #   blob (gap 115). The anonymous read-only policy decides before any file is
 #   touched, so the UID changes none of them: that is what the test shows;
 # - a volume that another user wrote is refused: a task up in a copy whose
-#   MIRROR_USER is root fills the volume, then the real task up stops at the
+#   MIRROR_USER is root, with the default capabilities, fills the volume
+#   with files that root owns, then the real task up stops at the
 #   mirror on "permission denied" and names task mirror:purge (gap 180).
 # The result is printed as a block for [SECU]. A failure of the trial is a
 # result too: [SECU] then says whether root stays acceptable (condition 6).
@@ -150,6 +151,15 @@ env_file="$E2E_ROOT/local/scripts/lib/local-env.sh"
 sed 's|^  readonly MIRROR_USER="65532:65532"$|  readonly MIRROR_USER="0:0"|' "$env_file" >"$env_file.new" && cat "$env_file.new" >"$env_file" && rm -f "$env_file.new"
 if ! grep -q '^  readonly MIRROR_USER="0:0"$' "$env_file"; then
   fail "could not make the mirror of the copy run as root"
+  e2e_finish
+fi
+# A new volume takes the owner of the directory of the image, 65532. A root
+# without CAP_DAC_OVERRIDE (--cap-drop ALL) cannot write it, so the copy keeps
+# the default capabilities: its files and directories then belong to root.
+mirror_file="$E2E_ROOT/local/scripts/mirror.sh"
+sed 's| --cap-drop ALL | |' "$mirror_file" >"$mirror_file.new" && cat "$mirror_file.new" >"$mirror_file" && rm -f "$mirror_file.new"
+if grep -q -e '--cap-drop ALL' "$mirror_file"; then
+  fail "could not give the mirror of the copy the default capabilities"
   e2e_finish
 fi
 up_within "$OFFLINE_UP_LIMIT_SECONDS" || e2e_finish
