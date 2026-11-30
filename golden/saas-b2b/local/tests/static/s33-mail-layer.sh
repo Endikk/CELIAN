@@ -11,8 +11,10 @@
 # - condition 13: nothing of Mailpit on the gcp target: no file of gcp/tofu/
 #   or gcp/k8s/ names Mailpit or the relay method CUSTOM_SMTP of Identity
 #   Platform, and the README lists the gap;
-# - condition 15: the lite composition renders no object of Mailpit.
-# The lite composition and the README are read as the repository has them.
+# - condition 15: the lite composition renders no object of Mailpit, and the
+#   standard composition renders the four of them (Deployment, Service,
+#   NetworkPolicy and HTTPRoute), so that task up applies the layer there;
+# The two compositions and the README are read as the repository has them.
 set -uo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -20,6 +22,7 @@ CDPATH='' cd -- "$root" || exit 2
 
 layer="local/mail"
 lite="local/k8s/lite"
+standard="local/k8s/standard"
 readme="README.md"
 # The line of the gap, as the catalog writes it for the absent target
 # (ADR-014, "Entrée au catalogue"): the README carries it as it stands.
@@ -31,7 +34,7 @@ for tool in conftest kubectl; do
     exit 1
   fi
 done
-for file in "$layer/kustomization.yaml" "$lite/kustomization.yaml" "$readme"; do
+for file in "$layer/kustomization.yaml" "$lite/kustomization.yaml" "$standard/kustomization.yaml" "$readme"; do
   if [ ! -f "$file" ]; then
     echo "$file is missing: the mail layer of ADR-014 is not written yet (spec 001, T152)." >&2
     exit 1
@@ -51,6 +54,12 @@ if ! kubectl kustomize "$lite" >"$work/lite.yaml" 2>"$work/lite.err"; then
   exit 1
 fi
 
+if ! kubectl kustomize "$standard" >"$work/standard.yaml" 2>"$work/standard.err"; then
+  echo "kubectl kustomize $standard failed:" >&2
+  cat "$work/standard.err" >&2
+  exit 1
+fi
+
 conftest verify --no-color --policy local/policy --namespace mail_layer || exit 1
 conftest test --no-color --combine --policy local/policy --namespace mail_layer "$work/mail.yaml" || exit 1
 
@@ -59,6 +68,20 @@ if grep -q -i -e mailpit -e axllent "$work/lite.yaml"; then
   echo "S33 (ADR-014, condition 15): the render of $lite names Mailpit; the lite profile has no sender, so no server." >&2
   exit 1
 fi
+
+# Condition 15, the other side: the standard render holds the four objects of
+# the layer, each by kind and name. kubectl writes a kind before the metadata
+# of its object, so the last kind read is the kind of the next name.
+for want in "Deployment mailpit" "Service mailpit" "NetworkPolicy mailpit" "HTTPRoute mail"; do
+  found="$(awk -v want="$want" '
+    $1 == "kind:" { kind = $2 }
+    $1 == "name:" && $0 ~ /^  name:/ && (kind " " $2) == want { print; exit }
+  ' "$work/standard.yaml")"
+  if [ -z "$found" ]; then
+    echo "S33 (ADR-014, condition 15): the render of $standard holds no $want; the standard profile runs Mailpit, so task up must apply local/mail there." >&2
+    exit 1
+  fi
+done
 
 # Condition 13: nothing of Mailpit on the gcp target.
 gcp_dirs=""

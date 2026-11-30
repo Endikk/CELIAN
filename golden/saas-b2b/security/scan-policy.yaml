@@ -68,3 +68,9 @@ scan_policy:
       # and no Git source is wired in and the API verifies no token; it moves to
       # blocking in the PR that amends FR-009 or exposes Keycloak beyond 127.0.0.1.
       - quay.io/keycloak/keycloak
+      # Mailpit of the local layer, standard profile (local/mail/): a third-party
+      # image, on the cluster of the machine only; gcp runs nothing of the kind
+      # (ADR-014, condition 13). Trivy 0.76.2 found no HIGH or CRITICAL finding in
+      # it on 2026-11-30, and does not report the advisories of Mailpit itself
+      # (R-36; tasks.md, gap 502): [SECU] reads its advisories every month.
+      - docker.io/axllent/mailpit
