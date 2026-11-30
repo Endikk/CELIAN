@@ -74,6 +74,12 @@ jobs:
       - name: Run the static checks
         run: task check
 
+      # The split of e2e-lite: the change check, the verdict of the aggregate
+      # job, the shape of this workflow and of the ruleset (tasks.md, ECI-1).
+      - name: Test the split of e2e-lite
+        working-directory: .
+        run: bash tests/ci/e2e-split-test.sh
+
   # U01 and U02: unit tests of the API and of the front, each in its build
   # image (research RS-06). The runner's Docker builds the test stages of
   # src/Api/Dockerfile and src/front/Dockerfile; neither .NET SDK nor
@@ -232,18 +238,57 @@ jobs:
       - name: Check a standalone copy of the golden repo (X01)
         run: bash golden/saas-b2b/tests/export/x01-standalone-copy.sh
 
+  # Whether the pull request changes more than documentation (tasks.md,
+  # ECI-3). A pull request is checked out as a merge commit: its first parent
+  # is the base, so the diff of the two is what the pull request changes, and
+  # two commits of history are enough. Without that merge commit, or on a push,
+  # the answer is code=true. scripts/ci/changed-code.sh holds the rule; no
+  # third-party action reads the diff.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Tell code from documentation
+        id: classify
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ] && git rev-parse --verify --quiet 'HEAD^2' >/dev/null; then
+            git -c core.quotePath=false diff --name-only --no-renames 'HEAD^1' HEAD > "$RUNNER_TEMP/changed-files"
+            bash scripts/ci/changed-code.sh < "$RUNNER_TEMP/changed-files" >> "$GITHUB_OUTPUT"
+          else
+            echo 'code=true' >> "$GITHUB_OUTPUT"
+          fi
+
   # Tests on kind of the lite profile (spec 001, T051, T061): E19, E22, E24
   # and the parts of E03 and E08 that steps 6 and 7 deliver; the steps after
-  # them add theirs.
+  # them add theirs. They run in four parts, side by side (tasks.md, ECI-1):
+  # each part is a runner of its own with its own cluster, and E2E_PART tells
+  # local/tests/e2e/run.sh which tests to run. fail-fast is off, so that every
+  # part says what it found. The context of a part is "e2e-lite-part (a)" and
+  # so on: no ruleset names it, e2e-lite below stands for all of them.
   # kind and kubectl come checked against their SHA-256 (ADR-004, condition
   # 5; research RS-18), Task from tests/tools/install.sh. The standard
   # profile is refused until step 12, hence PROFILE=lite (tasks.md, gap 14).
-  # No path filter (research RS-17, relevé du 2026-11-25). Required check of
-  # the ruleset of main.
-  e2e-lite:
-    name: e2e-lite
+  # Skipped when documentation alone changed (job changes).
+  e2e-lite-part:
+    name: e2e-lite-part (${{ matrix.part }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [a, b, c, d]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -265,7 +310,33 @@ jobs:
         working-directory: golden/saas-b2b
         env:
           PROFILE: lite
+          E2E_PART: ${{ matrix.part }}
         run: task test:e2e
+
+  # The check that stands for the parts. It carries the name e2e-lite that the
+  # ruleset of main requires, and runs whatever happens to the parts: with
+  # always(), a part that fails or is skipped does not leave it pending, which
+  # would block the merge for good (research RS-17). It passes when every
+  # part passed, or, for a pull request of documentation alone, when the
+  # parts were skipped (scripts/ci/e2e-verdict.sh). No path filter, so it
+  # always reports. S34 and tests/ci/e2e-split-test.sh keep this shape.
+  e2e-lite:
+    name: e2e-lite
+    needs: [changes, e2e-lite-part]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the parts
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          PARTS_RESULT: ${{ needs.e2e-lite-part.result }}
+        run: bash scripts/ci/e2e-verdict.sh "$CHANGES_RESULT" "$CODE" "$PARTS_RESULT"
 
   # E16 (spec 001, T135; research RS-16): the gcp layer on a kind cluster of its
   # own, with Config Sync in its open source form at the version that GKE runs.
