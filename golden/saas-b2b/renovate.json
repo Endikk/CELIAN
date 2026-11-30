@@ -54,15 +54,17 @@
     },
     {
       "customType": "regex",
-      "description": "Images of the local layer, by tag and digest under a # renovate: comment: the node image of local/kind/cluster.yaml, under the key image; in local/tasks/local.yml the zot mirror, under MIRROR_IMAGE, and the controller of Envoy Gateway and the OCI artifacts of its two charts, under ENVOY_GATEWAY_*_IMAGE; the images of the manifests of local/data/ (Postgres and the cache) and the proxy of Envoy Gateway of local/platform/envoy-proxy.yaml, under the key image; Renovate follows the digest of the proxy tag, which docker versioning cannot order, and the tag moves by hand with Envoy Gateway (ADR-004, version rule; ADR-005, updates; ADR-011, condition 8; ADR-012, condition 5; ADR-015, condition 2; ADR-016).",
+      "description": "Images of the local layer, by tag and digest under a # renovate: comment: the node image of local/kind/cluster.yaml, under the key image; in local/tasks/local.yml the zot mirror, under MIRROR_IMAGE, and the controller of Envoy Gateway and the OCI artifacts of its two charts, under ENVOY_GATEWAY_*_IMAGE; the images of the manifests of local/data/ (Postgres and the cache) and the proxy of Envoy Gateway of local/platform/envoy-proxy.yaml, under the key image; Renovate follows the digest of the proxy tag, which docker versioning cannot order, and the tag moves by hand with Envoy Gateway; the four controllers of Flux, in the images transformer of local/flux/kustomization.yaml, each entry under a # renovate: comment on three lines, name, tag and digest, the vendored manifest moving by hand in the same PR (ADR-004, version rule; ADR-005, updates; ADR-010, condition 6; ADR-011, condition 8; ADR-012, condition 5; ADR-015, condition 2; ADR-016).",
       "managerFilePatterns": [
         "/^local/kind/cluster\\.yaml$/",
         "/^local/tasks/.+\\.ya?ml$/",
         "/^local/data/.+\\.ya?ml$/",
-        "/^local/platform/.+\\.ya?ml$/"
+        "/^local/platform/.+\\.ya?ml$/",
+        "/^local/flux/kustomization\\.ya?ml$/"
       ],
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>docker) depName=(?<depName>\\S+)\\s+(?:image|[A-Z0-9_]+_IMAGE)\\s*:\\s*\\S+?:(?<currentValue>[^\\s@]+)@(?<currentDigest>sha256:[a-f0-9]+)"
+        "# renovate: datasource=(?<datasource>docker) depName=(?<depName>\\S+)\\s+(?:image|[A-Z0-9_]+_IMAGE)\\s*:\\s*\\S+?:(?<currentValue>[^\\s@]+)@(?<currentDigest>sha256:[a-f0-9]+)",
+        "# renovate: datasource=(?<datasource>docker) depName=(?<depName>\\S+)\\s+- name: \\S+\\s+newTag: (?<currentValue>\\S+)\\s+digest: (?<currentDigest>sha256:[a-f0-9]+)"
       ]
     }
   ],
@@ -101,6 +103,12 @@
       "matchDatasources": ["docker"],
       "matchPackageNames": ["/^(docker\\.io/)?envoyproxy/gateway(-helm|-crds-helm)?$/"],
       "groupName": "Envoy Gateway"
+    },
+    {
+      "description": "ADR-010, condition 6: the four controllers of Flux move in one PR, with the manifest of their release. Renovate ignores vendor folders: the manifest local/vendor/flux/install.yaml, its sum in local/vendor/SHA256SUMS and the pins of S09 (the Kustomize that kustomize-controller embeds) are redone by hand in the same PR, from the release of the Flux distribution that holds these four tags.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["/^ghcr\\.io/fluxcd/(source|kustomize|helm|notification)-controller$/"],
+      "groupName": "Flux"
     },
     {
       "description": "Principle VI of CELIAN, ADR-016: these registries give Renovate no release date, so it cannot count the 7 days. Each update waits on the Dependency Dashboard: a person who maintains the project ticks it, never an agent, once the upstream release of the proposed digest is 7 days old, or at once for the fix of a published advisory.",

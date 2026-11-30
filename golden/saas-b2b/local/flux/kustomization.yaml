@@ -1,0 +1,165 @@
+# Flux of the standard profile (spec 001, step 12; ADR-010; research RS-14):
+# the manifest of the release, vendored as published and checked against its
+# SHA-256 (local/vendor/flux/, S02), with what the decisions of the project
+# change, all in this file, so that the vendored file stays what the release
+# says:
+# - four controllers, not seven (decision of [OPS] at T139, research RS-14):
+#   source, kustomize, helm and notification. The image automation of
+#   ADR-010 is out of scope, and source-watcher serves ArtifactGenerator,
+#   which nothing here uses. Their Deployments, service accounts, Service and
+#   CRDs go, and the ClusterRoleBinding crd-controller names the four that
+#   stay. helm-controller stays on purpose: the manifest binds its service
+#   account to cluster-admin (cluster-reconciler), and a binding must not name
+#   a service account that no controller runs;
+# - lock-down of the controllers (ADR-010, condition 3; Flux documentation,
+#   "Multi-tenancy lockdown", read on 2026-11-30): --no-cross-namespace-refs,
+#   --no-remote-bases and --default-service-account, on the controllers that
+#   the page names. S10 checks them;
+# - the images by tag and digest (ADR-010, condition 6): the images
+#   transformer sets the digest, and keeps the tag that the manifest names, so
+#   that Renovate reads the tag (renovate.json). The digests are those of the
+#   indexes read on 2026-11-30 (linux/amd64 and linux/arm64 among them).
+# task up applies the render of this folder (local/scripts/flux.sh), then
+# local/gitops/. The version of Flux, its manifest and the four images move in
+# one PR (group "Flux" of renovate.json), and S09 stops when the release moves.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../vendor/flux
+images:
+  # renovate: datasource=docker depName=ghcr.io/fluxcd/source-controller
+  - name: ghcr.io/fluxcd/source-controller
+    newTag: v1.10.2
+    digest: sha256:1405a9e460833df9aff920664243c0df271f42be05e0bf38db31d2b7e9ebbaab
+  # renovate: datasource=docker depName=ghcr.io/fluxcd/kustomize-controller
+  - name: ghcr.io/fluxcd/kustomize-controller
+    newTag: v1.10.2
+    digest: sha256:e122808057ef0f6a3cb7fbd8e256b5a528d8a59f41d237f2d6664f54481c26d9
+  # renovate: datasource=docker depName=ghcr.io/fluxcd/helm-controller
+  - name: ghcr.io/fluxcd/helm-controller
+    newTag: v1.7.2
+    digest: sha256:cc944eff709767f9a4d22de6b52dfa330f872962465868ed7787320b056b84f8
+  # renovate: datasource=docker depName=ghcr.io/fluxcd/notification-controller
+  - name: ghcr.io/fluxcd/notification-controller
+    newTag: v1.10.1
+    digest: sha256:229b0685768aec0adf7f0d9536890c93bcffc06b17336e1c1fdd4372c4c27dca
+patches:
+  # Lock-down: no reference to the source of another namespace.
+  - target:
+      kind: Deployment
+      name: kustomize-controller|helm-controller|notification-controller
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --no-cross-namespace-refs=true
+  # Lock-down: no remote base in a Kustomization, whose content the checked
+  # sums would not cover.
+  - target:
+      kind: Deployment
+      name: kustomize-controller
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --no-remote-bases=true
+  # Lock-down: an object without a service account of its own runs as the
+  # default account of its namespace, which holds no right.
+  - target:
+      kind: Deployment
+      name: kustomize-controller|helm-controller
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --default-service-account=default
+  # The three controllers left out.
+  - patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: image-automation-controller
+        namespace: flux-system
+  - patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: image-reflector-controller
+        namespace: flux-system
+  - patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: source-watcher
+        namespace: flux-system
+  - patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: ServiceAccount
+      metadata:
+        name: image-automation-controller
+        namespace: flux-system
+  - patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: ServiceAccount
+      metadata:
+        name: image-reflector-controller
+        namespace: flux-system
+  - patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: ServiceAccount
+      metadata:
+        name: source-watcher
+        namespace: flux-system
+  - patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: source-watcher
+        namespace: flux-system
+  - patch: |-
+      $patch: delete
+      apiVersion: apiextensions.k8s.io/v1
+      kind: CustomResourceDefinition
+      metadata:
+        name: imagepolicies.image.toolkit.fluxcd.io
+  - patch: |-
+      $patch: delete
+      apiVersion: apiextensions.k8s.io/v1
+      kind: CustomResourceDefinition
+      metadata:
+        name: imagerepositories.image.toolkit.fluxcd.io
+  - patch: |-
+      $patch: delete
+      apiVersion: apiextensions.k8s.io/v1
+      kind: CustomResourceDefinition
+      metadata:
+        name: imageupdateautomations.image.toolkit.fluxcd.io
+  - patch: |-
+      $patch: delete
+      apiVersion: apiextensions.k8s.io/v1
+      kind: CustomResourceDefinition
+      metadata:
+        name: artifactgenerators.source.extensions.fluxcd.io
+  # crd-controller binds the service accounts of the controllers that run.
+  - patch: |-
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: ClusterRoleBinding
+      metadata:
+        name: crd-controller
+      subjects:
+        - kind: ServiceAccount
+          name: kustomize-controller
+          namespace: flux-system
+        - kind: ServiceAccount
+          name: helm-controller
+          namespace: flux-system
+        - kind: ServiceAccount
+          name: source-controller
+          namespace: flux-system
+        - kind: ServiceAccount
+          name: notification-controller
+          namespace: flux-system

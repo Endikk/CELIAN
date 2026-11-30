@@ -62,9 +62,6 @@ readonly DOCKER_ENGINE_LINUX_MIN="28.0.0"
 # gap 15).
 readonly LITE_MIN_MIB=2048
 readonly STANDARD_MIN_MIB=2560
-# The standard profile arrives with step 12 of spec 001; until then it is
-# recognised, then refused.
-readonly STANDARD_DELIVERED="no"
 # Seconds that each docker call gets to answer. docker info answers in
 # 0.03 s on the measurement machine; the docker CLI bounds only its first
 # ping, at 2 s, then waits on the engine with no limit (research RS-08).
@@ -421,9 +418,6 @@ choose_profile() {
       printf 'Profile: standard, forced by PROFILE: the engine declares %s MiB, %s MiB needed.\n' "$declared" "$STANDARD_MIN_MIB"
       ;;
   esac
-  if [ "$PROFILE_RETAINED" = standard ] && [ "$STANDARD_DELIVERED" != yes ]; then
-    refuse "the standard profile is not delivered yet: it arrives with step 12 of spec 001. Run PROFILE=lite task up meanwhile."
-  fi
 }
 
 # port_in_use PORT: returns 0 when something accepts a TCP connection on
@@ -549,4 +543,17 @@ main() {
   choose_profile
   check_ports "$@"
   printf 'Preflight checks passed: profile %s.\n' "$PROFILE_RETAINED"
+}
+
+# profile_main: the profile alone, with none of the other checks, for the steps of
+# task up that depend on it (the Taskfile asks for it once, at the start of the
+# task, before preflight runs). Prints "lite" or "standard" on the standard
+# output and nothing else; with PROFILE not valid, an engine that does not answer
+# or too little memory, it prints nothing and fails, and the preflight step that
+# follows says why in a sentence (the task stops there).
+profile_main() {
+  validate_inputs
+  read_engine >/dev/null
+  choose_profile >/dev/null
+  printf '%s\n' "$PROFILE_RETAINED"
 }

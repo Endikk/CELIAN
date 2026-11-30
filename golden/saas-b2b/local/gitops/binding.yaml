@@ -1,0 +1,29 @@
+# The binding of the local environment: Flux would synchronise the
+# composition of the standard profile, and run as reconciler-local. SUSPENDED,
+# and delivered with no source object (S28; research RS-14; ADR-010,
+# question 1; decision of Lucas of 2026-11-21):
+# - spec.suspend: true. A suspended Kustomization reconciles nothing, and
+#   Flux corrects no drift on it, so task reload stays the only owner of the
+#   objects of the application (ADR-010, question 3);
+# - no GitRepository, no OCIRepository: what Flux reads on the PC is not
+#   chosen, and a choice made without Lucas would put a Git identifier on the
+#   machine or an unmeasured image in the profile. The sourceRef below names a
+#   source that does not exist, and the object is admitted all the same
+#   (research RS-14, tried on kind). The day Lucas decides, the source joins
+#   this folder, with its identifier created through a pipe (ADR-010,
+#   condition 4), and suspend goes to false in the same PR.
+# task app:down suspends it first, if it is not (contracts/task-cli.md).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: local
+  namespace: flux-system
+spec:
+  interval: 10m
+  path: ./local/k8s/standard
+  prune: true
+  suspend: true
+  serviceAccountName: reconciler-local
+  sourceRef:
+    kind: GitRepository
+    name: saas-b2b
