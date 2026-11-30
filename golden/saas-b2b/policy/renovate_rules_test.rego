@@ -27,6 +27,12 @@ envoy_group := {
 	"groupName": "Envoy Gateway",
 }
 
+flux_group := {
+	"matchDatasources": ["docker"],
+	"matchPackageNames": ["/^ghcr\\.io/fluxcd/(source|kustomize|helm|notification)-controller$/"],
+	"groupName": "Flux",
+}
+
 valid_rules := [postgres_rule, node_rule, kind_group, envoy_group]
 
 # ADR-015, conditions 2 and 16: the cache image on the patches of the
@@ -98,14 +104,16 @@ celian_tools_manager := with_value(golden_tools_manager, "managerFilePatterns", 
 # version rule, point 5; ADR-011, condition 8; ADR-016).
 local_expression := `# renovate: datasource=(?<datasource>docker) depName=(?<depName>\S+)\s+(?:image|[A-Z0-9_]+_IMAGE)\s*:\s*\S+?:(?<currentValue>[^\s@]+)@(?<currentDigest>sha256:[a-f0-9]+)`
 
+flux_expression := `# renovate: datasource=(?<datasource>docker) depName=(?<depName>\S+)\s+- name: \S+\s+newTag: (?<currentValue>\S+)\s+digest: (?<currentDigest>sha256:[a-f0-9]+)`
+
 golden_local_manager := {
 	"customType": "regex",
 	"description": "Images of the local layer.",
-	"managerFilePatterns": ["/^local/kind/cluster\\.yaml$/", "/^local/tasks/.+\\.ya?ml$/", "/^local/data/.+\\.ya?ml$/", "/^local/platform/.+\\.ya?ml$/"],
-	"matchStrings": [local_expression],
+	"managerFilePatterns": ["/^local/kind/cluster\\.yaml$/", "/^local/tasks/.+\\.ya?ml$/", "/^local/data/.+\\.ya?ml$/", "/^local/platform/.+\\.ya?ml$/", "/^local/flux/kustomization\\.ya?ml$/"],
+	"matchStrings": [local_expression, flux_expression],
 }
 
-celian_local_manager := with_value(golden_local_manager, "managerFilePatterns", ["/^golden/saas-b2b/local/kind/cluster\\.yaml$/", "/^golden/saas-b2b/local/tasks/.+\\.ya?ml$/", "/^golden/saas-b2b/local/data/.+\\.ya?ml$/", "/^golden/saas-b2b/local/platform/.+\\.ya?ml$/"])
+celian_local_manager := with_value(golden_local_manager, "managerFilePatterns", ["/^golden/saas-b2b/local/kind/cluster\\.yaml$/", "/^golden/saas-b2b/local/tasks/.+\\.ya?ml$/", "/^golden/saas-b2b/local/data/.+\\.ya?ml$/", "/^golden/saas-b2b/local/platform/.+\\.ya?ml$/", "/^golden/saas-b2b/local/flux/kustomization\\.ya?ml$/"])
 
 config_for(package_rules, managers) := {
 	"extends": celian_presets,
@@ -727,4 +735,22 @@ test_s23_rejects_a_kubectl_rule_that_misses_the_name if {
 	rule := with_value(kubectl_rule, "matchPackageNames", ["kubernetes/kubectl"])
 	renovate := without_kubectl_rule(object.union(valid_config, {"packageRules": array.concat(valid_config.packageRules, [rule])}))
 	denied_with(checked(renovate, valid_platform), "no packageRules entry keeps kubectl")
+}
+
+# Flux: the four controllers in one group, none left out, none shared.
+test_s23_rejects_a_flux_group_that_leaves_a_controller_out if {
+	group := with_value(flux_group, "matchPackageNames", ["/^ghcr\\.io/fluxcd/(source|kustomize|helm)-controller$/"])
+	renovate := config_with([postgres_rule, node_rule, kind_group, envoy_group, group])
+	denied_with(checked(renovate, valid_platform), "sets a key that decides the branch")
+}
+
+test_s23_rejects_a_flux_group_on_any_datasource_but_docker if {
+	group := with_value(flux_group, "matchDatasources", ["github-releases"])
+	renovate := config_with([postgres_rule, node_rule, kind_group, envoy_group, group])
+	denied_with(checked(renovate, valid_platform), "sets a key that decides the branch")
+}
+
+test_s23_accepts_the_flux_group_whole if {
+	renovate := config_with(array.concat(valid_rules, [flux_group]))
+	accepted(checked(renovate, valid_platform))
 }

@@ -71,6 +71,32 @@ run_case "PROFILE empty: chosen by memory" PROFILE= FAKE_DOCKER_MEM_TOTAL=$((230
 expect_ok
 expect_output "Profile: lite"
 
+# "preflight.sh profile": the profile alone, for the steps of task up that
+# depend on it. Nothing else on the output, and no profile when the checks
+# would refuse.
+run_case "profile alone, 4 GiB: standard and nothing else" FAKE_DOCKER_MEM_TOTAL=$((4 * GIB)) -- profile
+expect_ok
+if [ "$OUTPUT" != "standard" ]; then
+  fail_case "expected the output \"standard\" and nothing else, got: $OUTPUT"
+fi
+
+run_case "profile alone, 2304 MiB: lite and nothing else" FAKE_DOCKER_MEM_TOTAL=$((2304 * MIB)) -- profile
+expect_ok
+if [ "$OUTPUT" != "lite" ]; then
+  fail_case "expected the output \"lite\" and nothing else, got: $OUTPUT"
+fi
+
+run_case "profile alone, PROFILE=lite with 4 GiB: lite" PROFILE=lite FAKE_DOCKER_MEM_TOTAL=$((4 * GIB)) -- profile
+expect_ok
+if [ "$OUTPUT" != "lite" ]; then
+  fail_case "expected the output \"lite\" and nothing else, got: $OUTPUT"
+fi
+
+run_case "profile alone, 1900 MiB: no profile, a refusal" FAKE_DOCKER_MEM_TOTAL=$((1900 * MIB)) -- profile
+expect_refused
+expect_no_output "standard"
+expect_no_output "Profile:"
+
 run_case "PROFILE=full: refused before any call" PROFILE=full
 expect_refused
 expect_output "PROFILE=full is not a profile"

@@ -148,7 +148,7 @@ test_s13_rejects_a_sync_entry_without_tls_verification if {
 }
 
 test_s13_rejects_a_sync_entry_with_content_filters if {
-	denied_with(files(with_sync(object.union(sync_entry, {"content": [{"prefix": "/library/**"}]})), {"docker.io": mirror_hosts}, kind_cluster), "holds content")
+	denied_with(files(with_sync(object.union(sync_entry, {"content": [{"prefix": "/library/**"}]})), {"docker.io": mirror_hosts}, kind_cluster), "has a content filter")
 }
 
 test_s13_rejects_an_upstream_absent_from_the_list if {
@@ -195,12 +195,12 @@ test_s13_rejects_a_host_without_capabilities if {
 
 test_s13_rejects_another_mirror if {
 	other := {"host": {"http://registry.example:5000": {"capabilities": ["pull"]}}}
-	denied_with(files(zot_config, {"docker.io": other}, kind_cluster), "the mirror http://saas-b2b-mirror:5000 alone is expected")
+	denied_with(files(zot_config, {"docker.io": other}, kind_cluster), "the mirror at http://saas-b2b-mirror:5000 alone is expected")
 }
 
 test_s13_rejects_a_second_host if {
 	two := {"host": {"http://saas-b2b-mirror:5000": {"capabilities": ["pull"]}, "https://registry.example": {"capabilities": ["pull"]}}}
-	denied_with(files(zot_config, {"docker.io": two}, kind_cluster), "the mirror http://saas-b2b-mirror:5000 alone is expected")
+	denied_with(files(zot_config, {"docker.io": two}, kind_cluster), "the mirror at http://saas-b2b-mirror:5000 alone is expected")
 }
 
 test_s13_rejects_a_header_on_the_host if {
@@ -251,4 +251,83 @@ test_s13_names_its_requirements_in_each_message if {
 	every msg in msgs {
 		startswith(msg, "S13 (FR-008, FR-016;")
 	}
+}
+
+# Two upstreams, one zot (research RS-13, mounting a): docker.io at the root,
+# ghcr.io under its own namespace of the mirror.
+two_registries := [
+	{"namespace": "docker.io", "upstream": "https://index.docker.io"},
+	{"namespace": "ghcr.io", "upstream": "https://ghcr.io"},
+]
+
+ghcr_entry := {"urls": ["https://ghcr.io"], "onDemand": true, "tlsVerify": true, "content": [{"prefix": "**", "destination": "/ghcr.io"}]}
+
+ghcr_hosts := {"host": {"http://saas-b2b-mirror:5000/v2/ghcr.io": {"capabilities": ["pull"], "override_path": true}}}
+
+with_entries(entries) := object.union(zot_config, {"extensions": {"sync": {"enable": true, "registries": entries}}})
+
+two_files(zot, hosts) := files(zot, hosts, kind_cluster)
+
+two_checks(input_files) := msgs if {
+	msgs := deny with input as input_files
+		with data.registries as two_registries
+		with data.mirror_name as "saas-b2b-mirror"
+}
+
+two_denied_with(input_files, fragment) if {
+	some msg in two_checks(input_files)
+	contains(msg, fragment)
+}
+
+valid_two := two_files(with_entries([ghcr_entry, sync_entry]), {"docker.io": mirror_hosts, "ghcr.io": ghcr_hosts})
+
+test_s13_accepts_two_upstreams_one_filtered_before_the_other if {
+	count(two_checks(valid_two)) == 0
+}
+
+test_s13_rejects_the_filtered_entry_after_the_unfiltered_one if {
+	files_ := two_files(with_entries([sync_entry, ghcr_entry]), {"docker.io": mirror_hosts, "ghcr.io": ghcr_hosts})
+	two_denied_with(files_, "the entries with a filter come first")
+}
+
+test_s13_rejects_a_second_upstream_without_its_filter if {
+	bare := object.remove(ghcr_entry, {"content"})
+	files_ := two_files(with_entries([bare, sync_entry]), {"docker.io": mirror_hosts, "ghcr.io": ghcr_hosts})
+	two_denied_with(files_, "its content must be")
+}
+
+test_s13_rejects_a_filter_on_another_prefix if {
+	wide := object.union(ghcr_entry, {"content": [{"prefix": "**", "destination": "/"}]})
+	files_ := two_files(with_entries([wide, sync_entry]), {"docker.io": mirror_hosts, "ghcr.io": ghcr_hosts})
+	two_denied_with(files_, "the repositories of the namespace ghcr.io alone")
+}
+
+test_s13_rejects_a_filter_that_keeps_only_a_tag_rule if {
+	tagged := object.union(ghcr_entry, {"content": [{"prefix": "**", "destination": "/ghcr.io", "tags": {"semver": true}}]})
+	files_ := two_files(with_entries([tagged, sync_entry]), {"docker.io": mirror_hosts, "ghcr.io": ghcr_hosts})
+	two_denied_with(files_, "its content must be")
+}
+
+test_s13_rejects_the_second_registry_without_override_path if {
+	plain_hosts := {"host": {"http://saas-b2b-mirror:5000/v2/ghcr.io": {"capabilities": ["pull"]}}}
+	files_ := two_files(with_entries([ghcr_entry, sync_entry]), {"docker.io": mirror_hosts, "ghcr.io": plain_hosts})
+	two_denied_with(files_, "no override_path = true")
+}
+
+test_s13_rejects_the_second_registry_at_the_root_of_the_mirror if {
+	at_root := {"host": {"http://saas-b2b-mirror:5000": {"capabilities": ["pull"], "override_path": true}}}
+	files_ := two_files(with_entries([ghcr_entry, sync_entry]), {"docker.io": mirror_hosts, "ghcr.io": at_root})
+	two_denied_with(files_, "the mirror at http://saas-b2b-mirror:5000/v2/ghcr.io alone is expected")
+}
+
+test_s13_rejects_override_path_for_docker_io if {
+	odd := {"host": {"http://saas-b2b-mirror:5000": {"capabilities": ["pull"], "override_path": true}}}
+	files_ := two_files(with_entries([ghcr_entry, sync_entry]), {"docker.io": odd, "ghcr.io": ghcr_hosts})
+	two_denied_with(files_, "the setting override_path")
+}
+
+test_s13_rejects_a_push_capability_on_the_second_registry if {
+	push := {"host": {"http://saas-b2b-mirror:5000/v2/ghcr.io": {"capabilities": ["pull", "resolve"], "override_path": true}}}
+	files_ := two_files(with_entries([ghcr_entry, sync_entry]), {"docker.io": mirror_hosts, "ghcr.io": push})
+	two_denied_with(files_, "pull alone is expected")
 }

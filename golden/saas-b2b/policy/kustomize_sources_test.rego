@@ -115,7 +115,6 @@ refused_keys := {
 	"secretGenerator": [{"name": "s", "files": ["secret.txt"]}],
 	"buildMetadata": ["originAnnotations"],
 	"bases": ["../base"],
-	"images": [{"name": "app", "newTag": "1"}],
 	"commonLabels": {"app": "x"},
 	"commonAnnotations": {"owner": "x"},
 	"namePrefix": "p-",
@@ -138,7 +137,7 @@ test_s02_kustomize_names_the_file_the_key_and_the_list if {
 	files := [kustomization({"helmCharts": [{"name": "chart"}]})]
 	denied_with(files, "k8s/overlays/local/kustomization.yaml")
 	denied_with(files, "key \"helmCharts\"")
-	denied_with(files, "admitted: apiVersion, kind, metadata, namespace, resources, components, patches, labels, configMapGenerator")
+	denied_with(files, "admitted: apiVersion, kind, metadata, namespace, resources, components, patches, labels, configMapGenerator, images")
 }
 
 test_s02_kustomize_accepts_the_keys_of_the_list if {
@@ -188,4 +187,24 @@ test_s02_kustomize_refuses_a_remote_file_of_a_generator if {
 
 test_s02_kustomize_refuses_a_generator_that_is_not_an_object if {
 	denied_with([kustomization({"configMapGenerator": ["c"]})], "configMapGenerator[0]")
+}
+
+test_s02_kustomize_accepts_an_image_by_tag_and_digest if {
+	accepted([kustomization({"images": [{"name": "ghcr.io/fluxcd/source-controller", "newTag": "v1.10.2", "digest": "sha256:1405a9e460833df9aff920664243c0df271f42be05e0bf38db31d2b7e9ebbaab"}]})])
+}
+
+test_s02_kustomize_refuses_an_image_without_digest if {
+	denied_with([kustomization({"images": [{"name": "app", "newTag": "1"}]})], "images[0] has no digest")
+}
+
+test_s02_kustomize_refuses_an_image_with_a_short_digest if {
+	denied_with([kustomization({"images": [{"name": "app", "digest": "sha256:abc"}]})], "images[0] has no digest")
+}
+
+test_s02_kustomize_refuses_an_image_sent_to_another_registry if {
+	denied_with([kustomization({"images": [{"name": "app", "newName": "example.invalid/app", "digest": "sha256:1405a9e460833df9aff920664243c0df271f42be05e0bf38db31d2b7e9ebbaab"}]})], "key \"newName\"")
+}
+
+test_s02_kustomize_refuses_an_image_that_is_not_an_object if {
+	denied_with([kustomization({"images": ["app"]})], "images[0] is not an object")
 }
