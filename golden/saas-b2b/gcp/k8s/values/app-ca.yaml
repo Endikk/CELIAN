@@ -18,14 +18,15 @@
 # a CA is expected, and a private key. The pull request names the SHA-256 of
 # each certificate, which the reviewer compares with the output.
 #
-# Refresh before year 5. Google: the CAs of an instance are valid ten years
-# from their creation, and new CAs become available about five years before
-# the current ones expire, both active during the rotation (page "Manage
-# in-transit encryption" of Memorystore for Valkey, read on 2026-11-30). The
-# bundle of the repository is written from the outputs after the first apply
-# and written again, with every CA that the output then lists, before the
-# fifth anniversary of the instance: the README gives the date to the person
-# who applies (tasks.md, gap 602).
+# Refresh: from year 4, read `cache_server_ca_certs` again and install every CA
+# it lists, before the current one expires, ten years after its creation at the
+# latest. Source, read by [SECU] on 2026-12-01: page "Manage in-transit
+# encryption" of Memorystore for Valkey,
+# https://docs.cloud.google.com/memorystore/docs/valkey/manage-in-transit-encryption
+# (the CAs are valid ten years; the new ones become available about five years
+# before the current ones expire, both active during the rotation). The bundle
+# of the repository is written from the outputs after the first apply
+# (tasks.md, gap 602).
 #
 # A new bundle reaches the API at its next start: the API reads it once
 # (tasks.md, gap 131).

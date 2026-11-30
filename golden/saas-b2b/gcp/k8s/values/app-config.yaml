@@ -24,10 +24,12 @@
 # instance has no host name to verify, and the page of Google says that a
 # per-instance CA makes the check of the CA enough. Require is refused, it
 # encrypts without checking the server (decision of the DSI, 2026-11-26). The
-# cache takes VerifyCA as well: it is the mode that the CA of the instance
-# alone lets a client check (research RS-11, ADR-015 condition 7; tasks.md,
-# gaps 201 and 603). Disable and every value but VerifyCA and VerifyFull are
-# refused by S31 for the cache, the instance having TLS from its creation.
+# cache: VerifyCA retained (research RS-11, ADR-015 condition 7; tasks.md, gaps
+# 201 and 603). VerifyFull is accepted by S31, because it is stricter. It serves
+# only after the SAN of the server certificate are read: CACHE_HOST is a private
+# IP, so an IP SAN is needed, and the page of Google does not document one.
+# Disable and every value but VerifyCA and VerifyFull are refused by S31 for the
+# cache, the instance having TLS from its creation.
 #
 # CACHE_TLS_CA_FILE is where the common Deployment of the API mounts app-ca
 # (tasks.md, gap 197).

@@ -668,3 +668,59 @@ test_s31_rejects_a_pod_on_the_account_that_syncs_the_cache if {
 	bad := pod_with({"serviceAccountName": "secret-sync", "containers": []})
 	denied_with(array.concat(without(secret_sync), [bad]), "runs as the service account secret-sync")
 }
+
+# --- The volumes of the two Secrets are not optional --------------------------
+
+secret_volume(name, optional) := {"name": name, "secret": {"secretName": name, "optional": optional}}
+
+test_s31_accepts_the_secret_volumes_without_optional if {
+	ok := pod_with({"containers": [], "volumes": [{"name": "db-auth", "secret": {"secretName": "db-auth"}}, {"name": "cache-auth", "secret": {"secretName": "cache-auth"}}]})
+	accepted(array.concat(valid_objects, [ok]))
+}
+
+test_s31_accepts_optional_false if {
+	ok := pod_with({"containers": [], "volumes": [secret_volume("cache-auth", false)]})
+	accepted(array.concat(valid_objects, [ok]))
+}
+
+test_s31_rejects_an_optional_cache_auth_volume if {
+	bad := pod_with({"containers": [], "volumes": [secret_volume("cache-auth", true)]})
+	denied_with(array.concat(valid_objects, [bad]), "mounts the Secret cache-auth with optional: true")
+}
+
+test_s31_rejects_an_optional_db_auth_volume if {
+	bad := pod_with({"containers": [], "volumes": [secret_volume("db-auth", true)]})
+	denied_with(array.concat(valid_objects, [bad]), "mounts the Secret db-auth with optional: true")
+}
+
+test_s31_accepts_an_optional_volume_of_another_secret if {
+	ok := pod_with({"containers": [], "volumes": [secret_volume("other", true)]})
+	accepted(array.concat(valid_objects, [ok]))
+}
+
+# --- CA close to its end --------------------------------------------------------
+
+# The CA of the tests ends on 2036-11-23. At the date of the run it is far, so
+# no warning; with the clock moved to less than a year before, one warning.
+close_to_the_end := time.parse_rfc3339_ns("2036-06-01T00:00:00Z")
+
+test_s31_does_not_warn_about_a_distant_ca if {
+	msgs := warn with input as files(valid_objects)
+	count(msgs) == 0
+}
+
+test_s31_warns_less_than_a_year_before_the_end_of_a_ca if {
+	msgs := warn with input as files([namespace, service_account, config_map, applied_ca_map, provider_class, secret_sync, cache_provider_class, cache_secret_sync]) with time.now_ns as close_to_the_end
+	some msg in msgs
+	contains(msg, "ends in less than a year")
+}
+
+test_s31_does_not_deny_a_ca_that_ends_soon if {
+	msgs := deny with input as files([namespace, service_account, config_map, applied_ca_map, provider_class, secret_sync, cache_provider_class, cache_secret_sync]) with time.now_ns as close_to_the_end
+	count(msgs) == 0
+}
+
+test_s31_does_not_warn_an_empty_bundle if {
+	msgs := warn with input as files(valid_objects) with time.now_ns as close_to_the_end
+	count(msgs) == 0
+}

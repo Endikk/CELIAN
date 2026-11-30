@@ -512,6 +512,34 @@ test_s15_rejects_a_port_that_does_not_pick_the_primary_connection if {
 	denied_with(patched(bad), "output cache_port does not select CONNECTION_TYPE_PRIMARY")
 }
 
+# The type is compared for equality: the string alone is not enough.
+
+pick(operator) := sprintf("${one([for c in %s : c.ip_address if c.connection_type %s \"CONNECTION_TYPE_PRIMARY\"])}", [primary, operator])
+
+test_s15_rejects_a_host_that_picks_everything_but_the_primary if {
+	denied_with(patched(swap("/output/cache_host/0/value", pick("!="))), "output cache_host does not select CONNECTION_TYPE_PRIMARY")
+}
+
+test_s15_rejects_a_host_that_only_names_the_primary_type if {
+	other := sprintf("${one([for c in %s : c.ip_address if c.connection_type == \"CONNECTION_TYPE_READER\" || \"CONNECTION_TYPE_PRIMARY\" != \"\"])}", [primary])
+	denied_with(patched(swap("/output/cache_host/0/value", other)), "output cache_host does not select CONNECTION_TYPE_PRIMARY")
+}
+
+test_s15_rejects_a_port_that_picks_everything_but_the_primary if {
+	bad := sprintf("${one([for c in %s : c.port if c.connection_type != \"CONNECTION_TYPE_PRIMARY\"])}", [primary])
+	denied_with(patched(swap("/output/cache_port/0/value", bad)), "output cache_port does not select CONNECTION_TYPE_PRIMARY")
+}
+
+test_s15_rejects_a_host_that_compares_another_attribute if {
+	bad := sprintf("${one([for c in %s : c.ip_address if c.network == \"CONNECTION_TYPE_PRIMARY\"])}", [primary])
+	denied_with(patched(swap("/output/cache_host/0/value", bad)), "output cache_host does not select CONNECTION_TYPE_PRIMARY")
+}
+
+test_s15_accepts_the_equality_with_spaces_around_it if {
+	ok := sprintf("${one([for c in %s : c.ip_address if c.connection_type   ==   \"CONNECTION_TYPE_PRIMARY\"])}", [primary])
+	accepted(patched(swap("/output/cache_host/0/value", ok)))
+}
+
 test_s15_rejects_a_ca_output_that_reads_another_attribute if {
 	bad := swap("/output/cache_server_ca_certs/0/value", "${google_memorystore_instance.cache.server_ca_mode}")
 	denied_with(patched(bad), "no output cache_server_ca_certs")
