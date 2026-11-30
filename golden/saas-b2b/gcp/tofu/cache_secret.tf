@@ -9,10 +9,12 @@
 # its page, a google_secret_manager_secret_version with secret_data_wo and
 # secret_data_wo_version fills this secret; the version number that
 # gcp/k8s/values/secret-provider-class.yaml reads is then 1 (tasks.md, gap 198).
-# Until then Secret Manager has no version to give: the sync of GKE creates no
-# Secret, the pods that mount cache-auth wait, and nothing starts with an
-# empty password. No token is copied by hand, and no gcloud call or script
-# fills the secret (ADR-015, condition 18).
+# Until then Secret Manager has no version to give. The page of Google on the
+# sync says nothing about a missing version (read on 2026-11-30): if the sync
+# creates no Secret, the Secret volume of the API, which is not optional, keeps
+# the pod from starting, and nothing starts with an empty password. To read at
+# the first apply (tasks.md, gap 600). No token is copied by hand, and no
+# gcloud call or script fills the secret (ADR-015, condition 18).
 
 resource "google_secret_manager_secret" "cache_auth" {
   project   = var.project_id

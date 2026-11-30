@@ -40,7 +40,8 @@
 #   on 2026-11-26); the test of ADR-007, condition 3, on GKE settles it.
 #   cache-auth is Opaque on local too. The secret of cache-auth holds no
 #   version until the token resource of the provider is published (tasks.md,
-#   gap 600): the Secret is not created, and the pods that mount it wait.
+#   gap 600): the page of Google does not say what the sync does without a
+#   version, and the volume of the API is not optional.
 #
 # Input: the render of gcp/k8s/prod given to `conftest test --combine`, one
 # entry per YAML document with its `path` and parsed `contents`

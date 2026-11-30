@@ -346,10 +346,10 @@ deny contains msg if {
 
 # The secret of Secret Manager that the token will fill (condition 18; ADR-007,
 # condition 2). It is declared before the token resource exists in a published
-# provider: the SecretSync of gcp/k8s/ reads it, and a secret with no version
-# is not synced, so the pods that mount cache-auth wait instead of starting
-# without a password. The version, written by secret_data_wo, comes with the
-# resource (tasks.md, gap 600). Same shape as the secrets of db-auth.
+# provider: the SecretSync of gcp/k8s/ reads it. The page of Google on the sync
+# says nothing about a missing version, and the volume of the API is not
+# optional (tasks.md, gap 600). The version, written by secret_data_wo, comes
+# with the resource. Same shape as the secrets of db-auth.
 
 cache_secret_id := "${var.name}-cache-auth-password"
 

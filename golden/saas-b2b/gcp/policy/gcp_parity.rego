@@ -45,7 +45,8 @@ gcp_class := "gke-l7-global-external-managed"
 # Secrets read by the application whose producer on gcp is not written yet.
 # cache-auth left this list with the second PR of step 20: its SecretSync is in
 # the component, and the token that fills its secret comes later (tasks.md,
-# gap 600), which keeps the pods waiting instead of failing open.
+# gap 600): the pods do not start without the Secret, the volume not being
+# optional.
 pending_secrets := {
 	"gateway-tls": "its producer comes with the HTTPS listener of the Gateway (research RS-16, \"gateway-tls sur gcp\")",
 }
