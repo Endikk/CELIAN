@@ -3,6 +3,8 @@ package identity_layer
 
 image := "quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3"
 
+pg_image := "docker.io/library/postgres:18.7-trixie@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a"
+
 container_security := {
 	"allowPrivilegeEscalation": false,
 	"capabilities": {"drop": ["ALL"]},
@@ -29,6 +31,17 @@ valid_statefulset := {
 			"spec": {
 				"automountServiceAccountToken": false,
 				"securityContext": pod_security,
+				"initContainers": [{
+					"name": "wait-for-database",
+					"image": pg_image,
+					"command": ["bash", "-c", "until psql --no-password -c 'SELECT 1'; do sleep 2; done"],
+					"env": [
+						secret_env("PGUSER", "idp-db", "username"),
+						secret_env("PGPASSWORD", "idp-db", "password"),
+					],
+					"securityContext": container_security,
+					"resources": {"requests": {"memory": "32Mi"}, "limits": {"memory": "64Mi"}},
+				}],
 				"containers": [{
 					"name": "keycloak",
 					"image": image,
@@ -232,6 +245,16 @@ test_s33_rejects_an_image_by_tag_alone if {
 test_s33_rejects_two_images if {
 	ops := [{"op": "replace", "path": "/spec/template/spec/containers/0/image", "value": "quay.io/keycloak/keycloak:26.8.1@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3"}]
 	denied_with(with_patch(valid_job, ops), "different images")
+}
+
+test_s33_rejects_an_init_container_with_another_image if {
+	ops := [{"op": "replace", "path": "/spec/template/spec/initContainers/0/image", "value": "docker.io/library/busybox:1.37.0"}]
+	denied_with(with_patch(valid_statefulset, ops), "not the image of Postgres by tag and digest")
+}
+
+test_s33_rejects_an_init_container_that_escalates if {
+	ops := [{"op": "replace", "path": "/spec/template/spec/initContainers/0/securityContext/allowPrivilegeEscalation", "value": true}]
+	denied_with(with_patch(valid_statefulset, ops), "container wait-for-database allows privilege escalation")
 }
 
 test_s33_rejects_a_service_account_token if {

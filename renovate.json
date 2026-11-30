@@ -59,6 +59,7 @@
         "/^golden/saas-b2b/local/kind/cluster\\.yaml$/",
         "/^golden/saas-b2b/local/tasks/.+\\.ya?ml$/",
         "/^golden/saas-b2b/local/data/.+\\.ya?ml$/",
+        "/^golden/saas-b2b/local/identity/.+\\.ya?ml$/",
         "/^golden/saas-b2b/local/platform/.+\\.ya?ml$/",
         "/^golden/saas-b2b/local/flux/kustomization\\.ya?ml$/"
       ],

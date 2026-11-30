@@ -12,7 +12,7 @@
 #   ports of local/tasks/local.yml;
 # - the registry of the image of Keycloak is in local/mirror/registries, the
 #   list from which the mirror and the nodes derive (ADR-011, condition 10);
-# - the script of the database, local/scripts/identity.sh, makes a role without
+# - the script of the database, local/identity/database.sh, makes a role without
 #   superuser, creation of databases or creation of roles, owner of a database
 #   of its own that nobody else may open (ADR-013, conditions 9 and 15);
 # - no file of the common layer, of the gcp layer or of the API names Keycloak
@@ -24,7 +24,7 @@ CDPATH='' cd -- "$root" || exit 2
 
 layer="local/identity"
 setup="$layer/setup/job.yaml"
-script="local/scripts/identity.sh"
+script="local/identity/database.sh"
 tasks="local/tasks/local.yml"
 registries="local/mirror/registries"
 

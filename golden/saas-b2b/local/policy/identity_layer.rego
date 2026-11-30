@@ -60,6 +60,8 @@ app_label := "app.kubernetes.io/name"
 
 image_pattern := `^quay\.io/keycloak/keycloak:[0-9]+\.[0-9]+\.[0-9]+@sha256:[a-f0-9]{64}$`
 
+init_image_pattern := `^docker\.io/library/postgres:[0-9]+\.[0-9]+-[a-z]+@sha256:[a-f0-9]{64}$`
+
 http_port := 8080
 
 management_port := 9000
@@ -142,15 +144,25 @@ deny contains msg if {
 # Condition 1: the image.
 deny contains msg if {
 	some obj in workloads
-	some c in all_containers(obj)
+	some c in containers(obj)
 	not regex.match(image_pattern, c.image)
 	msg := sprintf("%s: %s container %s runs %v, not quay.io/keycloak/keycloak by tag and digest", [label_c1, describe(obj), c.name, c.image])
 }
 
 deny contains msg if {
-	images := {c.image | some obj in workloads; some c in all_containers(obj)}
+	images := {c.image | some obj in workloads; some c in containers(obj)}
 	count(images) > 1
 	msg := sprintf("%s: the StatefulSet and the setup Job run %v different images: %v; Renovate keeps both in step", [label_c1, count(images), images])
+}
+
+# The init container that waits for the database of Keycloak runs the image of
+# Postgres, which carries psql and is already on the node: the same reference
+# as local/data/statefulset.yaml, by tag and digest (ADR-012, condition 5).
+deny contains msg if {
+	some obj in workloads
+	some c in object.get(pod_spec(obj), "initContainers", [])
+	not regex.match(init_image_pattern, c.image)
+	msg := sprintf("%s: %s init container %s runs %v, not the image of Postgres by tag and digest", [label_c1, describe(obj), c.name, c.image])
 }
 
 # Condition 3: the restricted profile, and no port 9000 in a Service.
