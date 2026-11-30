@@ -43,7 +43,26 @@ expect_output "task down"
 
 readonly PV_WAIT_SECONDS=60
 password_before="$(secret_value db-auth password | sha256_stdin)"
+# Standard profile (step 12, contracts/task-cli.md): task app:down suspends the
+# binding of Flux before it removes the application, if it is not suspended
+# already. The test wakes the binding, which has no source and so reconciles
+# nothing, and expects task app:down to put it back to sleep.
+flux_namespace="flux-system"
+flux_binding="kustomizations.kustomize.toolkit.fluxcd.io"
+standard=no
+if kube_e2e --namespace "$flux_namespace" get "$flux_binding" >/dev/null 2>&1; then
+  standard=yes
+  for binding in $(kube_e2e --namespace "$flux_namespace" get "$flux_binding" --output 'jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}'); do
+    kube_e2e --namespace "$flux_namespace" patch "$flux_binding" "$binding" --type merge --patch '{"spec":{"suspend":false}}' >/dev/null ||
+      fail "could not wake the binding $binding of Flux to test task app:down"
+  done
+fi
 must_succeed app:down
+if [ "$standard" = yes ]; then
+  awake="$(kube_e2e --namespace "$flux_namespace" get "$flux_binding" --output 'jsonpath={range .items[*]}{.metadata.name}={.spec.suspend}{"\n"}{end}' | grep -v '=true$' | grep . || true)"
+  [ -z "$awake" ] || fail "task app:down left a binding of Flux awake: $(printf '%s' "$awake" | tr '\n' ' ')"
+  expect_output "suspend"
+fi
 cluster_exists || fail "task app:down removed the cluster $E2E_CLUSTER, which it must keep"
 container_exists "$E2E_MIRROR" && fail "task app:down left the mirror container $E2E_MIRROR"
 volume_exists "$E2E_VOLUME" || fail "task app:down removed the mirror volume $E2E_VOLUME"
@@ -76,6 +95,10 @@ fi
 programmed="$(kube_e2e --namespace "$E2E_APP_NAMESPACE" get gateway "$E2E_GATEWAY" --output 'jsonpath={.status.conditions[?(@.type=="Programmed")].status}' 2>/dev/null)"
 [ "$programmed" = True ] || fail "the Gateway $E2E_GATEWAY is not Programmed after task app:down then task up (Programmed=$programmed; tasks.md, gap 93)"
 container_exists "$E2E_MIRROR" || fail "task up after task app:down did not start the mirror container again"
+if [ "$standard" = yes ]; then
+  awake="$(kube_e2e --namespace "$flux_namespace" get "$flux_binding" --output 'jsonpath={range .items[*]}{.metadata.name}={.spec.suspend}{"\n"}{end}' | grep -v '=true$' | grep . || true)"
+  [ -z "$awake" ] || fail "task up after task app:down left a binding of Flux awake: $(printf '%s' "$awake" | tr '\n' ' ')"
+fi
 
 # --- task down --------------------------------------------------------------------
 

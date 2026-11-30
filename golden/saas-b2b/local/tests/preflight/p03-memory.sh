@@ -6,25 +6,24 @@
 # standard, from 2048 MiB the lite, announced, and below that a refusal
 # that gives the memory missing (VM of 2.5 and 2.0 GiB, research RS-08).
 # PROFILE forces a profile under the same checks, and an invalid PROFILE is
-# shown without control characters. Until step 12 the standard profile is
-# recognised, then refused with a clear message. Simulated binaries only
+# shown without control characters. The standard profile is delivered since
+# step 12 of spec 001, with Flux: it is announced and accepted. Simulated binaries only
 # (lib/harness.sh).
 set -uo pipefail
 # shellcheck disable=SC1091 # lib/harness.sh is checked on its own
 . "$(dirname "${BASH_SOURCE[0]}")/lib/harness.sh"
 
-run_case "4 GiB: standard, recognised then refused until step 12" FAKE_DOCKER_MEM_TOTAL=$((4 * GIB))
-expect_refused
+run_case "4 GiB: standard, announced and accepted" FAKE_DOCKER_MEM_TOTAL=$((4 * GIB))
+expect_ok
 expect_output "Profile: standard"
 expect_output "the engine declares 4096 MiB"
-expect_output "not delivered yet"
-expect_output "step 12"
-expect_output "PROFILE=lite task up"
+expect_no_output "not delivered"
+expect_no_output "step 12"
 
 run_case "2560 MiB exactly: standard" FAKE_DOCKER_MEM_TOTAL=$((2560 * MIB))
-expect_refused
+expect_ok
 expect_output "Profile: standard"
-expect_output "not delivered yet"
+expect_no_output "not delivered"
 
 run_case "2304 MiB: lite, announced" FAKE_DOCKER_MEM_TOTAL=$((2304 * MIB))
 expect_ok
@@ -62,11 +61,11 @@ expect_refused
 expect_output "the standard profile needs 2560 MiB"
 expect_output "256 MiB more"
 
-run_case "PROFILE=standard with 4 GiB: recognised then refused until step 12" \
+run_case "PROFILE=standard with 4 GiB: standard, forced" \
   PROFILE=standard FAKE_DOCKER_MEM_TOTAL=$((4 * GIB))
-expect_refused
+expect_ok
 expect_output "Profile: standard, forced by PROFILE"
-expect_output "step 12"
+expect_no_output "not delivered"
 
 run_case "PROFILE empty: chosen by memory" PROFILE= FAKE_DOCKER_MEM_TOTAL=$((2304 * MIB))
 expect_ok
