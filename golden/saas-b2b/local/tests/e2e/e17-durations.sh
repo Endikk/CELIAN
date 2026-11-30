@@ -23,10 +23,15 @@ must_succeed up || e2e_finish
 # The standard profile installs Flux after the platform, as a step of its own
 # (tasks.md, step 12; plan, "Ce que fait task up"): its line sits between
 # platform and images. The lite profile has no such step.
+# Keycloak adds two steps (step 15; ADR-013, conditions 7 and 15): the role and the
+# database of Keycloak once Postgres answers, then the wait for its discovery
+# document and its setup, once the cache answers.
 if printf '%s\n' "$OUTPUT" | grep -q '^Profile: standard'; then
-  STEPS="preflight cluster mirror secrets platform flux images application database cache ready"
+  STEPS="preflight cluster mirror secrets platform flux images application database identity-database cache identity ready"
 elif printf '%s\n' "$OUTPUT" | grep -q '^Step flux: '; then
   fail "the lite profile shows a step flux: it installs no Flux"
+elif printf '%s\n' "$OUTPUT" | grep -q -E '^Step identity(-database)?: '; then
+  fail "the lite profile shows a step of the identity layer: it runs no Keycloak"
 fi
 
 sum=0
