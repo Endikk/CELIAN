@@ -1,6 +1,6 @@
 # Registre des risques
 
-Tenu par le DSI. Mis à jour le 26/11/2026. Probabilité et impact sont notés
+Tenu par le DSI. Mis à jour le 2026-12-01. Probabilité et impact sont notés
 faible, moyen ou fort : ce sont des jugements, pas des mesures. Un risque se
 ferme quand sa mitigation est en place et vérifiée.
 
@@ -51,6 +51,7 @@ ferme quand sa mitigation est en place et vérifiée.
 | R-41 | Jeton de Memorystore sans ressource publiée dans le provider | Moyenne | Moyen | OPS, SECU | Ouvert |
 | R-42 | Droit sur les budgets accordé hors du dépôt | Faible | Moyen | SECU | Ouvert |
 | R-43 | Chaque option d'hébergement multiplie la matrice de validation | Forte | Moyen | QA, ARCHI | Ouvert |
+| R-44 | Tout pod du cluster atteint le cache de GCP | Moyenne | Moyen | OPS, SECU | Ouvert, condition d'entrée de la GATE 2 |
 
 ## Détail
 
@@ -1141,6 +1142,18 @@ Mitigation : condition 18 de l'ADR-015 ; question 2 de l'ADR-015 reposée à
 l'ouverture de la GATE 2 (déployer sans la partie cache, ou ouvrir plus tôt
 l'ADR de l'IAM) ; [OPS] relit les notes de version du provider à chaque montée.
 
+Mis à jour le 2026-12-01 (complément du même jour de l'ADR-015). La seconde PR
+de l'étape 20 écrit le secret `cache-auth` de Secret Manager, son `SecretSync`
+et sa `SecretProviderClass` avant la publication du jeton : c'est une dérogation
+à la condition 18, qui dure jusqu'à la PR du jeton. Elle se lève par un provider
+publié qui apporte la ressource, ses 7 jours, puis la relecture de sa page par
+[SECU]. Le secret n'a pas de version, donc il est inerte. Tant que le jeton
+manque, l'API ne démarre pas sur `gcp`, par échec fermé : son volume
+`cache-auth` n'est pas facultatif, et S31 refuse qu'il le devienne. Le
+`RootSync` de Config Sync reste en erreur tant que l'API n'est pas prête : ce
+n'est pas un incident, et Lucas en est prévenu avant la GATE 2. Dernier
+`google` publié lu : 8.12.0, le 2026-11-30.
+
 ### R-42. Droit sur les budgets accordé hors du dépôt
 
 Ouvert le 2026-11-26 par décision du DSI, à la relecture [SECU] de T110. La
@@ -1178,3 +1191,25 @@ proposée par l'entretien (US-013, un test compare les options proposées à la
 matrice). Le golden repo ne construit que la variante managée sur `gcp` ; la
 variante auto-hébergée n'entre qu'en phase 3 ou 4 si la matrice le permet.
 Porteurs : [QA] pour la matrice, [ARCHI] pour le nombre d'options par brique.
+
+### R-44. Tout pod du cluster atteint le cache de GCP
+
+Ouvert le 2026-12-01 par décision du DSI, à la relecture [SECU] de la seconde PR
+de l'étape 20. Le point de terminaison de Memorystore est dans le sous-réseau de
+GKE, et la politique de connexion de service limite ce sous-réseau, pas les
+pods. Aucune NetworkPolicy de sortie et aucune règle de pare-feu ne le limitent :
+tout pod du cluster, de n'importe quel namespace, ouvre une connexion TCP vers le
+cache.
+
+Probabilité moyenne : il suffit d'un pod compromis ou mal écrit dans le cluster.
+Impact moyen : l'instance exige un jeton et TLS dès l'apply (`TOKEN_AUTH`,
+`SERVER_AUTHENTICATION`), donc un pod sans le jeton ne peut ni lire ni écrire. Il
+reste le déni de service (saturation des connexions de l'instance) et la lecture
+du Secret `cache-auth` par quiconque lit les Secrets de `saas-b2b`, qui donne
+alors accès au cache.
+
+Mitigation : le jeton et TLS ; l'accès au Secret par un seul compte de service
+côté Secret Manager. Condition de levée : décision à la GATE 2 sur une
+NetworkPolicy de sortie limitée au pod de l'API et sur la règle de sortie du
+VPC (écarts 84 et 201 de `specs/001-golden-repo-saas-b2b/tasks.md`). C'est une
+condition d'entrée de la GATE 2. Porteurs : [OPS], [SECU].

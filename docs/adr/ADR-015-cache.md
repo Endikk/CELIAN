@@ -193,6 +193,16 @@ Lucas a délégué au DSI les choix à faire pendant son absence. Le DSI a pris 
 
 Ajouté par la PR de la première partie de l'étape 20, sans réécrire le texte ci-dessus. La condition 7 demande une politique de connexion de service limitée au sous-réseau de GKE « sur les seuls ports du mode sans cluster ». Cela ne s'exprime pas : la ressource `google_network_connectivity_service_connection_policy` n'a aucun argument de port. La page sur le réseau de Memorystore for Valkey, lue par [SECU] le 2026-11-26, donne 6379 pour la connexion initiale et 11000 à 13047 pour les nœuds, sans distinguer les modes. Le contrôle repose donc sur le jeton, sur TLS et sur le sous-réseau unique de la politique, que S15 vérifie. Une règle de sortie du VPC, facultative, se décide après lecture de la page à la GATE 2. Sur `gcp`, tout pod du cluster peut atteindre le cache : cela se traite à l'étape 14 (écart 84 de `tasks.md`, RS-11).
 
+### Complément du 2026-12-01
+
+Ajouté par la PR de la seconde partie de l'étape 20, sans réécrire le texte ci-dessus. La condition 18 attendait trois choses avant le producteur de `cache-auth` sur `gcp` : la publication de la ressource du jeton, 7 jours de plus, la relecture de sa page par [SECU]. La PR écrit pourtant le secret de Secret Manager, le `SecretSync` et la `SecretProviderClass` avant la publication. Décision du DSI du 2026-12-01, après relecture [SECU] : c'est une dérogation, et elle est bornée.
+
+1. La dérogation dure jusqu'à la PR du jeton. Elle ne couvre que ces trois objets, sans le jeton, sans sa version et sans aucune montée du provider.
+2. Elle se lève par un provider publié qui apporte `google_memorystore_auth_token`, ses 7 jours (principe VI), puis la relecture de sa page par [SECU], dans la PR du jeton. Au 2026-11-30, la dernière release est `google` 8.12.0 et elle n'a pas la ressource (écart 225 de `tasks.md`).
+3. Un secret sans version est inerte : il ne porte aucune valeur. Tant que le jeton manque, l'API ne démarre pas sur `gcp`, par échec fermé : le volume `cache-auth` de son Deployment n'est pas facultatif, et un contrôle (S31) refuse qu'il le devienne. Ce que la synchronisation fait d'une version absente n'est pas sur la page de Google (relue le 2026-11-30) ; elle se lit au premier apply.
+
+Aucun contournement n'entre : ni jeton recopié, ni `gcloud`, ni script, ni `output`. Risque associé : R-41 de `docs/risques.md`.
+
 ## Conformité à la constitution
 
 Vérifiée contre la [constitution](../../.specify/memory/constitution.md) en version 1.2.0.
