@@ -86,7 +86,7 @@ La CLI les applique après le schéma, dans la même passe de rapport.
 | la raison ne finit pas par un saut de ligne, même si le motif du schéma le laisse passer (RS-06) | ADR-009 |
 | fichier de 64 Kio au plus, UTF-8, sans alias, sans clé de fusion, sans clé en double | ADR-001, condition 1 |
 
-La taille de 64 Kio est une borne de départ, à confirmer par la mesure de la tâche T028.
+Borne de lecture : 65 536 octets (64 Kio), fixée à la tâche T028 le 2026-12-02. Mesure : le plus gros des 29 exemples du dépôt est `golden.yaml`, 976 octets (`wc -c`). Estimation, non mesurée sur un fichier : en additionnant les bornes du schéma (dix propriétaires de 100 caractères, une description et quatre raisons de 200 caractères, les clés), un fichier sans commentaire reste sous 4 Kio. La borne laisse donc une marge de 16 contre 1 au pire cas du schéma. Un fichier plus gros est refusé avant l'analyse, par la règle `file-size`.
 
 ## Messages d'erreur
 
