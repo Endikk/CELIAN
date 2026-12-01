@@ -13,7 +13,7 @@ des relevés bruts du 2026-12-01, sauf ceux qui portent la mention « calcul ».
 | | |
 | --- | --- |
 | Poste | Mac, Darwin 27.2.0, arm64 ; le poste de développement, pas un poste propre au sens strict |
-| Moteur | OrbStack 29.8.2, aarch64, 12 015 Mio déclarés (12 598 894 592 octets), 14 processeurs |
+| Moteur | OrbStack (version non relevée), moteur Docker 29.8.2, aarch64, 12 015 Mio déclarés (12 598 894 592 octets), 14 processeurs |
 | kind | v0.33.0 |
 | Dépôt | `e4c578e` (main) pour les quatre premiers lancements, `072de2b` (même couche locale, plus la variable de démontage de la couche `gcp`) pour les suivants |
 | Connexion | interface `en0` ; type et débit annoncé non notés ; le débit n'est pas mesuré à part |
