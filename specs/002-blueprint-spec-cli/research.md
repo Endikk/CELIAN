@@ -71,6 +71,8 @@
 
 **Surveillance.** R-24 : revérification de python-jsonschema le 2027-01-07 ; sans nouvelle release, le validateur tombe sous le critère. Alternative la plus crédible relevée le 2026-12-01 : jsonschema-rs, MIT, 2020-12 déclaré, release du jour. Aucun essai de conformité n'a été lu (Bowtie).
 
+**Résultat de T015 (2026-12-01).** Prouvé : python-jsonschema 4.26.0 évalue `pattern` par `re.search` (`jsonschema/_keywords.py`, fonction `pattern`, lue dans l'environnement du hook `cli-tests`), et le test `tests/spec/test_pattern_newline.py` constate qu'une chaîne `abc\n` passe le motif `^[a-z]+$`, alors que `abc` suivi d'une espace et `abc\n\n` échouent. La lecture ECMA 262 est donc réfutée pour ce validateur. Un motif qui se termine par `(?![\s\S])` à la place de `$` refuse le saut de ligne final (même test). Conséquence : le schéma de la spec garde `$` (contrat), et le refus d'un saut de ligne final reste dans le chargeur strict et dans les règles de `celian validate` (T022, T024, T026). Le test garde son rôle : si une mise à jour de python-jsonschema change la réponse, il échoue.
+
 ## RS-07 Le chargeur YAML
 
 **Décision.** `yaml.safe_load` après une passe structurelle sur l'arbre de nœuds, comme `scripts/catalog/catalog_yaml.py` : clés en double, alias, clés de fusion refusés, chaîne qui finit par un saut de ligne refusée, taille du fichier bornée, UTF-8 exigé. Un module de la CLI le reprend. La reprise duplique la logique du catalogue : l'écart est noté (E4-1), et un test rejoue le corpus de refus du catalogue sur le chargeur de la CLI, pour que les deux ne divergent pas en silence.
@@ -186,7 +188,8 @@ Relevé le 2026-12-01 par [DEV] (T013). Les `pattern` de `contracts/spec-v1.md` 
 | --- | --- | --- |
 | `data` imbriqué et clé hors question dans `run_copy` | [DEV] | T010 |
 | Contenu de `_commit` pour un commit sans étiquette, relu par `copier update` | [DEV], phase 4 | T010 |
-| `pattern` de python-jsonschema face à un saut de ligne final | [DEV] | T015 |
+| `pattern` de python-jsonschema face à un saut de ligne final : levé le 2026-12-01 (RS-06), `$` l'accepte | [DEV] | T015 |
+| Règle de nom d'une organisation GitHub, caractères et longueur d'un slug d'équipe, chaînes réservées complètes d'un identifiant GCP (RS-15) | [DEV] | T013 |
 | Version de Python de macOS et des distributions visées | [DEV] | T001 |
 | Outil du verrou à empreintes, âge de 7 jours de chaque version | [DEV], [SECU] | T003 |
 | Affichage du C4 par la version de Mermaid de GitHub | Lucas | T088 |
