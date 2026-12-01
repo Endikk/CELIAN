@@ -678,3 +678,66 @@ deny contains msg if {
 	"value" in object.keys(e)
 	msg := sprintf("%s: KC_CLI_PASSWORD of the setup Job is given as a value", [label_c6])
 }
+
+# --- Durations, rotation and sign-out (AU30; ADR-019, conditions 1 and 3) ----------
+# The realm writes its durations and its rotation: no implicit default. The names are
+# those of RealmRepresentation (Keycloak 26.8.2, read on 2026-12-01). The values are in
+# seconds; the access token lives ten minutes at most, and a refresh token is used once
+# (revokeRefreshToken on, refreshTokenMaxReuse at 0).
+
+label_au30 := "AU30 (ADR-019, conditions 1 and 3)"
+
+max_access_token_seconds := 600
+
+deny contains msg if {
+	some realm in realms
+	some field in ["accessTokenLifespan", "ssoSessionIdleTimeout", "ssoSessionMaxLifespan"]
+	not is_number(object.get(realm, field, null))
+	msg := sprintf("%s: the realm %v does not write %v, in seconds", [label_au30, realm.realm, field])
+}
+
+deny contains msg if {
+	some realm in realms
+	lifespan := object.get(realm, "accessTokenLifespan", null)
+	is_number(lifespan)
+	not lifespan > 0
+	msg := sprintf("%s: accessTokenLifespan is %v, a positive number of seconds is expected", [label_au30, lifespan])
+}
+
+deny contains msg if {
+	some realm in realms
+	lifespan := object.get(realm, "accessTokenLifespan", null)
+	is_number(lifespan)
+	lifespan > max_access_token_seconds
+	msg := sprintf("%s: accessTokenLifespan is %v seconds, %v at most (a token in the memory of the page is lost with it)", [label_au30, lifespan, max_access_token_seconds])
+}
+
+deny contains msg if {
+	some realm in realms
+	object.get(realm, "revokeRefreshToken", null) != true
+	msg := sprintf("%s: the realm %v does not set revokeRefreshToken to true: a refresh token must be rotated", [label_au30, realm.realm])
+}
+
+deny contains msg if {
+	some realm in realms
+	object.get(realm, "refreshTokenMaxReuse", null) != 0
+	msg := sprintf("%s: the realm %v does not set refreshTokenMaxReuse to 0: a refresh token must be used once", [label_au30, realm.realm])
+}
+
+# The addresses where a sign-out may return, exact like the redirect addresses; Keycloak
+# joins them with ## (the attribute post.logout.redirect.uris of the client).
+deny contains msg if {
+	some realm in realms
+	front := clients_of(realm)[front_client]
+	value := object.get(object.get(front, "attributes", {}), "post.logout.redirect.uris", "")
+	not valid_sign_out_addresses(value)
+	msg := sprintf("%s: the client %v does not list exact loopback addresses in post.logout.redirect.uris (separated by ##)", [label_au30, front_client])
+}
+
+valid_sign_out_addresses(value) if {
+	value != ""
+	addresses := split(value, "##")
+	every address in addresses {
+		regex.match(`^https?://localhost:[0-9]{2,5}(/[A-Za-z0-9._~/-]*)?$`, address)
+	}
+}
