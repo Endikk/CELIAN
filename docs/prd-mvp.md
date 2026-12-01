@@ -11,6 +11,9 @@ Trivy seul pour le SBOM et le scan des images (US-009).
 Complété le 2026-11-26 par [ARCHI] avec la décision de Lucas du même jour : sur
 un cloud, l'entretien choisit le mode d'hébergement de chaque brique (US-013,
 US-014).
+Complété le 2026-12-01 par le DSI avec la décision de Lucas du même jour :
+CELIAN ne déploie pas lui-même sur GCP, le dépôt livré est prêt à lancer sur
+le GCP de l'utilisateur, projet neuf ou existant (section 7).
 
 Sources : brief v1.0 (sections 2 à 4, 6, 8, 9 et 12), constitution 1.0.0
 (branche `chore/speckit`) et `CLAUDE.md`, lus le 15/11/2026. La vision tient en
@@ -497,22 +500,35 @@ Le critère du MVP (brief, section 4) :
 > dizaine de questions, et obtient en moins de 15 minutes un dépôt qui démarre
 > sur son PC et se déploie sur GCP, avec une CI qui passe.
 
+Précision de Lucas du 2026-12-01 : « se déploie sur GCP » veut dire que le
+dépôt livré marche quand l'utilisateur le lance sur son propre GCP. CELIAN ne
+fait aucun déploiement réel, ni pendant le développement ni pendant
+l'acceptation. Le dépôt porte tout ce qu'il faut : une racine d'amorçage (état,
+clé, Workload Identity), des secrets dont la valeur n'entre pas dans l'état,
+un plan sur PR, un guide, et un parcours pour un projet ou des ressources qui
+existent déjà (#120). Sans compte GCP, la preuve est statique : `tofu
+validate`, conftest, Trivy et `tofu test` avec des providers simulés. Ce qui ne
+se prouve qu'au premier apply de l'utilisateur est écrit dans le guide de
+`gcp/` : ordre d'activation des API, délai de propagation IAM, quotas.
+
 ### Ce que couvrent les 15 minutes
 
 Décision de Lucas du 15/11/2026 (Q1). Le chronomètre part au
 lancement de la commande d'entrée, sur un PC où les prérequis du README et le
 plugin sont installés. Il s'arrête quand l'entretien est terminé, le dépôt
-validé avec un `task up` réussi, le plan OpenTofu GCP valide et la CI du
-premier push verte.
+validé avec un `task up` réussi, la couche GCP validée sans compte (`tofu
+validate`, conftest, `tofu test`, précision du 2026-12-01) et la CI du premier
+push verte.
 
 Le `task up` chronométré tourne en profil standard, et non en profil lite
 (décision de Lucas du 2026-11-20) : profil lite, plus Flux, Keycloak et Mailpit
 (US-005). Le profil lite reste celui des petits postes ; il ne sert pas à juger
 le critère.
 
-L'apply réel a lieu dans la même session, après accord, mais sa durée se mesure
-à part : CELIAN ne maîtrise pas le temps que GCP met à créer des ressources
-managées. Le premier téléchargement des images compte dans les 15 minutes,
+L'apply réel reste un choix de l'utilisateur, sur son GCP, hors des 15
+minutes : CELIAN ne maîtrise pas le temps que GCP met à créer des ressources
+managées, et n'applique rien lui-même (précision du 2026-12-01). Le premier
+téléchargement des images compte dans les 15 minutes,
 parce qu'une personne extérieure ne les aura pas en cache.
 
 Décision de Lucas à la GATE 1 du 2026-11-20 (R-04) : le critère se juge à un
