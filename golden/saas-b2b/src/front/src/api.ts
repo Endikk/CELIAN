@@ -2,7 +2,10 @@
 // The front and the API share one origin behind the gateway (plan, "Routage
 // et adresses"): paths are relative, and no address is configured. Each
 // route is a literal "<METHOD> <path>", the form control S20 reads, and this
-// file is the only one that calls fetch.
+// file is the only one that calls fetch. It adds the access token of the signed-in
+// user to each call, and a 401 starts one new sign-in (src/auth/session.ts).
+
+import { accessToken, onUnauthorized } from "./auth/session";
 
 export type Note = {
   readonly id: string;
@@ -60,6 +63,10 @@ async function send<T>(request: Request, parse: (data: unknown) => T | undefined
     request.body === undefined
       ? { Accept: "application/json" }
       : { Accept: "application/json", "Content-Type": "application/json" };
+  const token = await accessToken();
+  if (token !== undefined) {
+    headers.Authorization = `Bearer ${token}`;
+  }
   let response: Response;
   try {
     response = await fetch(fillPath(template, request.params ?? {}), {
@@ -70,6 +77,9 @@ async function send<T>(request: Request, parse: (data: unknown) => T | undefined
     });
   } catch {
     return failure(UNREACHABLE_MESSAGE);
+  }
+  if (response.status === 401) {
+    await onUnauthorized();
   }
   const data = await readJson(response);
   if (response.ok) {

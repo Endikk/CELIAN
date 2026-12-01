@@ -186,7 +186,7 @@ describe("signing out and signing in again after a 401", () => {
     expect(await make([]).start()).toEqual({ status: "signedOut", afterSignOut: true });
   });
 
-  it("starts one new sign-in after a 401, and a second one only after a call has succeeded", async () => {
+  it("starts one new sign-in after a 401, and no second one within the guard delay (no loop)", async () => {
     const navigated: string[] = [];
     const authenticator = make(navigated);
 
