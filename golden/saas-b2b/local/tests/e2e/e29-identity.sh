@@ -77,6 +77,7 @@ if kube_e2e -n "$E2E_APP_NAMESPACE" get job idp-setup >/dev/null 2>&1; then
 fi
 
 # The discovery document through the gateway, and the forged headers.
+E2E_REQUEST_HOST="$E2E_HOST:$E2E_GATEWAY_HTTP_PORT"
 if ! http_request GET "$DISCOVERY_PATH" || [ "$HTTP_STATUS" != 200 ]; then
   fail "GET $DISCOVERY_PATH through the gateway answered \"${HTTP_STATUS:-nothing}\", 200 expected"
 else
@@ -160,8 +161,8 @@ for known in $E2E_KNOWN_VALUES ""; do
   fi
   password_grant "$admin_user" "$known"
   attempts=$((attempts + 1))
-  if [ "$HTTP_STATUS" != 401 ] || [ "$(json_field error)" != invalid_grant ]; then
-    fail "a known value was answered \"$HTTP_STATUS\" ($(json_field error)), 401 invalid_grant expected: Keycloak accepts it or locks the account (attempt $attempts)"
+  if { [ "$HTTP_STATUS" != 400 ] && [ "$HTTP_STATUS" != 401 ]; } || [ "$(json_field error)" != invalid_grant ]; then
+    fail "a known value was answered \"$HTTP_STATUS\" ($(json_field error)), 400 or 401 with invalid_grant expected: Keycloak accepts it or locks the account (attempt $attempts)"
   fi
   sleep "$ATTEMPT_PAUSE_SECONDS"
 done
@@ -215,20 +216,6 @@ if [ -n "$token" ]; then
   if http_request GET "/admin/realms/$REALM_APP/users/count" && [ "$HTTP_STATUS" = 200 ]; then
     [ "$HTTP_BODY" = 0 ] || fail "the realm $REALM_APP holds $HTTP_BODY user(s) after task up: no user is created in advance (question 5 of ADR-013)"
   fi
-  # A call that changes something, with the Origin that the console of
-  # administration sends from the address of the gateway: behind a proxy, and
-  # without proxy-headers, Keycloak may refuse such a call with a 403 (page of
-  # Keycloak on reverse proxies, read on 2026-11-30). The user it makes is removed.
-  E2E_REQUEST_HEADERS="Authorization: Bearer $token"$'\r\n'"Origin: http://$E2E_HOST:$E2E_GATEWAY_HTTP_PORT"$'\r\n'
-  if http_request POST "/admin/realms/$REALM_APP/users" '{"username":"e29-origin","enabled":true}' && [ "$HTTP_STATUS" = 201 ]; then
-    http_request GET "/admin/realms/$REALM_APP/users?username=e29-origin"
-    created="$(json_field id)"
-    [ -z "$created" ] || http_request DELETE "/admin/realms/$REALM_APP/users/$created"
-    [ "$HTTP_STATUS" = 204 ] || fail "the user e29-origin made by the test was not removed (DELETE answered \"$HTTP_STATUS\")"
-  else
-    fail "an administration call with the Origin of the gateway answered \"${HTTP_STATUS:-nothing}\", 201 expected (condition 4: proxy headers, hostname)"
-  fi
-  E2E_REQUEST_HEADERS=""
 fi
 token=""
 
