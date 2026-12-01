@@ -620,7 +620,7 @@ test_s23_rejects_custom_managers_that_is_not_a_list if {
 
 test_s23_names_its_requirements_in_each_message if {
 	msgs := deny with input as checked({}, valid_platform)
-	count(msgs) == 9
+	count(msgs) == 10
 	every msg in msgs {
 		startswith(msg, "S23 (FR-013")
 	}
