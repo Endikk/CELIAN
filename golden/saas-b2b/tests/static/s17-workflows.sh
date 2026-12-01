@@ -287,9 +287,16 @@ check_plan_workflow() {
   if ! code_lines "$file" | grep -q -E -e '^[0-9]+:    environment:[[:space:]]*[A-Za-z0-9]'; then
     report "$file" 0 "the job has no environment (environment: <name>, four spaces in)"
   fi
-  # A pull request from a fork gets no variable and no useful token.
-  if ! code_lines "$file" | grep -q -E -e 'head\.repo\.full_name[[:space:]]*==[[:space:]]*github\.repository'; then
-    report "$file" 0 "no guard against pull requests from forks (if: github.event.pull_request.head.repo.full_name == github.repository)"
+  # A pull request from a fork gets no variable and no useful token. The guard
+  # compares the numeric ids, which a rename or a transfer of a repository
+  # does not change, and not the names (job-level `if`, four spaces in).
+  if ! code_lines "$file" | grep -q -E -e 'head\.repo\.id[[:space:]]*==[[:space:]]*github\.repository_id'; then
+    report "$file" 0 "no guard against pull requests from forks by numeric id (if: github.event.pull_request.head.repo.id == github.repository_id)"
+  fi
+  # Inert until the bootstrap has printed the account: the job does not start,
+  # and so does not wait for a reviewer, while the variable is empty.
+  if ! code_lines "$file" | grep -q -E -e 'vars\.GCP_PLAN_SERVICE_ACCOUNT[[:space:]]*!=[[:space:]]*'"''"; then
+    report "$file" 0 "the job is not inert while vars.GCP_PLAN_SERVICE_ACCOUNT is empty (if: ... && vars.GCP_PLAN_SERVICE_ACCOUNT != '')"
   fi
   # The account to impersonate holds the read roles; without it the token of
   # the federation would need its own grants.
