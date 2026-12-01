@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# control: S35
+# control: S36
 # carries: FR-008; ADR-018, conditions 1 and 3
 #
 # The API runs on the chiseled image of ADR-018, which has no shell, no ICU and
@@ -15,7 +15,7 @@
 # - no C# file under src/ names TimeZoneInfo.
 # Moving to -extra, or giving the API a culture or a time zone, takes an ADR.
 #
-# Usage: s35-api-runtime.sh [root]. Without an argument the root is the golden
+# Usage: s36-api-runtime.sh [root]. Without an argument the root is the golden
 # repo, and the failing cases built below run first, each in a temporary copy
 # that breaks one rule and must be refused with its message. With a root,
 # only that root is checked.
@@ -25,7 +25,7 @@ here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 self="${BASH_SOURCE[0]}"
 
 if [ "$#" -gt 1 ]; then
-  echo "usage: s35-api-runtime.sh [root]" >&2
+  echo "usage: s36-api-runtime.sh [root]" >&2
   exit 2
 fi
 
@@ -42,7 +42,7 @@ check_root() {
   }
 
   if [ ! -f "$dockerfile" ] || [ ! -f "$props" ]; then
-    echo "$dockerfile or $props is missing: S35 reads the runtime stage and the globalization setting of the API." >&2
+    echo "$dockerfile or $props is missing: S36 reads the runtime stage and the globalization setting of the API." >&2
     return 2
   fi
 
@@ -118,7 +118,7 @@ check_root() {
 
 zero_digest() { printf '%064d' 0 | tr 0 a; }
 
-# valid_root DIR: the smallest tree that S35 accepts.
+# valid_root DIR: the smallest tree that S36 accepts.
 valid_root() {
   local dir="$1" digest
   digest="$(zero_digest)"
