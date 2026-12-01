@@ -347,11 +347,13 @@ Autres arbitrages du 26/11/2026 :
    10 (hors réseau), l'étape 11 (README, avec le démontage `gcp` en deux
    temps) et l'étape 14 (manifests `gcp`), suivie de la seconde PR de l'étape
    20.
-4. Benchmark des scanners de secrets (gitleaks, Betterleaks, TruffleHog,
-   Kingfisher au moins) après le golden repo et avant la mise en template, au
-   plus tard le 2027-03-21 (R-40).
-5. Image `aspnet` chiseled pour l'API, qui retirerait 97 paquets Ubuntu :
-   benchmark et ADR, après l'étape 9.
+4. Scanner de secrets : BENCH-015 rendu, ADR-017 accepté le 2026-12-01
+   (Betterleaks 1.10.1, Kingfisher 2.20.0 en repli). Reste la PR qui remplace
+   gitleaks dans CELIAN et dans le golden repo, sous les conditions de l'ADR,
+   au plus tard le 2027-03-21 (R-40).
+5. Image d'exécution de l'API : BENCH-016 rendu, ADR-018 accepté le 2026-12-01
+   (`aspnet` chiseled, qui retire 89 des 97 paquets Ubuntu). Reste le passage
+   du Dockerfile, de S01 et de Renovate (PR `feat/golden-api-chiseled`).
 6. Suite de Renovate : la règle des presets qui lisent `registryUrl` dans les
    commentaires. Le registre d'OpenTofu est réglé (#80).
 7. Jeton Memorystore : à la version du provider `google` qui apporte
