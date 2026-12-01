@@ -44,7 +44,7 @@ kubectl s'installe par la page officielle (<https://kubernetes.io/docs/tasks/too
 
 ### Outils de `task check`
 
-`task check` demande Task, conftest, OpenTofu et Trivy. `tests/tools/install.sh <dossier>` les installe dans le dossier donné, après avoir vérifié le SHA-256 de chaque archive contre `tests/tools/SHA256SUMS`. Le dossier se met ensuite dans le `PATH`. `task test` demande Docker : les tests de l'API et du front tournent dans leurs images de construction, sans SDK .NET ni Node.js sur le poste.
+`task check` demande Task, conftest, OpenTofu et Trivy, et Betterleaks pour le contrôle S38, qui le lance sur un corpus de faux secrets (`install.sh <dossier> betterleaks`, hors de l'installation par défaut). `tests/tools/install.sh <dossier>` les installe dans le dossier donné, après avoir vérifié le SHA-256 de chaque archive contre `tests/tools/SHA256SUMS`. La signature de `checksums.txt` de Betterleaks se vérifie à l'épinglage (`tests/tools/verify-betterleaks-signature.sh`), sur les fichiers rangés à côté de `install.sh` ; `install.sh` vérifie la somme de l'archive à chaque run. Le dossier se met ensuite dans le `PATH`. `task test` demande Docker : les tests de l'API et du front tournent dans leurs images de construction, sans SDK .NET ni Node.js sur le poste.
 
 | Outil | Version | Licence | Lu le | Source |
 | --- | --- | --- | --- | --- |
@@ -82,7 +82,7 @@ task up
 
 Depuis la racine du dépôt, `task up` enchaîne : contrôles préalables, cluster, miroir de registres, namespace et Secrets, plate-forme, images de l'API et du front, application, base, cache, attente de « prêt ». Chaque étape imprime `Step <nom>: <n> s.`, la dernière ligne de durée est `Total: <n> s.`, et la taille du volume du miroir suit. Relancé, il reprend l'environnement : rien n'est recréé, les Secrets et les données sont gardés.
 
-Le premier démarrage demande le réseau : il tire les images, que le miroir sert ensuite. Sur le poste de mesure (Mac arm64, OrbStack, Docker 29.8.2, kind 0.33.0, mesure du 2026-11-26), un premier `task up` avec le cache de construction du moteur et l'image de nœud déjà présents a duré 85 s, un démarrage à chaud 25 s, et le volume du miroir pesait 301,2 MB. Un poste sans cache de construction n'est pas mesuré. Les durées ne sont pas une promesse : elles dépendent du poste, du réseau et des registres.
+Le premier démarrage demande le réseau : il tire les images, que le miroir sert ensuite. Sur le poste de mesure (Mac arm64, OrbStack, Docker 29.8.2, kind 0.33.0, mesure du 2026-11-26), un premier `task up` avec le cache de construction du moteur et l'image de nœud déjà présents a duré 85 s, un démarrage à chaud 25 s, et le volume du miroir pesait 301,2 MB. Un poste sans cache de construction n'est pas mesuré. Les durées ne sont pas une promesse : elles dépendent du poste, du réseau et des registres. Sur une connexion lente, `task up` suit les tirages tant que des octets arrivent et ne s'arrête qu'après 300 s sans progrès, ou à 3600 s au plus par étape, en nommant l'étape, l'image et le registre. Relancé, il garde le conteneur du miroir, donc ce que celui-ci a déjà reçu.
 
 Même poste, profil standard, mesure du 2026-12-01 : le premier démarrage a demandé quatre `task up` et 2 515 s jusqu'au premier succès. Les trois premiers se sont arrêtés sur la limite de 300 s d'une étape, la connexion ne dépassant pas 6,1 Mbit/s sur ghcr.io et docker.io (borne haute). Le volume complet du miroir pèse 840 MB. Un démarrage à chaud dure 91 s et ne tire rien, une reprise du cluster 21 s. Pour ce volume, le critère de 15 minutes demande un débit utile d'au moins 8,3 Mbit/s (calcul, non mesuré). Si une étape s'arrête sur la limite de 300 s, relancez `task up`, mais les tirages en cours sont coupés et le miroir peut rester incomplet : après un premier démarrage interrompu, le redémarrage sans réseau n'est pas garanti avant la correction d'E17-2. Le détail est dans le [rapport de démo](../../specs/001-golden-repo-saas-b2b/demo-report.md).
 
@@ -140,13 +140,15 @@ Une tâche qui manipule un secret n'affiche ni ses commandes ni ses valeurs. Une
 | `task test` | tests unitaires de l'API, du front et de la décision du scan ; demande Docker |
 | `task test:e2e` | tests sur kind du profil courant ; le cluster est créé, puis supprimé |
 | `task test:offline` | tests sans registre public du profil courant ; le cluster est créé, puis supprimé ; ses premiers démarrages demandent le réseau |
-| `task gcp:validate` | formate, initialise contre le verrou et valide la racine OpenTofu de `gcp/tofu/`, sans backend ni identifiant |
+| `task test:images` | demande un environnement démarré par `task up` ; relève les images en marche (E25), scanne l'inventaire du profil courant avec les images construites telles que le cluster les fait tourner (E27), vérifie le SBOM CycloneDX de chaque image construite (E26) ; demande le réseau pour la base de vulnérabilités |
+| `task gcp:validate` | formate, initialise contre le verrou et valide les trois racines OpenTofu de la couche `gcp` (`gcp/tofu/`, `gcp/budget/`, `gcp/bootstrap/`), sans backend ni identifiant |
+| `task gcp:test` | tests de plan de `gcp/tofu/` contre des providers simulés, sans compte Google Cloud ; vérifie aussi qu'ils échouent quand une valeur gardée est retournée (S40) |
 | `task gcp:policy` | politiques conftest sur le HCL et les manifests de la couche `gcp` |
 | `task gcp:scan` | Trivy sur le HCL |
 
 `task test:e2e` refuse de démarrer, en nommant ce qui existe, si le cluster `saas-b2b`, le conteneur `saas-b2b-mirror` ou le volume `saas-b2b-mirror` sont déjà là : il ne retire jamais ce qu'il n'a pas créé. Mesure du 2026-11-26 sur le poste de mesure : 18 tests en 715 s.
 
-À venir (étape 18) : `task test:images`, le relevé des images en marche et le scan de l'inventaire du profil courant en une commande locale. Le scan et le SBOM tournent déjà dans la CI.
+`task test:images` ne construit, ne tague et ne retire aucune image : il lit les pods, les conteneurs du projet sur le moteur et les images que le cluster fait tourner. Il écrit les SBOM dans `IMAGES_SBOM_DIR`, un dossier neuf de l'exécution quand la variable n'existe pas. `task test:e2e` le lance seul, à la fin de la partie `a` (ou après tous les tests quand aucune partie n'est donnée), sur l'environnement complet, avant de retirer le cluster.
 
 ## Profils lite et standard
 
@@ -211,9 +213,9 @@ Le cache ne persiste rien sur les deux cibles : ses données se perdent au redé
 
 ## Couche GCP
 
-`gcp/tofu/` décrit la cible GCP en OpenTofu : réseau privé, GKE Autopilot, Cloud SQL, Memorystore for Valkey, Artifact Registry, Secret Manager, Config Sync et identité de la CI par fédération. `gcp/budget/` est une racine à part qui porte l'alerte budget du projet. Elle prévient, elle ne plafonne rien, et les coûts arrivent en retard à la facturation. [Son README](gcp/budget/README.md) dit comment l'appliquer : à la main, avant la racine principale, par une identité distincte, et la détruire en dernier.
+`gcp/tofu/` décrit la cible GCP en OpenTofu : réseau privé, GKE Autopilot, Cloud SQL, Memorystore for Valkey, Artifact Registry, Secret Manager et Config Sync. `gcp/bootstrap/` est la racine qu'on lance en premier, une seule fois : les API de base, le bucket de l'état, la clé Cloud KMS qui le chiffre, et l'identité de la CI par fédération, sans clé, sur un compte en lecture seule. Le guide pas à pas, sur un projet neuf, est dans [gcp/README.md](gcp/README.md). `gcp/budget/` est une racine à part qui porte l'alerte budget du projet. Elle prévient, elle ne plafonne rien, et les coûts arrivent en retard à la facturation. [Son README](gcp/budget/README.md) dit comment l'appliquer : à la main, avant la racine principale, par une identité distincte, et la détruire en dernier.
 
-Rien dans ce dépôt ne déploie la cible GCP. Aucune tâche et aucun workflow ne lance de plan, d'apply ni de destroy, et S17 le vérifie. `task gcp:validate`, `task gcp:policy` et `task gcp:scan` tournent sans identifiant cloud, et `task check` les lance aussi. Une action payante, création de ressources comprise, attend l'accord explicite de Lucas et un budget validé.
+Rien dans ce dépôt ne déploie la cible GCP. Aucune tâche ne lance de plan, d'apply ni de destroy, aucun workflow ne lance d'apply ni de destroy, et un seul, `gcp-plan.yml`, lance un `tofu plan`, sur une PR, en lecture seule : S17 le vérifie. `task gcp:validate`, `task gcp:test`, `task gcp:policy` et `task gcp:scan` tournent sans identifiant cloud, et `task check` les lance aussi. Les tests de plan de `gcp:test` jouent des providers simulés : ce qu'ils prouvent et ce qu'ils laissent ouvert est dans [`gcp/README.md`](gcp/README.md). Pour déployer dans un projet GCP qui contient déjà un réseau, un cluster, une instance ou des secrets, voir la section « Projet existant » du même fichier. Une action payante, création de ressources comprise, attend l'accord explicite de Lucas et un budget validé.
 
 `gcp/k8s/` porte la couche Kubernetes de la cible. `gcp/k8s/prod/` compose l'overlay `prod` de la couche commune et le composant `gcp/k8s/component/` : la classe de la Gateway de GKE, les `SecretSync` qui créent `db-auth` et `cache-auth` depuis Secret Manager, le ServiceAccount qui les lit, et la règle d'admission qui refuse un pod sans `requests` (`gcp/k8s/admission/`). Config Sync rend ce dossier. Son `RootSync` et les rôles de son réconciliateur sont dans `gcp/k8s/bootstrap/`, que la personne qui déploie applique une fois, avec la clé de déploiement en lecture seule du dépôt dans le Secret `git-creds` que le dépôt ne contient jamais. Le réconciliateur n'est pas lié à `cluster-admin` : il écrit dans `saas-b2b` et lit les kinds du rendu pour tout le cluster, S10 le vérifie. Les valeurs qui n'existent qu'après l'apply (hôte et autorité de Cloud SQL et de Memorystore, projet de Secret Manager) sont dans `gcp/k8s/values/`, écrites dans une PR relue ; leurs valeurs d'attente échouent fermées, et S31 refuse les dangereuses.
 
@@ -231,7 +233,7 @@ Trois protections empêchent un `tofu destroy` direct : `deletion_protection` du
 
 Les quatre réglages de ces trois protections lisent une seule variable de la racine principale, `deletion_protection`, vraie par défaut et qui refuse `null`. Aucun fichier du dépôt ne lui donne une autre valeur : S15 refuse un défaut à `false`, un fichier `tfvars`, un `TF_VAR_deletion_protection` ou un `-var deletion_protection` dans un fichier suivi, et une protection écrite `false` ou en dur.
 
-Une personne lance chaque temps, jamais la CI ni un agent, et aucune tâche du dépôt ne les contient. Premier temps : elle passe la variable à `false` depuis son propre terminal, par `TF_VAR_deletion_protection=false` ou par `-var deletion_protection=false`, le temps d'un `tofu apply` de la racine principale, sans rien écrire dans un fichier. Second temps : elle lance `tofu destroy` sur la racine principale, puis sur `gcp/budget/`.
+Une personne lance chaque temps, jamais la CI ni un agent, et aucune tâche du dépôt ne les contient. Premier temps : elle passe la variable à `false` depuis son propre terminal, par `TF_VAR_deletion_protection=false` ou par `-var deletion_protection=false`, le temps d'un `tofu apply` de la racine principale, sans rien écrire dans un fichier. Second temps : elle lance `tofu destroy` sur la racine principale, puis sur `gcp/budget/`. La racine `gcp/bootstrap/` ne se détruit pas de cette façon : son bucket et sa clé portent `prevent_destroy`, parce qu'une clé Cloud KMS ne se supprime pas et qu'une clé perdue rend tous les états illisibles. [gcp/README.md](gcp/README.md) dit ce qu'on en fait.
 
 Le lendemain, elle relit le rapport de facturation filtré sur le projet, parce que les coûts arrivent en retard : c'est ce contrôle qui montre ce qui a survécu. Certaines ressources n'ont pas d'étiquette, donc le filtre par projet les voit et le filtre par étiquette les manque : les activations d'API (`google_project_service`), le réseau, le sous-réseau, et le point de terminaison Private Service Connect que le service crée lui-même, dont l'héritage des étiquettes n'est pas vérifié.
 
@@ -258,7 +260,7 @@ Le Secret `gateway-tls` porte la clé et le certificat auto-signé de l'écouteu
 
 ### Recherche de secrets et scan
 
-gitleaks tourne en pre-commit et dans `secrets.yml` sur tout l'historique Git, avec `detect-private-key`. Trivy scanne le HCL (`task gcp:scan`). Le job `scan-images`, dans CELIAN et dans ce projet, scanne les images du profil lite au seuil HIGH. Les images construites par le projet et celles de `gcp` bloquent ; les images tierces du cluster local sont signalées dans le résumé du job sans le faire échouer. La classe de chaque image est dans `security/scan-policy.yaml`, les exceptions datées dans `security/scan-exceptions.yaml`.
+Betterleaks 1.10.1 tourne en pre-commit (`tests/tools/betterleaks-hook.sh`) et dans `secrets.yml` sur tout l'historique Git, avec `detect-private-key`. Il ne valide jamais un secret en ligne. Ses exceptions, une par fichier et par règle, sont dans `.betterleaks.toml` ; une version inférieure à 1.10.0 ou une version 2 est refusée (ADR-017 de CELIAN, contrôles S37 et S38). Trivy scanne le HCL (`task gcp:scan`). Le job `scan-images`, dans CELIAN et dans ce projet, scanne les images du profil lite au seuil HIGH. Les images construites par le projet et celles de `gcp` bloquent ; les images tierces du cluster local sont signalées dans le résumé du job sans le faire échouer. La classe de chaque image est dans `security/scan-policy.yaml`, les exceptions datées dans `security/scan-exceptions.yaml`.
 
 Le même job écrit le SBOM CycloneDX de chaque image construite et le garde comme artefact de l'exécution (`sbom-amd64`, `sbom-arm64`).
 
@@ -273,9 +275,10 @@ Les workflows du projet généré sont dans `.github/workflows/`.
 | Workflow | Rôle |
 | --- | --- |
 | `checks.yml` | les jobs `check` (`task check`) et `unit` (`task test`), sur chaque PR et sur `main` |
-| `e2e.yml` | les jobs `e2e-lite` (`PROFILE=lite task test:e2e` sur kind, 45 minutes au plus), `e2e-standard` (de même avec `PROFILE=standard`, Flux compris) et `scan-images` (E27 sur les images du profil standard, qui contient celles du lite), sur chaque PR et sur `main` |
+| `e2e.yml` | les jobs `e2e-lite` (`PROFILE=lite task test:e2e` sur kind, 45 minutes au plus, qui finit par `task test:images`), `e2e-standard` (de même avec `PROFILE=standard`, Flux compris) et `scan-images` (E27 sur les images du profil standard, qui contient celles du lite), sur chaque PR et sur `main` |
 | `ci.yml` | tous les hooks pre-commit sur tous les fichiers, le validateur de configuration de Renovate, commitlint sur le titre de la PR |
-| `secrets.yml` | gitleaks sur tout l'historique |
+| `secrets.yml` | Betterleaks sur tout l'historique |
+| `gcp-plan.yml` | `tofu plan` de `gcp/tofu/` sur une PR, en lecture seule, après approbation d'un relecteur de l'environnement GitHub `gcp-plan` ; ne tourne qu'une fois la couche GCP amorcée, et jamais d'apply (voir [gcp/README.md](gcp/README.md)) |
 | `release-please.yml` | versions et `CHANGELOG.md`, sur `main` |
 
 Le dépôt porte ses propres conventions Git : Conventional Commits vérifiés par commitlint, hooks pre-commit, Renovate, release-please. Dans une copie autonome du dossier, `pre-commit install` pose les hooks ; dans CELIAN, ce sont ceux de CELIAN qui s'appliquent, et le contrôle X01 exerce ceux-ci dans une copie.

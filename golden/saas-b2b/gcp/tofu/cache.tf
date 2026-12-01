@@ -23,7 +23,7 @@ resource "google_network_connectivity_service_connection_policy" "cache" {
   name          = "${var.name}-cache"
   location      = var.region
   service_class = "gcp-memorystore"
-  network       = google_compute_network.main.id
+  network       = local.network_id
   description   = "Private Service Connect endpoint of the Memorystore cache of ${var.name}"
   labels        = local.labels
 
@@ -84,7 +84,7 @@ resource "google_memorystore_instance" "cache" {
   # The endpoint of the instance, in the network of GKE, through the policy
   # above. Immutable.
   desired_auto_created_endpoints {
-    network    = google_compute_network.main.id
+    network    = local.network_id
     project_id = var.project_id
   }
 

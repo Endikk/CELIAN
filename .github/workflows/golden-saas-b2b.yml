@@ -57,10 +57,11 @@ jobs:
           persist-credentials: false
 
       # Release archives checked against tests/tools/SHA256SUMS before use,
-      # without any third-party action.
+      # without any third-party action. Betterleaks by name, for S38 of task
+      # check (ADR-017): the other jobs do not install it.
       - name: Install the tools of task check
         run: |
-          bash tests/tools/install.sh "$RUNNER_TEMP/golden-tools"
+          bash tests/tools/install.sh "$RUNNER_TEMP/golden-tools" task conftest kubeconform tofu trivy kustomize betterleaks
           echo "$RUNNER_TEMP/golden-tools" >> "$GITHUB_PATH"
 
       # S06 renders the common layer with kubectl kustomize: the kubectl of
@@ -121,9 +122,14 @@ jobs:
   # (retention-days: the maximum of a public repository unless its settings say
   # more, per the action.yml of upload-artifact v7.0.2, read on 2026-11-26;
   # FR-020, research RS-22). This job scans the linux/amd64 variant; scan-images-arm64 scans the other (decision
-  # of the DSI, 2026-11-26). The move of the scan into e2e-lite (T123) is not
-  # done. No path filter: a finding published after a merge fails the next PR
-  # (plan, "SBOM et scan des images"). Required check of the ruleset of main.
+  # of the DSI, 2026-11-26). The e2e jobs scan the images that run too, at the end
+  # of their part a (task test:images, T123), and this job stays: it is no
+  # duplicate. It scans the sources, without a cluster, on every pull request, the
+  # ones of documentation too, which skip the e2e jobs (job changes), and a finding
+  # published after a merge fails the next PR (plan, "SBOM et scan des images").
+  # It writes the SBOM of the images as built from the sources, and its arm64
+  # twin below has no cluster to take the place of. Required check of the ruleset
+  # of main (tasks.md, E18-5).
   scan-images:
     name: scan-images
     runs-on: ubuntu-latest
@@ -206,7 +212,7 @@ jobs:
           retention-days: 90
 
   # X01: the golden repo as a project of its own, copied into a new Git
-  # repository where its hooks, commitlint, actionlint and gitleaks run
+  # repository where its hooks, commitlint, actionlint and Betterleaks run
   # (research RS-17). Outside the required checks until the DSI decides.
   export:
     name: export
@@ -238,6 +244,14 @@ jobs:
         run: |
           uv tool install "pre-commit==${PRE_COMMIT_VERSION}"
           echo "$UV_TOOL_BIN_DIR" >> "$GITHUB_PATH"
+
+      # The hook of the copy and its scan of the history run Betterleaks
+      # (ADR-017), from the installer of the golden repo: archive checked
+      # against SHA256SUMS, signature of its checksum file checked by cosign.
+      - name: Install Betterleaks
+        run: |
+          bash golden/saas-b2b/tests/tools/install.sh "$RUNNER_TEMP/tools" betterleaks
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
 
       - name: Check a standalone copy of the golden repo (X01)
         run: bash golden/saas-b2b/tests/export/x01-standalone-copy.sh
@@ -282,13 +296,22 @@ jobs:
   # kind and kubectl come checked against their SHA-256 (ADR-004, condition
   # 5; research RS-18), Task from tests/tools/install.sh. The standard
   # profile has its own parts and its own verdict, e2e-standard below (step 12).
-  # Skipped when documentation alone changed (job changes).
+  # Part a ends with `task test:images` (spec 001, T122, T123: E25, E27 on the
+  # images that run, E26), run by run.sh on the complete environment before the
+  # cluster goes: it needs the engine, the pods and the images that task up
+  # leaves, and a step after task test:e2e would find none. Part a, and only
+  # that one, so that the scan runs once: run.sh says why it is the one (tasks.md,
+  # E18-4). Its SBOM directory is IMAGES_SBOM_DIR, kept as an artifact of the run
+  # below. The 40 minutes leave the scan of the inventory after the tests of the part.
+  # Skipped when documentation alone changed (job changes): the jobs scan-images
+  # and scan-images-arm64 below do not skip, and a finding published after a
+  # merge still fails the next pull request.
   e2e-lite-part:
     name: e2e-lite-part (${{ matrix.part }})
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -315,7 +338,22 @@ jobs:
         env:
           PROFILE: lite
           E2E_PART: ${{ matrix.part }}
+          IMAGES_SBOM_DIR: ${{ runner.temp }}/sbom-running
         run: task test:e2e
+
+      # The SBOM of the images that run, written by task test:images at the end
+      # of part a: the API and the front as the cluster runs them, and the lock
+      # file of the front. Kept even when the run failed, which is when they
+      # are read. Parts b to d write none, hence the condition on the step, not
+      # on the job. A part a that fails before the SBOM exist leaves a warning.
+      - name: Keep the SBOM of the running images
+        if: ${{ always() && matrix.part == 'a' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-running-lite
+          path: ${{ runner.temp }}/sbom-running
+          if-no-files-found: warn
+          retention-days: 90
 
   # The check that stands for the parts. It carries the name e2e-lite that the
   # ruleset of main requires, and runs whatever happens to the parts: with
@@ -347,10 +385,12 @@ jobs:
   # part b, and every other test as on lite. One cluster per part, side by side,
   # PROFILE=standard. The context of a part is "e2e-standard-part (a)" and so
   # on, and e2e-standard below stands for all of them. The runner declares far
-  # more than the 2560 MiB that the profile asks for (P03). `task test:images`
-  # (T122) is not written yet: the scan of the standard inventory runs in
-  # scan-images (E27, SCAN_PROFILE=standard), and E25 and E26 wait for T120 to
-  # T122 (tasks.md, gap 310). Skipped when documentation alone changed.
+  # more than the 2560 MiB that the profile asks for (P03). Part a ends with
+  # `task test:images` (T122, T146), as on lite: E25 on the pods and the containers
+  # of the engine with Flux, Keycloak and Mailpit running, E27 on the images that run
+  # and the whole standard inventory, E26 on the SBOM. The scan of the standard
+  # inventory runs without a cluster too, in scan-images, which does not skip.
+  # Skipped when documentation alone changed.
   e2e-standard-part:
     name: e2e-standard-part (${{ matrix.part }})
     needs: changes
@@ -383,7 +423,17 @@ jobs:
         env:
           PROFILE: standard
           E2E_PART: ${{ matrix.part }}
+          IMAGES_SBOM_DIR: ${{ runner.temp }}/sbom-running
         run: task test:e2e
+
+      - name: Keep the SBOM of the running images
+        if: ${{ always() && matrix.part == 'a' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-running-standard
+          path: ${{ runner.temp }}/sbom-running
+          if-no-files-found: warn
+          retention-days: 90
 
   # The check that stands for the parts of the standard profile, as e2e-lite
   # does for the lite ones: same verdict (scripts/ci/e2e-verdict.sh), same
@@ -469,6 +519,40 @@ jobs:
           PROFILE: lite
         run: task test:offline
 
+  # The same tests on the standard profile (spec 001, step 12, T146): E10 also
+  # asks for the four controllers of Flux, which the node pulls from ghcr.io
+  # through the mirror (tasks.md, gap E12-10). One cluster, one runner, as
+  # offline-lite. Outside the required checks of the ruleset of main until the
+  # DSI decides (tasks.md, notes). Skipped when documentation alone changed
+  # (job changes), like the parts of e2e-standard.
+  offline-standard:
+    name: offline-standard
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Task and conftest
+        working-directory: golden/saas-b2b
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/golden-tools"
+          echo "$RUNNER_TEMP/golden-tools" >> "$GITHUB_PATH"
+
+      - name: Install kind and kubectl
+        run: |
+          bash scripts/ci/install-kind-kubectl.sh "$RUNNER_TEMP/kind-tools"
+          echo "$RUNNER_TEMP/kind-tools" >> "$GITHUB_PATH"
+
+      - name: Run the tests without a public registry (standard profile)
+        working-directory: golden/saas-b2b
+        env:
+          PROFILE: standard
+        run: task test:offline
+
   # Gap 44 of spec 001 (tasks.md): the render of Envoy Gateway in
   # local/vendor/envoy-gateway/ is redone with helm template from the OCI
   # artifacts that local/tasks/local.yml names by digest, with the commands of
@@ -478,7 +562,8 @@ jobs:
   # proxy image of envoy-proxy.yaml is the default that the controller compiles.
   # A required check of the ruleset of main since the PR that pinned the proxy.
   # Pulls from docker.io, and reads shared_types.go of the controller tag from
-  # raw.githubusercontent.com, anonymously; no credential.
+  # raw.githubusercontent.com, anonymously; no credential. The same job runs
+  # S24, the cosign check of the controller signature.
   envoy-render:
     name: envoy-render
     runs-on: ubuntu-latest
@@ -500,3 +585,19 @@ jobs:
 
       - name: Redo the render of Envoy Gateway and compare it
         run: bash scripts/ci/check-envoy-gateway-render.sh
+
+      # S24 (ADR-005, condition 3): the controller image by digest is signed
+      # by the release workflow of envoyproxy/gateway, keyless, verified with
+      # cosign. It needs the network, so it runs here and not in task check.
+      # cosign comes from tests/tools/install.sh, checked against its SHA-256.
+      - name: Install cosign
+        working-directory: golden/saas-b2b
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/cosign-tools" cosign
+          echo "$RUNNER_TEMP/cosign-tools" >> "$GITHUB_PATH"
+
+      - name: Test the signature check
+        run: bash tests/ci/s24-envoy-signature-test.sh
+
+      - name: Verify the signature of the controller image (S24)
+        run: bash golden/saas-b2b/local/tests/static/s24-envoy-signature.sh

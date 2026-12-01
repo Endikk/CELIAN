@@ -88,7 +88,7 @@ Aucun marqueur NEEDS CLARIFICATION ne reste : chaque inconnue est soit tranchée
 | VI. Récent mais éprouvé | Passe | Passe | Délai de 7 jours : `google` 8.12.0 utilisable le 2026-11-24, Flux 2.10.1 le 2026-11-27 ; Trivy 0.76.2, publiée le 2026-11-05, le passe ; les autres versions retenues le passent déjà. Les versions du front se lisent avec leur date avant usage (R-05) |
 | VII. Une commande pour démarrer | Passe | Passe | `task up` seul, prérequis listés au README (S18) ; contrats dans [contracts/task-cli.md](contracts/task-cli.md). Le scan tourne en CI et n'ajoute rien à `task up` |
 | VIII. Aucun fait de mémoire | Passe | Passe | Versions sourcées dans le contexte technique ; faits sur Trivy lus le 2026-11-23 et cités avec leur adresse (research RS-22 et RS-23) ; tout le reste est marqué à vérifier dans [research.md](research.md), y compris les syntaxes d'outils tiers, que les contrats évitent en passant par des tâches |
-| IX. Aucun secret dans le dépôt | Passe | Passe | Secrets nés par un tube (ADR-007, condition 1), aucun objet `Secret` versionné (S03), kubeconfig hors du dépôt (E19), miroir sans identifiant (S13), gitleaks en local et sur l'historique ; aucune action tierce de Trivy dans les workflows (S26), après la compromission de mars 2026 qui volait les secrets des pipelines |
+| IX. Aucun secret dans le dépôt | Passe | Passe | Secrets nés par un tube (ADR-007, condition 1), aucun objet `Secret` versionné (S03), kubeconfig hors du dépôt (E19), miroir sans identifiant (S13), Betterleaks en local et sur l'historique (ADR-017, S37, S38) ; aucune action tierce de Trivy dans les workflows (S26), après la compromission de mars 2026 qui volait les secrets des pipelines |
 | X. Aucune dépense cloud sans accord | Passe | Passe | Ni plan, ni apply, ni destroy en phase 2 ; CI sans identifiant cloud (S17) ; aucun contexte GKE sur le poste (FR-019, S19, E24) ; aucun déploiement réel sur GCP sans authentification, même après accord (research RS-25) |
 
 Verdict : aucune violation, rien à justifier dans « Complexity Tracking ».
@@ -215,7 +215,7 @@ Racine OpenTofu dans `gcp/tofu/`, périmètre du socle de l'ADR-008 : API activ�
 
 ### CI dans CELIAN
 
-Un workflow racine, `golden-saas-b2b.yml`, appelle les tâches du golden repo : un job statique (S01 à S23, S25 à S33 et S35), un job de tests unitaires (U01 à U03), un job d'export (X01), puis les jobs sur kind amd64 : `e2e-lite`, `offline-lite`, et plus tard `e2e-standard` et `gcp-on-kind`. `e2e-lite` et `e2e-standard` finissent par le relevé des images, le SBOM et le scan (E25 à E27). Les workflows du golden repo appellent les mêmes tâches, pour que la logique n'existe qu'une fois. Les runners standard sont gratuits pour le dépôt public de CELIAN (R-16, ADR-010).
+Un workflow racine, `golden-saas-b2b.yml`, appelle les tâches du golden repo : un job statique (S01 à S23, S25 à S33, S35, S37 et S38), un job de tests unitaires (U01 à U03), un job d'export (X01), puis les jobs sur kind amd64 : `e2e-lite`, `offline-lite`, et plus tard `e2e-standard` et `gcp-on-kind`. `e2e-lite` et `e2e-standard` finissent par le relevé des images, le SBOM et le scan (E25 à E27). Les workflows du golden repo appellent les mêmes tâches, pour que la logique n'existe qu'une fois. Les runners standard sont gratuits pour le dépôt public de CELIAN (R-16, ADR-010).
 
 La CI du golden repo tourne dans CELIAN seulement, comme le dit la spec (décision du DSI du 2026-11-21). Un dépôt miroir viendra avec le générateur, hors de ce plan. Les jobs bloquants entrent dans les contrôles requis du ruleset de `main`, que Lucas applique avec les droits admin (research RS-17).
 
@@ -291,7 +291,7 @@ Préfixes : S statique, sans cluster, en pre-commit ou en CI ; P contrôle préa
 | S21 | Mineure Kubernetes et majeure Postgres identiques dans `platform.yaml`, la configuration kind, l'image Postgres et la couche OpenTofu |
 | S22 | Charts d'Envoy Gateway rendus : toute CRD de `gateway.networking.k8s.io` vient du `standard-install.yaml` vérifié ; réglages `crds.*` et image du contrôleur conformes à l'ADR-005 |
 | S23 | Renovate : 7 jours, exception de sécurité, aucune autre majeure pour `postgres`, kubectl sur la mineure de `platform.yaml`, paire kind et image de nœud, paire chart et condensat d'Envoy Gateway ; relecture [SECU] |
-| S24 | Signature cosign du contrôleur d'Envoy Gateway, en attente de la commande vérifiée par [SECU] |
+| S24 | Signature cosign du contrôleur d'Envoy Gateway, commande vérifiée par [SECU] le 2026-12-01 |
 | S25 | Inventaire des images de chaque profil livré : calculé depuis les rendus, les fichiers vendorés, la configuration kind et le miroir, plus la liste versionnée des images qu'aucun fichier ne nomme ; chaque entrée de cette liste porte un condensat (research RS-24) |
 | S26 | Politique du scan : seuil écrit une seule fois dans le dépôt et lu par la tâche ; Trivy installé depuis la release, SHA-256 versionné et vérifié, version au moins 0.71.1 ; aucune action `aquasecurity/trivy-action` ni `aquasecurity/setup-trivy` ; aucune option `--skip-db-update` ni `--ignore-unfixed` ; aucune source de base autre que celles par défaut, hors du cas de E27 qui vise une adresse sous `.invalid` (CVE-2026-55092) ; aucun cache de la base entre deux exécutions ; jobs du scan parmi les contrôles requis de `.github/rulesets/main.json` |
 | S27 | Fichiers d'exceptions : chaque entrée nomme la vulnérabilité et l'image, porte sa justification, sa date d'écriture et sa date d'échéance ; les entrées échues ou incomplètes sont listées en sortie |
@@ -303,14 +303,19 @@ Préfixes : S statique, sans cluster, en pre-commit ou en CI ; P contrôle préa
 | S33 | Manifeste de Config Sync vendoré dans `gcp/vendor/` : SHA-256 de chaque fichier tiers, aucun lien, la liste des images nomme exactement celles du manifeste, chacune avec un condensat |
 | S35 | Couche Mailpit de `local` (ADR-014) : rendu de `local/mail/` et des compositions, politique `mail_layer`, aucun Mailpit en lite ni sur `gcp`, écart de `gcp` au README |
 | S36 | Image d'exécution de l'API (ADR-018) : étape `runtime` en `noble-chiseled` par tag et condensat, ni `-extra` ni tag nu ; aucun `RUN`, `SHELL` ni `HEALTHCHECK` et `ENTRYPOINT` en forme `exec` ; `InvariantGlobalization` à `true` partout où il est posé ; aucun `TimeZoneInfo` sous `src/` ; treize cas d'échec joués dans des copies temporaires |
+| S37 | Scanner de secrets (ADR-017) : Betterleaks 1.10.1 au moins, hook local et job `secrets (full history)` sans gitleaks, sans validation en ligne (indicateurs et variables refusés, hook testé contre un faux binaire), exceptions par fichier et par règle, `checksums.txt` et son bundle rangés avec leurs sommes dans `SHA256SUMS`, installation par défaut sans Betterleaks ni cosign |
+| S38 | Détection de Betterleaks (ADR-017) : le binaire du `PATH` est la version épinglée, les 14 secrets du corpus de BENCH-015 sont trouvés avec la liste d'exceptions active, le hook bloque un secret indexé, le pilote `textconv` d'un dépôt scanné ne s'exécute pas |
+| S39 | E25 et E26 jouées sans cluster (T120, T122) : l'inventaire réel de chaque profil contre un cluster simulé qui tourne ses images, puis onze cas d'échec pour E25 et quatre pour E26, chacun nommant l'image ; câblage de `task test:images` et de sa place en fin de partie `a` |
+| S40 | Tests de plan de `gcp/tofu/tests/` contre des providers simulés, sans compte Google Cloud (T165, T166) : aucun `run` qui applique, aucun `run` sans `command`, aucun provider réel ; chaque assertion de `plan.tftest.hcl` échoue sur une copie où la valeur qu'elle garde est retournée ; les blocs de `imports.tf.example` valident et visent des ressources de la racine |
 | P01 | kind d'une autre version, kubectl hors de la plage, Docker Engine sous 28.0.0 sur Linux : refus avec la version attendue |
 | P02 | Moteur absent ou arrêté : message clair, rien de créé ; contexte Docker hors d'un socket unix local, et moteur muet au-delà de 10 s, refusés (écart 18 de tasks.md) |
 | P03 | Mémoire déclarée : profil choisi et annoncé ; sous le lite, refus avec la mémoire qui manque |
 | P04 | Port de l'hôte déjà pris : arrêt avant toute création, port nommé ; sonde indécidable refusée ; vraie sonde jouée sur le port 1, fermé (écart 18 de tasks.md) |
 | P05 | Kubeconfig de l'utilisateur pointé sur un autre contexte : ignoré |
-| P06 | Le miroir ne démarre pas sans la configuration du projet ; il s'arrête sur un volume que son UID ne peut pas écrire ; `task up` avertit, sans s'arrêter, d'un volume vide (écart E10-5 de tasks.md) |
-| P08 | Attente d'un tirage (`local/scripts/lib/pull-wait.sh`), `kubectl` simulé : une erreur de tirage qui dure 60 s arrête `task up` en nommant l'image et son registre et en disant que le premier démarrage demande le réseau ; une erreur qui s'efface ne l'arrête pas ; à la limite, l'image qu'un conteneur attend encore est nommée ; aucun `kubectl rollout status` direct dans `platform.sh`, `app.sh` ni `cache.sh` (écart E10-8 de tasks.md) |
+| P06 | Le miroir ne démarre pas sans la configuration du projet ; il s'arrête sur un volume que son UID ne peut pas écrire ; `task up` avertit, sans s'arrêter, d'un volume vide (écart E10-5 de tasks.md) ; un second `task up` garde le conteneur qui tourne avec l'image et la configuration du lancement, et le recrée en disant pourquoi si l'une des deux a changé, s'il est arrêté ou hors du réseau kind (écart E17-2) |
+| P08 | Attente d'un tirage (`local/scripts/lib/pull-wait.sh`), `kubectl` simulé : une erreur de tirage qui dure 60 s arrête `task up` en nommant l'image et son registre et en disant que le premier démarrage demande le réseau ; une erreur qui s'efface ne l'arrête pas, ni une erreur qui dure tant que des octets arrivent ; tant qu'un tirage progresse (octets reçus par le nœud et le miroir, tirage terminé) l'attente ne s'arrête pas sur la limite de l'étape, elle s'arrête après 300 s sans progrès ou à 3600 s, en nommant l'étape, l'image et le registre ; le redémarrage d'un conteneur dont l'image est déjà là n'est pas un progrès ; aucun `kubectl rollout status` direct dans `platform.sh`, `flux.sh`, `app.sh`, `identity.sh` ni `cache.sh` (écarts E10-8 de tasks.md et E17-1) |
 | P09 | Garde de `offline_cut` : il refuse d'écrire hors de la copie du golden repo (racine réelle, dossier de travail vide, voisin de même préfixe), et coupe la copie sans toucher l'arbre réel (écart E10-13 de tasks.md) |
+| P10 | Forme des dépôts du miroir dans les tests hors réseau : `image_repositories` rend docker.io sans préfixe et les autres registres sous leur nom (`ghcr.io/fluxcd/...`), `mirror_logged_gets` compte les GET en 200 d'un dépôt préfixé et d'aucun autre (écart E12-26 de tasks.md) |
 | U01 | API : santé, prêt, validation des notes, lecture par le cache et provenance, réponses d'erreur |
 | U02 | Front : rendu, appels relatifs, erreurs affichées par champ, états de chargement |
 | U03 | Politique de décision du scan, sur des rapports d'exemple et une date fixée : faille au seuil sans exception, refus qui nomme l'image et la vulnérabilité ; exception complète et non échue, passage ; exception échue, incomplète ou visant une autre image, refus ; faille sous le seuil, passage |
@@ -322,7 +327,7 @@ Préfixes : S statique, sans cluster, en pre-commit ou en CI ; P contrôle préa
 | E06 | Valeurs secrètes absentes de l'arborescence et de l'historique Git |
 | E07 | `task reload` après modification de l'API puis du front : nouvelle version servie, pod de la base non redémarré, note relue ; sans modification, mêmes objets aux étiquettes d'image près |
 | E08 | `task down` : cluster et conteneur du miroir retirés, volume gardé, reste affiché ; `task mirror:purge` : volume retiré ; `task app:down` : namespace, PVC et Secrets de la base retirés, cluster gardé |
-| E09 | T1 : `task up` sur un cluster gardé ne tire aucune image, d'après les événements du nœud |
+| E09 | T1 : `task up` sur un cluster gardé ne tire aucune image, d'après les événements du nœud, et garde le conteneur du miroir (même identifiant, même heure de démarrage, écart E17-2) |
 | E10 | T2 pour chaque profil livré : recréation sans registre public, capacité `pull` seule, pod en `imagePullPolicy: Always`, image `postgres:18.7-trixie` comprise |
 | E11 | Pods en marche : hôtes de registre dans la liste unique, références par condensat ou sous `saas-b2b.invalid` |
 | E12 | Postgres : `pg_hba` sans `trust`, connexion sans mot de passe refusée depuis un autre namespace, rôle de `db-auth` sans superutilisateur, `server_version` à la majeure attendue, pods admis par le profil `restricted` |
@@ -342,7 +347,7 @@ Préfixes : S statique, sans cluster, en pre-commit ou en CI ; P contrôle préa
 | E26 | Un SBOM CycloneDX JSON par image construite, non vide, gardé en artefact de l'exécution ; échec qui nomme l'image sans SBOM |
 | E27 | Scan de l'inventaire du profil, base téléchargée dans l'exécution : échec qui nomme l'image et la vulnérabilité au seuil sans exception valide ; avec une source de base qui ne résout pas, échec qui le dit, jamais de passage au vert |
 | E28 | Premier démarrage sans registre joignable, miroir vide : `task up` échoue dans un délai borné, nomme le registre et dit que le premier démarrage demande le réseau ; registre lent ou qui limite : échec borné qui le nomme (cas limite de la spec, contrat task-cli ; écart 4 de tasks.md, T126 et T127) |
-| X01 | Copie du golden repo dans un dépôt Git neuf : ses hooks passent, son commitlint refuse un message non conforme, actionlint passe sur ses workflows, ses actions sont figées par SHA, gitleaks passe sur son historique |
+| X01 | Copie du golden repo dans un dépôt Git neuf : ses hooks passent, son commitlint refuse un message non conforme, actionlint passe sur ses workflows, ses actions sont figées par SHA, Betterleaks passe sur son historique |
 | D01 | Poste propre, personne qui ne connaît pas le dépôt : API et front qui répondent après une commande, à chaque essai |
 | D02 | Premier démarrage du profil standard : durée et volume mesurés, rapportés aux 900 s et au débit nécessaire |
 | D03 | Mémoire du profil lite face à un portable de 8 Gio |
@@ -365,7 +370,7 @@ Préfixes : S statique, sans cluster, en pre-commit ou en CI ; P contrôle préa
 | FR-010 Couches et parité | S06, S07 |
 | FR-011 Cible cloud validée sans cloud | S14, S15, S17 |
 | FR-012 Conditions des ADR-007, 008 et 010 sans cloud | S03, S04, S07, S09, S10, S15, S16, E16 |
-| FR-013 Conventions Git | X01, S17, S23 ; titre de PR et gitleaks déjà en CI de CELIAN |
+| FR-013 Conventions Git | X01, S17, S23 ; titre de PR et Betterleaks déjà en CI de CELIAN, S37 et S38 |
 | FR-014 Tests unitaires et bout en bout en CI amd64 | U01, U02, E01 |
 | FR-015 Durées affichées, volume relevé | E17, D02 |
 | FR-016 Démarrage sans registre | E10, E28 |
@@ -407,7 +412,7 @@ Préfixes : S statique, sans cluster, en pre-commit ou en CI ; P contrôle préa
 | ADR-004 | Règle de version | S05, S21 | 6 |
 | ADR-005 | 1 Images et CRD figées | S01, S22 | 7 |
 | ADR-005 | 2 Groupe Envoy cantonné à `local` | S06 | 7 |
-| ADR-005 | 3 Signature du contrôleur | S24, en attente | à part |
+| ADR-005 | 3 Signature du contrôleur | S24 | à part |
 | ADR-005 | 4 R-25 avant le golden repo | E10 | 10 |
 | ADR-005 | 5 Parité du manifest | S07, S08 | 9, 14 |
 | ADR-006 | 1 Secrets hors de `k8s/` | S03, S04, E05 | 8 |

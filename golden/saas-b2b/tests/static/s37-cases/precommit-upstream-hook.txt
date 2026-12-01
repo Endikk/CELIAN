@@ -1,0 +1,9 @@
+# expect: the upstream hook builds the module
+  - repo: https://github.com/betterleaks/betterleaks
+    hooks:
+      - id: betterleaks
+  - repo: local
+    hooks:
+      - id: x
+        language: system
+        entry: bash tests/tools/betterleaks-hook.sh .betterleaks.toml

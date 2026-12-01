@@ -1,0 +1,15 @@
+# Failing case of S17 (T162): only gcp-plan.yml may ask for an OIDC token.
+# expect: OIDC token requested (id-token: write)
+name: checks
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - run: echo token

@@ -365,9 +365,20 @@ deny contains msg if {
 
 deny contains msg if {
 	some secret in cache_secrets
-	some meta in ["count", "for_each"]
-	meta in object.keys(secret.body)
-	msg := sprintf("%s: %s: %s multiplies the secret; the cache has one token secret, read by the key password of cache-auth", [label("ADR-015, condition 18"), where(secret), meta])
+	"for_each" in object.keys(secret.body)
+	msg := sprintf("%s: %s: for_each multiplies the secret; the cache has one token secret, read by the key password of cache-auth", [label("ADR-015, condition 18"), where(secret)])
+}
+
+# The one count that the secret may carry is the 0 or 1 of the existing project
+# path (spec 001, T166): a user who already holds the secret has it read, not
+# created. Any other count multiplies it.
+cache_secret_switch := "${var.existing_secrets ? 0 : 1}"
+
+deny contains msg if {
+	some secret in cache_secrets
+	"count" in object.keys(secret.body)
+	sprintf("%v", [secret.body.count]) != cache_secret_switch
+	msg := sprintf("%s: %s: count multiplies the secret; the cache has one token secret, and the only count allowed is %s", [label("ADR-015, condition 18"), where(secret), cache_secret_switch])
 }
 
 deny contains msg if {
@@ -399,7 +410,9 @@ cache_accessor_role := "roles/secretmanager.secretAccessor"
 grants_the_cache_secret(block) if {
 	block.type == "google_secret_manager_secret_iam_member"
 	block.body.role == cache_accessor_role
-	contains(sprintf("%v", [object.get(block.body, "secret_id", "")]), "google_secret_manager_secret.cache_auth.")
+	# The secret of the root, created or read (data.google_secret_manager_secret
+	# .cache_auth of the existing project path): the reference ends at the name.
+	regex.match(`google_secret_manager_secret\.cache_auth\b`, sprintf("%v", [object.get(block.body, "secret_id", "")]))
 }
 
 deny contains msg if {

@@ -1,0 +1,2 @@
+# expect: a pattern or a switch that weakens the check of the signer
+cosign verify-blob checksums.txt --bundle b.json --certificate-identity "x" --certificate-oidc-issuer "y" --certificate-identity-regexp ".*"

@@ -26,6 +26,16 @@ pulls() {
 before="$(pulls)"
 printf 'note: %s pull event(s) so far, from the first start.\n' "$(printf '%s\n' "$before" | grep -c .)"
 
+# The mirror container as the engine knows it: its ID and the time it started.
+# A second task up keeps it when it runs with the image and the configuration
+# of the launch (E17-2): a mirror removed and started again loses what it was
+# still receiving, which costs a slow connection its start.
+mirror_identity() {
+  docker container inspect --format '{{.Id}} {{.State.StartedAt}}' "$E2E_MIRROR" 2>/dev/null
+}
+mirror_before="$(mirror_identity)"
+[ -n "$mirror_before" ] || fail "no mirror container $E2E_MIRROR after the first task up"
+
 must_succeed up || e2e_finish
 
 after="$(pulls)"
@@ -33,5 +43,11 @@ if [ "$after" != "$before" ]; then
   fail "task up on a kept cluster pulled an image: the events of reason Pulling changed. New or changed lines:"
   printf '%s\n' "$after" | LC_ALL=C grep -v -x -F -f <(printf '%s\n' "$before") | sed 's/^/    /'
 fi
+
+mirror_after="$(mirror_identity)"
+if [ "$mirror_after" != "$mirror_before" ]; then
+  fail "the second task up recreated the mirror container: it was \"$mirror_before\", it is \"$mirror_after\""
+fi
+expect_output "Mirror: container $E2E_MIRROR kept"
 
 e2e_finish

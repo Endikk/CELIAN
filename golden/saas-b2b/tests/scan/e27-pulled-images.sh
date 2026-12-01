@@ -19,14 +19,17 @@
 #    threshold without a valid exception, on the images that block (story 7,
 #    scenario 3), and on a report that is empty or of another platform.
 # Each platform is scanned by a job of its own: the arguments go to
-# tests/scan/scan-images.sh as they are. E25 and E26, which read the images
-# that run in the cluster, and the move of the scan into e2e-lite (T119 to
-# T123) are not part of this control yet. Needs the network and docker. Called
-# by the jobs scan-images and scan-images-arm64 of
-# .github/workflows/golden-saas-b2b.yml.
+# tests/scan/scan-images.sh as they are. With --running-images <file> the scan
+# builds nothing and reads the built images that the cluster runs: that is how
+# `task test:images` calls it (T122), after E25 and before E26
+# (local/tests/images/run.sh). Needs the network and docker. Called by the jobs
+# scan-images and scan-images-arm64 of .github/workflows/golden-saas-b2b.yml,
+# without a cluster, and by task test:images, at the end of part a of e2e-lite
+# and e2e-standard.
 #
 # Usage: [SCAN_PROFILE=lite|standard] tests/scan/e27-pulled-images.sh
-#          [--platform linux/amd64|linux/arm64] --sbom-dir <directory>
+#          [--running-images <file>] [--platform linux/amd64|linux/arm64]
+#          --sbom-dir <directory>
 set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"

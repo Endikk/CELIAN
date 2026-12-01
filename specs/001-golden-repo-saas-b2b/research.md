@@ -1253,6 +1253,33 @@ Question de T129, avec [SECU]. Page de GKE sur la sécurisation d'une Gateway : 
 | <https://www.rfc-editor.org/rfc/rfc6761.html> | 2026-11-26 | Section 6.4, `invalid.` : réponse négative immédiate demandée aux résolveurs, NXDOMAIN aux serveurs de cache (SHOULD) |
 | <https://github.com/kubernetes-sigs/gateway-api/releases/tag/v1.5.0> | 2026-11-26 | v1.5.0 du 2026-02-27, `standard-install.yaml`, SHA-256 `510338cf…0c96` |
 
+### Quotas abaissés (T161), relevé du 2026-12-01
+
+Fait par [OPS] et [FINOPS]. Les pages de Google ont été lues par un outil de lecture qui résume : les phrases citées plus bas viennent de ce résumé, pas d'un texte copié à la main. Les fichiers du provider ont été lus au tag `v8.12.0` par `gh api` (lecture seule). Aucune commande `gcloud`, aucun `tofu plan`, aucun identifiant lu.
+
+Mécanisme. Une préférence de quota (`QuotaPreference`) de l'API Cloud Quotas fixe la valeur voulue d'un quota pour un projet, un dossier ou une organisation. Pour abaisser un quota, on lui donne une valeur inférieure à la valeur par défaut (surcharge) ; une valeur égale ou supérieure à la valeur par défaut retire la surcharge.
+
+Ressource du provider : `google_cloud_quotas_quota_preference`. Arguments lus : `parent` (`projects/<id>`, `folders/<id>` ou `organizations/<id>`), `name`, `service`, `quota_id`, `dimensions` (par exemple `{ region = "us-east1" }` ; une dimension absente étend la préférence à toutes les valeurs), `quota_config { preferred_value }` (obligatoire, `-1` veut dire illimité), `ignore_safety_checks` (liste séparée par des virgules : `QUOTA_DECREASE_BELOW_USAGE`, `QUOTA_DECREASE_PERCENTAGE_TOO_HIGH`), `contact_email`, `justification`, `deletion_policy`. Exemple de la page : `quota_id = "CPUS-per-project-region"`, `service = "compute.googleapis.com"`. Import : `{{parent}}/locations/global/quotaPreferences/{{name}}`.
+
+Garde-fous de l'API. L'énumération `QuotaSafetyCheck` : `QUOTA_DECREASE_BELOW_USAGE` (la baisse ne doit pas mettre la limite sous l'usage) et `QUOTA_DECREASE_PERCENTAGE_TOO_HIGH` (la baisse ne doit pas dépasser 10 %). Une baisse de plus de 10 % demande donc ce second contrôle ignoré. La page de présentation de l'API dit que la suppression d'une `QuotaPreference` n'est pas prise en charge : le provider, dans `resource_cloud_quotas_quota_preference.go`, retire la ressource de l'état avec un avertissement et ne la supprime pas chez Google (relu en brut le 2026-12-01 : la fonction de suppression journalise « cannot be deleted from Google Cloud », vide l'identifiant et rend `nil`). La documentation de la ressource liste un argument `deletion_policy` (DELETE, PREVENT, ABANDON) que le schéma de 8.12.0 n'a pas : `tofu validate` répond « An argument named "deletion_policy" is not expected here » sur une copie. Aucun garde-fou de suppression n'existe donc (tasks.md, E14-3). Cause côté API, lue le 2026-12-01 dans `google/api/cloudquotas/v1/cloudquotas.proto` du dépôt `googleapis/googleapis` (`gh api`, branche principale) : le service n'a ni méthode de suppression ni `DeleteQuotaPreference` (six méthodes : liste et lecture des infos, liste, lecture, création et mise à jour des préférences).
+
+Versions. La ressource arrive dans `google` v5.23.0, publiée le 2024-04-01 (notes de version, `gh api repos/hashicorp/terraform-provider-google/releases`). La liste séparée par des virgules de `ignore_safety_checks` arrive dans v8.12.0, publiée le 2026-11-17, soit plus de 7 jours avant le 2026-12-01 (principe VI). La version figée dans `versions.tf`, 8.12.0, contient donc tout ce qui sert : aucune montée.
+
+Décision. Une seule préférence : `CPUS-per-project-region` de `compute.googleapis.com`, dimension `region = var.region`, `parent = projects/<id>`, valeur 8, `ignore_safety_checks = QUOTA_DECREASE_PERCENTAGE_TOO_HIGH`. Raisons : GKE Autopilot demande à Compute Engine les nœuds de ses pods, c'est la seule dépense de calcul que ce quota borne ; Cloud SQL et Memorystore ne sont pas des VM du projet ; l'identifiant est le seul que les pages lues donnent. La valeur n'est pas déduite du code (les pods déclarent 0,06 vCPU, la taille des nœuds d'Autopilot est absente des pages lues) : c'est une proposition de [FINOPS], validée par Lucas à la GATE 2 (tasks.md, E14-2).
+
+Restent ouverts : les identifiants des quotas d'adresses externes et de GPU (la page des quotas de Compute Engine du 2026-12-01 les nomme `IN_USE_ADDRESSES` et « GPUs (all regions) », sans dire que ce sont des identifiants de l'API) ; la valeur par défaut des quotas du projet de démo, qui se lit avec `gcloud quotas info`, hors de portée des agents ; l'activation de `cloudquotas.googleapis.com` (ajoutée à `apis.tf`, nécessité non lue) ; le rôle `cloudquotas.admin` de celui qui applique.
+
+| Source | Lue le | Ce qu'on y prend |
+| --- | --- | --- |
+| <https://docs.cloud.google.com/docs/quotas/view-manage> | 2026-12-01 | Baisser un quota = surcharge sous la valeur par défaut ; valeur égale ou supérieure à la valeur par défaut retire la surcharge ; rôle `roles/servicemanagement.quotaAdmin` ; commandes `gcloud quotas info` et `gcloud quotas preferences` |
+| <https://docs.cloud.google.com/docs/quotas/api-overview> | 2026-12-01 | Point de terminaison `https://cloudquotas.googleapis.com` ; rôle `cloudquotas.admin`, permission `cloudquotas.quotas.update` ; « The ability to delete a QuotaPreference is not supported » ; `reconciling` |
+| <https://docs.cloud.google.com/docs/quotas/reference/rest/v1/QuotaSafetyCheck> | 2026-12-01 | Valeurs de `QuotaSafetyCheck` et limite de 10 % |
+| <https://docs.cloud.google.com/docs/quotas/reference/rest/v1/projects.locations.quotaPreferences> | 2026-12-01 | Champs de `QuotaPreference` (`dimensions` immuable, `quotaConfig` obligatoire) |
+| <https://docs.cloud.google.com/compute/resource-usage> et <https://docs.cloud.google.com/compute/quotas> | 2026-12-01 | Noms `CPUS`, « CPUs (All Regions) », `IN_USE_ADDRESSES`, « GPUs (all regions) » ; aucun identifiant de l'API Cloud Quotas |
+| <https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview> et <https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-resource-requests> | 2026-12-01 | Aucune taille de nœud ; requête minimale de 50m CPU sur les clusters qui prennent en charge le dépassement ; GKE a besoin d'assez de quota pour provisionner |
+| `website/docs/r/cloud_quotas_quota_preference.html.markdown` et `google/services/cloudquotas/resource_cloud_quotas_quota_preference.go` du dépôt `hashicorp/terraform-provider-google`, tag `v8.12.0` | 2026-12-01 | Arguments, import, `ignore_safety_checks`, suppression retirée de l'état seulement |
+| <https://github.com/hashicorp/terraform-provider-google/releases> (v5.23.0, v8.12.0) | 2026-12-01 | v5.23.0 du 2024-04-01 : nouvelle ressource ; v8.12.0 du 2026-11-17 : `ignore_safety_checks` multiple |
+
 ### Relevé du 2026-12-01 : variable de protection du démontage (étape 17)
 
 Décision du DSI du 2026-11-26, écrite par [OPS] : les quatre réglages de protection (`deletion_protection` du cluster et de Cloud SQL, `deletion_protection_enabled` de Cloud SQL et de Memorystore) lisent la variable `deletion_protection`, `bool`, `default = true`, `nullable = false`. Page des variables d'OpenTofu, lue le 2026-12-01 : `nullable` vaut `true` par défaut, passer `null` à un module remplace le défaut, et avec `nullable = false` OpenTofu garde le défaut quand l'argument est `null`. Ordre de chargement, du plus faible au plus fort : variables d'environnement `TF_VAR_<nom>`, `terraform.tfvars`, `*.auto.tfvars` et `*.auto.tfvars.json` par ordre lexical, puis `-var` et `-var-file` : un fichier `*.auto.tfvars` du dépôt l'emporterait sur le `TF_VAR_` de la personne qui démonte, d'où le refus de tout fichier `tfvars` qui nomme la variable. S15 (`tofu_teardown`, et la lecture des fichiers suivis par `s15-tofu-policy.sh`) garde la variable et ses quatre lecteurs ; rien ne vérifie le comportement du provider à la destruction, que cette PR ne change pas.
@@ -1947,7 +1974,7 @@ Action d'envoi d'artefacts. `actions/upload-artifact` v7.0.2, tag publié le 202
 
 kubectl arm64. `kubectl.sha256` de v1.36.6 pour `linux/arm64` vaut `35507ef408c3d38849e5d3203e18f8e861db822aa664101a9ced0869edd06046` ; celui de `linux/amd64` relu vaut `29818b6729dc9262b692307470d0558d027725e738be5dd47c760261868a2634`, la somme que le workflow épingle déjà.
 
-À vérifier encore (E25, étape suivante) : le champ du statut des pods qui porte l'image résolue, et la référence des images préchargées par l'image du nœud (RS-24).
+Fait le 2026-12-01 (T119) : le champ du statut des pods qui porte l'image résolue, et la référence des images préchargées par l'image du nœud, consignés au relevé de RS-24 de cette date.
 
 | Source | Lue le | Ce qu'on y prend |
 | --- | --- | --- |
@@ -2029,7 +2056,7 @@ Hors de l'inventaire : les images de construction (SDK .NET, Node.js), qui ne to
 
 Pourquoi : un inventaire tenu à la main en double des manifests ferait échouer chaque PR de Renovate ; une liste seulement calculée manquerait les images qu'aucun manifest ne nomme, celles que vise FR-021.
 
-À vérifier avant la seconde PR de l'étape 18 (porteur [DEV], avec [OPS]) : le champ du statut des pods qui porte l'image résolue ; la référence des images préchargées dans le nœud (registre amont, condensat d'index ou de plate-forme) et leur scan par Trivy depuis ce registre ; à défaut, leur export depuis le nœud vers une archive scannée, commande à vérifier.
+À vérifier avant la seconde PR de l'étape 18 (porteur [DEV], avec [OPS]) : le champ du statut des pods qui porte l'image résolue ; la référence des images préchargées dans le nœud (registre amont, condensat d'index ou de plate-forme) et leur scan par Trivy depuis ce registre ; à défaut, leur export depuis le nœud vers une archive scannée, commande à vérifier. Fait le 2026-12-01 (T119) : voir le relevé de cette date, plus bas. Le condensat d'index suffit, le scan lit le registre ; E25 compare les images du nœud par nom, parce que leur `imageID` n'est le condensat d'aucun registre.
 
 Sources : spec, FR-021 et entité « Inventaire des images » ; BENCH-004, image du proxy figée dans le binaire du contrôleur ; R-32.
 
@@ -2051,6 +2078,33 @@ Images construites. Une référence sous `saas-b2b.invalid` entre à l'inventair
 | <https://github.com/aquasecurity/trivy/blob/v0.76.2/go.mod> | 2026-11-25 | `distribution/reference` v0.6.0 |
 | <https://github.com/kubernetes/kubernetes/blob/v1.36.6/staging/src/k8s.io/kubectl/pkg/cmd/kustomize/kustomize.go> | 2026-11-25 | `NewCmdKustomize(streams)`, sans `Factory` |
 | <https://github.com/kubernetes/kubernetes/blob/v1.36.6/staging/src/k8s.io/kubectl/pkg/cmd/cmd.go> | 2026-11-25 | Ligne 318 : `kustomize.NewCmdKustomize(o.IOStreams)` |
+
+### Relevé du 2026-12-01 : image résolue d'un pod et images préchargées par le nœud (T119, étape 18)
+
+Fait par [OPS] sur délégation du DSI. Ce relevé clôt le « À vérifier » ci-dessus et celui de RS-22.
+
+Champ du statut. `status.containerStatuses` et `status.initContainerStatuses` portent un `ContainerStatus` par conteneur, init compris ; `ephemeralContainerStatuses` existe aussi et n'est pas lu. Dans `ContainerStatus`, `image` est « the name of container image that the container is running », qui « may not match the image used in the PodSpec, as it may have been resolved by the runtime » ; `imageID` est « the image ID of the container's image », qui peut de même différer de celui du PodSpec. La spec laisse donc la forme de ces deux champs au moteur. Mesure sur kind 0.33.0, nœud `kindest/node:v1.36.4` par condensat, moteur arm64, cluster jetable sans miroir :
+
+| Cas | `spec.image` | `status.image` | `status.imageID` |
+| --- | --- | --- | --- |
+| Tirée par condensat (le proxy d'Envoy) | `docker.io/envoyproxy/envoy:distroless-v1.40.2@sha256:09ca...` | `sha256:63e04692...` (l'identifiant de l'image, config) | `docker.io/envoyproxy/envoy@sha256:09ca...` : le condensat épinglé, celui de l'index |
+| Chargée par `kind load` (l'API et le front) | `saas-b2b.invalid/diag:abc123456789` | le même nom | `docker.io/library/import-2026-12-01@sha256:b957...` : le condensat du manifeste de l'archive importée, qui n'est ni l'identifiant de l'image du moteur (`sha256:f6a2...`) ni celui d'aucun registre |
+| Préchargée, composants du plan de contrôle | `registry.k8s.io/kube-apiserver:v1.36.4` | `registry.k8s.io/kube-apiserver-arm64:v1.36.4` (renommée avec l'architecture) | `docker.io/library/import-2026-08-26@sha256:1e70...` |
+| Préchargée, les autres (coredns, etcd, kindnet, provisionneur de volumes) | `registry.k8s.io/etcd:3.6.8-0` | le même nom | `sha256:6da6ea09...` : l'identifiant de l'image (config), sans condensat de dépôt |
+
+Conséquence pour E25. Seul `imageID` dit ce qui tourne, et seulement pour une image tirée par condensat : il porte alors le condensat que le manifeste épingle, et E25 le cherche dans l'inventaire. Pour une image que le nœud tient par son nom (préchargée ou chargée), le condensat du statut ne se rapporte à aucun registre ; E25 identifie l'image par le nom que la spec écrit. Pour une image construite, le nom est `saas-b2b.invalid/<nom>:<12 premiers caractères de l'identifiant de l'image>` (`app.sh`, `TAG_LENGTH`), et E25 vérifie que le moteur tient une image de ce nom dont l'identifiant commence par cette étiquette : c'est l'image du moteur qui tourne. Pour une image du nœud, E25 compare le dépôt et l'étiquette à une entrée de l'inventaire. Le condensat de l'image du nœud, épinglé dans `local/kind/cluster.yaml`, fixe ce qu'elle contient. Ce n'est pas une preuve octet par octet : seule l'image de kindnet a été comparée, son `imageID` (`sha256:8e13ccc0...`) étant égal au condensat de configuration de la variante arm64 de son index (`docker buildx imagetools inspect --raw`, lu le 2026-12-01). Les archives du plan de contrôle sont réimportées avec un manifeste propre : leur condensat ne se compare pas à celui du registre.
+
+Conteneurs du moteur. `docker container inspect` rend `.Config.Image` tel que le conteneur a été créé (`kindest/node:v1.36.4@sha256:099e...`, le condensat épinglé) et `.Image` (l'identifiant de l'image) ; `docker image inspect --format '{{json .RepoDigests}}'` sur cet identifiant rend `["kindest/node@sha256:099e..."]`, égal au condensat épinglé. E25 relève ainsi les conteneurs du projet (nœud, étiquette `io.x-k8s.kind.cluster=saas-b2b` ; miroir, étiquette `invalid.saas-b2b.role=registry-mirror`) et vérifie que le condensat de `.Config.Image` est dans l'inventaire et que le moteur le connaît pour l'image qui tourne.
+
+Images préchargées. `kubectl get node -o jsonpath` sur `status.images` (« List of container images on this node », `NodeStatus.Images`) liste tout ce que le nœud tient : les huit images de pods ci-dessus, `registry.k8s.io/pause:3.10` (le bac à sable de chaque pod, qu'aucun statut de pod ne liste) et `docker.io/kindest/local-path-helper:v20260131-7181c60a` (le pod d'aide du provisionneur, éphémère), plus les alias `-arm64` des images du plan de contrôle et ce que `kind load` a chargé. Condensat de l'index de chaque image au registre amont, lu le 2026-12-01 par `docker buildx imagetools inspect` : ces dix références entrent dans `local/security/unlisted-images`, avec leur condensat d'index. Le scan les lit depuis leur registre, comme les autres images tirées (`--image-src remote --platform`, RS-22) : l'export depuis le nœud vers une archive n'est pas nécessaire, et n'a pas été essayé. Limite : le scan lit l'image du registre à cette étiquette et ce condensat, et non l'archive du nœud ; l'égalité n'est mesurée que pour kindnet. Une montée de l'image du nœud change ces références avec la ligne de `cluster.yaml`, dans la même PR : E25 échoue tant que la liste n'est pas à jour.
+
+Image construite lue par Trivy depuis le moteur, version et SHA de l'action d'envoi d'artefacts : inchangés, voir le relevé de RS-22 du 2026-11-26. `task test:images` lit les images construites sous l'étiquette que les pods font tourner (`--running-images`), et le SBOM prend alors pour composant racine ce nom, qui porte l'identifiant de l'image qui tourne : cela répond à l'écart 190 pour le scan de `task test:images`, pas pour les jobs `scan-images` sans cluster.
+
+| Source | Lue le | Ce qu'on y prend |
+| --- | --- | --- |
+| <https://raw.githubusercontent.com/kubernetes/api/v0.36.6/core/v1/types.go> | 2026-12-01 | `ContainerStatus.Image`, `ImageID`, `ContainerID` ; `NodeStatus.Images` |
+| <https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/> | 2026-12-01 | `PodStatus.containerStatuses`, `initContainerStatuses` |
+| <https://kind.sigs.k8s.io/docs/user/working-offline/> | 2026-12-01 | Les images de nœud contiennent ce qu'il faut hors ligne ; la page ne liste pas les images ni leur emplacement |
 
 ## RS-25. Authentification de l'exemple
 

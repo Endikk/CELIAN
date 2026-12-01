@@ -47,7 +47,7 @@ ferme quand sa mitigation est en place et vérifiée.
 | R-37 | Parcours de connexion différent entre le PC et GCP | Moyenne | Moyen | DEV, QA | Ouvert |
 | R-38 | Mise à jour des images sans date suspendue à une personne | Moyenne | Moyen, fort pour l'image d'exécution de l'API | SECU, DSI | Ouvert |
 | R-39 | API sur Cloud SQL avec les privilèges de `cloudsqlsuperuser` | Faible | Fort | OPS, SECU | Ouvert |
-| R-40 | Scanner de secrets du projet généré en maintenance | Forte | Moyen | SECU, DSI | Ouvert |
+| R-40 | Scanner de secrets du projet généré en maintenance | Forte | Moyen | SECU, DSI | Fermé le 01/12/2026 : Betterleaks 1.10.1 en place, gitleaks retiré (ADR-017) ; avis relus au 2027-03-01 |
 | R-41 | Jeton de Memorystore sans ressource publiée dans le provider | Moyenne | Moyen | OPS, SECU | Ouvert |
 | R-42 | Droit sur les budgets accordé hors du dépôt | Faible | Moyen | SECU | Ouvert |
 | R-43 | Chaque option d'hébergement multiplie la matrice de validation | Forte | Moyen | QA, ARCHI | Ouvert |
@@ -253,6 +253,16 @@ les écrit hors format.
 
 Mise à jour du 2026-11-26 : l'alerte est écrite (T110, `golden/saas-b2b/gcp/budget/`).
 Le montant reste à fixer, en coût brut, avant la GATE 2.
+
+Mise à jour du 2026-12-01 : le quota des vCPU régionaux de Compute Engine est
+abaissé à 8 par une préférence de quota (T161, `golden/saas-b2b/gcp/tofu/quota.tf`,
+politique `tofu_quota`). Valeur proposée par [FINOPS], à valider par Lucas à la
+GATE 2. Les quotas d'adresses externes et de GPU ne sont pas posés : leurs
+identifiants ne figurent dans aucune page lue (research RS-16). Une préférence
+de quota ne se supprime pas chez Google : le code du provider 8.12.0 la retire
+de l'état et la laisse en place, donc après `tofu destroy` le quota reste
+abaissé (relu le 2026-12-01). L'argument `deletion_policy`, listé par la
+documentation de la ressource, n'existe pas dans le schéma de 8.12.0.
 
 ### R-06. Catalogue qui se périme
 
@@ -1155,6 +1165,16 @@ Betterleaks 2, qui manque l'URL Postgres avec mot de passe en 2.0.0-rc.16
 (condition 9), et un faux secret ou un secret réel envoyé à un fournisseur si une
 option de validation en ligne revenait dans une commande (condition 3, gardée
 par un test). Relecture des avis de Betterleaks et de Kingfisher au 01/03/2027.
+
+Fermé le 01/12/2026 par la PR `ci: replace gitleaks with Betterleaks`.
+gitleaks est retiré du hook et de la CI de CELIAN et du golden repo ; Betterleaks
+1.10.1 les tient, en binaire vérifié par somme et par signature (cosign 3.1.4),
+sans validation en ligne et avec 6 exceptions par fichier et par règle dans CELIAN
+(5 dans le golden repo). Les contrôles S37 (version, signature, validation,
+exceptions) et S38 (14 secrets sur 14 avec la liste active, test `textconv`)
+gardent ces points. Restent suivis hors de ce risque, par l'ADR-017 : la
+relecture des avis au 01/03/2027, la migration vers Betterleaks 2 après un
+nouveau benchmark (condition 9) et la levée de la dérogation aux principes V et VI.
 
 ### R-41. Jeton de Memorystore sans ressource publiée dans le provider
 

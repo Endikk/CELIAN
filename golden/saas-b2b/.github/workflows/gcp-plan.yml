@@ -1,0 +1,99 @@
+name: gcp-plan
+
+# Plan of the main root of the gcp layer on a pull request (T162; ADR-008,
+# question 1). The only workflow that holds a Google credential, and it holds
+# none as a secret: GitHub gives the job a short-lived OIDC token, the
+# federation of gcp/bootstrap/ exchanges it for the token of a read-only
+# account, and no key exists anywhere.
+#
+# Principle X: this workflow plans, it never applies or destroys, and no
+# account of the layer can write the infrastructure. The apply stays a choice
+# of the user, from their own terminal (gcp/README.md). Test S17
+# (tests/static/s17-workflows.sh) holds this file to a stricter rule than the
+# others: pull_request alone, one job, the OIDC token requested by that job
+# only, an environment, a guard against forks, `tofu plan -lock=false`, no
+# plan file, no other OpenTofu command than version, init and plan.
+#
+# Before the first run, a person sets what gcp/README.md lists: the three
+# repository variables that the bootstrap prints, TOFU_VARS, and the GitHub
+# environment named below with required reviewers. The job waits for a
+# reviewer: a plan reads the state, which holds secrets, so someone reads the
+# diff of the pull request before the token is given. A plan is not proven to
+# pass before a real run on a real project (gcp/README.md).
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - "gcp/tofu/**"
+      - ".github/workflows/gcp-plan.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gcp-plan-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: plan
+    # Two conditions, both read by S17. A pull request from a fork gets neither
+    # the variables nor a token with rights: the numeric ids are compared, which
+    # a rename or a transfer of the repository does not change. And the job
+    # stays inert (skipped, no reviewer asked) until the bootstrap has printed
+    # the plan account and the repository variable is set. `vars` is available
+    # in a job-level if (docs.github.com, contexts, read on 2026-12-01).
+    if: github.event.pull_request.head.repo.id == github.repository_id && vars.GCP_PLAN_SERVICE_ACCOUNT != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The name that github_environment of gcp/bootstrap/ expects. The token
+    # carries it, and the provider refuses a token without it.
+    environment: gcp-plan
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: gcp/tofu
+    env:
+      STATE_BUCKET: ${{ vars.TOFU_STATE_BUCKET }}
+      TOFU_VARS: ${{ vars.TOFU_VARS }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Release archive checked against tests/tools/SHA256SUMS before use,
+      # without any third-party action.
+      - name: Install OpenTofu
+        working-directory: .
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/tools" tofu
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      # service_account: the read-only account of gcp/bootstrap/ (Google
+      # advises direct access of the federated principal first; see the
+      # comment of google_service_account.plan). No credentials_json.
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_PLAN_SERVICE_ACCOUNT }}
+
+      # The values of the root, as the user wrote them in the repository
+      # variable TOFU_VARS: project, region, sizes, labels, the Cloud KMS key.
+      # deletion_protection is not in it, and stays true.
+      - name: Write the variables of the plan
+        run: printf '%s\n' "$TOFU_VARS" > "$RUNNER_TEMP/ci.tfvars"
+
+      # The lock of the providers is read, never rewritten. Only the bucket
+      # comes from here: the prefix is written in versions.tf, and a prefix
+      # given on the command line would override it.
+      - name: Init
+        run: tofu init -input=false -lockfile=readonly -backend-config="bucket=$STATE_BUCKET"
+
+      # -lock=false: the plan account reads the bucket and never writes the
+      # lock file. No -out: no plan file exists, so none can be applied or
+      # published (ADR-008, condition 2).
+      - name: Plan
+        run: tofu plan -input=false -lock=false -var-file="$RUNNER_TEMP/ci.tfvars"

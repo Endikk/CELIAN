@@ -16,7 +16,8 @@
 #   for any other registry. containerd uses `server` once every host has been
 #   tried (docs/hosts.md), so no pull falls back to the upstream;
 # - local/mirror/zot/config.json sends the on-demand sync of zot to the same
-#   dead end, since each task up starts a new mirror container that reads it.
+#   dead end, since task up recreates a mirror container that runs another
+#   configuration (E17-2) and the new one reads it.
 # The folder is mounted in the node when kind creates it, so the cut holds for
 # the cluster of the next task up and for it alone. The copy keeps the real
 # tree untouched, whatever a test does.
@@ -283,7 +284,8 @@ mirror_logged_gets() {
 # image_repositories: the repository, in the form of the catalog of zot, of
 # every image of a container that runs in the cluster and comes from a
 # registry of local/mirror/registries (library/postgres for the official
-# image), one per line, sorted. The namespaces of kind itself are left out:
+# image, ghcr.io/fluxcd/source-controller for a controller of Flux), one per
+# line, sorted. The namespaces of kind itself are left out:
 # kube-system and local-path-storage run images that the node image already
 # holds, which no pull brings through the mirror (tasks.md, gap E10-7).
 image_repositories() {
@@ -300,7 +302,12 @@ image_repositories() {
             path="${image#"$registry"/}"
             path="${path%%@*}"
             path="${path%%:*}"
-            printf '%s\n' "$path"
+            # docker.io is the root of the mirror; every other registry is
+            # served under its own name (local/mirror/registries).
+            case "$registry" in
+              docker.io) printf '%s\n' "$path" ;;
+              *) printf '%s/%s\n' "$registry" "$path" ;;
+            esac
             ;;
         esac
       done <"$E2E_ROOT/local/mirror/registries"

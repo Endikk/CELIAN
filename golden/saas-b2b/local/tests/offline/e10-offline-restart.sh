@@ -2,9 +2,9 @@
 # control: E10
 # carries: FR-016, SC-009; ADR-004, condition 7; ADR-005, condition 4; ADR-006, condition 4; ADR-011, conditions 1 and 10; ADR-012, condition 11
 #
-# T2 of the lite profile (spec 001, T124): after a first task up with the
-# network, task down, then the public registries cut for the cluster alone,
-# task up creates the cluster again and reaches "ready" through the mirror,
+# T2 of the lite and standard profiles (spec 001, T124 and T142): after a first
+# task up with the network, task down, then the public registries cut for the
+# cluster alone, task up creates the cluster again and reaches "ready" through the mirror,
 # which holds only the capability pull (ADR-011, condition 1). The cut is the
 # one of BENCH-010 (lib/offline.sh), on a copy of the golden repo; nothing of
 # the machine's network changes.
@@ -14,7 +14,9 @@
 #   mirror;
 # - no container of the cluster waits on a pull;
 # - the mirror logged GET requests for the manifest and the blobs of
-#   library/postgres and of envoyproxy/gateway with a 200 (it served them);
+#   library/postgres and of envoyproxy/gateway with a 200 (it served them), and,
+#   in the standard profile, of the four controllers of Flux, which come from
+#   ghcr.io under /v2/ghcr.io (ADR-011, condition 10; tasks.md, gap E12-10);
 # - a pod in imagePullPolicy: Always on the Postgres image of the stack, by
 #   digest (postgres:18.7-trixie), starts: the kubelet asks the registry again
 #   and the mirror answers by itself, with the capability pull alone;
@@ -33,6 +35,11 @@ set -uo pipefail
 
 readonly ALWAYS_NAMESPACE="e2e-offline-always"
 readonly STEPS="preflight cluster mirror secrets platform images application database cache ready"
+# The repositories of the mirror that a start of every profile pulls, and the
+# four controllers of Flux that the standard profile adds, in the form of the
+# catalog of zot (ghcr.io keeps its name there).
+readonly SERVED_REPOSITORIES="library/postgres envoyproxy/gateway"
+readonly FLUX_REPOSITORIES="ghcr.io/fluxcd/helm-controller ghcr.io/fluxcd/kustomize-controller ghcr.io/fluxcd/notification-controller ghcr.io/fluxcd/source-controller"
 
 offline_work || exit 2
 cleanup() {
@@ -51,6 +58,8 @@ must_succeed down || e2e_finish
 must_succeed mirror:purge || e2e_finish
 up_within "$OFFLINE_UP_LIMIT_SECONDS" || e2e_finish
 printf 'note: the first task up, with the network, took %s s.\n' "$ELAPSED"
+adopt_profile
+printf 'note: profile %s.\n' "$E2E_PROFILE"
 must_succeed down || e2e_finish
 if ! volume_exists "$E2E_VOLUME"; then
   fail "task down removed the mirror volume $E2E_VOLUME: nothing is left to restart from"
@@ -77,7 +86,11 @@ waiting="$(kube_e2e get pods --all-namespaces \
   --output 'jsonpath={range .items[*]}{range .status.initContainerStatuses[*]}{.state.waiting.reason}{" "}{.image}{"\n"}{end}{range .status.containerStatuses[*]}{.state.waiting.reason}{" "}{.image}{"\n"}{end}{end}' |
   grep -E '^(ErrImagePull|ImagePullBackOff) ' || true)"
 [ -z "$waiting" ] || fail "a container of the cluster waits on a pull: $waiting"
-for repository in library/postgres envoyproxy/gateway; do
+served_repositories="$SERVED_REPOSITORIES"
+if [ "$E2E_PROFILE" = standard ]; then
+  served_repositories="$served_repositories $FLUX_REPOSITORIES"
+fi
+for repository in $served_repositories; do
   served="$(mirror_logged_gets "$repository")"
   if [ "${served:-0}" -gt 0 ]; then
     printf 'note: the mirror served %s requests for %s with a 200.\n' "$served" "$repository"

@@ -1,7 +1,7 @@
 # Feuille de route
 
-Mise à jour le 01/12/2026, en cours de session 7. Le DSI tient ce fichier à
-jour à la fin de chaque session.
+Mise à jour le 01/12/2026, fin de session 7. Le DSI tient ce fichier à jour à
+la fin de chaque session.
 
 ## Phase en cours : 2, golden repo SaaS B2B
 
@@ -173,9 +173,28 @@ standard, avec le temps et le volume mesurés (R-04).
     auto-hébergées (#85, #86, constitution 2.0.0) ;
   - réglages : approbation des workflows de tout contributeur externe (#89),
     rythme de livraison dans le `CLAUDE.md` (#97).
-- Restent ouvertes au 01/12/2026 : #107 (`ci/betterleaks`, remplace gitleaks
-  selon l'ADR-017), #108 (étape 17, mesures et démo, voir plus bas) et #22
-  (release-please).
+- Phase 2, session 7, suite (01/12/2026), PR #107 à #120 fusionnées :
+  - Betterleaks remplace gitleaks (#107, ADR-017) ;
+  - étape 17 : mesures du profil standard (#108), démarrage à froid sur une
+    connexion lente en un seul `task up`, miroir gardé d'un lancement à
+    l'autre (#117) ;
+  - main réparée trois fois : faille OpenSSL de l'image du front (#109), puis
+    plancher `>=3.5.9-r2` au lieu d'une révision exacte qu'Alpine avait
+    retirée (#119) ; téléchargements d'outils rejoués sur toute erreur
+    (#110) ; `task up` relancé une fois quand le moteur répond en retard
+    (#111) ;
+  - E10 et le job `offline-standard` en profil standard (#114) ; images en
+    marche scannées, SBOM gardés en artefacts, `task test:images` (#118) ;
+  - S24, signature cosign du contrôleur d'Envoy Gateway vérifiée (#115) ;
+  - quota régional de vCPU abaissé sur GCP (#116, valeur à confirmer) ;
+  - couche GCP prête à lancer (#120) : racine d'amorçage (bucket de l'état,
+    KMS, Workload Identity), plan sur PR par un compte en lecture seule
+    derrière un environnement à relecteurs, aucun apply en CI, `tofu test`
+    avec providers simulés, parcours « projet existant » (réutilisation et
+    blocs `import`), liste blanche des providers, des sources de données et
+    des arguments du provider ;
+  - T159 cochée (#113), déjà faite par #58.
+- Restent ouvertes : #121 (démo de la GATE 2) et #22 (release-please).
 
 ### Décisions de Lucas
 
@@ -264,6 +283,12 @@ standard, avec le temps et le volume mesurés (R-04).
   unique s'arrête à 234), [SECU] relit une fois par lot. Le ruleset n'exige
   plus une branche à jour. Aucune machine payante. ADR-017 (Betterleaks) et
   ADR-018 (image `aspnet` chiseled) acceptés.
+- 01/12/2026, soir : plus de PR au fil de l'eau, les agents travaillent en
+  local et le DSI pousse en fin de lot ; les recherches sur Internet vont à de
+  nombreux agents Haiku en parallèle, chaque fait sourcé et daté. Sur GCP,
+  CELIAN ne déploie pas lui-même : le projet livré doit marcher quand
+  l'utilisateur le lance sur son propre GCP (amorçage, secrets, CI, guide), et
+  aider l'utilisateur qui a déjà un projet ou des ressources (#120).
 - Constitution 2.0.0 (26/11/2026, déjà notée ci-dessus) : l'entretien choisit
   le mode d'hébergement brique par brique. Le résumé du principe III dans le
   `CLAUDE.md` dit encore « services managés du fournisseur » : à aligner dans
@@ -375,53 +400,50 @@ Autres arbitrages du 26/11/2026 :
 
 ### Où en est le golden repo
 
-Étapes du `tasks.md` terminées et fusionnées : 1 à 9, 10, 11, 12, 13, 14, 15,
-16, 19, la seconde PR de 7, la première PR de 18 et la seconde PR de 20.
-Reste, étape par étape :
+Sur `main` au soir du 01/12/2026 : 160 tâches sur 166 de la spec 001, toutes
+les étapes du golden repo fusionnées. #121 (démo de la GATE 2) coche T155 et
+T160. Restent :
 
-- étape 17, mesures et démo (T153 à T157) : PR #108 ouverte, non fusionnée.
-  La CI est rouge sur `scan-images` et `scan-images-arm64`, pour une cause
-  étrangère à la PR : CVE-2026-124709 (HIGH) dans `libcrypto3` et `libssl3`
-  3.5.9-r0 de l'image du front (nginx 1.30.7-alpine-slim, corrigé en
-  3.5.9-r2), sans exception écrite. Toute PR qui lance le scan bute sur ce
-  rouge. À trancher : une PR courte qui monte le condensat nginx, ou une
-  exception datée de [SECU]. Puis `gh run rerun 46675483947 --failed` et la
-  fusion de #108. Les relevés de T154 à T156 sont ceux de Lucas ;
-- étape 18, seconde PR (T119 à T123) : T122 et T123 ne sont pas cochées dans
-  `tasks.md`, à reprendre au vu de ce que #90 et #100 ont déjà livré ;
-- étape 14 : T161 (quotas abaissés de R-05), à faire avant la GATE 2 ;
-- étape 20 : T138, le jeton de Memorystore, tant que `google` 8.12.0 est la
-  dernière release du provider (écart 225, R-41) ;
-- T158 (S24, signature d'Envoy Gateway) : attend la commande cosign vérifiée
-  par [SECU] ;
-- #107, `ci: replace gitleaks with Betterleaks` (ADR-017), au plus tard le
-  2027-03-21 (R-40) ;
-- suites relevées par les relectures [SECU], rangées par étape dans `tasks.md` :
-  E12-17 à E12-25, E15-1 à E15-21, E16-16 à E16-20, E18-1 à
-  E18-9, et E17-1 à E17-9 dans #108.
+- T154, D01 : la démo jouée par une personne qui découvre le projet ;
+- T156, D05 : le redémarrage sur un poste réellement coupé du réseau, lancé
+  par Lucas (`tests/bench/demo-offline.sh`, session d'agent fermée) ;
+- T157 : le rapport final, avec D01, D05 et le débit visé de [FINOPS] ;
+- T138 : le jeton de Memorystore, tant qu'aucune release de `google` après
+  8.12.0 n'apporte la ressource (relu le 01/12/2026, R-41).
+
+Mesures de la démo (#121, poste arm64 en Wi-Fi, caches du moteur présents,
+donc des planchers) : lite à froid 225 et 262 s, à chaud 54 et 63 s ; standard
+à froid 813 et 940 s, à chaud 88 s ; pic du nœud 1 234 Mio en lite et
+2 151 Mio en standard. Débit nécessaire, calculé et non mesuré : 8,1 Mbit/s en
+standard, 2,8 Mbit/s en lite. Relevés bruts hors dépôt, dans
+`CELIAN-recherche/2026-12-01/gate2-releves-bruts/`.
 
 ### Avant la GATE 2
 
-1. Fusion de #108 après le correctif du condensat du front ou l'exception de
-   [SECU], puis T153 à T157 : protocole, démo sur un poste propre en profil
-   standard, rapport `demo-report.md`.
-2. E15-1 : connexion à la console Keycloak dans un navigateur, jamais
-   essayée. E15-10 : un redémarrage sans réseau doit servir Keycloak par le
-   miroir en profil standard.
-3. E15-21 : le témoin quay.io de E10 ne prouve plus l'impasse, et aucun témoin
-   ne vise un registre sans entrée dans le miroir. À rouvrir à l'étape 17 si
-   [SECU] le veut.
-4. E16-17 : ajouter R-36 aux avis de Mailpit dans `docs/risques.md` (le DSI) ;
-   v1.34.1 de Mailpit, que Renovate propose le 2026-12-07.
-5. E16 : demandes de mémoire des pods et `STANDARD_MIN_MIB` à reprendre
-   avec la première mesure de la CI (E17 de la PR #108).
-6. R-44 (cache de GCP atteint par tout pod du cluster), condition d'entrée de
-   la GATE 2 ; T161 (quotas) ; montant du budget en coût brut.
-7. Aligner le résumé du principe III du `CLAUDE.md` sur la constitution 2.0.0.
-8. Retirer à la main les worktrees et branches locales des étapes fusionnées
-   (`git worktree remove`, puis `git branch -D`).
-9. Suite de Renovate : la règle des presets qui lisent `registryUrl` dans les
-   commentaires. Le registre d'OpenTofu est réglé (#80).
+1. D05 par Lucas, réseau coupé et agents arrêtés : `prepare` en ligne (13 à
+   16 minutes), `check` (les neuf hôtes en « cut »), puis `run`. Un
+   `docker builder prune` avant l'essai casse la construction hors ligne
+   (E18-19). Puis D01, Lucas jouant la personne qui découvre le projet.
+2. [FINOPS] fixe le débit visé à partir de D02. E17-13 : le miroir tire entre
+   4,6 et 9,7 Mbit/s, quelle que soit la ligne. E17-14 : en lite, le miroir
+   peut être incomplet juste après `Ready:`.
+3. E15-1 : connexion à la console Keycloak dans un navigateur, jamais
+   essayée. E15-10 : Keycloak servi par le miroir hors réseau en standard.
+4. E16-17 : R-36 dans les avis de Mailpit (`docs/risques.md`) ; Mailpit
+   v1.34.1, que Renovate propose après ses 7 jours.
+5. E12-23, décision du DSI : limiter la synchronisation de ghcr.io aux dépôts
+   utilisés (`fluxcd/...`), au prochain lot.
+6. R-44, condition d'entrée de la GATE 2 ; montant du budget en coût brut.
+7. EG-29 : `task` tué par macOS (« Killed: 9 ») chez un agent, non reproduit
+   ensuite ; le principe VII sur Mac reste à confirmer.
+8. Couche GCP prête à lancer (#120) : EG-11 à EG-14 (rôle
+   `container.clusterViewer` à essayer au premier plan réel, règle S15 sur
+   `enforced = true`). Tant que ces suites ne sont pas faites, ne pas activer
+   `gcp-plan.yml` sur un dépôt qui a des collaborateurs en écriture non sûrs.
+9. Retirer à la main les worktrees et branches locales des étapes fusionnées
+   (liste dans `CELIAN-a-nettoyer.md`).
+10. Suite de Renovate : la règle des presets qui lisent `registryUrl` dans les
+    commentaires. Le registre d'OpenTofu est réglé (#80).
 
 La PR release-please « release 0.1.0 » (#22) reste ouverte : pas de release
 tant qu'il n'y a rien à publier.
@@ -474,7 +496,13 @@ Décisions du DSI à confirmer, marquées comme telles dans les écarts :
 - classe `reported` de Keycloak dans `scan-policy.yaml`, `blocking` quand
   FR-009 est amendé ou que Keycloak sort de 127.0.0.1 (#101) ;
 - portée de R-44 : NetworkPolicy de sortie limitée au pod de l'API et règle
-  de sortie du VPC.
+  de sortie du VPC ;
+- quota régional de 8 vCPU (#116, E14-2 et E14-7) : proposition de [FINOPS],
+  ni déduite du code ni mesurée ; les quotas d'adresses externes et de GPU
+  de R-05 ne sont pas posés, faute d'identifiant lu sans `gcloud` ;
+- `offline-standard` en contrôle requis après dix runs verts sur `main`
+  (#114, même règle que `offline-lite`) ;
+- le débit visé du critère des 15 minutes, après D02 (#121).
 
 ## Les six phases du MVP
 

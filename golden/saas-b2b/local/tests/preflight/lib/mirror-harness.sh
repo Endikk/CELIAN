@@ -81,16 +81,81 @@ run_mirror_case() {
   ln -s "$BASH" "$SANDBOX/bin/bash"
   ln -s "$SLEEP" "$SANDBOX/bin/sleep"
   ln -s "$MIRROR_FAKE" "$SANDBOX/bin/docker"
-  for tool in awk grep; do
-    ln -s "$(command -v "$tool")" "$SANDBOX/bin/$tool"
+  # awk and grep, which the fake docker uses; a SHA-256 tool, which mirror.sh
+  # uses for the fingerprint of a launch (E17-2).
+  for tool in awk grep sha256sum shasum; do
+    path="$(command -v "$tool" || true)"
+    [ -z "$path" ] || ln -s "$path" "$SANDBOX/bin/$tool"
   done
   : >"$CALLS"
 
+  exec_mirror ${vars[@]+"${vars[@]}"} -- "$@"
+}
+
+# exec_mirror [VAR=value]... -- ARG...: one process of mirror.sh in the project
+# of the sandbox. It writes a marker line in the log of the fake docker first,
+# so that the fake tells a container of an earlier process from one of this
+# process. Sets OUTPUT and STATUS, then checks that every docker call was
+# simulated.
+exec_mirror() {
+  local -a vars=()
+  while [ "$#" -gt 0 ] && [ "$1" != -- ]; do
+    vars+=("$1")
+    shift
+  done
+  shift
+  printf -- '--- process\n' >>"$CALLS"
   STATUS=0
   OUTPUT="$(CDPATH='' cd -- "$SANDBOX" && env -i HOME="$SANDBOX/home" PATH="$SANDBOX/bin" \
     FAKE_LOG="$CALLS" ${vars[@]+"${vars[@]}"} \
     "$BASH" "$PROJECT/$MIRROR_SCRIPT_REL" "$@" 2>&1)" || STATUS=$?
   expect_nothing_created
+}
+
+# rerun_mirror_case NAME [--append PATH TEXT]... [VAR=value]... [-- ARG...]
+# Runs mirror.sh once more in the project and the engine that the last case
+# left: the container, the volume and the log of the fake docker stay. It is
+# the second task up of a user.
+#   --append PATH TEXT  adds a line to that file of the project first: a
+#                       configuration that changed between the two starts
+#   VAR=value           environment of this run alone
+# Sets OUTPUT and STATUS.
+rerun_mirror_case() {
+  local -a vars=()
+  CASE="$1"
+  shift
+  CASES=$((CASES + 1))
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --append)
+        printf '%s\n' "$3" >>"$PROJECT/$2"
+        shift 3
+        ;;
+      --)
+        shift
+        break
+        ;;
+      *=*)
+        vars+=("$1")
+        shift
+        ;;
+      *)
+        printf 'rerun_mirror_case "%s": unknown option %s\n' "$CASE" "$1"
+        exit 2
+        ;;
+    esac
+  done
+  exec_mirror ${vars[@]+"${vars[@]}"} -- "$@"
+}
+
+# runs_of_docker: how many docker run calls the case made so far.
+runs_of_docker() {
+  grep -c '^docker run ' "$CALLS" || true
+}
+
+# removals_of_container: how many times the container was removed.
+removals_of_container() {
+  grep -c '^docker container rm ' "$CALLS" || true
 }
 
 # The docker run of the case, or nothing.

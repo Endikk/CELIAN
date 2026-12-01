@@ -58,6 +58,9 @@ intégré, interface web, application autonome, version hébergée.
 Critère d'acceptation : une personne qui ne connaît pas le projet lance la
 commande, répond à une dizaine de questions, et obtient en moins de 15 minutes
 un dépôt qui démarre sur son PC et se déploie sur GCP, avec une CI qui passe.
+Précision de Lucas du 2026-12-01 : CELIAN ne déploie pas lui-même sur GCP. Le
+dépôt livré doit marcher quand l'utilisateur le lance sur son propre GCP, et
+aider celui qui a déjà un projet ou des ressources (PRD, section 7).
 
 ## L'équipe
 
@@ -203,6 +206,16 @@ sécurité :
   PR restent courts.
 - [SECU] relit une fois par lot de PR, et non une fois par PR.
 
+Ajout de Lucas du 2026-12-01 au soir :
+
+- Plus de PR au fil de l'eau. Les agents travaillent et committent en local,
+  sans pousser. Le DSI pousse et ouvre les PR en fin de lot, puis corrige la
+  CI une seule fois. Une PR reste obligatoire pour atteindre `main`.
+- Les recherches sur Internet partent vers de nombreux agents Haiku en
+  parallèle, un fichier daté et sourcé par sujet, hors dépôt
+  (`CELIAN-recherche/<date>/`). Un fait repris dans le dépôt se revérifie à sa
+  source. Le code, les relectures et les mesures restent sur Sonnet.
+
 ## Conventions
 
 - Langue : docs de cadrage, ADR, benchmarks et README en français. Code,
@@ -215,7 +228,10 @@ sécurité :
   `commit-msg`, en CI sur le titre de la PR. Fusion en squash, donc le titre de
   la PR devient le commit sur `main`.
 - Après un clonage : `pre-commit install`. Les mêmes hooks tournent en CI
-  (`.github/workflows/ci.yml`), plus un scan gitleaks de tout l'historique.
+  (`.github/workflows/ci.yml`), plus un scan Betterleaks de tout l'historique
+  (ADR-017). Le hook de secrets demande le binaire :
+  `bash golden/saas-b2b/tests/tools/install.sh <dossier> betterleaks`, puis le
+  dossier dans le `PATH`.
 - Versions des hooks et des actions figées par SHA, avec le tag en commentaire.
 - release-please tient les versions et `CHANGELOG.md`. Renovate propose les
   mises à jour, une fois la version publiée depuis au moins 7 jours. Un
