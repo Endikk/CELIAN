@@ -585,8 +585,9 @@ description: "Tâches de la fonctionnalité 001 : golden repo SaaS B2B"
 
 ### Transverses
 
-- [ ] T158 [P] Bloquée jusqu'à la commande cosign vérifiée par [SECU] : écrire S24, contrôle de la signature du contrôleur d'Envoy Gateway, dans `golden/saas-b2b/local/tests/static/s24-envoy-signature.sh`, en PR à part (ADR-005, condition 3) ; un échec rouvre l'ADR-005. Trace : US1, FR-008 ; S24.
 - [X] T159 [P] Écrire dans `docs/prd-mvp.md` l'écart d'US-009 du PRD : Trivy pour le SBOM et le scan à la place de Syft, confirmé par Lucas le 2026-11-23 (RS-22). Porteur : [PO]. Trace : US7, FR-020. Fait le 2026-11-25 par #58 : US-009 et l'en-tête du PRD portent la décision, constat du DSI du 2026-12-01.
+- [x] T158 [P] Commande cosign vérifiée par [SECU] le 2026-12-01 (ET-1) : écrire S24, contrôle de la signature du contrôleur d'Envoy Gateway, dans `golden/saas-b2b/local/tests/static/s24-envoy-signature.sh`, en PR à part (ADR-005, condition 3) ; un échec rouvre l'ADR-005. Trace : US1, FR-008 ; S24.
+- ET-1. Relevé [SECU] de T158 (2026-12-01), l'ADR-005 reste fermé : l'image `docker.io/envoyproxy/gateway:v1.10.0@sha256:c2243d43...8572b1` est signée sans clé par le workflow `release.yaml` de la balise, et `cosign verify` la vérifie sur le condensat figé (cosign 3.1.6, identité `https://github.com/envoyproxy/gateway/.github/workflows/release.yaml@refs/tags/v1.10.0`, émetteur `https://token.actions.githubusercontent.com`). Le contrôle tourne dans le job `envoy-render`, non dans `task check`, qui reste hors ligne : `run-static.sh` saute un contrôle marqué `# network: yes` sans `NETWORK_CONTROLS=1`. Il vérifie le condensat figé, donc la preuve couvre l'index multi-arch ; le proxy reste non couvert. Sources et complément dans l'ADR-005.
 - [ ] T160 [P] Mesurer le redémarrage du nœud avec les données de Postgres (série `NODE_RESTART=1`, après BENCH-012 et BENCH-013) et mettre à jour `golden/saas-b2b/README.md` si la mesure le permet. Porteur : [BENCH]. Trace : US1, FR-017 ; aucune étape bloquée.
 
 ---
@@ -632,7 +633,7 @@ description: "Tâches de la fonctionnalité 001 : golden repo SaaS B2B"
 | 15 Keycloak | T147 à T149 | 12, ADR-013 | faite | PR ouverte sur la branche de l'étape 12, relecture [SECU] attendue |
 | 16 Mailpit | T150 à T152 | 12, ADR-014 | bloquée | étape 12 et ADR-014, après BENCH-013 |
 | 17 Démo | T153 à T157 | 11, 14, 15, 16, 18, 19, 20 | T153 faite, premier relevé du 2026-12-01 ; D01, D03, D05 à faire | tout le reste |
-| S24 | T158 | | bloquée | commande cosign vérifiée par [SECU] |
+| S24 | T158 | | faite | commande vérifiée par [SECU] le 2026-12-01 (ET-1) |
 
 Toute la chaîne bloquée part de l'ADR-015 : l'étape 19 l'attend, l'étape 9 attend l'étape 19, et les étapes 10, 11, 12, 14, la seconde PR de 18, puis 15, 16 et 17 attendent l'étape 9 (décision de Lucas du 2026-11-23 : aucune image de cache provisoire). Les tâches de vérification d'une étape bloquée qui ne lisent qu'une documentation publiée peuvent avancer avant leur étape ; restent à part T075, T136, T147 et T150, qui lisent un ADR à venir, T082, qui demande un essai sur kind, et T139, qui attend une décision.
 

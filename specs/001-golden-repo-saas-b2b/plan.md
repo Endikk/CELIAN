@@ -291,7 +291,7 @@ Préfixes : S statique, sans cluster, en pre-commit ou en CI ; P contrôle préa
 | S21 | Mineure Kubernetes et majeure Postgres identiques dans `platform.yaml`, la configuration kind, l'image Postgres et la couche OpenTofu |
 | S22 | Charts d'Envoy Gateway rendus : toute CRD de `gateway.networking.k8s.io` vient du `standard-install.yaml` vérifié ; réglages `crds.*` et image du contrôleur conformes à l'ADR-005 |
 | S23 | Renovate : 7 jours, exception de sécurité, aucune autre majeure pour `postgres`, kubectl sur la mineure de `platform.yaml`, paire kind et image de nœud, paire chart et condensat d'Envoy Gateway ; relecture [SECU] |
-| S24 | Signature cosign du contrôleur d'Envoy Gateway, en attente de la commande vérifiée par [SECU] |
+| S24 | Signature cosign du contrôleur d'Envoy Gateway, commande vérifiée par [SECU] le 2026-12-01 |
 | S25 | Inventaire des images de chaque profil livré : calculé depuis les rendus, les fichiers vendorés, la configuration kind et le miroir, plus la liste versionnée des images qu'aucun fichier ne nomme ; chaque entrée de cette liste porte un condensat (research RS-24) |
 | S26 | Politique du scan : seuil écrit une seule fois dans le dépôt et lu par la tâche ; Trivy installé depuis la release, SHA-256 versionné et vérifié, version au moins 0.71.1 ; aucune action `aquasecurity/trivy-action` ni `aquasecurity/setup-trivy` ; aucune option `--skip-db-update` ni `--ignore-unfixed` ; aucune source de base autre que celles par défaut, hors du cas de E27 qui vise une adresse sous `.invalid` (CVE-2026-55092) ; aucun cache de la base entre deux exécutions ; jobs du scan parmi les contrôles requis de `.github/rulesets/main.json` |
 | S27 | Fichiers d'exceptions : chaque entrée nomme la vulnérabilité et l'image, porte sa justification, sa date d'écriture et sa date d'échéance ; les entrées échues ou incomplètes sont listées en sortie |
@@ -407,7 +407,7 @@ Préfixes : S statique, sans cluster, en pre-commit ou en CI ; P contrôle préa
 | ADR-004 | Règle de version | S05, S21 | 6 |
 | ADR-005 | 1 Images et CRD figées | S01, S22 | 7 |
 | ADR-005 | 2 Groupe Envoy cantonné à `local` | S06 | 7 |
-| ADR-005 | 3 Signature du contrôleur | S24, en attente | à part |
+| ADR-005 | 3 Signature du contrôleur | S24 | à part |
 | ADR-005 | 4 R-25 avant le golden repo | E10 | 10 |
 | ADR-005 | 5 Parité du manifest | S07, S08 | 9, 14 |
 | ADR-006 | 1 Secrets hors de `k8s/` | S03, S04, E05 | 8 |

@@ -24,3 +24,7 @@ d1dadf6d51058cdda6470344c95767e1c283cc5a36d5019eb32f8e43e63bd0df  kubernetes-sig
 9b7da623cb40542f2dd220fa31d906d9254759b4e27583706e4e846fccba9fab  kubernetes-sigs/kustomize/kustomize/v5.4.2/kustomize_v5.4.2_darwin_arm64.tar.gz
 881c6e9007c7ea2b9ecc214d13f4cdd1f837635dcf4db49ce4479898f7d911a3  kubernetes-sigs/kustomize/kustomize/v5.4.2/kustomize_v5.4.2_linux_amd64.tar.gz
 175af88af8a7d8d7d6b1f26659060950f0764d00b9979b4e11b61b8b212b7c22  kubernetes-sigs/kustomize/kustomize/v5.4.2/kustomize_v5.4.2_linux_arm64.tar.gz
+318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6  sigstore/cosign/v3.1.6/cosign-linux-amd64
+bbb2ebc765f483cf9fac42da8763dddc2b55b350ee12ea0c44a520a6d6d52334  sigstore/cosign/v3.1.6/cosign-linux-arm64
+a91eebd5824c1d40a2f3fb730a65f470ec0acf99e5c63dc7b79c322eeb9b5549  sigstore/cosign/v3.1.6/cosign-darwin-amd64
+0ce6045c42e9f21427b3a8b70d54b130ca35cdd88a38358cc303fc6fec7366ba  sigstore/cosign/v3.1.6/cosign-darwin-arm64

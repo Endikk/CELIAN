@@ -5,11 +5,19 @@
 # opened. No third-party GitHub Action is involved (spec 001, T011), and never
 # the actions of Trivy (S26).
 #
-# Usage: tests/tools/install.sh <directory> [task|conftest|kubeconform|tofu|trivy|kustomize|kind|kubectl ...]
+# Usage: tests/tools/install.sh <directory> [task|conftest|kubeconform|tofu|trivy|kustomize|kind|kubectl|cosign ...]
 # Without a tool name, the first six are installed. A job that needs fewer
 # names them, so that it downloads and runs nothing else. kind and kubectl are
 # for the CI only (spec 001, tasks.md, gaps 26 and 40): they install on request,
 # on Linux amd64, the runner, and never by default.
+# cosign: for S24, the signature of the Envoy Gateway controller (ADR-005,
+# condition 3), on request only, never by default. A bare executable of the
+# release, Linux and macOS, amd64 and arm64. The sums are those of
+# cosign_checksums.txt of the release, whose bundle [SECU] verified with
+# cosign verify-blob on 2026-12-01 (identity
+# keyless@projectsigstore.iam.gserviceaccount.com, issuer
+# https://accounts.google.com), read on the same day.
+#
 # Then put <directory> on PATH. Linux and macOS, amd64 and arm64.
 #
 # kind: the version is KIND_VERSION of local/scripts/lib/preflight-checks.sh,
@@ -48,6 +56,8 @@ TOFU_VERSION="1.13.9"
 TRIVY_VERSION="0.76.2"
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
 KUBECTL_VERSION="1.36.6"
+# renovate: datasource=github-releases depName=sigstore/cosign
+COSIGN_VERSION="3.1.6"
 # The Kustomize that stands for the one of Config Sync 1.25.2 in S09: the
 # upstream release under the build that Config Sync runs, v5.4.2-gke.11, which
 # Google publishes in a bucket and not on GitHub (research RS-14, read on
@@ -64,7 +74,7 @@ die() {
   exit 1
 }
 
-[ "$#" -ge 1 ] || die "usage: tests/tools/install.sh <directory> [task|conftest|kubeconform|tofu|trivy|kustomize|kind|kubectl ...]"
+[ "$#" -ge 1 ] || die "usage: tests/tools/install.sh <directory> [task|conftest|kubeconform|tofu|trivy|kustomize|kind|kubectl|cosign ...]"
 dest="$1"
 shift
 tools=" $* "
@@ -73,8 +83,8 @@ if [ "$#" -eq 0 ]; then
 fi
 for name in "$@"; do
   case "$name" in
-    task | conftest | kubeconform | tofu | trivy | kustomize | kind | kubectl) ;;
-    *) die "unknown tool $name: task, conftest, kubeconform, tofu, trivy, kustomize, kind or kubectl." ;;
+    task | conftest | kubeconform | tofu | trivy | kustomize | kind | kubectl | cosign) ;;
+    *) die "unknown tool $name: task, conftest, kubeconform, tofu, trivy, kustomize, kind, kubectl or cosign." ;;
   esac
 done
 
@@ -180,6 +190,9 @@ fi
 install_plain "kubernetes/kubernetes/v$KUBECTL_VERSION/kubectl-linux-amd64" kubectl \
   "https://dl.k8s.io/release/v$KUBECTL_VERSION/bin/linux/amd64/kubectl"
 
+install_plain "sigstore/cosign/v$COSIGN_VERSION/cosign-${os}-${arch}" cosign \
+  "https://github.com/sigstore/cosign/releases/download/v$COSIGN_VERSION/cosign-${os}-${arch}"
+
 install_binary "go-task/task/v$TASK_VERSION/task_${os}_${arch}.tar.gz" task
 
 case "$os" in
@@ -220,3 +233,4 @@ if wanted trivy; then "$dest/trivy" --version; fi
 if wanted kustomize; then "$dest/kustomize" version; fi
 if wanted kind; then "$dest/kind" version; fi
 if wanted kubectl; then "$dest/kubectl" version --client; fi
+if wanted cosign; then "$dest/cosign" version; fi

@@ -478,7 +478,8 @@ jobs:
   # proxy image of envoy-proxy.yaml is the default that the controller compiles.
   # A required check of the ruleset of main since the PR that pinned the proxy.
   # Pulls from docker.io, and reads shared_types.go of the controller tag from
-  # raw.githubusercontent.com, anonymously; no credential.
+  # raw.githubusercontent.com, anonymously; no credential. The same job runs
+  # S24, the cosign check of the controller signature.
   envoy-render:
     name: envoy-render
     runs-on: ubuntu-latest
@@ -500,3 +501,19 @@ jobs:
 
       - name: Redo the render of Envoy Gateway and compare it
         run: bash scripts/ci/check-envoy-gateway-render.sh
+
+      # S24 (ADR-005, condition 3): the controller image by digest is signed
+      # by the release workflow of envoyproxy/gateway, keyless, verified with
+      # cosign. It needs the network, so it runs here and not in task check.
+      # cosign comes from tests/tools/install.sh, checked against its SHA-256.
+      - name: Install cosign
+        working-directory: golden/saas-b2b
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/cosign-tools" cosign
+          echo "$RUNNER_TEMP/cosign-tools" >> "$GITHUB_PATH"
+
+      - name: Test the signature check
+        run: bash tests/ci/s24-envoy-signature-test.sh
+
+      - name: Verify the signature of the controller image (S24)
+        run: bash golden/saas-b2b/local/tests/static/s24-envoy-signature.sh
