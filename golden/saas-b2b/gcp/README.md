@@ -71,12 +71,13 @@ Si l'apply échoue sur une API ou sur un droit juste après leur création, rela
 
 ### 5. L'environnement GitHub et les variables de la CI (manuel)
 
-**Sur un dépôt privé en GitHub Free, les environnements n'existent pas : n'activez pas `gcp-plan.yml`.** Sans environnement, aucun relecteur n'approuve le plan, et la fédération refuse de toute façon un jeton sans l'environnement `gcp-plan`. À la place : supprimez `.github/workflows/gcp-plan.yml` du dépôt, sautez cette étape 5, et lancez le plan depuis votre terminal avec vos droits (`tofu plan -var-file=plan.tfvars`, étape 6) avant chaque fusion d'une PR qui touche `gcp/tofu/`. Ou passez le dépôt en public, ou choisissez une offre GitHub qui permet les environnements sur un dépôt privé : la page lue ne nomme pas les offres, vérifiez la vôtre. Le reste du guide ne change pas.
+**Sur un dépôt privé en GitHub Free, les environnements ne se configurent pas : n'activez pas `gcp-plan.yml`.** La page citée plus bas dit que les comptes Free ne configurent d'environnements que pour des dépôts publics. Elle dit aussi qu'un workflow qui nomme un environnement absent le crée, et que cet environnement n'a alors aucune règle de protection. Sans relecteur requis, le job tourne donc sans approbation, et la fédération ne s'y oppose pas : elle vérifie le nom de l'environnement dans le jeton, pas ses règles. À la place : supprimez `.github/workflows/gcp-plan.yml` du dépôt, sautez cette étape 5, et lancez le plan depuis votre terminal avec vos droits (`tofu plan -var-file=plan.tfvars`, étape 6) avant chaque fusion d'une PR qui touche `gcp/tofu/`. Ou passez le dépôt en public, ou choisissez une offre GitHub qui permet les environnements sur un dépôt privé : la page lue ne nomme pas les offres, vérifiez la vôtre. Le reste du guide ne change pas.
 
-Le workflow `gcp-plan.yml` lance un `tofu plan` sur chaque PR qui touche `gcp/tofu/`. Un plan lit l'état, qui contient des secrets : un relecteur doit donc approuver chaque exécution après avoir lu le diff de la PR.
+Le workflow `gcp-plan.yml` lance un `tofu plan` sur chaque PR qui touche `gcp/tofu/`. Un plan lit l'état, qui contient des secrets : un relecteur doit donc approuver chaque exécution après avoir lu le diff de la PR. Le job reste inerte (ignoré, aucun relecteur sollicité) tant que la variable `GCP_PLAN_SERVICE_ACCOUNT` est vide : vous la renseignez en dernier, après la vérification du point 3.
 
 1. Dans GitHub : Settings, Environments, New environment, puis le nom `gcp-plan` (la valeur de `TF_VAR_github_environment` ci-dessus).
 2. Cochez Required reviewers et nommez au plus 6 personnes ou équipes ; une seule suffit à approuver. Cochez Prevent self-review si l'auteur d'une PR ne doit pas approuver son propre plan.
+3. Vérifiez que la protection existe, avant de renseigner `GCP_PLAN_SERVICE_ACCOUNT` : `gh api repos/<propriétaire>/<dépôt>/environments/gcp-plan --jq '.protection_rules'` doit montrer une règle de type `required_reviewers` dont la liste `reviewers` n'est pas vide (route « Get an environment », <https://docs.github.com/en/rest/deployments/environments>, lue le 2026-12-01). Un 404, une liste vide ou une règle sans relecteur veut dire que le plan tournerait sans approbation : ne renseignez pas la variable.
 
 Source : <https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments>, lue le 2026-12-01. La même page dit que les comptes GitHub Free ne configurent d'environnements que pour des dépôts publics : sur un dépôt privé en offre gratuite, cette protection n'existe pas, et le workflow ne doit pas être activé tel quel.
 
@@ -85,8 +86,9 @@ Puis les variables du dépôt, depuis les sorties de l'étape 4 :
 ```bash
 gh variable set TOFU_STATE_BUCKET --body "<state_bucket>"
 gh variable set GCP_WORKLOAD_IDENTITY_PROVIDER --body "<workload_identity_provider>"
-gh variable set GCP_PLAN_SERVICE_ACCOUNT --body "<plan_service_account>"
 gh variable set TOFU_VARS < plan.tfvars
+# En dernier, après la vérification du point 3 : tant qu'elle est vide, gcp-plan.yml ne démarre pas.
+gh variable set GCP_PLAN_SERVICE_ACCOUNT --body "<plan_service_account>"
 ```
 
 Syntaxe de `gh variable set` : <https://cli.github.com/manual/gh_variable_set>, lue le 2026-12-01. Ce sont des variables, pas des secrets : le workflow n'utilise aucun secret, et GitHub montre leur valeur à qui lit le dépôt. `TOFU_VARS` est le texte du fichier de variables de `tofu/`. Un exemple, sans valeur réelle :
@@ -220,7 +222,7 @@ Le test réel de la synchronisation des secrets (ADR-007, condition 3) reste à 
 
 Le compte de plan ne lit que : des rôles de lecture par service, la lecture du bucket de l'état, et le chiffrement et le déchiffrement avec la clé de l'état, sur cette clé seule. Il n'écrit rien, et le plan tourne avec `-lock=false` pour ne même pas écrire le fichier de verrou. Aucun fichier de plan n'est produit (`-out` est refusé), donc aucun ne peut être appliqué ni publié.
 
-Le test S17 (`tests/static/s17-workflows.sh`) tient ce fichier à une règle plus stricte que les autres workflows : `pull_request` seul, une seule demande de jeton OIDC, faite par le job, un environnement, une garde contre les forks, les seules commandes `version`, `init` et `plan`. Il refuse toujours tout `apply` et tout `destroy`, dans ce workflow comme dans les autres.
+Le test S17 (`tests/static/s17-workflows.sh`) tient ce fichier à une règle plus stricte que les autres workflows : `pull_request` seul, une seule demande de jeton OIDC, faite par le job, un environnement, une garde contre les forks par identifiant numérique du dépôt, un job inerte tant que `GCP_PLAN_SERVICE_ACCOUNT` est vide, les seules commandes `version`, `init` et `plan`. Il refuse toujours tout `apply` et tout `destroy`, dans ce workflow comme dans les autres.
 
 ### Pourquoi pas d'apply en CI
 
@@ -230,7 +232,19 @@ Si vous voulez quand même un apply automatisé, la forme la plus sûre est un w
 
 ### Risque restant du plan sur PR
 
-Un plan exécute le code de la PR avec les droits du compte de plan. Quelqu'un qui peut pousser une branche pourrait y ajouter une source de données `external` ou modifier le workflow, pour lire l'état avec ce compte. Trois barrières : la politique S15 `tofu_untrusted_code`, qui refuse dans chaque racine tout provider hors de la liste du verrou (`google`, `random`), les sources de données `external` et `http`, `terraform_remote_state` (vers n'importe quel backend) et tout bloc `provisioner` ou `local-exec` ; l'environnement, dont un relecteur lit le diff avant d'approuver ; et la lecture seule du compte. La politique ne tourne que dans `task check`, donc une PR qui modifierait aussi le workflow ou le contrôle ne la franchit pas seule : seul le relecteur le voit. Les deux autres ne valent que si le relecteur lit vraiment le diff. Les logs du plan montrent les noms des ressources : sur un dépôt public, ils sont publics. OpenTofu n'affiche pas les valeurs que le provider marque sensibles, et affiche les autres.
+Un plan exécute le code de la PR avec les droits du compte de plan, et ce compte déchiffre l'état. Quelqu'un qui peut pousser une branche du dépôt peut donc tenter d'y lire des données. Les barrières, et leurs trous :
+
+- La politique S15 `tofu_untrusted_code` refuse dans chaque racine : un provider hors de la liste du verrou (`google`, `random`), une source de données ou une ressource éphémère hors de la liste de celles que la couche utilise, tout argument du bloc `provider "google"` autre que `project`, `region`, `billing_project` et `user_project_override` (un `*_custom_endpoint` enverrait le jeton ailleurs), `nonsensitive(`, `terraform_remote_state`, tout bloc `provisioner` ou `local-exec`. Son trou : elle ne tourne que dans `task check`, donc une PR qui modifie aussi la politique, son test ou le workflow la franchit, et rien d'automatique ne l'arrête avant le plan.
+- L'environnement : un relecteur approuve chaque exécution. Son trou : tout dépend de ce qu'il lit, et de la règle elle-même (voir l'étape 5, point 3). Sans règle, il n'y a pas de barrière.
+- La lecture seule du compte. Son trou : lire est déjà beaucoup. Le compte lit l'état chiffré et le déchiffre, il lit des métadonnées de tout ce que la couche crée, et « viewer » ne veut pas dire « métadonnées seules » : `roles/cloudsql.viewer` contient `cloudsql.backupRuns.export` (page des rôles Cloud SQL, <https://docs.cloud.google.com/iam/docs/roles-permissions/cloudsql>, lue le 2026-12-01). La variable `plan_reader_extra_roles` accepte tout rôle dont le dernier mot finit par `viewer`, `Viewer` ou `reader`, y compris des rôles qui lisent des données : n'y ajoutez rien sans lire la liste des permissions du rôle.
+
+Consigne au relecteur de l'environnement : lisez tout le diff de la PR, pas seulement `gcp/tofu/`. Ouvrez aussi `.github/`, `tests/tools/install.sh`, `tests/tools/SHA256SUMS`, `.terraform.lock.hcl` et `gcp/policy/`, et cherchez les mots `provider`, `nonsensitive`, `data`, `backend` et `encryption`. Un changement de ces fichiers dans une PR qui ne touche pas à la couche est un motif de refus.
+
+N'activez pas ce workflow sur un dépôt dont des collaborateurs en écriture ne sont pas de confiance : ils peuvent pousser une branche, ouvrir la PR et, si le relecteur approuve vite, lire l'état. Le seul garde-fou est alors le relecteur.
+
+Activez les journaux d'accès aux données (Data Access) de Cloud Storage et de Cloud KMS dans le projet : la page <https://docs.cloud.google.com/logging/docs/audit>, lue le 2026-12-01, dit qu'ils sont désactivés par défaut sauf pour BigQuery. Elle ne confirme pas ici la prise en charge de chaque service : vérifiez Storage et KMS dans la liste des services de la page. Sans eux, une lecture de l'état par le compte de plan ne laisse aucune trace.
+
+Les logs du plan montrent les noms des ressources : sur un dépôt public, ils sont publics. OpenTofu n'affiche pas les valeurs que le provider marque sensibles, et affiche les autres.
 
 ## Le verrou de l'état
 
