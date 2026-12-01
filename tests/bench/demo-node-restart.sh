@@ -91,7 +91,8 @@ sql "INSERT INTO demo_node_restart (written_at) VALUES ('$stamp')" >/dev/null
   printf 'rows_before\t%s\n' "$(sql "SELECT string_agg(written_at, ',' ORDER BY id) FROM demo_node_restart")"
 } >"$out/before.tsv"
 
-# The time from the stop is read on a monotonic-enough clock: whole seconds.
+restarts_before="$(kube --namespace "$NAMESPACE" get pod "$POD" --output 'jsonpath={.status.containerStatuses[0].restartCount}')"
+# Whole seconds, from the start of docker stop.
 t0="$(date +%s)"
 docker stop "$NODE" >/dev/null
 t_stop="$(date +%s)"
@@ -115,10 +116,17 @@ wait_for() { # wait_for LABEL COMMAND...: whole seconds since t0, or "timeout"
   printf 'docker_stop_seconds\t%s\n' "$((t_stop - t0))"
   printf 'docker_start_seconds\t%s\n' "$((t_start - t_stop))"
 } >"$out/restart.tsv"
-# Seconds are counted from the start of docker stop.
+
 wait_for api_server_answers kube get --raw /readyz || true
-wait_for node_ready kube wait --for=condition=Ready "node/$NODE" --timeout=1s || true
-wait_for postgres_ready kube --namespace "$NAMESPACE" wait --for=condition=Ready "pod/$POD" --timeout=1s || true
+# The Ready condition of a pod is stale for a while after the node comes back,
+# so the container must also have restarted: its count rises above the one
+# read before the stop. (A first run counted the stale Ready as 16 s.)
+# shellcheck disable=SC2329 # called by wait_for
+postgres_back() {
+  [ "$(kube --namespace "$NAMESPACE" get pod "$POD" --output 'jsonpath={.status.containerStatuses[0].restartCount}')" -gt "$restarts_before" ] &&
+    kube --namespace "$NAMESPACE" wait --for=condition=Ready "pod/$POD" --timeout=1s
+}
+wait_for postgres_restarted_and_ready postgres_back || true
 
 # The user's next move: task up on the cluster that is kept.
 up_start="$(date +%s)"
