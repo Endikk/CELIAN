@@ -104,16 +104,28 @@ jobs:
         run: |
           "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q tests/cli/test_validate.py -k example
 
-      # The package installs on top of the lock. Its entry point validates the
-      # golden spec (exit 0), refuses an invalid one (exit 1), and `generate`
-      # still answers "not delivered yet" with exit code 2 until step 7.
+      # The package installs on top of the lock. Its entry point resolves the
+      # golden spec against the real catalog, refuses an invalid one (exit 1),
+      # and `generate` still answers "not delivered yet" with exit code 2 until
+      # step 7. The installed package cannot find the catalog by itself (E4-8),
+      # so it is passed. The golden spec resolves (exit 0) or is refused for an
+      # open field that blocks and for no other rule: which fields block is a
+      # data decision (E5b-3), not a fault of the command.
       - name: Install the package and call the entry point
         run: |
           uv pip install --python "$RUNNER_TEMP/venv/bin/python" --no-deps ./cli
           celian="$RUNNER_TEMP/venv/bin/celian"
-          "$celian" validate --schema schema/spec.schema.json schema/examples/valid/golden.yaml
           set +e
-          "$celian" validate --schema schema/spec.schema.json schema/examples/invalid/three-errors.yaml
+          "$celian" validate --schema schema/spec.schema.json --catalog catalog \
+            schema/examples/valid/golden.yaml 2> "$RUNNER_TEMP/golden.err"
+          code=$?
+          cat "$RUNNER_TEMP/golden.err" >&2
+          if [ "$code" -ne 0 ]; then
+            test "$code" -eq 1 || exit 1
+            if grep '^error:' "$RUNNER_TEMP/golden.err" | grep -qv '\[pending\]'; then exit 1; fi
+          fi
+          "$celian" validate --schema schema/spec.schema.json --catalog catalog \
+            schema/examples/invalid/three-errors.yaml
           code=$?
           test "$code" -eq 1 || exit 1
           "$celian" generate

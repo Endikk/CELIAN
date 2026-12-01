@@ -230,7 +230,7 @@ repos:
         name: run the spec examples through celian validate
         language: python
         entry: pytest -p no:cacheprovider -q tests/cli/test_validate.py -k example
-        files: ^(cli/|schema/|tests/cli/test_validate\.py$|tests/conftest\.py$|\.pre-commit-config\.yaml$)
+        files: ^(cli/|schema/|catalog/|tests/cli/(test_validate|celian_catalog_testing)\.py$|tests/conftest\.py$|\.pre-commit-config\.yaml$)
         pass_filenames: false
         additional_dependencies:
           - annotated-types==0.8.0

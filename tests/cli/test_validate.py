@@ -271,11 +271,12 @@ def test_the_format_checker_is_active(
     good = _spec(tmp_path, "day: '2026-02-28'\n", "good.yaml")
 
     bad_code, _, bad_err = _run(capsys, "--schema", str(schema), str(bad))
-    good_code, _, _ = _run(capsys, "--schema", str(schema), str(good))
+    _, _, good_err = _run(capsys, "--schema", str(schema), str(good))
 
     assert bad_code == 1
     assert [(where, rule) for where, rule, _ in _errors(bad_err)] == [("/day", "format")]
-    assert good_code == 0
+    # The schema accepts the good file; the resolution then refuses it, a spec with no targets.
+    assert [where for where, _, _ in _errors(good_err)] == ["/targets"]
 
 
 def test_validate_creates_no_file(

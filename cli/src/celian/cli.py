@@ -3,8 +3,10 @@
 Two commands and no other: `validate` and `generate`. `generate` answers "not
 delivered yet" with exit code 2 until step 7 wires it.
 
-Exit codes: 0 the spec is valid, 1 the spec is refused, 2 the environment
-refuses (a tool below its floor, a schema that cannot be read).
+`validate` reads the spec, checks it against the schema, then resolves it
+against the catalog (T048). Exit codes: 0 the spec is valid and resolved, 1 the
+spec is refused, 2 the environment refuses (a tool below its floor, a schema or
+a catalog that cannot be read).
 """
 
 from __future__ import annotations
@@ -15,7 +17,9 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from celian import environment
-from celian.findings import has_errors
+from celian.catalog import DEFAULT_CATALOG, CatalogUnavailable, load_catalog
+from celian.findings import Finding, has_errors
+from celian.resolve import resolve
 from celian.validate import DEFAULT_SCHEMA, SchemaUnavailable, load_schema, validate_spec
 
 COMMANDS = ("validate", "generate")
@@ -35,6 +39,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_SCHEMA,
         help="the spec schema (default: schema/spec.schema.json of the repository)",
     )
+    validate.add_argument(
+        "--catalog",
+        type=Path,
+        default=DEFAULT_CATALOG,
+        help="the catalog directory (default: catalog/ of the repository)",
+    )
     subcommands.add_parser("generate")
     return parser
 
@@ -42,25 +52,34 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "validate":
-        return _validate(args.spec, args.schema)
+        return _validate(args.spec, args.schema, args.catalog)
     print(f"celian {args.command}: pas encore livrée", file=sys.stderr)
     return EXIT_ENVIRONMENT
 
 
-def _validate(spec: str, schema_path: Path) -> int:
+def _validate(spec: str, schema_path: Path, catalog_path: Path) -> int:
     problems = environment.problems()
     if problems:
         return _environment_refused(problems)
     try:
         schema = load_schema(schema_path)
+        catalog = load_catalog(catalog_path)
     except SchemaUnavailable as exc:
         return _environment_refused([str(exc)])
-    findings = validate_spec(Path(spec), spec, schema)
+    except CatalogUnavailable as exc:
+        return _environment_refused(exc.problems)
+    checked = validate_spec(Path(spec), spec, schema)
+    findings: list[Finding] = list(checked.findings)
+    bricks = 0
+    if not has_errors(findings):
+        resolution = resolve(checked.data, catalog, spec)
+        findings.extend(resolution.findings)
+        bricks = resolution.brick_count
     for finding in findings:
         print(finding.render(), file=sys.stderr)
     if has_errors(findings):
         return EXIT_REFUSED
-    print(f"ok: {spec}: valid")
+    print(f"ok: {spec}: valid, {bricks} bricks resolved")
     return EXIT_OK
 
 
