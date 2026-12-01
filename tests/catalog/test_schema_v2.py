@@ -555,3 +555,34 @@ def test_pending_warning_tells_blocking_from_non_blocking(
     assert "one (OPS)" in message
     assert "1 blocking" in message
     assert "1 non-blocking" in message
+
+
+# Profiles that need a companion (ADR-022, E5b-3)
+
+
+@pytest.mark.parametrize("profiles", [["lite"], ["standard"], ["lite", "standard"]])
+def test_companion_profiles_are_accepted(
+    profiles: list[str],
+    minimal_entry: dict[str, Any],
+    write_entry: WriteEntry,
+    settings: Settings,
+) -> None:
+    entry = with_companion(minimal_entry, profiles=profiles)
+
+    findings = run_check([write_entry(entry)], settings)
+
+    assert errors(findings) == []
+
+
+@pytest.mark.parametrize("profiles", [[], ["lite", "lite"], ["pro"], "standard"])
+def test_companion_profiles_must_be_a_set_of_known_profiles(
+    profiles: Any,
+    minimal_entry: dict[str, Any],
+    write_entry: WriteEntry,
+    settings: Settings,
+) -> None:
+    entry = with_companion(minimal_entry, profiles=profiles)
+
+    findings = run_check([write_entry(entry)], settings)
+
+    assert error_paths(findings) == {"targets/local/companions/0/profiles"}

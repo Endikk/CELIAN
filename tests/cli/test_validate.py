@@ -6,9 +6,8 @@ the environment refuses (a tool below its floor, a schema or a catalog that
 cannot be read). Warnings (`warning: ...`) never change the code. The command
 creates no file.
 
-The tests run on the real catalog with its blocking open fields lifted (see
-celian_catalog_testing.py): which blocking fields the golden repo has closed is
-a data decision (E5a-27), not a rule of the command.
+The tests run on the real catalog: the example specs of the repository resolve
+against it (decision of the DSI of 2026-12-02, E5b-1).
 """
 
 from __future__ import annotations
@@ -34,14 +33,9 @@ OK_LINE = re.compile(r"^ok: (?P<file>.+): valid, (?P<count>\d+) bricks resolved$
 GOLDEN = REPO / "schema" / "examples" / "valid" / "golden.yaml"
 
 
-@pytest.fixture(scope="module")
-def lifted_catalog(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return build_catalog(tmp_path_factory.mktemp("lifted"))
-
-
 @pytest.fixture(autouse=True)
-def _default_catalog(lifted_catalog: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(cli, "DEFAULT_CATALOG", lifted_catalog)
+def _default_catalog(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli, "DEFAULT_CATALOG", REAL_CATALOG)
 
 
 def _run(capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, str, str]:
@@ -426,16 +420,6 @@ def test_the_golden_spec_resolves_eight_bricks(capsys: pytest.CaptureFixture[str
     assert out == f"ok: {GOLDEN}: valid, 8 bricks resolved\n"
 
 
-def test_a_non_blocking_open_field_is_a_warning_and_the_code_stays_zero(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    code, _, err = _run(capsys, str(GOLDEN))
-
-    warnings = err.splitlines()
-    assert code == 0
-    assert warnings
-    assert all(re.match(r"^warning: .+: /\S*: \[pending\] ", line) for line in warnings)
-
 
 def test_the_catalog_option_replaces_the_default_one(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -495,22 +479,9 @@ def test_a_spec_the_schema_refuses_is_not_resolved(capsys: pytest.CaptureFixture
     )
 
 
-def test_the_real_catalog_refuses_only_for_an_open_blocking_field(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """Which open fields block is data (E5a-27). No other rule may refuse the golden spec."""
-    code, out, err = _run(capsys, "--catalog", str(REAL_CATALOG), str(GOLDEN))
-
-    if code == 0:
-        assert OK_LINE.match(out.rstrip("\n"))
-    else:
-        assert code == 1
-        assert {rule for _, rule, _ in _errors(err)} == {"pending"}
-
 
 def test_validate_with_a_catalog_still_creates_no_file(
     tmp_path: Path,
-    lifted_catalog: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -518,7 +489,7 @@ def test_validate_with_a_catalog_still_creates_no_file(
     work.mkdir()
     monkeypatch.chdir(work)
 
-    _run(capsys, "--catalog", str(lifted_catalog), str(GOLDEN))
+    _run(capsys, "--catalog", str(REAL_CATALOG), str(GOLDEN))
 
     assert sorted(work.rglob("*")) == []
 
@@ -545,3 +516,70 @@ def test_no_message_of_the_cli_is_in_french() -> None:
     offenders = [path.name for path in sources if french.search(path.read_text(encoding="utf-8"))]
 
     assert offenders == []
+
+
+# Open fields that do not block (decision of the DSI of 2026-12-02; E5b-1, E5a-24, E5a-27).
+
+WARNING_LINE = re.compile(
+    r"^warning: (?P<brick>\S+) on (?P<target>local|gcp): (?P<field>\S+) open, owner (?P<owner>\S+)$"
+)
+
+
+def test_every_valid_example_resolves_against_the_real_catalog(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    for path in VALID:
+        code, out, _ = _run(capsys, "--catalog", str(REAL_CATALOG), str(path))
+
+        assert code == 0, path.name
+        assert OK_LINE.match(out.rstrip("\n")), path.name
+
+
+def test_every_open_field_of_the_chosen_option_is_a_warning_of_one_line(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code, out, err = _run(capsys, str(GOLDEN))
+
+    lines = err.splitlines()
+    assert code == 0
+    assert out.startswith("ok: ")
+    assert lines
+    assert all(WARNING_LINE.match(line) for line in lines), lines
+
+
+def test_the_warnings_name_the_fields_that_were_blocking_before(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    expected = {
+        "warning: cache on gcp: token-producer open, owner OPS",
+        "warning: cache on gcp: auth-policy open, owner SECU",
+        "warning: cache on gcp: psc-ports open, owner OPS",
+        "warning: identity on local: quay-via-zot open, owner OPS",
+        "warning: kubernetes-cluster on local: mirror-layout open, owner OPS",
+    }
+
+    code, _, err = _run(capsys, str(GOLDEN))
+
+    assert code == 0
+    assert expected <= set(err.splitlines())
+
+
+def test_a_warning_is_given_once_and_the_order_is_stable(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _, _, first = _run(capsys, str(GOLDEN))
+    _, _, second = _run(capsys, str(GOLDEN))
+
+    lines = first.splitlines()
+    assert first == second
+    assert len(lines) == len(set(lines))
+
+
+def test_a_spec_that_does_not_aim_at_gcp_gets_no_gcp_warning(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = REPO / "schema" / "examples" / "valid" / "local-lite.yaml"
+
+    _, _, err = _run(capsys, str(path))
+
+    assert " on gcp: " not in err

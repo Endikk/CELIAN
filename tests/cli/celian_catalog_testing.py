@@ -2,10 +2,9 @@
 
 Two kinds of catalogs, on purpose. The typed ones (`full_catalog`) never touch
 YAML and carry invented service names, so a test can prove that a name comes
-from the catalog and nowhere else. The YAML ones (`build_catalog`) start from
-the real `catalog/` and lift every blocking open field, so that the CLI is
-exercised on real entry shapes without the data decisions of E5a-27 (the
-blocking fields that the golden repo seems to have closed) deciding the result.
+from the catalog and nowhere else. The YAML ones (`build_catalog`) copy the
+real `catalog/` and apply one named change, so that the CLI is exercised on
+real entry shapes.
 """
 
 from __future__ import annotations
@@ -162,22 +161,6 @@ Entries = dict[str, dict[str, Any]]
 Mutation = Callable[[Entries], None]
 
 
-def _lift(node: Any) -> Any:
-    """Drop every open field that blocks (blocking true, or absent), anywhere."""
-    if isinstance(node, dict):
-        lifted = {key: _lift(value) for key, value in node.items()}
-        if isinstance(lifted.get("pending"), list):
-            kept = [item for item in lifted["pending"] if item.get("blocking", True) is False]
-            if kept:
-                lifted["pending"] = kept
-            else:
-                del lifted["pending"]
-        return lifted
-    if isinstance(node, list):
-        return [_lift(item) for item in node]
-    return node
-
-
 def _without_cache(entries: Entries) -> None:
     del entries["cache"]
 
@@ -193,19 +176,19 @@ def _database_blocking_pending(entries: Entries) -> None:
 
 
 MUTATIONS: dict[str, Mutation] = {
-    "lifted": lambda entries: None,
+    "unchanged": lambda entries: None,
     "without-cache": _without_cache,
     "database-not-offered": _database_not_offered,
     "database-blocking-pending": _database_blocking_pending,
 }
 
 
-def build_catalog(directory: Path, mutation: str = "lifted") -> Path:
-    """Write the real catalog, blocking fields lifted, then one named change."""
+def build_catalog(directory: Path, mutation: str = "unchanged") -> Path:
+    """Write a copy of the real catalog, then one named change."""
     entries: Entries = {}
     for path in sorted(REAL_CATALOG.glob("*.yaml")):
         loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
-        entries[path.stem] = _lift(copy.deepcopy(loaded))
+        entries[path.stem] = copy.deepcopy(loaded)
     MUTATIONS[mutation](entries)
     directory.mkdir(parents=True, exist_ok=True)
     for brick, data in entries.items():

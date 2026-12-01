@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 import yaml
 from celian import catalog
-from celian.catalog import CatalogUnavailable, load_catalog
+from celian.catalog import CatalogUnavailable, PendingItem, load_catalog
 from celian_catalog_testing import REAL_CATALOG, REPO, build_catalog
 
 
@@ -71,15 +71,6 @@ def test_the_local_option_carries_the_companions_of_the_target() -> None:
         "nonroot-uid",
     ]
 
-
-def test_an_open_field_without_blocking_blocks_and_a_false_one_does_not() -> None:
-    cluster = load_catalog(REAL_CATALOG).entries["kubernetes-cluster"]
-    assert cluster.local is not None
-    mirror, nonroot = cluster.local.companions[0].pending
-
-    assert mirror.blocking is True
-    assert nonroot.blocking is False
-    assert nonroot.reason
 
 
 def test_an_absent_target_is_an_option_without_service_nor_version() -> None:
@@ -158,3 +149,65 @@ def test_an_unreadable_entry_schema_is_refused(tmp_path: Path) -> None:
         load_catalog(REAL_CATALOG, broken)
 
     assert "schema" in str(raised.value)
+
+
+# Open fields (H14; decision of the DSI of 2026-12-02, E5b-1, E5a-24, E5a-27).
+
+CLOSED_BY_DECISION = [
+    ("cache", "gcp", "token-producer"),
+    ("cache", "gcp", "auth-policy"),
+    ("cache", "gcp", "psc-ports"),
+    ("identity", "local", "quay-via-zot"),
+    ("identity", "local", "chemin-interne-api"),
+    ("identity", "local", "networkpolicy-kind"),
+    ("identity", "gcp", "parcours-reel"),
+    ("identity", "gcp", "ressources-opentofu"),
+    ("identity", "gcp", "acces-noeuds-prives"),
+]
+
+
+def _open_fields(brick: str, target: str) -> dict[str, PendingItem]:
+    entry = load_catalog(REAL_CATALOG).entries[brick]
+    options = [entry.local] if target == "local" else list(entry.gcp)
+    return {
+        item.topic: item
+        for option in options
+        if option is not None
+        for item in option.pending
+    }
+
+
+@pytest.mark.parametrize(("brick", "target", "topic"), CLOSED_BY_DECISION)
+def test_the_fields_that_stopped_the_golden_repo_do_not_block_any_more(
+    brick: str, target: str, topic: str
+) -> None:
+    item = _open_fields(brick, target)[topic]
+
+    assert item.blocking is False
+    assert item.reason
+
+
+def test_the_mirror_layout_of_the_companion_does_not_block_any_more() -> None:
+    cluster = load_catalog(REAL_CATALOG).entries["kubernetes-cluster"]
+    assert cluster.local is not None
+    mirror, nonroot = cluster.local.companions[0].pending
+
+    assert (mirror.topic, mirror.blocking) == ("mirror-layout", False)
+    assert mirror.reason
+    assert nonroot.blocking is False
+
+
+def test_an_open_field_without_blocking_blocks_in_a_loaded_catalog(tmp_path: Path) -> None:
+    directory = build_catalog(tmp_path / "blocker", "database-blocking-pending")
+
+    database = load_catalog(directory).entries["database"]
+
+    [item] = database.gcp[0].pending
+    assert item.blocking is True
+
+
+def test_a_companion_without_profiles_is_needed_by_every_profile() -> None:
+    cluster = load_catalog(REAL_CATALOG).entries["kubernetes-cluster"]
+    assert cluster.local is not None
+
+    assert cluster.local.companions[0].profiles is None

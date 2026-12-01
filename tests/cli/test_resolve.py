@@ -11,7 +11,7 @@ from dataclasses import replace
 import pytest
 from celian.catalog import Catalog, Companion, Entry, Option, PendingItem
 from celian.findings import Finding, Severity
-from celian.resolve import ResolvedBrick, ResolvedCompanion, resolve
+from celian.resolve import ResolvedBrick, ResolvedCompanion, Resolution, resolve
 from celian_catalog_testing import (
     BRICK_VALUES,
     SERVICE_NAMES,
@@ -36,6 +36,10 @@ def _rules(
     findings: tuple[Finding, ...], severity: Severity = Severity.ERROR
 ) -> list[tuple[str, str]]:
     return [(item.path, item.rule) for item in findings if item.severity is severity]
+
+
+def _fields(result: Resolution) -> list[tuple[str, str, str, str]]:
+    return [(one.brick, one.target, one.field, one.owner) for one in result.open_fields]
 
 
 def _pick(bricks: tuple[ResolvedBrick, ...], brick: str, target: str) -> ResolvedBrick:
@@ -301,7 +305,8 @@ def test_a_non_blocking_open_field_warns_and_the_brick_still_resolves() -> None:
     result = resolve(spec(("local",), "lite"), catalog, SHOWN)
 
     assert _rules(result.findings) == []
-    assert _rules(result.findings, Severity.WARNING) == [("/components/database", "pending")]
+    assert result.findings == ()
+    assert _fields(result) == [("database", "local", "soft", "OPS")]
     assert _pick(result.bricks, "database", "local").service == "FakeDb"
 
 
@@ -324,7 +329,8 @@ def test_a_non_blocking_companion_field_only_warns() -> None:
     result = resolve(spec(("local",), "lite"), catalog, SHOWN)
 
     assert _rules(result.findings) == []
-    assert _rules(result.findings, Severity.WARNING) == [("/targets/0", "pending")]
+    assert result.findings == ()
+    assert _fields(result) == [("kubernetes-cluster", "local", "soft", "OPS")]
 
 
 def test_every_refusal_comes_out_in_one_pass_sorted_by_path() -> None:
@@ -447,3 +453,117 @@ def test_the_entry_and_option_types_are_frozen() -> None:
         one.id = "y"  # type: ignore[misc]
     with pytest.raises(AttributeError):
         two.service = "z"  # type: ignore[misc]
+
+
+# A companion is needed by a combination, or it only warns (E5b-3; ADR-022).
+
+
+def _cluster_with(mirror: Companion) -> Catalog:
+    cluster = option(service="FakeKind", version="0.33.0", companions=(mirror,))
+    return _with(full_catalog(), "kubernetes-cluster", local=cluster)
+
+
+def test_a_blocking_companion_for_the_profile_of_the_spec_refuses() -> None:
+    mirror = Companion("FakeMirror", "1.2.3", pending=(BLOCKER,), profiles=("standard",))
+
+    result = resolve(spec(("local",), "standard"), _cluster_with(mirror), SHOWN)
+
+    assert _rules(result.findings) == [("/targets/0", "pending")]
+    assert result.bricks == ()
+
+
+def test_a_blocking_companion_the_profile_does_not_need_only_warns() -> None:
+    mirror = Companion("FakeMirror", "1.2.3", pending=(BLOCKER,), profiles=("standard",))
+
+    result = resolve(spec(("local",), "lite"), _cluster_with(mirror), SHOWN)
+
+    assert result.findings == ()
+    assert _fields(result) == [("kubernetes-cluster", "local", "blocker", "OPS")]
+    assert _pick(result.bricks, "kubernetes-cluster", "local").service == "FakeKind"
+
+
+def test_a_blocking_companion_without_profiles_is_needed_by_every_profile() -> None:
+    mirror = Companion("FakeMirror", "1.2.3", pending=(BLOCKER,))
+
+    for profile in ("lite", "standard"):
+        result = resolve(spec(("local",), profile), _cluster_with(mirror), SHOWN)
+
+        assert _rules(result.findings) == [("/targets/0", "pending")], profile
+
+
+def test_a_blocking_field_of_the_option_itself_always_refuses() -> None:
+    blocked = option(service="FakeKind", version="0.33.0", pending=(BLOCKER,))
+    catalog = _with(full_catalog(), "kubernetes-cluster", local=blocked)
+
+    result = resolve(spec(("local",), "lite"), catalog, SHOWN)
+
+    assert _rules(result.findings) == [("/targets/0", "pending")]
+
+
+# The open fields that do not block are listed for the generated README (E5b-1).
+
+
+def test_the_open_fields_are_listed_by_brick_target_field_and_owner() -> None:
+    soft_db = option(service="FakeDb", version="18.7", pending=(SOFT,))
+    soft_cache = option(
+        "managed",
+        "FakeMemstore",
+        "9.0",
+        pending=(PendingItem("price", "FINOPS", blocking=False, reason="Cost only."),),
+    )
+    catalog = _with(full_catalog(), "database", local=soft_db)
+    catalog = _with(catalog, "cache", gcp=(soft_cache,))
+
+    result = resolve(spec(), catalog, SHOWN)
+
+    assert result.findings == ()
+    assert _fields(result) == [
+        ("database", "local", "soft", "OPS"),
+        ("cache", "gcp", "price", "FINOPS"),
+    ]
+
+
+def test_an_open_field_carries_the_reason_given_in_the_catalog() -> None:
+    soft = option(service="FakeDb", version="18.7", pending=(SOFT,))
+    catalog = _with(full_catalog(), "database", local=soft)
+
+    result = resolve(spec(("local",), "lite"), catalog, SHOWN)
+
+    [one] = result.open_fields
+    assert one.reason == SOFT.reason
+    assert one.companion is None
+
+
+def test_an_open_field_of_a_companion_names_the_companion() -> None:
+    mirror = Companion("FakeMirror", "1.2.3", pending=(SOFT,))
+
+    result = resolve(spec(("local",), "lite"), _cluster_with(mirror), SHOWN)
+
+    [one] = result.open_fields
+    assert one.companion == "FakeMirror"
+
+
+def test_an_open_field_renders_as_one_warning_line() -> None:
+    soft = option(service="FakeDb", version="18.7", pending=(SOFT,))
+    catalog = _with(full_catalog(), "database", local=soft)
+
+    result = resolve(spec(("local",), "lite"), catalog, SHOWN)
+
+    [one] = result.open_fields
+    assert one.render() == "warning: database on local: soft open, owner OPS"
+
+
+def test_a_refused_resolution_lists_no_open_field() -> None:
+    soft = option(service="FakeDb", version="18.7", pending=(SOFT,), status="archived")
+    catalog = _with(full_catalog(), "database", local=soft)
+
+    result = resolve(spec(("local",), "lite"), catalog, SHOWN)
+
+    assert result.ok is False
+    assert result.open_fields == ()
+
+
+def test_a_spec_without_open_fields_lists_none() -> None:
+    result = resolve(spec(), full_catalog(), SHOWN)
+
+    assert result.open_fields == ()
