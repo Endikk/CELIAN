@@ -22,7 +22,7 @@
 #   image that no cache holds, fail their pull. The quay.io one names the dead
 #   end 127.0.0.1:9. The docker.io one asks the mirror first, which cannot reach
 #   its own upstream and answers 503: containerd keeps that answer, so the
-#   error names the mirror and the 503 (tasks.md, gap 227).
+#   error names the mirror and the 503 (tasks.md, gap E10-3).
 # The result of a failure reopens ADR-011 (condition 1) and goes up to the DSI.
 set -uo pipefail
 # shellcheck disable=SC1091 # lib/offline.sh is checked on its own
