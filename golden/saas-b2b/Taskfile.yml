@@ -24,6 +24,10 @@
 # stage of the API and front images with `docker build`, under the tag
 # saas-b2b.invalid/<name>:scan, and removes that tag alone with `docker rmi`
 # (tests/scan/scan-images.sh; S26 reads its calls through a fake docker).
+# Outside the inventory: `task test:images` only reads (docker container ls,
+# docker container inspect, docker image inspect, kubectl get pods), and its scan
+# takes the images that run under their own tag (tests/scan/scan-images.sh
+# --running-images): it builds none, tags none and removes none.
 version: '3'
 
 includes:
@@ -87,3 +91,8 @@ tasks:
     desc: Run the tests without a public registry of the current profile; the cluster is created, then deleted. Needs the network for its first starts.
     cmds:
       - task: local:test-offline
+
+  test:images:
+    desc: 'Check the images of the started environment, in the current profile (the images that run are in the inventory, each built image has its SBOM, the inventory is scanned); needs the network for the vulnerability database.'
+    cmds:
+      - task: local:test-images

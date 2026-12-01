@@ -47,7 +47,14 @@
 # never on a report of another variant. The pulled images come first, so that
 # a missing database stops the run before any build.
 #
-# Usage: tests/scan/scan-images.sh [--db-repository <repository>]
+# With --running-images <file> the scan builds nothing: the file lists the
+# references that the cluster runs under saas-b2b.invalid, one per line, as
+# `task test:images` reads them from the pods (E25), and the scan reads those
+# images from the engine, the ones that kind loaded and that run, and writes
+# their SBOM, so that the image scanned is the one that runs (tasks.md, gap 178).
+# It removes none of them: the tags are the ones of the environment.
+#
+# Usage: tests/scan/scan-images.sh [--db-repository <repository>] [--running-images <file>]
 #          [--platform linux/amd64|linux/arm64] --sbom-dir <directory> lite|standard
 # --platform is the variant that this run is for, linux/amd64 by default. The
 # CI scans each of the two in a job of its own, the arm64 one on an arm64
@@ -73,7 +80,7 @@ scan_tag="scan"
 trivy_timeout="10m"
 pass_line="no blocking image carries a vulnerability at or above the threshold without a valid exception"
 
-usage="usage: tests/scan/scan-images.sh [--db-repository <repository under .invalid>] [--platform linux/amd64|linux/arm64] --sbom-dir <directory> lite|standard"
+usage="usage: tests/scan/scan-images.sh [--db-repository <repository under .invalid>] [--running-images <file>] [--platform linux/amd64|linux/arm64] --sbom-dir <directory> lite|standard"
 
 fail() {
   printf 'E27: %s\n' "$1" >&2
@@ -83,8 +90,14 @@ fail() {
 db_repository=""
 platform="linux/amd64"
 sbom_dir=""
+running_file=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    --running-images)
+      [ "$#" -ge 2 ] || fail "$usage"
+      running_file="$2"
+      shift 2
+      ;;
     --db-repository)
       [ "$#" -ge 2 ] || fail "$usage"
       db_repository="$2"
@@ -133,6 +146,10 @@ done
 for file in "$policy_file" "$app_script" $exception_files; do
   [ -f "$file" ] || fail "$file is missing: the scan reads its threshold, its exceptions and the build of its images there."
 done
+
+if [ -n "$running_file" ] && [ ! -s "$running_file" ]; then
+  fail "$running_file is missing or empty: --running-images lists the built images that the cluster runs, and a cluster that runs none has nothing to scan (FR-021)."
+fi
 
 refs="$(bash local/scripts/image-inventory.sh "$profile")" || fail "the inventory of the $profile profile fails (message above)."
 
@@ -211,6 +228,21 @@ app_constant() {
       exit
     }
   ' "$app_script"
+}
+
+# Takes the image $1 (api, front) that the cluster runs, from the file given
+# with --running-images, and checks that the engine holds it; sets built_ref.
+# Nothing is built, and the tag is not added to built_tags: it is the tag of the
+# environment, and the cleanup must not remove it.
+use_running_image() {
+  local name="$1" found
+  found="$(awk -v prefix="$built_host/$name:" 'index($0, prefix) == 1 { print; exit }' "$running_file")"
+  [ -n "$found" ] ||
+    fail "$running_file lists no running image of $built_host/$name: the cluster runs none, and the scan reads the image that runs (FR-021)."
+  built_ref="$found"
+  docker image inspect --format '{{.Id}}' "$built_ref" >/dev/null 2>&1 ||
+    fail "the engine holds no image $built_ref, which the cluster runs: the scan reads it from the engine."
+  printf 'E27: using the running image %s for %s\n' "$built_ref" "$platform"
 }
 
 # Builds the image $1 (api, front) the way task up does, for the platform of
@@ -310,7 +342,11 @@ n="$pulled"
 for ref in $built_refs; do
   name="${ref#"$built_host"/}"
   name="${name%%[:@]*}"
-  build_image "$name"
+  if [ -n "$running_file" ]; then
+    use_running_image "$name"
+  else
+    build_image "$name"
+  fi
   n=$((n + 1))
   built=$((built + 1))
   printf 'E27: scanning %s for %s\n' "$built_ref" "$platform"

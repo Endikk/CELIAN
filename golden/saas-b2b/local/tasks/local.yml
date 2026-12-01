@@ -161,3 +161,16 @@ tasks:
       PROFILE: '{{.PROFILE}}'
     cmds:
       - bash local/tests/offline/run.sh
+
+  # The image checks of the environment that task up started, in the current
+  # profile (spec 001, T122; contracts/task-cli.md): E25, E27 on the images that
+  # run, E26. It builds, creates and removes nothing: the SBOM and the scan read
+  # the images that the cluster runs, from the engine. PROFILE=lite or
+  # PROFILE=standard, else the profile that task up retains; IMAGES_SBOM_DIR
+  # names the directory of the SBOM. Needs the network for the vulnerability
+  # database.
+  test-images:
+    env:
+      PROFILE: '{{.PROFILE}}'
+    cmds:
+      - bash local/tests/images/run.sh

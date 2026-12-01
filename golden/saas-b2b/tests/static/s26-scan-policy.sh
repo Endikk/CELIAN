@@ -599,8 +599,8 @@ class_problems() {
     esac
     [ -n "$entry" ] || continue
     if [ "$class" = reported ]; then
-      if ! printf '%s\n' "$entry" | grep -q -E '^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+){2,}$'; then
-        printf '%s: reported entry "%s" is not a repository written in full (registry, namespace, name; no tag, no digest, no wildcard).\n' "$policy_file" "$entry"
+      if ! printf '%s\n' "$entry" | grep -q -E '^[a-z0-9-]+(\.[a-z0-9-]+)+(:[0-9]+)?(/[a-z0-9._-]+)+$'; then
+        printf '%s: reported entry "%s" is not a repository written in full (a registry host, then its path: docker.io/library/postgres, registry.k8s.io/etcd; no tag, no digest, no wildcard).\n' "$policy_file" "$entry"
         continue
       fi
       if printf '%s\n' "$reported_entries" | grep -F -x -q -e "$entry"; then
