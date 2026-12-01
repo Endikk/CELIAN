@@ -1609,6 +1609,15 @@ Faits relevés sur les images : `runtime-deps` 10.0 `noble` pose `APP_UID=1654` 
 | <https://docs.docker.com/build/exporters/> | 2026-11-24 | Exporteurs `local` et `cacheonly` |
 | <https://docs.docker.com/build/exporters/local-tar/> | 2026-11-24 | `type=local,dest=`, étape `FROM scratch` qui n'exporte que ce qu'elle copie |
 
+### Complément du 2026-12-01 : image chiseled de l'API (ADR-018)
+
+Fait par [DEV] le 2026-12-01. Le runtime de `src/Api/Dockerfile` passe à `aspnet:10.0.15-noble-chiseled` (ADR-018, BENCH-016). Condensat d'index lu par `docker buildx imagetools inspect` : `sha256:bcdfe6b8e923ad3d05f01dfa805ab97c99d742823ce030856002a6db38122712`. Il est absent du commit `dada162e` de `dotnet/versions` et présent à `482691fd`, du 2026-11-24 à 19:43:27 UTC (API GitHub, contenu de `build-info/docker/image-info.dotnet-dotnet-docker-main.json`) ; il atteint 7 jours le 2026-12-01 à 19:43 UTC. L'image de construction (`sdk:10.0.404`) ne change pas.
+
+| Source | Lue le | Ce qu'on y prend |
+| --- | --- | --- |
+| API GitHub, `repos/dotnet/versions`, historique et contenu du fichier `image-info.dotnet-dotnet-docker-main.json` | 2026-12-01 | Commit d'entrée du condensat chiseled, `482691fd`, 2026-11-24 19:43:27 UTC |
+| Registre `mcr.microsoft.com/dotnet/aspnet`, `docker buildx imagetools inspect` | 2026-12-01 | Le tag `10.0.15-noble-chiseled` désigne ce condensat |
+
 ### Relevé du 2026-11-24 : paquets npm et images du front (T027)
 
 Fait par [DEV] le 2026-11-24. Sources : le calendrier et les releases de Node.js, le registre npm, la base d'avis de GitHub, l'API de Docker Hub, les pages de nginx.org et la documentation de Renovate. Les choix d'usage sont au point RS-05.

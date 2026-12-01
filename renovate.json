@@ -90,6 +90,12 @@
       "allowedVersions": "/^9\\.1\\.[0-9]+-alpine$/"
     },
     {
+      "description": "ADR-018, condition 4, for the files of golden/: the runtime image of the API in golden/saas-b2b/src/Api/Dockerfile stays in the noble-chiseled variant, the one without a shell. The bare tag, -extra and -composite are other variants, and moving to one of them takes an ADR. A minor or a major moves by hand with the .NET release. Same entry as golden/saas-b2b/renovate.json.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["mcr.microsoft.com/dotnet/aspnet"],
+      "allowedVersions": "/^[0-9]+\\.[0-9]+\\.[0-9]+-noble-chiseled$/"
+    },
+    {
       "description": "ADR-004, version rule, point 5, for the files of golden/ and the workflow that runs it: kubectl stays on the Kubernetes minor of golden/saas-b2b/platform.yaml, like the node image. The minor changes by hand, with kubernetes_minor. A leading v is accepted: the releases carry it, and the KUBECTL_VERSION of the workflow too. Same entry as golden/saas-b2b/renovate.json; scripts/renovate/check-renovate.sh checks both against platform.yaml.",
       "matchDatasources": ["github-releases"],
       "matchPackageNames": ["kubernetes/kubernetes"],
