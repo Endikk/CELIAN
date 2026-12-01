@@ -32,7 +32,8 @@
 #
 # Commands that create or remove a container, a volume or a cluster are those
 # of task up and task down, on the names of the project. This script runs no
-# docker run, no docker exec, no curl and no wget. Its docker build calls
+# docker run, no docker exec, no curl and no wget. Its docker pull calls fetch
+# the base images by digest, and its docker build calls
 # (prepare) only re-run the project's own builds, with --quiet off, to read
 # whether every step is CACHED, and tag nothing.
 set -uo pipefail
@@ -127,10 +128,14 @@ prepare() {
   [ "$(cat "$out/standard-online-up/exit")" = 0 ] || die "task up failed online: see $out/standard-online-up/steps.log. Nothing to prepare."
 
   # 1. The base images must be in the engine: a docker build offline resolves
-  # them locally or not at all.
+  # them locally or not at all. BuildKit keeps a stage base in its own cache
+  # without putting it in the image store (seen on 2026-12-01: the SDK, the
+  # ASP.NET runtime and node were absent after a full task up), so prepare
+  # pulls each one by its digest while the network is there.
   : >"$out/bases.tsv"
   local ref missing=0
   while IFS= read -r ref; do
+    docker image inspect "$ref" >/dev/null 2>&1 || docker pull --quiet "$ref" >/dev/null 2>&1 || true
     if docker image inspect "$ref" >/dev/null 2>&1; then
       printf '%s\tpresent\n' "$ref" >>"$out/bases.tsv"
     else
@@ -140,15 +145,19 @@ prepare() {
   done < <(base_images)
 
   # 2. A second build of each runtime stage must be fully cached, the apk add
-  # of the front included: that is the build that has to pass offline.
+  # of the front included: that is the build that has to pass offline. The
+  # context and the Dockerfile are those of task up (local/scripts/app.sh,
+  # API_CONTEXT and FRONT_CONTEXT): the API builds from src, with
+  # Api/Dockerfile. A step is a "[stage n/m]" line that is not a FROM; the
+  # "[internal]" lines and the FROM lines resolve the bases, checked above.
   : >"$out/builds.tsv"
-  local name context file log total cached
-  for name in api:src/Api front:src/front; do
-    context="${name#*:}"
-    file="$golden/$context/Dockerfile"
+  local name context dockerfile log total cached
+  for name in api:src:Api/Dockerfile front:src/front:Dockerfile; do
+    context="$(printf '%s' "$name" | cut -d: -f2)"
+    dockerfile="$(printf '%s' "$name" | cut -d: -f3)"
     log="$out/build-${name%%:*}.log"
-    docker build --progress=plain --target runtime --file "$file" "$golden/$context" >"$log" 2>&1
-    total="$(grep -c -E '^#[0-9]+ \[' "$log" || true)"
+    docker build --progress=plain --target runtime --file "$golden/$context/$dockerfile" "$golden/$context" >"$log" 2>&1
+    total="$(grep -E '^#[0-9]+ \[[a-z0-9-]+ [0-9]+/[0-9]+\]' "$log" | grep -c -v -E '\] FROM ' || true)"
     cached="$(grep -c -E '^#[0-9]+ CACHED' "$log" || true)"
     printf '%s\tsteps\t%s\tcached\t%s\n' "${name%%:*}" "$total" "$cached" >>"$out/builds.tsv"
   done
