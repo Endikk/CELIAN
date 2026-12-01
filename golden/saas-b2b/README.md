@@ -84,7 +84,9 @@ Depuis la racine du dépôt, `task up` enchaîne : contrôles préalables, clust
 
 Le premier démarrage demande le réseau : il tire les images, que le miroir sert ensuite. Sur le poste de mesure (Mac arm64, OrbStack, Docker 29.8.2, kind 0.33.0, mesure du 2026-11-26), un premier `task up` avec le cache de construction du moteur et l'image de nœud déjà présents a duré 85 s, un démarrage à chaud 25 s, et le volume du miroir pesait 301,2 MB. Un poste sans cache de construction n'est pas mesuré. Les durées ne sont pas une promesse : elles dépendent du poste, du réseau et des registres.
 
-À venir (étape 10) : le test du redémarrage sans réseau après un premier démarrage, et le message qui nomme le registre quand un tirage échoue ou se voit limité.
+Même poste, profil standard, mesure du 2026-12-01 : le premier démarrage a demandé quatre `task up` et 2 515 s jusqu'au premier succès. Les trois premiers se sont arrêtés sur la limite de 300 s d'une étape, la connexion ne dépassant pas 6,1 Mbit/s sur ghcr.io et docker.io (borne haute). Le volume complet du miroir pèse 840 MB. Un démarrage à chaud dure 91 s et ne tire rien, une reprise du cluster 21 s. Pour ce volume, le critère de 15 minutes demande un débit utile d'au moins 8,3 Mbit/s (calcul, non mesuré). Si une étape s'arrête sur la limite de 300 s, relancez `task up`, mais les tirages en cours sont coupés et le miroir peut rester incomplet : après un premier démarrage interrompu, le redémarrage sans réseau n'est pas garanti avant la correction d'E17-2. Le détail est dans le [rapport de démo](../../specs/001-golden-repo-saas-b2b/demo-report.md).
+
+Quand un tirage échoue ou se voit limité, les étapes qui passent par `wait_rollout` (la base, par exemple) nomment l'image et son registre ; l'étape `flux` ne le fait pas encore (E17-1). Le redémarrage sans réseau est joué par `task test:offline`, qui ne rejoue qu'un premier démarrage sans interruption.
 
 ## Ce que vous voyez, et où
 
@@ -137,24 +139,25 @@ Une tâche qui manipule un secret n'affiche ni ses commandes ni ses valeurs. Une
 | `task check` | contrôles statiques de toutes les couches, OpenTofu compris, et contrôles préalables joués contre des binaires simulés ; ni cluster ni identifiant cloud |
 | `task test` | tests unitaires de l'API, du front et de la décision du scan ; demande Docker |
 | `task test:e2e` | tests sur kind du profil courant ; le cluster est créé, puis supprimé |
+| `task test:offline` | tests sans registre public du profil courant ; le cluster est créé, puis supprimé ; ses premiers démarrages demandent le réseau |
 | `task gcp:validate` | formate, initialise contre le verrou et valide la racine OpenTofu de `gcp/tofu/`, sans backend ni identifiant |
 | `task gcp:policy` | politiques conftest sur le HCL et les manifests de la couche `gcp` |
 | `task gcp:scan` | Trivy sur le HCL |
 
 `task test:e2e` refuse de démarrer, en nommant ce qui existe, si le cluster `saas-b2b`, le conteneur `saas-b2b-mirror` ou le volume `saas-b2b-mirror` sont déjà là : il ne retire jamais ce qu'il n'a pas créé. Mesure du 2026-11-26 sur le poste de mesure : 18 tests en 715 s.
 
-À venir (étape 10) : `task test:offline`, le test du redémarrage sans réseau. À venir (étape 18) : `task test:images`, le relevé des images en marche, le SBOM des images construites et le scan de l'inventaire du profil courant.
+À venir (étape 18) : `task test:images`, le relevé des images en marche et le scan de l'inventaire du profil courant en une commande locale. Le scan et le SBOM tournent déjà dans la CI.
 
 ## Profils lite et standard
 
 | Profil | Mémoire déclarée par le moteur | Contenu |
 | --- | --- | --- |
 | lite | 2048 Mio | kind, miroir de registres, Envoy Gateway, Postgres, cache, API, front |
-| standard | 3584 Mio | le lite, plus Flux (quatre contrôleurs, liaison suspendue) et Keycloak (étape 15) ; Mailpit s'y ajoute à l'étape 16 |
+| standard | 3584 Mio | le lite, plus Flux (quatre contrôleurs, liaison suspendue), Keycloak et Mailpit |
 
 Le profil standard installe Flux 2.10.1 (CNCF, Apache-2.0) depuis un manifeste versionné dans `local/vendor/flux/`, vérifié contre son SHA-256 avant toute application, avec quatre contrôleurs : source, kustomize, helm et notification. Ses images sont désignées par condensat, tirées de `ghcr.io` par le miroir. Les options de verrouillage de l'ADR-010 sont posées : aucune référence entre namespaces, aucune base distante, un compte de service par défaut sans droit. La liaison de l'environnement local (`local/gitops/`) est livrée suspendue et sans objet source : Flux ne réconcilie rien, et `task up` et `task reload` restent seuls maîtres des objets de l'application, tant que ce que lit Flux sur le poste n'est pas tranché (ADR-010, question 1). Le compte de service de la liaison n'écrit que dans le namespace de l'application ; les deux contrôleurs qui réconcilient, `kustomize-controller` et `helm-controller`, gardent pourtant le droit `cluster-admin` que leur manifeste leur donne, et tous lisent les Secrets du cluster : écrire sur la branche suivie reviendrait à administrer le cluster (R-33).
 
-À venir (étape 17) : la mesure du nœud avec toute la pile, qui peut changer les deux seuils.
+Mesure du nœud avec toute la pile, profil standard (2026-12-01, poste de mesure, OrbStack, moteur déclarant 12 015 Mio) : pic de 2 261,0 Mio, repos de 1 992 à 2 170 Mio en moyenne sur deux minutes. Le plancher, le pic multiplié par 1,5 et arrondi au demi-gibioctet supérieur, donne 3 584 Mio : le seuil du standard est confirmé. Le seuil du lite n'a pas été remesuré. Aucun essai n'a eu lieu sur une machine virtuelle de 3,5 Gio, et le facteur 1,5 reste une hypothèse.
 
 Les données de la base survivent à `task reload` et au retrait d'un pod. Ce dépôt ne promet rien sur les données après un redémarrage du nœud, quand le poste ou le moteur redémarre, que le cluster est gardé et que `task up` le reprend. `task down` et `task app:down` les suppriment avec le volume.
 
@@ -226,7 +229,9 @@ Hôte, port et autorité du cache sortent d'OpenTofu (`cache_host`, `cache_port`
 
 Trois protections empêchent un `tofu destroy` direct : `deletion_protection` du cluster GKE, `deletion_protection` et `deletion_protection_enabled` de l'instance Cloud SQL, `deletion_protection_enabled` de l'instance Memorystore. Sans démontage, le cluster et les instances restent et facturent (R-15).
 
-Une personne lance chaque temps, jamais la CI ni un agent, et aucune tâche du dépôt ne les contient. Premier temps : elle lève les protections, en passant ces réglages à `false` dans le code, puis un `tofu apply` de la racine principale. À venir (étape 17) : une variable de protection, vraie par défaut, remplacera cette édition du code. Second temps : elle lance `tofu destroy` sur la racine principale, puis sur `gcp/budget/`.
+Les quatre réglages de ces trois protections lisent une seule variable de la racine principale, `deletion_protection`, vraie par défaut et qui refuse `null`. Aucun fichier du dépôt ne lui donne une autre valeur : S15 refuse un défaut à `false`, un fichier `tfvars`, un `TF_VAR_deletion_protection` ou un `-var deletion_protection` dans un fichier suivi, et une protection écrite `false` ou en dur.
+
+Une personne lance chaque temps, jamais la CI ni un agent, et aucune tâche du dépôt ne les contient. Premier temps : elle passe la variable à `false` depuis son propre terminal, par `TF_VAR_deletion_protection=false` ou par `-var deletion_protection=false`, le temps d'un `tofu apply` de la racine principale, sans rien écrire dans un fichier. Second temps : elle lance `tofu destroy` sur la racine principale, puis sur `gcp/budget/`.
 
 Le lendemain, elle relit le rapport de facturation filtré sur le projet, parce que les coûts arrivent en retard : c'est ce contrôle qui montre ce qui a survécu. Certaines ressources n'ont pas d'étiquette, donc le filtre par projet les voit et le filtre par étiquette les manque : les activations d'API (`google_project_service`), le réseau, le sous-réseau, et le point de terminaison Private Service Connect que le service crée lui-même, dont l'héritage des étiquettes n'est pas vérifié.
 
@@ -255,7 +260,7 @@ Le Secret `gateway-tls` porte la clé et le certificat auto-signé de l'écouteu
 
 Betterleaks 1.10.1 tourne en pre-commit (`tests/tools/betterleaks-hook.sh`) et dans `secrets.yml` sur tout l'historique Git, avec `detect-private-key`. Il ne valide jamais un secret en ligne. Ses exceptions, une par fichier et par règle, sont dans `.betterleaks.toml` ; une version inférieure à 1.10.0 ou une version 2 est refusée (ADR-017 de CELIAN, contrôles S37 et S38). Trivy scanne le HCL (`task gcp:scan`). Le job `scan-images`, dans CELIAN et dans ce projet, scanne les images du profil lite au seuil HIGH. Les images construites par le projet et celles de `gcp` bloquent ; les images tierces du cluster local sont signalées dans le résumé du job sans le faire échouer. La classe de chaque image est dans `security/scan-policy.yaml`, les exceptions datées dans `security/scan-exceptions.yaml`.
 
-À venir (étape 18) : le SBOM de chaque image construite, lisible par machine, gardé comme artefact de la CI.
+Le même job écrit le SBOM CycloneDX de chaque image construite et le garde comme artefact de l'exécution (`sbom-amd64`, `sbom-arm64`).
 
 ### Mises à jour
 

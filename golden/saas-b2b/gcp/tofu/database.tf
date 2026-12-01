@@ -12,8 +12,9 @@ resource "google_sql_database_instance" "main" {
   # postgres_major of platform.yaml.
   database_version = "POSTGRES_18"
 
-  # ADR-008, condition 10: lifted by an apply before the documented teardown.
-  deletion_protection = true
+  # ADR-008, condition 10: var.deletion_protection (true by default, S15) is
+  # set to false for an apply before the documented teardown.
+  deletion_protection = var.deletion_protection
 
   settings {
     tier = var.database_tier
@@ -21,7 +22,7 @@ resource "google_sql_database_instance" "main" {
     # refuses the shared-core and custom tiers. The tier is [FINOPS]'s.
     edition                     = "ENTERPRISE"
     availability_type           = "ZONAL"
-    deletion_protection_enabled = true
+    deletion_protection_enabled = var.deletion_protection
     user_labels                 = local.labels
 
     # Logging flags that Trivy asks for (AVD-GCP-0014, 0016, 0020, 0022,

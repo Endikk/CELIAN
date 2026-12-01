@@ -15,7 +15,7 @@ instance := {
 	"authorization_mode": "TOKEN_AUTH",
 	"transit_encryption_mode": "SERVER_AUTHENTICATION",
 	"server_ca_mode": "GOOGLE_MANAGED_PER_INSTANCE_CA",
-	"deletion_protection_enabled": true,
+	"deletion_protection_enabled": "${var.deletion_protection}",
 	"engine_configs": {"maxmemory-policy": "allkeys-lru"},
 	"persistence_config": [{"mode": "DISABLED"}],
 	"desired_auto_created_endpoints": [{
@@ -268,10 +268,6 @@ test_s15_rejects_an_automated_backup if {
 test_s15_rejects_a_cross_instance_replication if {
 	config := [{"instance_role": "PRIMARY"}]
 	denied_with(patched(set(concat("/", [instance_path, "cross_instance_replication_config"]), config)), "cross_instance_replication_config is written")
-}
-
-test_s15_rejects_an_instance_without_deletion_protection if {
-	denied_with(patched(swap(concat("/", [instance_path, "deletion_protection_enabled"]), false)), "ADR-008, condition 10")
 }
 
 # Condition 15.

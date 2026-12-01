@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # control: S15
-# carries: FR-011, FR-012; ADR-008, conditions 1 to 6 and 8, question 1; ADR-007, condition 2; ADR-010; ADR-015, conditions 7, 13, 15, 16 and 18; R-32; R-05, R-17, R-18; research RS-16 (registry of the providers)
+# carries: FR-011, FR-012; ADR-008, conditions 1 to 6, 8 and 10, question 1; ADR-007, condition 2; ADR-010; ADR-015, conditions 7, 13, 15, 16 and 18; R-32; R-05, R-17, R-18; research RS-16 (registry of the providers)
 #
 # Two parts, both on the HCL of the two roots, gcp/tofu/ and the budget root
 # gcp/budget/ (T110), without any credential:
@@ -9,7 +9,10 @@
 #   message its "# expect:" line gives (a "# with:" line names a file of the
 #   repository that the case is read together with), then the packages on the
 #   roots. tofu_budget reads both roots at once: the alert, and the identity
-#   of the main root that must not hold a budget role;
+#   of the main root that must not hold a budget role. tofu_teardown keeps
+#   the one variable that every deletion protection reads, and the script
+#   reads the tracked files for a value given to it outside the HCL
+#   (testdata/protection/ holds those failing cases);
 # - scan: Trivy on the root, with the checks embedded in its binary. Each
 #   finding is fixed, or justified in writing right above its resource with a
 #   "#trivy:ignore:<ID>" comment (T109), and only the closed list of this
@@ -31,7 +34,7 @@ part="${1:-both}"
 dir="gcp/tofu"
 budget_dir="gcp/budget"
 policies="gcp/policy"
-packages="tofu_adr008 tofu_secret_sync tofu_config_sync tofu_finops tofu_memorystore tofu_sql_tls"
+packages="tofu_adr008 tofu_secret_sync tofu_config_sync tofu_finops tofu_memorystore tofu_sql_tls tofu_teardown"
 # Run on the two roots together, so it is not in the list above.
 budget_package="tofu_budget"
 # Run on each root alone, the budget root included: the registry of the
@@ -116,6 +119,80 @@ check_cases() {
   fi
 }
 
+# A value of the variable deletion_protection given outside the HCL, in the
+# files given as arguments (research RS-16): a tfvars file that mentions it,
+# a TF_VAR_ or a -var that sets it, a protection written false. Prints one
+# "<file>: <reason>" line per finding. The person who tears down gives the
+# value from their own shell, never from a file of the repository.
+protection_input_findings() {
+  local file
+  for file in "$@"; do
+    [ -f "$file" ] || continue
+    case "$file" in
+      *.tfvars | *.tfvars.json)
+        if grep -q 'deletion_protection' "$file"; then
+          printf '%s: a tfvars file sets deletion_protection\n' "$file"
+        fi
+        ;;
+    esac
+    if grep -q 'TF_VAR_deletion_protection' "$file"; then
+      printf '%s: TF_VAR_deletion_protection is set in a file of the repository\n' "$file"
+    fi
+    if grep -q -E -e '-var[ =]+["'"'"']?deletion_protection' "$file"; then
+      printf '%s: a -var sets deletion_protection\n' "$file"
+    fi
+    if grep -q -E -e 'deletion_protection(_enabled)?[[:space:]]*=[[:space:]]*"?false' "$file"; then
+      printf '%s: a deletion protection is written false\n' "$file"
+    fi
+  done
+}
+
+# The tracked files of the repository, but this script, the notes and the
+# failing cases, which write the patterns on purpose.
+check_protection_inputs() {
+  local files out
+  files=()
+  while IFS= read -r -d '' file; do
+    files+=("$file")
+  done < <(git ls-files -z -- . ':(exclude)gcp/policy/testdata' ':(exclude)*.md' \
+    ':(exclude)gcp/tests/static/s15-tofu-policy.sh' 2>/dev/null || true)
+  if [ "${#files[@]}" -eq 0 ]; then
+    echo "git lists no file under $PWD: the repository is not read for a value of deletion_protection." >&2
+    problems=$((problems + 1))
+    return 0
+  fi
+  out="$(protection_input_findings "${files[@]}")"
+  if [ -n "$out" ]; then
+    printf '%s\n' "$out" >&2
+    echo "S15 (ADR-008, condition 10): no file of the repository gives deletion_protection a value; the person who tears down passes it from their own shell." >&2
+    problems=$((problems + 1))
+  fi
+}
+
+# Each failing case of testdata/protection/ must be refused, with the message
+# its "# expect:" line gives.
+check_protection_cases() {
+  local case_file expect out found=0
+  for case_file in "$policies"/testdata/protection/*; do
+    [ -f "$case_file" ] || continue
+    found=$((found + 1))
+    expect="$(header_value expect "$case_file")"
+    out="$(protection_input_findings "$case_file")"
+    if [ -z "$out" ]; then
+      echo "$case_file: accepted, yet it is a failing case: $expect" >&2
+      problems=$((problems + 1))
+    elif ! printf '%s\n' "$out" | grep -F -q -e "$expect"; then
+      echo "$case_file: refused, but no message holds: $expect" >&2
+      printf '%s\n' "$out" >&2
+      problems=$((problems + 1))
+    fi
+  done
+  if [ "$found" -eq 0 ]; then
+    echo "$policies/testdata/protection holds no failing case." >&2
+    problems=$((problems + 1))
+  fi
+}
+
 run_policy() {
   local package main_present budget_present
   need conftest
@@ -126,6 +203,8 @@ run_policy() {
     conftest verify --no-color --policy "$policies" --namespace "$package" || problems=$((problems + 1))
   done
   check_cases
+  check_protection_cases
+  check_protection_inputs
   main_present=0
   budget_present=0
   if root_present "$dir"; then main_present=1; fi

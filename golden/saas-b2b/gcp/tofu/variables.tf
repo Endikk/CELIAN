@@ -165,3 +165,16 @@ variable "app_service_account" {
     error_message = "app_service_account: 253 characters at most, lower-case letters, digits, hyphens and dots, starting and ending with a letter or a digit."
   }
 }
+
+# ADR-008, condition 10, and the two-step teardown of the README. The one
+# input that every deletion protection of the root reads: the GKE cluster, the
+# Cloud SQL instance (both of its settings) and the Memorystore instance. True
+# by default, and S15 refuses any default, tfvars file or command line of the
+# repository that says otherwise. The person who tears down passes false from
+# their own shell for one apply, never from a file of the repository.
+variable "deletion_protection" {
+  description = "Deletion protection of the cluster and of both instances. Leave true; a person sets it to false for the first step of the teardown only."
+  type        = bool
+  default     = true
+  nullable    = false
+}

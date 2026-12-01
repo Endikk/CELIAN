@@ -39,8 +39,9 @@ resource "google_container_cluster" "main" {
   min_master_version = local.platform.kubernetes_minor
 
   # ADR-008, condition 10: the documented teardown first lifts this
-  # protection by an apply, then destroys. The user runs both, never an agent.
-  deletion_protection = true
+  # protection by an apply (var.deletion_protection, true by default, S15), then
+  # destroys. The user runs both, never an agent.
+  deletion_protection = var.deletion_protection
 
   network         = google_compute_network.main.id
   subnetwork      = google_compute_subnetwork.main.id

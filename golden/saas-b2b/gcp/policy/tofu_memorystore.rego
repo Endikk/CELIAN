@@ -77,8 +77,10 @@ required := {
 	"node_type": {"value": "SHARED_CORE_NANO", "which": "ADR-015, condition 13"},
 	"shard_count": {"value": 1, "which": "ADR-015, condition 13"},
 	"replica_count": {"value": 0, "which": "ADR-015, condition 13"},
-	"deletion_protection_enabled": {"value": true, "which": "ADR-008, condition 10"},
 }
+
+# The deletion protection (ADR-008, condition 10) is read from a variable, true
+# by default: tofu_teardown.rego keeps it.
 
 deny contains msg if {
 	some instance in instances
