@@ -147,6 +147,7 @@ public sealed class AuthTokenTests
     public async Task A_key_answer_that_is_not_a_key_set_gives_401()
     {
         await using var api = new ApiFactory();
+        _ = api.CreateAnonymousClient();
         api.KeyServer.Body = "<html>not keys</html>";
 
         using var response = await GetNotesAsync(api, api.Keys.CreateToken());
