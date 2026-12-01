@@ -1,6 +1,6 @@
 # Feuille de route
 
-Mise à jour le 26/11/2026, en cours de session 6. Le DSI tient ce fichier à
+Mise à jour le 01/12/2026, en cours de session 7. Le DSI tient ce fichier à
 jour à la fin de chaque session.
 
 ## Phase en cours : 2, golden repo SaaS B2B
@@ -150,11 +150,32 @@ standard, avec le temps et le volume mesurés (R-04).
   - étape 20, première PR (#81) : Memorystore for Valkey dans la couche
     OpenTofu, CA par instance, politique de connexion limitée au sous-réseau de
     GKE ; le jeton attend une version du provider qui l'apporte.
-- Restent ouvertes : #75 (étape 8, secrets locaux et Postgres, fusion au plus
-  tôt le 2026-11-27 à 10:01 UTC, délai du condensat Postgres), #77 (miroir zot
-  en lecture seule et image du proxy dans l'`EnvoyProxy`, empilée sur #75),
-  #78 (étape 19, cache local Valkey, empilée sur #75), toutes vertes et
-  relues ; #22 (release-please).
+- Phase 2, fin de la session 6 et session 7 (26/11 au 01/12/2026), PR #75 à
+  #106 fusionnées, hors #77 (remplacée par #88) :
+  - étape 8 (#75) : Secrets locaux créés par `task up` et Postgres ; miroir zot
+    en lecture seule et image du proxy figée (#88, qui remplace #77) ; étape
+    19 (#78), cache local Valkey ;
+  - étape 7, seconde PR (#83), écouteur HTTPS ; étape 9 (#84), profil lite de
+    bout en bout ; étape 11 (#92), README du golden repo ;
+  - étape 14 (#87) : manifests de la couche GCP, vérifiés par le job
+    `gcp-on-kind` ; étape 20, seconde PR (#96) : cache de GCP donné aux pods,
+    sans le jeton, dont la ressource manque encore dans `google` 8.12.0 ;
+  - étape 18, première PR (#90) : SBOM et scan des images construites ;
+  - étape 10 (#91) : redémarrage du profil lite hors réseau ;
+  - étape 12 (#100) : Flux dans le profil standard ; étape 15 (#101) :
+    Keycloak ; étape 16 (#103) : Mailpit. Le profil standard est donc complet
+    en code ;
+  - CI du golden repo : tests de bout en bout dans le projet généré (#93),
+    découpés en quatre parties avec cache (#98) ; correctifs #94 et #95 ;
+  - BENCH-015 (#102) et BENCH-016 (#104), puis ADR-017 et ADR-018 (#105) ;
+    l'API tourne sur l'image `aspnet` chiseled (#106, ADR-018) ;
+  - catalogue et entretien : une cible cloud liste des options managées et
+    auto-hébergées (#85, #86, constitution 2.0.0) ;
+  - réglages : approbation des workflows de tout contributeur externe (#89),
+    rythme de livraison dans le `CLAUDE.md` (#97).
+- Restent ouvertes au 01/12/2026 : #107 (`ci/betterleaks`, remplace gitleaks
+  selon l'ADR-017), #108 (étape 17, mesures et démo, voir plus bas) et #22
+  (release-please).
 
 ### Décisions de Lucas
 
@@ -231,6 +252,22 @@ standard, avec le temps et le volume mesurés (R-04).
   de données `local` (Postgres et Valkey dans le cluster), entre comme option de
   blueprint en phase 3 ou 4 si la matrice de tests le permet. Deux options au
   plus par brique dans le MVP, et une option non testée n'est jamais proposée.
+
+- 26/11/2026 : plus aucune attente d'une date ou d'une heure : un agent
+  fusionne dès que la CI est verte.
+- 30/11/2026 : les agents codent en lot, en local et en parallèle, et la CI
+  joue les tests sur kind à la fin.
+- 01/12/2026 : rythme de livraison écrit dans le `CLAUDE.md` (#97) : l'agent
+  fusionne sa PR en squash quand la CI est verte et le verdict [SECU] rendu,
+  le rouge se prouve en local avec le test et le code en commits séparés, les
+  écarts vont dans la section de leur étape sous `E<étape>-<n>` (la liste
+  unique s'arrête à 234), [SECU] relit une fois par lot. Le ruleset n'exige
+  plus une branche à jour. Aucune machine payante. ADR-017 (Betterleaks) et
+  ADR-018 (image `aspnet` chiseled) acceptés.
+- Constitution 2.0.0 (26/11/2026, déjà notée ci-dessus) : l'entretien choisit
+  le mode d'hébergement brique par brique. Le résumé du principe III dans le
+  `CLAUDE.md` dit encore « services managés du fournisseur » : à aligner dans
+  une PR à part, la constitution l'emportant.
 
 ### Décisions du DSI pendant l'absence de Lucas, confirmées à la GATE 1
 
@@ -336,29 +373,55 @@ Autres arbitrages du 26/11/2026 :
   failles avant la fin du golden repo, aucun identifiant Docker Hub en CI ;
 - les quotas abaissés de R-05 sont portés par [FINOPS] et [OPS] à l'étape 14.
 
-### Prochain
+### Où en est le golden repo
 
-1. Le 2026-11-27 après 10:01 UTC : #75 (étape 8), rebasée sur `main` avec ses
-   écarts renumérotés, puis #77 (miroir en lecture seule) et #78 (étape 19),
-   une à la fois.
-2. Étape 7, seconde PR : l'écouteur HTTPS (T072 à T074), après #78.
-3. Étape 9, profil lite de bout en bout, qui dépend des étapes 3, 4, 8 et 19 ;
-   puis l'étape 18, seconde PR (SBOM et scan des images construites), l'étape
-   10 (hors réseau), l'étape 11 (README, avec le démontage `gcp` en deux
-   temps) et l'étape 14 (manifests `gcp`), suivie de la seconde PR de l'étape
-   20.
-4. Scanner de secrets : BENCH-015 rendu, ADR-017 accepté le 2026-12-01
-   (Betterleaks 1.10.1, Kingfisher 2.20.0 en repli). Reste la PR qui remplace
-   gitleaks dans CELIAN et dans le golden repo, sous les conditions de l'ADR,
-   au plus tard le 2027-03-21 (R-40).
-5. Image d'exécution de l'API : BENCH-016 rendu, ADR-018 accepté le 2026-12-01
-   (`aspnet` chiseled, qui retire 89 des 97 paquets Ubuntu). Reste le passage
-   du Dockerfile, de S01 et de Renovate (PR `feat/golden-api-chiseled`).
-6. Suite de Renovate : la règle des presets qui lisent `registryUrl` dans les
+Étapes du `tasks.md` terminées et fusionnées : 1 à 9, 10, 11, 12, 13, 14, 15,
+16, 19, la seconde PR de 7, la première PR de 18 et la seconde PR de 20.
+Reste, étape par étape :
+
+- étape 17, mesures et démo (T153 à T157) : PR #108 ouverte, non fusionnée.
+  La CI est rouge sur `scan-images` et `scan-images-arm64`, pour une cause
+  étrangère à la PR : CVE-2026-124709 (HIGH) dans `libcrypto3` et `libssl3`
+  3.5.9-r0 de l'image du front (nginx 1.30.7-alpine-slim, corrigé en
+  3.5.9-r2), sans exception écrite. Toute PR qui lance le scan bute sur ce
+  rouge. À trancher : une PR courte qui monte le condensat nginx, ou une
+  exception datée de [SECU]. Puis `gh run rerun 46675483947 --failed` et la
+  fusion de #108. Les relevés de T154 à T156 sont ceux de Lucas ;
+- étape 18, seconde PR (T119 à T123) : T122 et T123 ne sont pas cochées dans
+  `tasks.md`, à reprendre au vu de ce que #90 et #100 ont déjà livré ;
+- étape 14 : T161 (quotas abaissés de R-05), à faire avant la GATE 2 ;
+- étape 20 : T138, le jeton de Memorystore, tant que `google` 8.12.0 est la
+  dernière release du provider (écart 225, R-41) ;
+- T158 (S24, signature d'Envoy Gateway) : attend la commande cosign vérifiée
+  par [SECU] ;
+- #107, `ci: replace gitleaks with Betterleaks` (ADR-017), au plus tard le
+  2027-03-21 (R-40) ;
+- suites relevées par les relectures [SECU], rangées par étape dans `tasks.md` :
+  E12-17 à E12-25, E15-1 à E15-21, E16-16 à E16-20, E18-1 à
+  E18-9, et E17-1 à E17-9 dans #108.
+
+### Avant la GATE 2
+
+1. Fusion de #108 après le correctif du condensat du front ou l'exception de
+   [SECU], puis T153 à T157 : protocole, démo sur un poste propre en profil
+   standard, rapport `demo-report.md`.
+2. E15-1 : connexion à la console Keycloak dans un navigateur, jamais
+   essayée. E15-10 : un redémarrage sans réseau doit servir Keycloak par le
+   miroir en profil standard.
+3. E15-21 : le témoin quay.io de E10 ne prouve plus l'impasse, et aucun témoin
+   ne vise un registre sans entrée dans le miroir. À rouvrir à l'étape 17 si
+   [SECU] le veut.
+4. E16-17 : ajouter R-36 aux avis de Mailpit dans `docs/risques.md` (le DSI) ;
+   v1.34.1 de Mailpit, que Renovate propose le 2026-12-07.
+5. E16 : demandes de mémoire des pods et `STANDARD_MIN_MIB` à reprendre
+   avec la première mesure de la CI (E17 de la PR #108).
+6. R-44 (cache de GCP atteint par tout pod du cluster), condition d'entrée de
+   la GATE 2 ; T161 (quotas) ; montant du budget en coût brut.
+7. Aligner le résumé du principe III du `CLAUDE.md` sur la constitution 2.0.0.
+8. Retirer à la main les worktrees et branches locales des étapes fusionnées
+   (`git worktree remove`, puis `git branch -D`).
+9. Suite de Renovate : la règle des presets qui lisent `registryUrl` dans les
    commentaires. Le registre d'OpenTofu est réglé (#80).
-7. Jeton Memorystore : à la version du provider `google` qui apporte
-   `google_memorystore_auth_token`, attendre 7 jours, puis relecture [SECU]
-   de sa page (écart 83).
 
 La PR release-please « release 0.1.0 » (#22) reste ouverte : pas de release
 tant qu'il n'y a rien à publier.
@@ -367,32 +430,51 @@ Points restés ouverts : ce que lit Flux sur le PC (ADR-010, question 1) ; la
 gouvernance de Task ; les identifiants de services tiers sur le PC ; la
 portée de la règle de fraîcheur du catalogue ; le propriétaire de la base
 `app` sur Cloud SQL et les privilèges de l'API (R-39, T107) ; l'arrivée de
-l'hôte et de la CA de Memorystore dans Config Sync, à trancher avant la
-seconde PR de l'étape 20 ; le montant du budget, en coût brut, avant la GATE
-2.
+l'hôte et de la CA de Memorystore dans Config Sync (écarts 225 à 234)
+; le montant du budget avant la GATE 2.
 
-Actions de Lucas, hors GATE :
+### Actions de Lucas, hors GATE
 
-- lire les grilles tarifaires de GKE, Cloud SQL, Memorystore, Config Sync, du
-  réseau et de Cloud Monitoring pour la région choisie, avant la GATE 2
-  (R-05) ;
-- décider du ticket chez `valkey-container` (ADR-015) ;
-- révoquer l'ancien jeton classique et terminer le passage au jeton fin
+- lancer `scripts/github/apply-settings.sh`, qui applique le ruleset sans la
+  branche à jour exigée et rend requis sur `main` les jobs de
+  `.github/rulesets/main.json` (dont `unit`, `e2e-lite`, `e2e-standard`, `scan-images`,
+  `scan-images-arm64` et `envoy-render`) ; il demande les droits admin ;
+- révoquer l'ancien jeton classique `ghp_` et terminer le passage au jeton fin
   (R-07), point de sécurité le plus urgent ; puis essayer le jeton des agents
   sur un ticket de test, qui doit recevoir un 403 en REST et en GraphQL
   (ADR-016, condition 3) ;
-- installer l'app GitHub Renovate, seulement après ces deux points ; Pixel
-  Agents ;
+- lire les grilles tarifaires de GKE, Cloud SQL, Memorystore for Valkey
+  (`SHARED_CORE_NANO`), Config Sync, du réseau (dont Private Service Connect,
+  dont l'outil des agents ne voit que le titre) et de Cloud Monitoring pour la
+  région choisie, avant la GATE 2 (R-05) ;
+- lancer un benchmark d'un moteur de conteneurs libre sous macOS, en
+  remplacement possible d'OrbStack (le rapport de démo de #108 nomme OrbStack
+  sans version relevée) ;
+- décider du ticket chez `valkey-container` (ADR-015) ;
+- installer l'app GitHub Renovate, seulement après la révocation du jeton et
+  l'essai du jeton fin ; cocher sur son tableau de bord les images sans date
+  (ADR-016) ; Pixel Agents ;
 - mettre Claude Code en 2.1.324 ou plus pour figer les marketplaces (R-02) ;
-- garder le Mac branché et le capot ouvert pendant les étapes qui lancent
+- garder le Mac branché et le capot ouvert pendant les essais qui lancent
   kind : la veille capot fermé coupe les séries (BENCH-012, BENCH-014) ;
-- lancer `scripts/github/apply-settings.sh`, pour rendre requis sur `main`
-  les jobs `unit`, `e2e-lite` et `scan-images` (déjà dans
-  `.github/rulesets/main.json`), puis de nouveau après la fusion de #77, qui
-  y ajoute `envoy-render` ;
-- lire aussi la grille de Memorystore for Valkey (`SHARED_CORE_NANO`) et la
-  section Private Service Connect de la page VPC : l'outil des agents n'en
-  voit que le titre.
+- E17-7 : vérifier avec son accord le comportement de `tofu destroy` pour
+  `-var-file` et les fichiers sans suffixe `.tfvars`.
+
+### Confirmations demandées à la GATE 2
+
+Décisions du DSI à confirmer, marquées comme telles dans les écarts :
+
+- périmètre bloquant du scan des images (étape 18) : images construites et
+  tout ce qui part sur `gcp` bloquent, images tierces locales signalées ;
+- StackExchange.Redis 3.4.35 pour le client .NET du cache, par dérogation au
+  principe V ; conditions de réouverture à l'écart 93 ;
+- même clé KMS pour les deux racines OpenTofu ;
+- dérogation à la condition 18 de l'ADR-015 pour le secret du cache (écart
+  231) ;
+- classe `reported` de Keycloak dans `scan-policy.yaml`, `blocking` quand
+  FR-009 est amendé ou que Keycloak sort de 127.0.0.1 (#101) ;
+- portée de R-44 : NetworkPolicy de sortie limitée au pod de l'API et règle
+  de sortie du VPC.
 
 ## Les six phases du MVP
 
