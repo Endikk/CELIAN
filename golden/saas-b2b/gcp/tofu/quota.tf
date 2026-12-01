@@ -22,7 +22,8 @@
 # only logs that the preference "cannot be deleted from Google Cloud", empties
 # its id and returns, so the state loses it and the quota stays lowered after
 # the teardown (R-15). Google says the same: deleting a QuotaPreference is not
-# supported. The documentation of the resource lists a deletion_policy
+# supported, and its API (googleapis, cloudquotas/v1 proto, read on
+# 2026-12-01) has create, get, list and update, no delete. The documentation of the resource lists a deletion_policy
 # argument (DELETE, PREVENT, ABANDON), but the schema of 8.12.0 has none:
 # OpenTofu 1.13.9 answers "An argument named deletion_policy is not expected
 # here", so it is not written. To restore the quota, set it back to its
