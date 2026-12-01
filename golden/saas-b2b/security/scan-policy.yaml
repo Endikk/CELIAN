@@ -63,6 +63,8 @@ scan_policy:
       # third-party image, on the cluster of the machine only; gcp uses Identity
       # Platform (ADR-013). It holds the accounts of the users, and a part of its
       # advisories has no package that a scanner sees (R-36): [SECU] reads its
-      # findings at the monthly review, and decides whether they block (class to
-      # be confirmed, tasks.md, gap E15-3).
+      # findings at the monthly review.
+      # Decision of [SECU], step 15 review (E15-3): reported while no real user
+      # and no Git source is wired in and the API verifies no token; it moves to
+      # blocking in the PR that amends FR-009 or exposes Keycloak beyond 127.0.0.1.
       - quay.io/keycloak/keycloak
