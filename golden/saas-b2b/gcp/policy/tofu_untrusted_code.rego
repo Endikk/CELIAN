@@ -4,7 +4,8 @@
 # reaches the network, a provider outside the lock, a provisioner or a read of
 # another state could send that state out. This policy closes those doors in
 # the HCL, on each root, before any plan: the providers are a closed list (the
-# ones the lock holds), and nothing in the root runs a command or opens a
+# ones the lock holds), the data and ephemeral types are the ones the roots use,
+# the provider block of google takes no endpoint, and nothing in the root runs a command or opens a
 # connection of its own.
 #
 # It is one barrier among two: the other is the reviewer of the GitHub
@@ -47,18 +48,69 @@ deny contains msg if {
 	msg := sprintf("%s: %s: provider \"%s\" is outside the closed list of providers (the lock: google, random)", [label, file.path, name])
 }
 
-# Every resource, data source and ephemeral resource belongs to a provider of
-# the list: the type starts with the name of its provider.
-kinds := ["resource", "data", "ephemeral"]
-
+# Every resource belongs to a provider of the list: the type starts with the
+# name of its provider.
 deny contains msg if {
 	some file in tf_files
-	some kind in kinds
-	some type, named in object.get(file.contents, kind, {})
+	some type, named in object.get(file.contents, "resource", {})
 	prefix := split(type, "_")[0]
 	not prefix in allowed_names
 	some name, _ in named
-	msg := sprintf("%s: %s: %s %s.%s belongs to a provider outside the closed list of providers (the lock: google, random)", [label, file.path, kind, type, name])
+	msg := sprintf("%s: %s: resource %s.%s belongs to a provider outside the closed list of providers (the lock: google, random)", [label, file.path, type, name])
+}
+
+# Data sources and ephemeral resources read with the credentials of the plan
+# account: the list is the types that the three roots use, read in their code
+# on 2026-12-01, not the whole provider. google_client_config (the access token
+# of the plan account), google_kms_secret (a decryption with the key of the
+# state) and google_storage_bucket_object_content (a read of any object of the
+# bucket of the state) are not in it, and stay out unless a root needs them.
+allowed_data := {
+	"google_compute_network",
+	"google_container_cluster",
+	"google_project",
+	"google_secret_manager_secret",
+	"google_sql_database_instance",
+}
+
+allowed_ephemeral := {"random_password"}
+
+deny contains msg if {
+	some file in tf_files
+	some type, named in object.get(file.contents, "data", {})
+	not type in allowed_data
+	some name, _ in named
+	msg := sprintf("%s: %s: data %s.%s is outside the list of data sources that the layer uses (a new one is a reviewed change of this policy)", [label, file.path, type, name])
+}
+
+deny contains msg if {
+	some file in tf_files
+	some type, named in object.get(file.contents, "ephemeral", {})
+	not type in allowed_ephemeral
+	some name, _ in named
+	msg := sprintf("%s: %s: ephemeral %s.%s is outside the list of ephemeral resources that the layer uses (a new one is a reviewed change of this policy)", [label, file.path, type, name])
+}
+
+# The provider block of google takes the project, the region and the two
+# billing settings of the budget root, nothing else: a *_custom_endpoint or a
+# token argument would send the token of the plan account to another host.
+allowed_google_arguments := {"project", "region", "billing_project", "user_project_override"}
+
+deny contains msg if {
+	some file in tf_files
+	some block in object.get(file.contents, ["provider", "google"], [])
+	some argument, _ in block
+	not argument in allowed_google_arguments
+	msg := sprintf("%s: %s: provider \"google\": the argument %s is not allowed (only project, region, billing_project, user_project_override); an endpoint or a token setting could send the token of the plan account elsewhere", [label, file.path, argument])
+}
+
+# nonsensitive() would print a sensitive value in the plan, which the CI shows.
+deny contains msg if {
+	some file in tf_files
+	walk(file.contents, [_, value])
+	is_string(value)
+	contains(value, "nonsensitive(")
+	msg := sprintf("%s: %s: nonsensitive() strips the sensitive mark and would print the value in the plan; none is allowed", [label, file.path])
 }
 
 # The three doors by name, so that the refusal says what each one does, even
