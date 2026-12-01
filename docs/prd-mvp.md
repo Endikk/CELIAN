@@ -500,6 +500,12 @@ Le critère du MVP (brief, section 4) :
 > dizaine de questions, et obtient en moins de 15 minutes un dépôt qui démarre
 > sur son PC et se déploie sur GCP, avec une CI qui passe.
 
+Précision de Lucas du 2026-12-01 : « le projet » désigne CELIAN. La personne
+connaît le sien : c'est elle qui répond à l'entretien sur sa cible, son type de
+projet et ses contraintes. Elle reçoit l'architecture de son projet sous forme
+de code, y compris le schéma C4 de cette architecture, écrit en Mermaid et
+généré depuis la spec (ajouté à la phase 3).
+
 Précision de Lucas du 2026-12-01 : « se déploie sur GCP » veut dire que le
 dépôt livré marche quand l'utilisateur le lance sur son propre GCP. CELIAN ne
 fait aucun déploiement réel, ni pendant le développement ni pendant

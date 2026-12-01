@@ -58,6 +58,9 @@ intégré, interface web, application autonome, version hébergée.
 Critère d'acceptation : une personne qui ne connaît pas le projet lance la
 commande, répond à une dizaine de questions, et obtient en moins de 15 minutes
 un dépôt qui démarre sur son PC et se déploie sur GCP, avec une CI qui passe.
+« Le projet » désigne CELIAN : la personne connaît le sien, c'est elle qui
+répond à l'entretien, et elle reçoit l'architecture de son projet sous forme de
+code, schéma C4 compris (Lucas, 2026-12-01).
 Précision de Lucas du 2026-12-01 : CELIAN ne déploie pas lui-même sur GCP. Le
 dépôt livré doit marcher quand l'utilisateur le lance sur son propre GCP, et
 aider celui qui a déjà un projet ou des ressources (PRD, section 7).
