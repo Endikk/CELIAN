@@ -88,10 +88,14 @@ flux_names := {
 # Kubernetes releases (github-releases).
 kubectl_names := {"kubernetes/kubernetes"}
 
+# Betterleaks, pinned in tests/tools/install.sh under its depName (github-releases).
+# It stays on the branch v1 (ADR-017, condition 9).
+betterleaks_names := {"betterleaks/betterleaks"}
+
 # The runtime image of the API, in the Dockerfile of src/Api (ADR-018).
 api_names := {"mcr.microsoft.com/dotnet/aspnet"}
 
-watched_names := (((postgres_names | kind_pair_names) | envoy_names) | cache_names) | kubectl_names
+watched_names := ((((postgres_names | kind_pair_names) | envoy_names) | cache_names) | kubectl_names) | betterleaks_names
 
 platform_files contains file if {
 	some file in input
@@ -137,6 +141,11 @@ expected_kubectl := sprintf("/^v?%s\\./", [replace(platform.kubernetes_minor, ".
 # the suffix; this entry makes it explicit and refuses the bare tag, -extra
 # and -composite.
 expected_api := "/^[0-9]+\\.[0-9]+\\.[0-9]+-noble-chiseled$/"
+
+# Betterleaks stays on the branch v1: 2.0.0 changes the command line and misses
+# the Postgres URL with a password that 1.10.1 finds (ADR-017, condition 9).
+# The pattern accepts a leading v, as for kubectl.
+expected_betterleaks := "/^v?1\\./"
 
 # Shape of the input.
 
@@ -258,6 +267,17 @@ kubectl_entry(rule) if {
 	rule.allowedVersions == expected_kubectl
 }
 
+betterleaks_entry(rule) if {
+	plain(rule, guard_keys, betterleaks_names)
+	for_github_releases(rule)
+	every name in betterleaks_names {
+		catches(rule, name)
+	}
+	rule.allowedVersions == expected_betterleaks
+}
+
+guard_entry(rule) if betterleaks_entry(rule)
+
 guard_entry(rule) if kubectl_entry(rule)
 
 guard_entry(rule) if postgres_entry(rule)
@@ -285,7 +305,7 @@ deny contains msg if {
 	is_object(rule)
 	"allowedVersions" in object.keys(rule)
 	not guard_entry(rule)
-	msg := sprintf("%s: packageRules[%v] sets allowedVersions; only the postgres, node, cache, kubectl and API runtime image entries set it, with no other key than %s, and only regexes or their own names as patterns", [label_versions, i, concat(", ", guard_keys)])
+	msg := sprintf("%s: packageRules[%v] sets allowedVersions; only the postgres, node, cache, kubectl, Betterleaks and API runtime image entries set it, with no other key than %s, and only regexes or their own names as patterns", [label_versions, i, concat(", ", guard_keys)])
 }
 
 # An entry that turns updates off is refused in package renovate_delay,
@@ -529,6 +549,31 @@ deny contains msg if {
 	value := rule.allowedVersions
 	value != expected_api
 	msg := sprintf("%s: packageRules[%v] sets allowedVersions %v for the API runtime image; only %s is allowed", [label_api, i, value, expected_api])
+}
+
+# Betterleaks: the branch v1 (ADR-017, condition 9).
+
+label_betterleaks := "S23 (FR-013; ADR-017, condition 9)"
+
+betterleaks_rule_found if {
+	some rule in rules
+	betterleaks_entry(rule)
+}
+
+deny contains msg if {
+	is_object(config)
+	is_object(platform)
+	not betterleaks_rule_found
+	msg := sprintf("%s: no packageRules entry keeps Betterleaks on allowedVersions %s, the branch v1, with matchPackageNames catching %s, matchDatasources github-releases or none, no other key than %s, and only regexes or these names as patterns", [label_betterleaks, expected_betterleaks, concat(", ", betterleaks_names), concat(", ", guard_keys)])
+}
+
+deny contains msg if {
+	some i, rule in rules
+	is_object(rule)
+	catches_any(rule, betterleaks_names)
+	value := rule.allowedVersions
+	value != expected_betterleaks
+	msg := sprintf("%s: packageRules[%v] sets allowedVersions %v for Betterleaks; only %s is allowed", [label_betterleaks, i, value, expected_betterleaks])
 }
 
 # Envoy Gateway: the charts and the controller image in one group.

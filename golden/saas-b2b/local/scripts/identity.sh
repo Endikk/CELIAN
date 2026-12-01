@@ -31,6 +31,8 @@ case "$here" in
 esac
 # shellcheck disable=SC1091 # lib/local-env.sh is checked on its own
 . "$here/lib/local-env.sh"
+# shellcheck disable=SC1091 # lib/pull-wait.sh is checked on its own
+. "$here/lib/pull-wait.sh"
 root="$(CDPATH='' cd -- "$here/../.." && pwd -P)"
 
 readonly DATABASE_SCRIPT="$root/local/identity/database.sh"
@@ -43,9 +45,11 @@ readonly DATABASE_SERVICE="postgres"
 readonly IDP_STATEFULSET="keycloak"
 # The node pulls 265.1 MB through the mirror at the first start (ADR-013), the
 # JVM starts in 25.7 s on a median (BENCH-012, M1), and imports the realm.
-readonly ROLLOUT_WAIT="420s"
-# How long the gateway gets to answer the discovery document, and the pause and
-# the read bound of the requests.
+# The wait is a limit without progress, not a total: while the image is pulled,
+# wait_rollout follows the pull (lib/pull-wait.sh, E17-1).
+readonly ROLLOUT_WAIT_SECONDS=420
+# How long the gateway gets to answer the discovery document before it looks at
+# the pull of its proxy, and the pause and the read bound of the requests.
 readonly DISCOVERY_PATH="/realms/app/.well-known/openid-configuration"
 readonly GATEWAY_SECONDS=120
 readonly GATEWAY_PAUSE_SECONDS=2
@@ -104,12 +108,25 @@ http_status() {
 }
 
 wait_discovery() {
-  local waited=0 code=""
+  local waited=0 code="" patient=no proxy_pull
   while :; do
     code="$(http_status "$1" "$DISCOVERY_PATH")" || code=""
     [ "$code" = 200 ] && return 0
-    [ "$waited" -lt "$GATEWAY_SECONDS" ] ||
-      die "the gateway does not answer 200 for $DISCOVERY_PATH on 127.0.0.1:$1 within $GATEWAY_SECONDS s (last answer: ${code:-none}). Look at Keycloak: kubectl --kubeconfig $KUBECONFIG_FILE --context $KUBE_CONTEXT --namespace $APP_NAMESPACE logs statefulset/$IDP_STATEFULSET."
+    if [ "$waited" -ge "$GATEWAY_SECONDS" ]; then
+      # The proxy of the Gateway may still be pulling its image: the wait goes
+      # on while that pull progresses, and ends with its message when it
+      # stalls (E17-1).
+      if [ "$patient" = no ]; then
+        pull_watch_reset
+        patient=yes
+      fi
+      if ! pull_extends "$PROXY_NAMESPACE"; then
+        proxy_pull="$(pull_errors "$PROXY_NAMESPACE" | head -n 1)"
+        [ -z "$proxy_pull" ] || pull_failure "$waited" "$proxy_pull" identity
+        pull_stalled "$PROXY_NAMESPACE" identity || :
+        die "the gateway does not answer 200 for $DISCOVERY_PATH on 127.0.0.1:$1 within $GATEWAY_SECONDS s (last answer: ${code:-none}). Look at Keycloak: kubectl --kubeconfig $KUBECONFIG_FILE --context $KUBE_CONTEXT --namespace $APP_NAMESPACE logs statefulset/$IDP_STATEFULSET."
+      fi
+    fi
     sleep "$GATEWAY_PAUSE_SECONDS"
     waited=$((waited + GATEWAY_PAUSE_SECONDS))
   done
@@ -148,8 +165,8 @@ run_setup() {
 ready() {
   local port="${1:-}"
   [[ $port =~ ^[0-9]+$ ]] || die "usage: bash local/scripts/identity.sh ready PORT"
-  kube_ns rollout status "statefulset/$IDP_STATEFULSET" --timeout="$ROLLOUT_WAIT" >/dev/null ||
-    die "Keycloak is not ready within $ROLLOUT_WAIT. Look at its pod: kubectl --kubeconfig $KUBECONFIG_FILE --context $KUBE_CONTEXT --namespace $APP_NAMESPACE describe pod ${IDP_STATEFULSET}-0."
+  wait_rollout "$APP_NAMESPACE" "statefulset/$IDP_STATEFULSET" "$ROLLOUT_WAIT_SECONDS" identity ||
+    die "Keycloak is not ready: no progress for $ROLLOUT_WAIT_SECONDS s, or the pull messages above. Run task up again. Look at its pod: kubectl --kubeconfig $KUBECONFIG_FILE --context $KUBE_CONTEXT --namespace $APP_NAMESPACE describe pod ${IDP_STATEFULSET}-0."
   wait_discovery "$port"
   run_setup
   printf 'Identity: Keycloak answers the discovery document of the realm app through the gateway, brute-force detection is on in master.\n'

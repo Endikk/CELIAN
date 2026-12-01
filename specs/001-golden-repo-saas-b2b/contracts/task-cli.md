@@ -38,8 +38,9 @@ Comportements attendus :
 
 | Situation | Comportement |
 | --- | --- |
-| Environnement existant | repris : rien de recréé, Secrets et données gardés |
-| Registre public lent ou qui limite | échec dans un délai borné, qui nomme le registre : une erreur de tirage qui dure 60 s, ou la limite de l'étape (P08) |
+| Environnement existant | repris : rien de recréé, Secrets et données gardés. Le conteneur du miroir reste s'il tourne avec l'image et la configuration du lancement, sur le réseau `kind` : `task up` écrit `Mirror: container <nom> kept`. Il est recréé, avec la raison dite (`Mirror: container <nom> is recreated, <raison>`), si l'image ou la configuration a changé, s'il est arrêté, s'il est hors du réseau `kind` ou s'il vient d'une version sans empreinte de lancement (P06, E09) |
+| Registre public lent | l'attente d'une étape qui tire une image (`platform`, `flux`, `database`, `cache`, `identity`, `ready`) suit le tirage : elle ne s'arrête pas sur la limite de l'étape tant que des octets arrivent au nœud et au miroir, ou qu'un tirage se termine, et elle dit toutes les 60 s qu'elle continue. Elle s'arrête après 300 s sans progrès, ou à 3600 s au plus, plafond des attentes de tirage d'une étape. Le message nomme l'étape, l'image et le registre, et dit que le miroir garde ce qu'il a reçu : relancer `task up` reprend (P08) |
+| Registre public qui limite ou injoignable | échec dans un délai borné, qui nomme l'étape, l'image et le registre : une erreur de tirage qui dure 60 s sans qu'aucun octet n'arrive, ou, pour une étape sans tirage, la limite de l'étape (P08) |
 | Premier démarrage sans réseau | échec qui nomme le registre et l'image, et dit que le premier démarrage demande le réseau (E28 : 98 s sur le poste d'essai) |
 | Volume du miroir fait pour un autre utilisateur | arrêt qui nomme le volume et propose `task down`, `task mirror:purge`, puis `task up` (P06) |
 | Volume de la base présent sans ses Secrets | arrêt ; le message propose de supprimer les deux. En profil standard, le rôle de Keycloak, qui vit dans le volume, compte : `idp-db` absent alors que le rôle existe arrête `task up` de la même façon |

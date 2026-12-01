@@ -20,12 +20,16 @@
 #                        as zot logs it when it cannot write its volume)
 # FAKE_MIRROR_SIZE       size of the volume in docker system df: 12.5MB (default)
 #                        or 0B
+# FAKE_MIRROR_STALE      for a container that an earlier process of mirror.sh
+#                        started (the harness marks each process): exited, or
+#                        other-network (it joined a network other than kind)
 # FAKE_LOG               file that receives one line per call
 set -euo pipefail
 
 readonly NAME="saas-b2b-mirror"
 readonly LABEL_KEY="invalid.saas-b2b.role"
 readonly ROLE="registry-mirror"
+readonly LAUNCH_LABEL="invalid.saas-b2b.launch"
 readonly OLD_IMAGE="ghcr.io/project-zot/zot:v2.1.22@sha256:1111111111111111111111111111111111111111111111111111111111111111"
 
 log() {
@@ -67,6 +71,27 @@ container_inspect() {
     state=absent
   fi
   case "$template" in
+    *NetworkSettings.Networks*)
+      # The state of a container that task up may keep: status, launch label,
+      # image, networks (E17-2). A container of an earlier process, which the
+      # harness marks, is stale when FAKE_MIRROR_STALE says so.
+      case "$state" in
+        absent) no_such_container "$target" ;;
+        ours) printf 'running||%s|kind \n' "$OLD_IMAGE" ;;
+        started)
+          if fresh || [ -z "${FAKE_MIRROR_STALE:-}" ]; then
+            printf 'running|%s|%s|kind \n' "$(run_launch)" "$(run_image)"
+          else
+            case "$FAKE_MIRROR_STALE" in
+              exited) printf 'exited|%s|%s|kind \n' "$(run_launch)" "$(run_image)" ;;
+              other-network) printf 'running|%s|%s|bridge \n' "$(run_launch)" "$(run_image)" ;;
+              *) unexpected container inspect "$template" "$target" ;;
+            esac
+          fi
+          ;;
+        *) unexpected container inspect "$template" "$target" ;;
+      esac
+      ;;
     *.Config.Labels*)
       case "$state" in
         absent) no_such_container "$target" ;;
@@ -99,6 +124,19 @@ container_inspect() {
 run_image() {
   awk '/^docker run /{line=$0} END{print line}' "$FAKE_LOG" |
     awk '{for (i = 1; i <= NF; i++) if ($i == "serve") print $(i - 1)}'
+}
+
+# The value of the launch label of the last docker run, empty when it has none.
+run_launch() {
+  awk '/^docker run /{line=$0} END{print line}' "$FAKE_LOG" |
+    awk -v key="$LAUNCH_LABEL" '{for (i = 1; i <= NF; i++) if (index($i, key "=") == 1) print substr($i, length(key) + 2)}'
+}
+
+# fresh: a docker run was logged since the last line that the harness writes
+# at the start of each process of mirror.sh. The container then belongs to
+# this process; before that, it comes from an earlier one.
+fresh() {
+  awk '/^--- process$/{f=0} /^docker run /{f=1} END{exit !f}' "$FAKE_LOG"
 }
 
 volume_inspect() {
