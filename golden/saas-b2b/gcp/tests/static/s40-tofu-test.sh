@@ -86,7 +86,7 @@ test_file_findings() {
 
 check_test_files() {
   local root="$1" out found=0 file
-  for file in "$root/tests"/*.tftest.hcl "$root/tests"/*.tftest.json; do
+  for file in "$root"/*.tftest.hcl "$root/tests"/*.tftest.hcl "$root"/*.tftest.json "$root/tests"/*.tftest.json; do
     [ -f "$file" ] || continue
     found=$((found + 1))
   done
@@ -95,14 +95,14 @@ check_test_files() {
     problems=$((problems + 1))
     return 0
   fi
-  out="$(test_file_findings "$root/tests"/*.tftest.hcl)"
+  out="$(test_file_findings "$root"/*.tftest.hcl "$root/tests"/*.tftest.hcl)"
   if [ -n "$out" ]; then
     printf '%s\n' "$out" >&2
     echo "S40: the tests of the gcp root only plan, against mocked providers (principle X)." >&2
     problems=$((problems + 1))
   fi
-  if ls "$root/tests"/*.tftest.json >/dev/null 2>&1; then
-    echo "S40: $root/tests holds a .tftest.json file, which this control does not read; write the tests in HCL." >&2
+  if compgen -G "$root/*.tftest.json" >/dev/null || compgen -G "$root/tests/*.tftest.json" >/dev/null; then
+    echo "S40: $root holds a .tftest.json file, which this control does not read; write the tests in HCL." >&2
     problems=$((problems + 1))
   fi
 }

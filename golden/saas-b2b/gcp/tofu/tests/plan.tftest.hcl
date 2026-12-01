@@ -1,8 +1,8 @@
 # Plan tests of the gcp root, without any Google Cloud account (spec 001,
 # T165). Every run is `command = plan` and every provider is mocked: no
 # credential is read and no call leaves the machine, so these tests honour
-# principle X. S35 (gcp/tests/static/s35-tofu-test.sh) runs them, refuses a
-# `command = apply` in this folder, and checks that each key assertion fails
+# principle X. S40 (gcp/tests/static/s40-tofu-test.sh) runs them, refuses a
+# `command = apply` in this folder or at the root of the module, and checks that each key assertion fails
 # on a copy of the root where its value is turned over.
 #
 # What this proves: the values that the HCL sends to the provider, and the
