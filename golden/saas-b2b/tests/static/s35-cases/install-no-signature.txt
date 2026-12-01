@@ -1,3 +1,0 @@
-# expect: no 'cosign verify-blob'
-BETTERLEAKS_VERSION="1.10.1"
-COSIGN_VERSION="3.1.4"

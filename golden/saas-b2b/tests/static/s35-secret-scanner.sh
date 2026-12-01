@@ -18,7 +18,8 @@
 # Arguments, if given, replace the default list: each file is checked by its
 # name, as the failing cases of tests/static/s35-cases/ are: *.toml is an
 # exception list, precommit-*.txt a pre-commit configuration, workflow-*.txt
-# the secrets workflow, install-*.txt the installer, hook-*.txt the hook
+# the secrets workflow, install-*.txt the installer, verify-*.txt the script that
+# checks the signature, hook-*.txt the hook
 # script, any other file the rules that hold everywhere.
 # S36 runs the real binary on the corpus of BENCH-015.
 set -euo pipefail
@@ -201,8 +202,22 @@ check_install() {
     report "$file" 0 "BETTERLEAKS_VERSION $version is below $min_version, which fixes GHSA-93cv-92xc-php5 (ADR-017, condition 2)"
   fi
   if [ -z "$(pinned_version "$file" COSIGN_VERSION)" ]; then
-    report "$file" 0 "no COSIGN_VERSION=\"x.y.z\" line: the signature of checksums.txt is checked with cosign (ADR-017, condition 4)"
+    report "$file" 0 "no COSIGN_VERSION=\"x.y.z\" line: the job that verifies the signature installs cosign by name (ADR-017, condition 4)"
   fi
+  # The signature is checked once, when the version is pinned, on the files kept
+  # in the repository (verify-betterleaks-signature.sh). Each run checks the sum
+  # of the archive against those files, and downloads nothing else.
+  # shellcheck disable=SC2016 # a regular expression: the $ stays as written
+  require "$file" 'betterleaks-v\$BETTERLEAKS_VERSION-checksums\.txt' \
+    "install.sh does not read the checksums.txt kept in the repository, betterleaks-v<version>-checksums.txt (ADR-017, Complément du 2026-12-01)"
+  forbid "$file" "verify-blob|releases/download/[^ ]*checksums" \
+    "the signature is checked at pinning, not at each run, and checksums.txt is not downloaded (ADR-017, Complément du 2026-12-01)"
+}
+
+# The script that checks, at pinning, the signature of the checksums kept in the
+# repository.
+check_verify() {
+  local file="$1"
   require "$file" 'verify-blob' \
     "no 'cosign verify-blob': the signature of checksums.txt is not checked (ADR-017, condition 4)"
   require "$file" '--bundle' \
@@ -213,6 +228,52 @@ check_install() {
     "cosign verify-blob without --certificate-oidc-issuer: any issuer would pass (ADR-017, condition 4)"
   forbid "$file" "--certificate-identity-regexp|--certificate-oidc-issuer-regexp|--insecure-ignore" \
     "a pattern or a switch that weakens the check of the signer (ADR-017, condition 4)"
+}
+
+# Sum of file $1.
+sum_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{ print $1 }'
+  else
+    shasum -a 256 "$1" | awk '{ print $1 }'
+  fi
+}
+
+# The checksums and the bundle kept for the pinned version: both are there, both
+# are in SHA256SUMS with their own sum, and the archive lines of the kept
+# checksums.txt are those of SHA256SUMS (ADR-017, Complément du 2026-12-01).
+check_kept_checksums() {
+  local tools="$1" version sums kept bundle name want have archive line suffix
+  version="$(pinned_version "$tools/install.sh" BETTERLEAKS_VERSION)"
+  [ -n "$version" ] || return 0
+  sums="$tools/SHA256SUMS"
+  kept="$tools/betterleaks-v$version-checksums.txt"
+  bundle="$kept.sigstore.json"
+  for name in "$kept" "$bundle"; do
+    if [ ! -f "$name" ]; then
+      report "$name" 0 "missing: the checksums and the signature bundle of Betterleaks $version are kept in the repository (ADR-017, Complément du 2026-12-01)"
+      return 0
+    fi
+    suffix="${name##*/}"
+    suffix="${suffix#betterleaks-v"$version"-}"
+    want="$(awk -v key="betterleaks/betterleaks/v$version/$suffix" '$2 == key { print $1 }' "$sums")"
+    have="$(sum_of "$name")"
+    if [ -z "$want" ]; then
+      report "$sums" 0 "no line for ${name##*/}: key betterleaks/betterleaks/v$version/$suffix"
+    elif [ "$want" != "$have" ]; then
+      report "$name" 0 "its sum is $have, SHA256SUMS holds $want"
+    fi
+  done
+  # Each archive of SHA256SUMS is also a line of the kept checksums.txt, with the same sum.
+  while IFS= read -r line; do
+    archive="${line#* }"
+    archive="${archive##*/}"
+    want="${line%% *}"
+    have="$(awk -v name="$archive" '$2 == name { print $1 }' "$kept")"
+    if [ "$want" != "$have" ]; then
+      report "$kept" 0 "$archive: SHA256SUMS holds $want, the kept checksums.txt holds ${have:-nothing}"
+    fi
+  done < <(grep -E -e "[[:space:]]betterleaks/betterleaks/v$version/betterleaks_" "$sums")
 }
 
 check_hook() {
@@ -243,6 +304,7 @@ check_file() {
     workflow-*.txt | secrets.yml) check_workflow "$file"; check_generic "$file" ;;
     install-*.txt | install.sh) check_install "$file"; check_generic "$file" ;;
     hook-*.txt | betterleaks-hook.sh) check_hook "$file"; check_generic "$file" ;;
+    verify-*.txt | verify-betterleaks-signature.sh) check_verify "$file"; check_generic "$file" ;;
     *) check_generic "$file" ;;
   esac
 }
@@ -324,7 +386,8 @@ if [ "$#" -eq 0 ]; then
   default_run=1
   set --
   for file in "$root/.pre-commit-config.yaml" "$root/.github/workflows/secrets.yml" "$root/.betterleaks.toml" \
-    "$root/tests/tools/install.sh" "$root/tests/tools/betterleaks-hook.sh"; do
+    "$root/tests/tools/install.sh" "$root/tests/tools/betterleaks-hook.sh" \
+    "$root/tests/tools/verify-betterleaks-signature.sh"; do
     set -- "$@" "$file"
   done
   celian_root="$(CDPATH='' cd -- "$root/../.." && pwd)"
@@ -355,6 +418,7 @@ for file in "$@"; do
 done
 
 if [ "$default_run" -eq 1 ]; then
+  check_kept_checksums "$root/tests/tools"
   hook="$root/tests/tools/betterleaks-hook.sh"
   if [ -f "$hook" ]; then
     check_hook_behaviour "$hook" ".betterleaks.toml"

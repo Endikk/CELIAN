@@ -1,4 +1,2 @@
 # expect: a pattern or a switch that weakens the check of the signer
-BETTERLEAKS_VERSION="1.10.1"
-COSIGN_VERSION="3.1.4"
 cosign verify-blob checksums.txt --bundle b.json --certificate-identity "x" --certificate-oidc-issuer "y" --certificate-identity-regexp ".*"
