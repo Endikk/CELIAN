@@ -128,7 +128,7 @@ tests/
 ├── catalog/                          étape 5a
 ├── blueprint/                        essais, inventaire, couches, golden, projet second
 └── matrix/                           combinaisons et C4
-docs/adr/                             ADR-019 à ADR-022 (numéros proposés)
+docs/adr/                             ADR-020 à ADR-023 (numéros proposés)
 ```
 
 **Structure Decision** : une CLI et un blueprint dans le dépôt du générateur, `copier.yml` à la racine pour que Copier lise `_subdirectory`, schémas et exemples dans `schema/`. Le blueprint reprend l'arbre du golden repo : la couche commune est la racine, `local/` et `gcp/` sont des dossiers conditionnels.
@@ -250,10 +250,10 @@ Chaque contrôle échoue en nommant la règle ou l'exigence qu'il porte.
 
 | ADR (numéro proposé) | Décision | Tâche |
 | --- | --- | --- |
-| ADR-019 | Un modèle unique, `copier.yml` à la racine, `_subdirectory`, suffixe sur les fichiers à variables seulement, golden repo devenu rendu, `.copier-answers.yml` hors du golden | T011 |
-| ADR-020 | Spec v1 : champs, `schema_version`, valeurs abstraites, briques déduites, règle des noms de service, hébergement | T021 |
-| ADR-021 | Catalogue version 2 : `abstract_value`, `absent`, `companions`, `individual`, standards, `blocking` sur les champs ouverts (H14) | T042 |
-| ADR-022 | CI du projet généré : jobs sur kind, relecture obligatoire des propriétaires | T099 |
+| ADR-020 | Un modèle unique, `copier.yml` à la racine, `_subdirectory`, suffixe sur les fichiers à variables seulement, golden repo devenu rendu, `.copier-answers.yml` hors du golden | T011 |
+| ADR-021 | Spec v1 : champs, `schema_version`, valeurs abstraites, briques déduites, règle des noms de service, hébergement | T021 |
+| ADR-022 | Catalogue version 2 : `abstract_value`, `absent`, `companions`, `individual`, standards, `blocking` sur les champs ouverts (H14) | T042 |
+| ADR-023 | CI du projet généré : jobs sur kind, relecture obligatoire des propriétaires | T099 |
 
 Aucune de ces décisions n'introduit de techno : un essai daté dans l'ADR suffit, sans benchmark, sauf avis contraire de Lucas.
 
@@ -266,7 +266,7 @@ Aucune de ces décisions n'introduit de techno : un essai daté dans l'ADR suffi
 - Le temps de génération sur 718 fichiers (T104).
 - La classification du `README.md` entre projet et blueprint (T052).
 - La compatibilité de StackExchange.Redis avec l'authentification de Memorystore, relevée comme non vérifiée par la recherche du 2026-12-01 : sans effet sur la phase 3, qui ne déploie rien ; à porter au premier apply.
-- Le coût en minutes des jobs sur kind du projet généré (ADR-022, [FINOPS]).
+- Le coût en minutes des jobs sur kind du projet généré (ADR-023, [FINOPS]).
 
 ## Risques suivis par ce plan
 
