@@ -1253,6 +1253,14 @@ Question de T129, avec [SECU]. Page de GKE sur la sécurisation d'une Gateway : 
 | <https://www.rfc-editor.org/rfc/rfc6761.html> | 2026-11-26 | Section 6.4, `invalid.` : réponse négative immédiate demandée aux résolveurs, NXDOMAIN aux serveurs de cache (SHOULD) |
 | <https://github.com/kubernetes-sigs/gateway-api/releases/tag/v1.5.0> | 2026-11-26 | v1.5.0 du 2026-02-27, `standard-install.yaml`, SHA-256 `510338cf…0c96` |
 
+### Relevé du 2026-12-01 : variable de protection du démontage (étape 17)
+
+Décision du DSI du 2026-11-26, écrite par [OPS] : les quatre réglages de protection (`deletion_protection` du cluster et de Cloud SQL, `deletion_protection_enabled` de Cloud SQL et de Memorystore) lisent la variable `deletion_protection`, `bool`, `default = true`, `nullable = false`. Page des variables d'OpenTofu, lue le 2026-12-01 : `nullable` vaut `true` par défaut, passer `null` à un module remplace le défaut, et avec `nullable = false` OpenTofu garde le défaut quand l'argument est `null`. Ordre de chargement, du plus faible au plus fort : variables d'environnement `TF_VAR_<nom>`, `terraform.tfvars`, `*.auto.tfvars` et `*.auto.tfvars.json` par ordre lexical, puis `-var` et `-var-file` : un fichier `*.auto.tfvars` du dépôt l'emporterait sur le `TF_VAR_` de la personne qui démonte, d'où le refus de tout fichier `tfvars` qui nomme la variable. S15 (`tofu_teardown`, et la lecture des fichiers suivis par `s15-tofu-policy.sh`) garde la variable et ses quatre lecteurs ; rien ne vérifie le comportement du provider à la destruction, que cette PR ne change pas.
+
+| Source | Lue le | Ce qu'on y prend |
+| --- | --- | --- |
+| <https://opentofu.org/docs/language/values/variables/> | 2026-12-01 | `nullable`, `TF_VAR_`, `-var`, ordre de priorité des sources |
+
 ## RS-17. CI du golden repo dans CELIAN
 
 Décision : un workflow racine de CELIAN, `golden-saas-b2b.yml`, appelle les tâches du golden repo ; les workflows du golden repo appellent les mêmes tâches. Le contrôle X01 copie le golden repo dans un dépôt Git neuf pour exercer ses propres hooks et sa configuration.
@@ -1706,6 +1714,12 @@ Essais. La couche commune de l'étape 7 (4 objets) passe `-strict`. Un champ inc
 Décision : la démo de l'étape 17 reprend la méthode des scripts de BENCH pour le volume et le temps, sur un poste propre, en profil standard, et rapporte le volume au budget de 900 s et au débit qu'il exige.
 
 À fixer : la méthode exacte de mesure du volume en démo, avec [BENCH] ; le poste et sa connexion, notés dans le rapport.
+
+### Relevé du 2026-12-01 : protocole et premier relevé (étape 17, T153)
+
+Fait par [OPS]. La méthode est écrite dans `demo-protocol.md` et jouée par `tests/bench/demo-standard.sh` : volume en trois morceaux (volume du miroir, images tirées par le moteur, octets de l'interface en borne haute), durée par étape, mémoire du nœud par la méthode de BENCH-005, débit nécessaire en calcul. [BENCH] relit la méthode ; la connexion du poste se note sans se mesurer à part.
+
+Premier relevé, dans `demo-report.md` : le premier démarrage standard à froid demande quatre `task up` et 2 515 s sur la connexion du jour, le volume du miroir complet est de 840 MB, un démarrage à chaud dure 91 s, le pic du nœud est de 2 261,0 Mio. Le seuil de 3 584 Mio est confirmé. Limite du script : l'image du nœud et celle de zot, nommées par condensat, ne figurent pas dans `docker image ls` sur OrbStack ; `pinned.tsv` les lit par `docker image inspect` pour les relevés suivants, pas pour celui-ci. Sources : relevés locaux uniquement, aucune source tierce.
 
 ## RS-20. Ports de l'hôte
 

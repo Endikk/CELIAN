@@ -32,7 +32,7 @@ mkdir -p "$dest"
 archive="helm-$HELM_VERSION-linux-amd64.tar.gz"
 url="https://get.helm.sh/$archive"
 curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-  --retry 3 --output "$workdir/$archive" "$url"
+  --retry 5 --retry-all-errors --output "$workdir/$archive" "$url"
 actual="$(sha256sum "$workdir/$archive" | awk '{ print $1 }')"
 [ "$actual" = "$HELM_SHA256" ] ||
   die "SHA-256 mismatch for $archive from $url: expected $HELM_SHA256, got $actual. Nothing installed."
