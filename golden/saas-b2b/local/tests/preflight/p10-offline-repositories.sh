@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # control: P10
-# carries: FR-016; ADR-011, conditions 1 and 10; tasks.md, gap E12-25
+# carries: FR-016; ADR-011, conditions 1 and 10; tasks.md, gap E12-26
 #
 # The tests without a public registry name the repositories that the mirror
 # holds in the form of its catalog (local/tests/offline/lib/offline.sh). The

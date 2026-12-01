@@ -72,6 +72,30 @@ jobs:
           PROFILE: standard
         run: task test:e2e
 
+  # The tests without a public registry on the standard profile (spec 001,
+  # step 12, T146): E20, E23, E10 and E28. The runner starts with the network,
+  # then the tests cut the registries in a copy of the project and restart
+  # without them; the network of the machine is never touched. E10 also asks
+  # for the four controllers of Flux, pulled from ghcr.io through the mirror.
+  offline-standard:
+    name: offline-standard
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Task, kind and kubectl
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/tools" task kind kubectl
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      - name: Run the tests without a public registry (standard profile)
+        env:
+          PROFILE: standard
+        run: task test:offline
+
   # E27 on the images of the lite profile, without a cluster, pulled and built: first
   # with a database repository under .invalid, where the scan must fail and say
   # so, then for real, with the database downloaded in this run (research
