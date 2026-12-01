@@ -925,6 +925,16 @@ sur parole tant qu'il garde la capacité `resolve`. Probabilité faible, parce
 que l'exploitation demande du code déjà en marche sur le poste ou dans le
 cluster.
 
+Complément du 26/11/2026 (étape 10, relecture de [SECU] de la PR #91). Le
+texte ci-dessus décrit l'essai : dans le golden repo, le miroir tourne sous
+l'UID 65532 et ne laisse passer que la lecture (ADR-011, compléments du
+26/11/2026). Une lecture anonyme déclenche pourtant une synchronisation à la
+demande : un pod du cluster peut demander des images à zot, qui les tire de
+Docker Hub, remplir ainsi le volume et consommer le quota de tirages anonymes
+du poste. Ce n'est qu'une atteinte à la disponibilité, bornée par la règle de
+purge (condition 5 de l'ADR-011) ; rien de confidentiel n'est exposé et
+aucune écriture n'est possible.
+
 Mitigation :
 
 - miroir déclaré à containerd avec la seule capacité `pull`, à mesurer en T2 ;
@@ -933,8 +943,16 @@ Mitigation :
   registre public ;
 - miroir relié au seul réseau `kind`, sans port publié ;
 - Docker Engine 28.0.0 au minimum sur Linux ;
-- exécution sous un UID non root, sans capacités ni élévation de privilèges,
-  à essayer ;
+- exécution sous l'UID 65532, sans capacités ni élévation de privilèges, en
+  lecture seule, stockage sous `/home/nonroot` : tenue depuis le 26/11/2026
+  (ADR-011, complément du 2026-11-26). Elle dépend de la base de l'image
+  (`/home/nonroot` appartient à 65532, un volume neuf en prend le
+  propriétaire) ; E23 attrape un changement de base à une montée de zot, et
+  Podman reste à rejouer (condition 12) ;
+- repli du nœud sur l'amont public quand le miroir est muet, voulu : le miroir
+  accélère le démarrage sans être indispensable au premier ; `mirror.sh up`
+  s'arrête si zot ne peut pas écrire son volume, et `task up` avertit d'un
+  volume vide ;
 - configuration du projet toujours montée, extension `sync` seule : la
   configuration par défaut de l'image active la recherche, l'interface et la
   gestion ;

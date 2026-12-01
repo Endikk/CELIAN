@@ -93,6 +93,24 @@ run_mirror_case "mirror that stops at start: refused with its last log lines" FA
 expect_refused
 expect_output "simulated log line of the mirror"
 
+run_mirror_case "mirror that cannot write its volume: refused, the way out named" FAKE_MIRROR_LOG=permission \
+  -- up "$MIRROR_TEST_IMAGE"
+expect_refused
+expect_output "cannot write its volume"
+expect_output "permission denied"
+expect_output "task mirror:purge"
+
+run_mirror_case "size, volume with images: no warning" FAKE_MIRROR_VOLUME=ours -- size
+expect_ok
+expect_output "Mirror volume saas-b2b-mirror: 12.5MB."
+expect_no_output "Warning"
+
+run_mirror_case "size, empty volume: warns, does not stop" FAKE_MIRROR_VOLUME=ours FAKE_MIRROR_SIZE=0B -- size
+expect_ok
+expect_output "Mirror volume saas-b2b-mirror: 0B."
+expect_output "Warning: the mirror volume saas-b2b-mirror is empty"
+expect_output "A restart without a network would fail"
+
 run_mirror_case "unknown command: refused" -- start "$MIRROR_TEST_IMAGE"
 expect_refused
 expect_no_change
