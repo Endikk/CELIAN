@@ -23,6 +23,9 @@ public sealed class SigningKeyProvider(
 
     public static readonly TimeSpan MaxAge = TimeSpan.FromHours(1);
 
+    /// <summary>Keys older than this are not served, whether or not the last read failed: a revoked key does not stay trusted for ever.</summary>
+    public static readonly TimeSpan MaxHeldAge = 2 * MaxAge;
+
     public static readonly TimeSpan MinRefreshInterval = TimeSpan.FromSeconds(60);
 
     public static readonly TimeSpan RetryAfterFailure = TimeSpan.FromSeconds(5);
@@ -55,6 +58,11 @@ public sealed class SigningKeyProvider(
             if (IsRefreshDue(now, kid))
             {
                 Refresh(now);
+            }
+
+            if (now - _loadedAt >= MaxHeldAge)
+            {
+                return [];
             }
 
             return _keys is not null && _keys.TryGetValue(kid, out var key) ? [key] : [];
