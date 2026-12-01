@@ -6,10 +6,17 @@
 #   check   the checks of up that need no cluster (image, configuration,
 #           container, volume): task up runs them before it creates the
 #           cluster, and creates nothing
-#   up      runs check and looks for the network kind, removes an old mirror
-#           container of the project, then starts the mirror on the network
-#           kind with no published port, the configuration read-only and the
-#           volume of the project, and waits until it runs
+#   up      runs check and looks for the network kind. A mirror container of
+#           the project that runs with the image and the configuration of
+#           this launch, on the network kind, is kept, and the script says so
+#           (E17-2): removing it would cut the synchronizations in progress.
+#           One that does not (another image or configuration, stopped, off
+#           the network, started by an earlier version) is removed, and the
+#           script says why. Then, when there is none, it starts the mirror on
+#           the network kind with no published port, the configuration
+#           read-only and the volume of the project, and waits until it runs.
+#           The image, the options and the configuration of a launch go into
+#           a fingerprint, which the container carries as a label
 #   down    removes the mirror container of the project, and only it
 #   report  shows what stays on the machine after task down
 #   size    prints the size of the mirror volume, as task up ends with it
@@ -197,8 +204,75 @@ check() {
   fi
 }
 
+# sha256_text: the SHA-256 of the standard input, in hexadecimal.
+sha256_text() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum
+  else
+    shasum -a 256
+  fi | awk '{ print $1 }'
+}
+
+# The options of the docker run that follow --detach and --name, before the
+# image: kept in one place so that the launch and its fingerprint cannot drift
+# apart. No published port, one network, the configuration read-only, the
+# volume of the project, no capability, a read-only root filesystem
+# (ADR-011, conditions 2 and 7).
+RUN_OPTIONS=()
+set_run_options() {
+  RUN_OPTIONS=(
+    --label "$OWNER_LABEL_KEY=$MIRROR_ROLE"
+    --network "$KIND_NETWORK"
+    --mount "type=bind,src=$CONFIG_FILE,dst=$CONFIG_IN_CONTAINER,readonly"
+    --mount "type=volume,src=$MIRROR_VOLUME,dst=$STORAGE_IN_CONTAINER"
+    --user "$MIRROR_USER" --cap-drop ALL --security-opt no-new-privileges=true --read-only
+  )
+}
+
+# launch_fingerprint IMAGE: the SHA-256 of what makes a launch what it is: the
+# image, the options of the run, and the content of the configuration, which
+# zot reads once, at its start. A mirror that carries it runs with these.
+launch_fingerprint() {
+  {
+    printf '%s\n' "$1"
+    printf '%s\n' "${RUN_OPTIONS[@]}"
+    sha256_text <"$CONFIG_FILE"
+  } | sha256_text
+}
+
+# recreate_reason IMAGE FINGERPRINT: why the mirror container that exists must
+# be replaced, in a few words, or nothing when it runs with this image and this
+# fingerprint on the network kind and can stay.
+recreate_reason() {
+  local image="$1" fingerprint="$2" state status rest label current networks
+  # shellcheck disable=SC2016 # a docker template, not a shell expansion
+  state="$(docker container inspect --format \
+    '{{.State.Status}}|{{index .Config.Labels "'"$LAUNCH_LABEL"'"}}|{{.Config.Image}}|{{range $name, $settings := .NetworkSettings.Networks}}{{$name}} {{end}}' \
+    "$MIRROR_CONTAINER" 2>/dev/null)" || return 0
+  status="${state%%|*}"
+  rest="${state#*|}"
+  label="${rest%%|*}"
+  rest="${rest#*|}"
+  current="${rest%%|*}"
+  networks="${rest#*|}"
+  if [ "$status" != running ]; then
+    printf 'it is not running (%s)' "$status"
+  elif [ "$current" != "$image" ]; then
+    printf 'its image changed'
+  elif [ -z "$label" ]; then
+    printf 'it was started without a launch fingerprint, by an earlier version'
+  elif [ "$label" != "$fingerprint" ]; then
+    printf 'its configuration changed'
+  else
+    case " $networks" in
+      *" $KIND_NETWORK "*) ;;
+      *) printf 'it is not on the network %s' "$KIND_NETWORK" ;;
+    esac
+  fi
+}
+
 up() {
-  local image="${1:-}"
+  local image="${1:-}" fingerprint reason
   check "$image"
   if ! docker network inspect --format '{{.Name}}' "$KIND_NETWORK" >/dev/null 2>&1; then
     die "the network $KIND_NETWORK does not exist: the cluster creates it, run task up. Nothing was created."
@@ -207,13 +281,25 @@ up() {
     docker volume create --label "$OWNER_LABEL_KEY=$MIRROR_ROLE" "$MIRROR_VOLUME" >/dev/null
     printf 'Mirror: volume %s created.\n' "$MIRROR_VOLUME"
   fi
-  remove_container
-  docker run --detach --name "$MIRROR_CONTAINER" --label "$OWNER_LABEL_KEY=$MIRROR_ROLE" \
-    --network "$KIND_NETWORK" \
-    --mount "type=bind,src=$CONFIG_FILE,dst=$CONFIG_IN_CONTAINER,readonly" \
-    --mount "type=volume,src=$MIRROR_VOLUME,dst=$STORAGE_IN_CONTAINER" \
-    --user "$MIRROR_USER" --cap-drop ALL --security-opt no-new-privileges=true --read-only \
-    "$image" serve "$CONFIG_IN_CONTAINER" >/dev/null
+  set_run_options
+  fingerprint="$(launch_fingerprint "$image")"
+  # check proved that a container of that name is the project's. It stays when
+  # it runs with this launch: a mirror removed in the middle of a
+  # synchronization loses what it was receiving, which a slow connection pays
+  # for with a second start from the registry (E17-2).
+  if container_owner >/dev/null; then
+    reason="$(recreate_reason "$image" "$fingerprint")"
+    if [ -z "$reason" ]; then
+      check_writable
+      printf 'Mirror: container %s kept, it runs the image and the configuration of this launch on the network %s, volume %s.\n' \
+        "$MIRROR_CONTAINER" "$KIND_NETWORK" "$MIRROR_VOLUME"
+      return 0
+    fi
+    printf 'Mirror: container %s is recreated, %s.\n' "$MIRROR_CONTAINER" "$reason"
+    remove_container
+  fi
+  docker run --detach --name "$MIRROR_CONTAINER" --label "$LAUNCH_LABEL=$fingerprint" \
+    "${RUN_OPTIONS[@]}" "$image" serve "$CONFIG_IN_CONTAINER" >/dev/null
   wait_ready
   printf 'Mirror: container %s runs on the network %s, no published port, volume %s.\n' \
     "$MIRROR_CONTAINER" "$KIND_NETWORK" "$MIRROR_VOLUME"
