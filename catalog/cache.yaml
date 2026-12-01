@@ -1,0 +1,140 @@
+# Catalog entry. Format and procedure: catalog/README.md.
+# Schema: schema/catalog-entry.schema.json. Decisions: docs/adr/ADR-015-cache.md (Valkey),
+# docs/adr/ADR-009-catalogue.md (format), docs/adr/ADR-022-catalogue-version-2.md (version 2).
+# Facts read on 2026-12-01. The 9.2.1 release is newer than the 9.2.0 that ADR-015 read on 2026-11-25.
+schema_version: 2
+id: cache
+abstract_value: redis
+summary: Cache clé-valeur de l'API, qui parle RESP et lit son mot de passe dans le Secret cache-auth.
+declared_by: spec
+targets:
+  local:
+    type: oss
+    service: Valkey, image docker.io/valkey/valkey dans un Deployment de la couche local
+    version: "9.1.4"
+    license: BSD-3-Clause
+    governance:
+      model: foundation
+      body: LF Projects
+      detail: Projet Valkey, « backed by the Linux Foundation » ; un tiers au plus du comité technique par organisation.
+    status: active
+    last_release_on: "2026-11-26"
+    verified_on: "2026-12-01"
+    standards: [resp]
+    decisions:
+      adr: [ADR-015]
+      bench: [BENCH-014]
+    sources:
+      - url: https://github.com/valkey-io/valkey
+        read_on: "2026-12-01"
+        establishes: Licence BSD-3-Clause, dépôt non archivé (API des dépôts de GitHub).
+      - url: https://api.github.com/repos/valkey-io/valkey/releases?per_page=5
+        read_on: "2026-12-01"
+        establishes: 9.2.1 publiée le 2026-11-26 (dernière release stable), 9.2.0 le 2026-11-19, 9.1.4 le 2026-11-18, hors préversions.
+      - url: https://valkey.io/
+        read_on: "2026-12-01"
+        establishes: « The project is backed by the Linux Foundation » ; « Valkey and the Valkey logo are trademarks of LF Projects, LLC. »
+      - url: https://github.com/valkey-io/valkey
+        read_on: "2026-12-01"
+        establishes: GOVERNANCE.md, comité technique (TSC) composé des mainteneurs ; aucune organisation pour plus d'un tiers des sièges.
+    notes: >-
+      La version servie reste 9.1.4 (ADR-015, décision 1). La ligne 9.2 n'est pas
+      proposée par Memorystore. Le condensat de l'image vit dans le blueprint (Renovate).
+      La dérogation ENF-03 de l'ADR-015 ne touche pas la licence.
+    pending:
+      - topic: client-acl-tls
+        owner: DEV
+        note: Client .NET sous l'ACL et sans @scripting, à valider dans le golden repo.
+        blocking: false
+        blocking_reason: Le moteur reste utilisable, la compatibilité du client se vérifie dans l'application.
+      - topic: netpol-kind
+        owner: OPS
+        note: NetworkPolicy à vérifier sous kind.
+        blocking: false
+        blocking_reason: La politique réseau est une couche du blueprint, le choix du moteur n'en dépend pas.
+      - topic: sizing-measure
+        owner: FINOPS
+        note: Demandes et limites mémoire à mesurer, avec la cause des 50,4 Mio de BENCH-014.
+        blocking: false
+        blocking_reason: Dimensionnement seulement, le service reste celui de l'ADR-015.
+  gcp:
+    - type: managed
+      service: Memorystore for Valkey
+      provider: google
+      version: "9.1"
+      governance:
+        model: single-vendor
+        body: Google
+        detail: Service managé de Google Cloud, propriétaire ; la ligne 9.1 est la valeur par défaut du service.
+      status: active
+      verified_on: "2026-12-01"
+      standards: [resp]
+      decisions:
+        adr: [ADR-015]
+        bench: [BENCH-014]
+      choose_when: Quand l'équipe ne veut pas exploiter le cache elle-même, sur GCP.
+      validation: covered
+      offered: true
+      sources:
+        - url: https://docs.cloud.google.com/memorystore/docs/valkey/supported-versions
+          read_on: "2026-12-01"
+          establishes: Versions 7.2, 8.0, 9.0 et 9.1 proposées, 9.1 par défaut, 9.2 absente de la page ; dates de mise à jour de 9.1 le 2026-07-27.
+      pending:
+        - topic: token-producer
+          owner: OPS
+          note: Producteur de cache-auth sur gcp, lié à google_memorystore_auth_token, absent des releases du provider lues le 2026-11-30.
+          blocking: true
+        - topic: auth-policy
+          owner: SECU
+          note: Mode TOKEN_AUTH à fixer par google_memorystore_acl_policy avant tout apply.
+          blocking: true
+        - topic: psc-ports
+          owner: OPS
+          note: Ports de Private Service Connect à fixer pour la connexion au mode sans cluster.
+          blocking: true
+        - topic: engine-version
+          owner: OPS
+          note: Valeur d'engine_version à confirmer, la décision 1 de l'ADR-015 fixe 9.1.
+          blocking: false
+          blocking_reason: La valeur 9.1 est déjà décidée et servie par défaut, la confirmation ne change pas l'option.
+        - topic: client-tls
+          owner: DEV
+          note: Client .NET sous TLS vers Memorystore, à valider dans le golden repo.
+          blocking: false
+          blocking_reason: La validation applicative se fait dans l'application, sans changer l'option du catalogue.
+        - topic: price
+          owner: Lucas
+          note: Prix à lire par Lucas et FINOPS avant la GATE 2 (R-05).
+          blocking: false
+          blocking_reason: Le prix ne bloque pas l'usage technique, il se lit avant le premier apply.
+    - type: oss
+      service: Chart Helm valkey (valkey-io/valkey-helm), image Valkey du chart
+      version: "1.0.0"
+      license: BSD-3-Clause
+      governance:
+        model: foundation
+        body: LF Projects
+        detail: Chart maintenu sous l'organisation du projet Valkey, dont les mainteneurs individuels sont listés dans Chart.yaml.
+      status: active
+      last_release_on: "2026-11-13"
+      verified_on: "2026-12-01"
+      standards: [resp]
+      decisions:
+        adr: [ADR-015]
+      sources:
+        - url: https://github.com/valkey-io/valkey-helm
+          read_on: "2026-12-01"
+          establishes: Licence BSD-3-Clause, dépôt non archivé ; le chart valkey est publié depuis ce dépôt.
+        - url: https://github.com/valkey-io/valkey-helm/commit/b6ba721d065aaabf15a97b97ba22e98b24e97d13
+          read_on: "2026-12-01"
+          establishes: « Release 1.0.0 GA », le 2026-11-13 ; Chart.yaml version 1.0.0, appVersion 9.1.3.
+        - url: https://github.com/valkey-io/valkey-helm/commit/b6ba721d065aaabf15a97b97ba22e98b24e97d13
+          read_on: "2026-12-01"
+          establishes: Sur la branche principale, le chart passe à la version 1.1.0 et à appVersion 9.2.1 (commit du 2026-12-01, non publié).
+      choose_when: Quand un déploiement sur GKE doit faire tourner le cache dans le cluster, sans service managé.
+      validation: not-covered
+      offered: false
+      notes: >-
+        Option auto-hébergée, non couverte par la matrice : jamais proposée (principe I).
+        L'opérateur valkey-operator (Apache-2.0, v0.10.0 le 2026-11-30) reste en v1alpha1 et n'est pas dans l'entrée.
+        La publication OCI sur ghcr.io n'est pas relue ici.
