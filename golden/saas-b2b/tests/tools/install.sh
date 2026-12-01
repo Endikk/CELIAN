@@ -6,12 +6,13 @@
 # the actions of Trivy (S26).
 #
 # Usage: tests/tools/install.sh <directory> [task|conftest|kubeconform|tofu|trivy|kustomize|betterleaks|cosign|kind|kubectl ...]
-# Without a tool name, the first six and Betterleaks are installed. A job that
-# needs fewer names them, so that it downloads and runs nothing else. kind and
-# kubectl are for the CI only (spec 001, tasks.md, gaps 26 and 40): they install
-# on request, on Linux amd64, the runner, and never by default. cosign installs
-# on request too: Betterleaks needs it, and takes a private copy when it is not
-# asked for.
+# Without a tool name, the first six are installed. A job that needs fewer
+# names them, so that it downloads and runs nothing else. kind and kubectl are
+# for the CI only (spec 001, tasks.md, gaps 26 and 40): they install on request,
+# on Linux amd64, the runner, and never by default. Betterleaks and cosign
+# install on request too, never by default (S35): only the jobs and hooks that
+# scan for secrets name them, and Betterleaks takes a private copy of cosign
+# when cosign is not asked for.
 #
 # Betterleaks (ADR-017, conditions 2, 4 and 5): the archive is checked against
 # SHA256SUMS like the others, and so is the signature of the checksum file of
@@ -94,7 +95,7 @@ dest="$1"
 shift
 tools=" $* "
 if [ "$#" -eq 0 ]; then
-  tools=" task conftest kubeconform tofu trivy kustomize betterleaks "
+  tools=" task conftest kubeconform tofu trivy kustomize "
 fi
 for name in "$@"; do
   case "$name" in
