@@ -275,6 +275,7 @@ if [ "$default_run" -eq 1 ]; then
     check_cases "$root/gcp/tests/static/s17-cases" txt
   fi
   check_cases "$root/tests/static/s17-workflow-cases" yml
+  check_cases "$root/tests/static/s17-plan-cases" yml
 fi
 
 if [ "$problems" -gt 0 ]; then
