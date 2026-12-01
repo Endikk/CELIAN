@@ -260,7 +260,7 @@ check_hook_behaviour() {
     shift 4
     : > "$log"
     rc=0
-    out="$(cd "$scratch/empty" && env "$@" PATH="$path_value" FAKE_VERSION="$version" FAKE_EXIT="$fake_exit" \
+    out="$(CDPATH='' cd -- "$scratch/empty" && env "$@" PATH="$path_value" FAKE_VERSION="$version" FAKE_EXIT="$fake_exit" \
       FAKE_LOG="$log" bash "$hook" "$config" 2>&1)" || rc=$?
     case "$expect" in
       pass)
@@ -303,7 +303,7 @@ check_hook_behaviour() {
 
   # No betterleaks on the path at all.
   rc=0
-  out="$(cd "$scratch/empty" && env PATH="/usr/bin:/bin" bash "$hook" "$config" 2>&1)" || rc=$?
+  out="$(CDPATH='' cd -- "$scratch/empty" && env PATH="/usr/bin:/bin" bash "$hook" "$config" 2>&1)" || rc=$?
   if [ "$rc" = 0 ]; then
     report "$hook" 0 "no binary: the hook passed, expected a refusal"
   fi

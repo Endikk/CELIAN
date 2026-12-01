@@ -1,0 +1,39 @@
+# Exceptions of the Betterleaks scan (ADR-017, condition 6). The default rules
+# stay on. Each exception names one file and one rule, never a folder, a value
+# or a rule alone: S35 refuses the others, S36 checks that the corpus of
+# BENCH-015 is still found with this list active. Passed by --config, by the
+# hook (tests/tools/betterleaks-hook.sh) and by the workflow secrets.yml:
+# Betterleaks does not read this file on its own.
+#
+# The values below are test fixtures, none of them opens anything. They are the
+# false positives that Betterleaks 1.10.1 reports on the history of the golden
+# repo, read on 2026-12-01 (BENCH-015, M4). A new exception needs a reviewer who
+# reads the value and says why it is fake: [SECU] in CELIAN, the author of the
+# project and one reviewer in a generated project.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fixture: password constant of a unit test of the database settings"
+targetRules = ["generic-password"]
+paths = ['''^src/Api\.Tests/DatabaseSettingsTests\.cs$''']
+
+[[allowlists]]
+description = "Fixture: password constant of a unit test of the cache settings"
+targetRules = ["generic-password"]
+paths = ['''^src/Api\.Tests/CacheSettingsTests\.cs$''']
+
+[[allowlists]]
+description = "Fixture: password constants of a unit test of the RESP client"
+targetRules = ["generic-password"]
+paths = ['''^src/Api\.Tests/RespCacheTests\.cs$''']
+
+[[allowlists]]
+description = "Fixture: names of Secret keys read as passwords by a policy of the identity layer"
+targetRules = ["generic-password"]
+paths = ['''^local/policy/identity_layer\.rego$''']
+
+[[allowlists]]
+description = "Fixture: URL of an example repository with a fake credential, input of a policy test"
+targetRules = ["generic-credential-uri"]
+paths = ['''^gcp/policy/rootsync_test\.rego$''']

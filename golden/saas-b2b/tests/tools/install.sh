@@ -1,15 +1,32 @@
 #!/usr/bin/env bash
 # Installs the tools of `task check` into a directory: Task, conftest, kubeconform,
-# Kustomize, OpenTofu and Trivy, from their GitHub releases. Each archive is checked
-# against the SHA-256 written in SHA256SUMS, next to this script, before it is
-# opened. No third-party GitHub Action is involved (spec 001, T011), and never
+# Kustomize, OpenTofu, Trivy and Betterleaks, from their GitHub releases. Each archive
+# is checked against the SHA-256 written in SHA256SUMS, next to this script, before it
+# is opened. No third-party GitHub Action is involved (spec 001, T011), and never
 # the actions of Trivy (S26).
 #
-# Usage: tests/tools/install.sh <directory> [task|conftest|kubeconform|tofu|trivy|kustomize|kind|kubectl ...]
-# Without a tool name, the first six are installed. A job that needs fewer
-# names them, so that it downloads and runs nothing else. kind and kubectl are
-# for the CI only (spec 001, tasks.md, gaps 26 and 40): they install on request,
-# on Linux amd64, the runner, and never by default.
+# Usage: tests/tools/install.sh <directory> [task|conftest|kubeconform|tofu|trivy|kustomize|betterleaks|cosign|kind|kubectl ...]
+# Without a tool name, the first six and Betterleaks are installed. A job that
+# needs fewer names them, so that it downloads and runs nothing else. kind and
+# kubectl are for the CI only (spec 001, tasks.md, gaps 26 and 40): they install
+# on request, on Linux amd64, the runner, and never by default. cosign installs
+# on request too: Betterleaks needs it, and takes a private copy when it is not
+# asked for.
+#
+# Betterleaks (ADR-017, conditions 2, 4 and 5): the archive is checked against
+# SHA256SUMS like the others, and so is the signature of the checksum file of
+# its release. checksums.txt and its bundle checksums.txt.sigstore.json are
+# verified by cosign verify-blob, which pins the signer: the release workflow of
+# Betterleaks at the tag of BETTERLEAKS_VERSION, issued by GitHub Actions. That
+# identity was read in the certificate of the bundle of 1.10.1, with openssl, on
+# 2026-12-01, and the bundle then verified by cosign 3.1.4. The line of the
+# archive in the signed file must equal the line pinned in SHA256SUMS. cosign
+# itself comes from its release, checked against SHA256SUMS; the sums come from
+# cosign_checksums.txt of the release, whose bundle cosign verified (signer
+# keyless@projectsigstore.iam.gserviceaccount.com, issuer
+# https://accounts.google.com, read in its certificate on 2026-12-01). A new
+# Betterleaks version needs the identity of its tag, which the script builds
+# from BETTERLEAKS_VERSION, and the lines of its archives in SHA256SUMS.
 # Then put <directory> on PATH. Linux and macOS, amd64 and arm64.
 #
 # kind: the version is KIND_VERSION of local/scripts/lib/preflight-checks.sh,
@@ -48,6 +65,14 @@ TOFU_VERSION="1.13.9"
 TRIVY_VERSION="0.76.2"
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
 KUBECTL_VERSION="1.36.6"
+# Branch v1 of Betterleaks, 1.10.0 at least (GHSA-93cv-92xc-php5; ADR-017,
+# conditions 2 and 9). 2.0.0 changes the command line: it comes after a new benchmark.
+# renovate: datasource=github-releases depName=betterleaks/betterleaks
+BETTERLEAKS_VERSION="1.10.1"
+# Verifies the signature of the checksums of Betterleaks. 3.1.4 was published on
+# 2026-10-20, more than the 7 days of principle VI before it was pinned.
+# renovate: datasource=github-releases depName=sigstore/cosign
+COSIGN_VERSION="3.1.4"
 # The Kustomize that stands for the one of Config Sync 1.25.2 in S09: the
 # upstream release under the build that Config Sync runs, v5.4.2-gke.11, which
 # Google publishes in a bucket and not on GitHub (research RS-14, read on
@@ -64,17 +89,17 @@ die() {
   exit 1
 }
 
-[ "$#" -ge 1 ] || die "usage: tests/tools/install.sh <directory> [task|conftest|kubeconform|tofu|trivy|kustomize|kind|kubectl ...]"
+[ "$#" -ge 1 ] || die "usage: tests/tools/install.sh <directory> [task|conftest|kubeconform|tofu|trivy|kustomize|betterleaks|cosign|kind|kubectl ...]"
 dest="$1"
 shift
 tools=" $* "
 if [ "$#" -eq 0 ]; then
-  tools=" task conftest kubeconform tofu trivy kustomize "
+  tools=" task conftest kubeconform tofu trivy kustomize betterleaks "
 fi
 for name in "$@"; do
   case "$name" in
-    task | conftest | kubeconform | tofu | trivy | kustomize | kind | kubectl) ;;
-    *) die "unknown tool $name: task, conftest, kubeconform, tofu, trivy, kustomize, kind or kubectl." ;;
+    task | conftest | kubeconform | tofu | trivy | kustomize | betterleaks | cosign | kind | kubectl) ;;
+    *) die "unknown tool $name: task, conftest, kubeconform, tofu, trivy, kustomize, betterleaks, cosign, kind or kubectl." ;;
   esac
 done
 
@@ -153,11 +178,9 @@ install_binary() {
 }
 
 # Downloads the single binary at URL $3, checks it against the sum of key $1
-# in SHA256SUMS, and installs it as $2. For kind and kubectl, which release a
-# bare executable and no archive.
-install_plain() {
-  local key="$1" binary="$2" url="$3" file expected actual
-  wanted "$binary" || return 0
+# in SHA256SUMS, and installs it at path $4 under the name $2 in the messages.
+fetch_plain() {
+  local key="$1" binary="$2" url="$3" target="$4" file expected actual
   expected="$(expected_sum "$key")" || die "no SHA-256 for $key in $sums_file."
   file="$workdir/$binary.download"
   curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
@@ -166,8 +189,42 @@ install_plain() {
   if [ "$actual" != "$expected" ]; then
     die "SHA-256 mismatch for $binary from $url: expected $expected, got $actual. Nothing installed."
   fi
-  install -m 0755 "$file" "$dest/$binary"
+  install -m 0755 "$file" "$target"
   echo "Installed $binary from $url, SHA-256 checked."
+}
+
+# Same, into the destination directory, when tool $2 is asked for. For kind,
+# kubectl and cosign, which release a bare executable and no archive.
+install_plain() {
+  local key="$1" binary="$2" url="$3"
+  wanted "$binary" || return 0
+  fetch_plain "$key" "$binary" "$url" "$dest/$binary"
+}
+
+# Downloads release asset $2 of Betterleaks and the signed checksum file next
+# to it, verifies the signature with the cosign at path $1, and checks that the
+# line of the archive in the signed file is the one pinned in SHA256SUMS, key
+# $3. TUF_ROOT keeps the trust root that cosign fetches out of the home
+# directory. Nothing is opened before this passes (ADR-017, condition 4).
+verify_betterleaks_signature() {
+  local cosign_bin="$1" file="$2" key="$3" tag base signed pinned
+  tag="v$BETTERLEAKS_VERSION"
+  base="https://github.com/betterleaks/betterleaks/releases/download/$tag"
+  curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+    --retry 3 --output "$workdir/betterleaks-checksums.txt" "$base/checksums.txt"
+  curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+    --retry 3 --output "$workdir/betterleaks-checksums.txt.sigstore.json" "$base/checksums.txt.sigstore.json"
+  TUF_ROOT="$workdir/tuf" "$cosign_bin" verify-blob "$workdir/betterleaks-checksums.txt" \
+    --bundle "$workdir/betterleaks-checksums.txt.sigstore.json" \
+    --certificate-identity "https://github.com/betterleaks/betterleaks/.github/workflows/release.yml@refs/tags/$tag" \
+    --certificate-oidc-issuer "https://token.actions.githubusercontent.com" ||
+    die "the signature of checksums.txt of Betterleaks $tag does not verify. Nothing installed."
+  signed="$(awk -v name="$file" '$2 == name { print $1; found = 1 } END { if (!found) exit 1 }' "$workdir/betterleaks-checksums.txt")" ||
+    die "$file is not in the signed checksums.txt of Betterleaks $tag."
+  pinned="$(expected_sum "$key")" || die "no SHA-256 for $key in $sums_file."
+  if [ "$signed" != "$pinned" ]; then
+    die "SHA256SUMS holds $pinned for $file, the signed checksums.txt holds $signed. Nothing installed."
+  fi
 }
 
 if wanted kind; then
@@ -212,6 +269,29 @@ install_binary \
   "aquasecurity/trivy/v$TRIVY_VERSION/trivy_${TRIVY_VERSION}_${trivy_os}-${trivy_arch}.tar.gz" \
   trivy
 
+cosign_key="sigstore/cosign/v$COSIGN_VERSION/cosign-${os}-${arch}"
+cosign_url="https://github.com/sigstore/cosign/releases/download/v$COSIGN_VERSION/cosign-${os}-${arch}"
+install_plain "$cosign_key" cosign "$cosign_url"
+
+# Betterleaks names its x86-64 archives x64.
+case "$arch" in
+  amd64) betterleaks_arch="x64" ;;
+  arm64) betterleaks_arch="arm64" ;;
+esac
+if wanted betterleaks; then
+  betterleaks_file="betterleaks_${BETTERLEAKS_VERSION}_${os}_${betterleaks_arch}.tar.gz"
+  betterleaks_key="betterleaks/betterleaks/v$BETTERLEAKS_VERSION/$betterleaks_file"
+  if wanted cosign; then
+    cosign_bin="$dest/cosign"
+  else
+    cosign_bin="$workdir/cosign"
+    fetch_plain "$cosign_key" cosign "$cosign_url" "$cosign_bin"
+  fi
+  verify_betterleaks_signature "$cosign_bin" "$betterleaks_file" "$betterleaks_key"
+  echo "Signature of checksums.txt of Betterleaks v$BETTERLEAKS_VERSION verified."
+  install_binary "$betterleaks_key" betterleaks
+fi
+
 if wanted task; then "$dest/task" --version; fi
 if wanted conftest; then "$dest/conftest" --version; fi
 if wanted kubeconform; then "$dest/kubeconform" -v; fi
@@ -220,3 +300,4 @@ if wanted trivy; then "$dest/trivy" --version; fi
 if wanted kustomize; then "$dest/kustomize" version; fi
 if wanted kind; then "$dest/kind" version; fi
 if wanted kubectl; then "$dest/kubectl" version --client; fi
+if wanted betterleaks; then "$dest/betterleaks" version; fi

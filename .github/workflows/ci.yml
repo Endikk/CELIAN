@@ -38,6 +38,16 @@ jobs:
           path: ~/.cache/pre-commit
           key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
 
+      # conftest, for S23 below, and Betterleaks, for the hook of the secret scan
+      # (ADR-017): both from the installer of the golden repo, each archive
+      # checked against golden/saas-b2b/tests/tools/SHA256SUMS, Betterleaks
+      # against the signature of its checksum file too. Before the hooks run,
+      # which find betterleaks on the PATH.
+      - name: Install conftest and Betterleaks
+        run: |
+          bash golden/saas-b2b/tests/tools/install.sh "$RUNNER_TEMP/tools" conftest betterleaks
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
       - name: Run every hook on every file
         run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --all-files --show-diff-on-failure
 
@@ -47,11 +57,6 @@ jobs:
       # job, because it is a required check. conftest comes from the installer
       # of the golden repo, each archive checked against
       # golden/saas-b2b/tests/tools/SHA256SUMS.
-      - name: Install conftest
-        run: |
-          bash golden/saas-b2b/tests/tools/install.sh "$RUNNER_TEMP/tools"
-          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
-
       - name: Check the update rules of renovate.json (S23)
         run: bash scripts/renovate/check-renovate.sh
 

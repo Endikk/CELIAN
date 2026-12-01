@@ -203,7 +203,7 @@ test_s23_the_entry_of_adr_016_catches_no_watched_image if {
 }
 
 test_s23_the_watched_entries_catch_no_image_of_adr_016 if {
-	undated_images := {"ghcr.io/gitleaks/gitleaks", "ghcr.io/project-zot/zot", "quay.io/keycloak/keycloak", "mcr.microsoft.com/dotnet/aspnet"}
+	undated_images := {"ghcr.io/betterleaks/betterleaks", "ghcr.io/project-zot/zot", "quay.io/keycloak/keycloak", "mcr.microsoft.com/dotnet/aspnet"}
 	every rule in valid_rules {
 		not catches_any(rule, undated_images)
 	}

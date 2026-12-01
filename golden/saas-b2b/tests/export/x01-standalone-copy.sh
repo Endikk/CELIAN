@@ -8,11 +8,13 @@
 # renovate.json, that its commitlint refuses a message outside Conventional
 # Commits and accepts one that follows them, that actionlint passes on its
 # workflows, that its actions are pinned by SHA (S17 on the copy), and that
-# gitleaks passes on its history. GitHub runs no workflow from a subfolder
+# Betterleaks passes on its history. GitHub runs no workflow from a subfolder
 # (research RS-17): this copy is where they get exercised.
 #
-# Needs git, pre-commit and docker, and the network: pre-commit installs the
-# hook environments, docker pulls the gitleaks image. Runs in CI, in the job
+# Needs git, pre-commit and betterleaks (tests/tools/install.sh <dir> betterleaks,
+# then <dir> on the PATH), and the network: pre-commit installs the
+# hook environments. The hook of the copy scans everything staged, so the whole
+# tree, with the exception list of the copy. Runs in CI, in the job
 # export of .github/workflows/golden-saas-b2b.yml.
 set -euo pipefail
 
@@ -27,7 +29,7 @@ step() {
   printf '\n== X01: %s\n' "$1"
 }
 
-for tool in git pre-commit docker; do
+for tool in git pre-commit betterleaks; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     fail "$tool is not installed. X01 runs in CI, job export of golden-saas-b2b.yml."
   fi
@@ -102,12 +104,11 @@ pre-commit run actionlint --files "$@" || fail "actionlint fails on the workflow
 step "every action of the copy is pinned by a full commit SHA (S17 on the copy)"
 bash tests/static/s17-workflows.sh || fail "S17 fails on the workflows of the copy."
 
-step "gitleaks passes on the history of the copy"
-image="$(sed -n -e 's/^[[:space:]]*GITLEAKS_IMAGE:[[:space:]]*//p' .github/workflows/secrets.yml | head -n 1)"
-if ! printf '%s\n' "$image" | grep -q -E -e '^[^[:space:]@]+@sha256:[0-9a-f]{64}$'; then
-  fail "GITLEAKS_IMAGE of .github/workflows/secrets.yml is not an image pinned by digest: '$image'."
-fi
-docker run --rm -v "$copy:/repo" "$image" git /repo --redact --verbose ||
-  fail "gitleaks fails on the history of the copy (principle IX)."
+step "the secret scanner of the copy is Betterleaks, pinned, offline and scoped (S35 on the copy)"
+bash tests/static/s35-secret-scanner.sh || fail "S35 fails on the copy (ADR-017)."
+
+step "Betterleaks passes on the history of the copy, with its exception list"
+betterleaks git . --config .betterleaks.toml --redact --verbose --no-banner ||
+  fail "Betterleaks fails on the history of the copy (principle IX)."
 
 printf '\nX01: the golden repo works as a project of its own.\n'

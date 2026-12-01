@@ -206,7 +206,7 @@ jobs:
           retention-days: 90
 
   # X01: the golden repo as a project of its own, copied into a new Git
-  # repository where its hooks, commitlint, actionlint and gitleaks run
+  # repository where its hooks, commitlint, actionlint and Betterleaks run
   # (research RS-17). Outside the required checks until the DSI decides.
   export:
     name: export
@@ -238,6 +238,14 @@ jobs:
         run: |
           uv tool install "pre-commit==${PRE_COMMIT_VERSION}"
           echo "$UV_TOOL_BIN_DIR" >> "$GITHUB_PATH"
+
+      # The hook of the copy and its scan of the history run Betterleaks
+      # (ADR-017), from the installer of the golden repo: archive checked
+      # against SHA256SUMS, signature of its checksum file checked by cosign.
+      - name: Install Betterleaks
+        run: |
+          bash golden/saas-b2b/tests/tools/install.sh "$RUNNER_TEMP/tools" betterleaks
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
 
       - name: Check a standalone copy of the golden repo (X01)
         run: bash golden/saas-b2b/tests/export/x01-standalone-copy.sh

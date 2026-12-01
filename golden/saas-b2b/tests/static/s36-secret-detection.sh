@@ -122,10 +122,10 @@ staged_repo() { # staged_repo DIR CONTENT
 staged_repo "$scratch/staged-secret" "GITHUB_TOKEN=$(fake_github_pat s36-staged)"
 staged_repo "$scratch/staged-clean" "LOG_LEVEL=info"
 rc=0
-(cd "$scratch/staged-secret" && bash "$hook" "$config") >/dev/null 2>&1 || rc=$?
+(CDPATH='' cd -- "$scratch/staged-secret" && bash "$hook" "$config") >/dev/null 2>&1 || rc=$?
 [ "$rc" != 0 ] || fail "the hook passed a staged GitHub token."
 rc=0
-(cd "$scratch/staged-clean" && bash "$hook" "$config") >/dev/null 2>&1 || rc=$?
+(CDPATH='' cd -- "$scratch/staged-clean" && bash "$hook" "$config") >/dev/null 2>&1 || rc=$?
 [ "$rc" = 0 ] || fail "the hook refused a clean staged change (exit $rc)."
 
 # GHSA-93cv-92xc-php5, ADR-017 condition 2. The driver appends a line to the
@@ -163,7 +163,7 @@ if ran; then
   fail "Betterleaks ran the textconv driver of the scanned repository in history mode (GHSA-93cv-92xc-php5)."
 fi
 rm -f "$marker"
-(cd "$probe" && bash "$hook" "$config") >/dev/null 2>&1 || true
+(CDPATH='' cd -- "$probe" && bash "$hook" "$config") >/dev/null 2>&1 || true
 if ran; then
   fail "the hook ran the textconv driver of the scanned repository in staged mode (GHSA-93cv-92xc-php5)."
 fi

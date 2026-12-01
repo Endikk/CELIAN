@@ -88,7 +88,7 @@ Aucun marqueur NEEDS CLARIFICATION ne reste : chaque inconnue est soit tranchée
 | VI. Récent mais éprouvé | Passe | Passe | Délai de 7 jours : `google` 8.12.0 utilisable le 2026-11-24, Flux 2.10.1 le 2026-11-27 ; Trivy 0.76.2, publiée le 2026-11-05, le passe ; les autres versions retenues le passent déjà. Les versions du front se lisent avec leur date avant usage (R-05) |
 | VII. Une commande pour démarrer | Passe | Passe | `task up` seul, prérequis listés au README (S18) ; contrats dans [contracts/task-cli.md](contracts/task-cli.md). Le scan tourne en CI et n'ajoute rien à `task up` |
 | VIII. Aucun fait de mémoire | Passe | Passe | Versions sourcées dans le contexte technique ; faits sur Trivy lus le 2026-11-23 et cités avec leur adresse (research RS-22 et RS-23) ; tout le reste est marqué à vérifier dans [research.md](research.md), y compris les syntaxes d'outils tiers, que les contrats évitent en passant par des tâches |
-| IX. Aucun secret dans le dépôt | Passe | Passe | Secrets nés par un tube (ADR-007, condition 1), aucun objet `Secret` versionné (S03), kubeconfig hors du dépôt (E19), miroir sans identifiant (S13), gitleaks en local et sur l'historique ; aucune action tierce de Trivy dans les workflows (S26), après la compromission de mars 2026 qui volait les secrets des pipelines |
+| IX. Aucun secret dans le dépôt | Passe | Passe | Secrets nés par un tube (ADR-007, condition 1), aucun objet `Secret` versionné (S03), kubeconfig hors du dépôt (E19), miroir sans identifiant (S13), Betterleaks en local et sur l'historique (ADR-017, S35, S36) ; aucune action tierce de Trivy dans les workflows (S26), après la compromission de mars 2026 qui volait les secrets des pipelines |
 | X. Aucune dépense cloud sans accord | Passe | Passe | Ni plan, ni apply, ni destroy en phase 2 ; CI sans identifiant cloud (S17) ; aucun contexte GKE sur le poste (FR-019, S19, E24) ; aucun déploiement réel sur GCP sans authentification, même après accord (research RS-25) |
 
 Verdict : aucune violation, rien à justifier dans « Complexity Tracking ».
@@ -340,7 +340,7 @@ Préfixes : S statique, sans cluster, en pre-commit ou en CI ; P contrôle préa
 | E26 | Un SBOM CycloneDX JSON par image construite, non vide, gardé en artefact de l'exécution ; échec qui nomme l'image sans SBOM |
 | E27 | Scan de l'inventaire du profil, base téléchargée dans l'exécution : échec qui nomme l'image et la vulnérabilité au seuil sans exception valide ; avec une source de base qui ne résout pas, échec qui le dit, jamais de passage au vert |
 | E28 | Premier démarrage sans registre joignable, miroir vide : `task up` échoue dans un délai borné, nomme le registre et dit que le premier démarrage demande le réseau ; registre lent ou qui limite : échec borné qui le nomme (cas limite de la spec, contrat task-cli ; écart 4 de tasks.md, T126 et T127) |
-| X01 | Copie du golden repo dans un dépôt Git neuf : ses hooks passent, son commitlint refuse un message non conforme, actionlint passe sur ses workflows, ses actions sont figées par SHA, gitleaks passe sur son historique |
+| X01 | Copie du golden repo dans un dépôt Git neuf : ses hooks passent, son commitlint refuse un message non conforme, actionlint passe sur ses workflows, ses actions sont figées par SHA, Betterleaks passe sur son historique |
 | D01 | Poste propre, personne qui ne connaît pas le dépôt : API et front qui répondent après une commande, à chaque essai |
 | D02 | Premier démarrage du profil standard : durée et volume mesurés, rapportés aux 900 s et au débit nécessaire |
 | D03 | Mémoire du profil lite face à un portable de 8 Gio |
@@ -363,7 +363,7 @@ Préfixes : S statique, sans cluster, en pre-commit ou en CI ; P contrôle préa
 | FR-010 Couches et parité | S06, S07 |
 | FR-011 Cible cloud validée sans cloud | S14, S15, S17 |
 | FR-012 Conditions des ADR-007, 008 et 010 sans cloud | S03, S04, S07, S09, S10, S15, S16, E16 |
-| FR-013 Conventions Git | X01, S17, S23 ; titre de PR et gitleaks déjà en CI de CELIAN |
+| FR-013 Conventions Git | X01, S17, S23 ; titre de PR et Betterleaks déjà en CI de CELIAN, S35 et S36 |
 | FR-014 Tests unitaires et bout en bout en CI amd64 | U01, U02, E01 |
 | FR-015 Durées affichées, volume relevé | E17, D02 |
 | FR-016 Démarrage sans registre | E10, E28 |

@@ -1,0 +1,50 @@
+# Exceptions of the Betterleaks scan of CELIAN (ADR-017, condition 6). The default
+# rules stay on. Each exception names one file and one rule, never a folder, a
+# value or a rule alone: S35 refuses the others (golden/saas-b2b/tests/static/
+# s35-secret-scanner.sh), and S36 checks that the corpus of BENCH-015 is still
+# found with this list active. Passed by --config, by the pre-commit hook
+# (golden/saas-b2b/tests/tools/betterleaks-hook.sh) and by the job
+# "secrets (full history)": Betterleaks does not read this file on its own.
+#
+# The golden repo keeps its own list, golden/saas-b2b/.betterleaks.toml, with
+# the paths of the first five entries below without their golden/saas-b2b/
+# prefix: it scans a history of its own once it is generated. Keep both in step.
+#
+# The values are test fixtures, none of them opens anything. Betterleaks 1.10.1
+# reports 16 findings on the history of CELIAN, in six files, read on
+# 2026-12-01 by [SECU] at the commit of this list: BENCH-015 counted 12 in five
+# files at its date, and later commits added the quotation of the benchmark and
+# more occurrences in the same files. A new exception needs [SECU] to read the
+# value and say why it is fake.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fixture: password constant of a unit test of the database settings"
+targetRules = ["generic-password"]
+paths = ['''^golden/saas-b2b/src/Api\.Tests/DatabaseSettingsTests\.cs$''']
+
+[[allowlists]]
+description = "Fixture: password constant of a unit test of the cache settings"
+targetRules = ["generic-password"]
+paths = ['''^golden/saas-b2b/src/Api\.Tests/CacheSettingsTests\.cs$''']
+
+[[allowlists]]
+description = "Fixture: password constants of a unit test of the RESP client"
+targetRules = ["generic-password"]
+paths = ['''^golden/saas-b2b/src/Api\.Tests/RespCacheTests\.cs$''']
+
+[[allowlists]]
+description = "Fixture: names of Secret keys read as passwords by a policy of the identity layer"
+targetRules = ["generic-password"]
+paths = ['''^golden/saas-b2b/local/policy/identity_layer\.rego$''']
+
+[[allowlists]]
+description = "Fixture: URL of an example repository with a fake credential, input of a policy test"
+targetRules = ["generic-credential-uri"]
+paths = ['''^golden/saas-b2b/gcp/policy/rootsync_test\.rego$''']
+
+[[allowlists]]
+description = "Quotation of that URL in the benchmark of the scanners, in the history only"
+targetRules = ["generic-credential-uri"]
+paths = ['''^docs/benchmarks/BENCH-015-scanners-secrets\.md$''']

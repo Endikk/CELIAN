@@ -215,7 +215,10 @@ sécurité :
   `commit-msg`, en CI sur le titre de la PR. Fusion en squash, donc le titre de
   la PR devient le commit sur `main`.
 - Après un clonage : `pre-commit install`. Les mêmes hooks tournent en CI
-  (`.github/workflows/ci.yml`), plus un scan gitleaks de tout l'historique.
+  (`.github/workflows/ci.yml`), plus un scan Betterleaks de tout l'historique
+  (ADR-017). Le hook de secrets demande le binaire :
+  `bash golden/saas-b2b/tests/tools/install.sh <dossier> betterleaks`, puis le
+  dossier dans le `PATH`.
 - Versions des hooks et des actions figées par SHA, avec le tag en commentaire.
 - release-please tient les versions et `CHANGELOG.md`. Renovate propose les
   mises à jour, une fois la version publiée depuis au moins 7 jours. Un
