@@ -95,6 +95,12 @@
       "allowedVersions": "/^v?1\\.36\\./"
     },
     {
+      "description": "ADR-017, condition 9: Betterleaks stays on the branch v1, below 2.0.0, which changes the command line and misses the Postgres URL with a password that 1.10.1 finds. The move to 2 goes by hand, after a new benchmark and a revision of the ADR. A leading v is accepted: the releases carry it.",
+      "matchDatasources": ["github-releases"],
+      "matchPackageNames": ["betterleaks/betterleaks"],
+      "allowedVersions": "/^v?1\\./"
+    },
+    {
       "description": "ADR-004, version rule, point 5, for the files of golden/: kind and its node image move in one PR. Renovate cannot refuse a PR that holds only one of them: complete it by hand before merging.",
       "matchPackageNames": ["kubernetes-sigs/kind", "/^(docker\\.io/)?kindest/node$/"],
       "groupName": "kind and its node image"

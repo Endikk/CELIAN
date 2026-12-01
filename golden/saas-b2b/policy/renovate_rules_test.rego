@@ -54,6 +54,14 @@ kubectl_rule := {
 	"allowedVersions": "/^v?1\\.36\\./",
 }
 
+# Betterleaks stays on the branch v1 (ADR-017, condition 9). config_for adds it
+# after the kubectl entry.
+betterleaks_rule := {
+	"matchDatasources": ["github-releases"],
+	"matchPackageNames": ["betterleaks/betterleaks"],
+	"allowedVersions": "/^v?1\\./",
+}
+
 celian_presets := ["config:recommended", "helpers:pinGitHubActionDigests", "customManagers:githubActionsVersions"]
 
 # The regex managers see tests/: the list of :ignoreModulesAndTests without
@@ -124,7 +132,7 @@ config_for(package_rules, managers) := {
 	"osvVulnerabilityAlerts": true,
 	"regex": regex_object,
 	"customManagers": managers,
-	"packageRules": array.concat(package_rules, [cache_rule, kubectl_rule]),
+	"packageRules": array.concat(package_rules, [cache_rule, kubectl_rule, betterleaks_rule]),
 }
 
 config_with(package_rules) := config_for(package_rules, [image_manager, golden_tools_manager, golden_local_manager])
@@ -328,7 +336,7 @@ test_s23_rejects_a_postgres_entry_narrowed_to_some_files if {
 test_s23_rejects_a_postgres_entry_narrowed_to_a_current_version if {
 	rule := with_value(postgres_rule, "matchCurrentVersion", "/^17\\./")
 	renovate := config_with([rule, node_rule, kind_group, envoy_group])
-	denied_with(checked(renovate, valid_platform), "packageRules[0] sets allowedVersions; only the postgres, node, cache and kubectl entries set it")
+	denied_with(checked(renovate, valid_platform), "packageRules[0] sets allowedVersions; only the postgres, node, cache, kubectl and Betterleaks entries set it")
 }
 
 test_s23_rejects_a_node_entry_narrowed_to_some_update_types if {
@@ -346,13 +354,13 @@ test_s23_rejects_a_postgres_entry_with_a_negated_pattern if {
 test_s23_rejects_a_later_glob_entry_that_sets_allowed_versions if {
 	rule := {"matchPackageNames": ["*"], "allowedVersions": "/.*/"}
 	renovate := config_with(array.concat(valid_rules, [rule]))
-	denied_with(checked(renovate, valid_platform), "packageRules[4] sets allowedVersions; only the postgres, node, cache and kubectl entries set it")
+	denied_with(checked(renovate, valid_platform), "packageRules[4] sets allowedVersions; only the postgres, node, cache, kubectl and Betterleaks entries set it")
 }
 
 test_s23_rejects_a_later_dep_name_entry_that_sets_allowed_versions if {
 	rule := {"matchDepNames": ["postgres"], "allowedVersions": "/^19\\./"}
 	renovate := config_with(array.concat(valid_rules, [rule]))
-	denied_with(checked(renovate, valid_platform), "packageRules[4] sets allowedVersions; only the postgres, node, cache and kubectl entries set it")
+	denied_with(checked(renovate, valid_platform), "packageRules[4] sets allowedVersions; only the postgres, node, cache, kubectl and Betterleaks entries set it")
 }
 
 test_s23_rejects_a_kind_group_narrowed_to_some_files if {
@@ -612,7 +620,7 @@ test_s23_rejects_custom_managers_that_is_not_a_list if {
 
 test_s23_names_its_requirements_in_each_message if {
 	msgs := deny with input as checked({}, valid_platform)
-	count(msgs) == 9
+	count(msgs) == 10
 	every msg in msgs {
 		startswith(msg, "S23 (FR-013")
 	}
@@ -753,4 +761,43 @@ test_s23_rejects_a_flux_group_on_any_datasource_but_docker if {
 test_s23_accepts_the_flux_group_whole if {
 	renovate := config_with(array.concat(valid_rules, [flux_group]))
 	accepted(checked(renovate, valid_platform))
+}
+
+# Betterleaks: the branch v1 (ADR-017, condition 9).
+
+without_betterleaks_rule(renovate) := object.union(renovate, {"packageRules": [rule | some rule in renovate.packageRules; rule != betterleaks_rule]})
+
+with_betterleaks(rule) := without_betterleaks_rule(object.union(valid_config, {"packageRules": array.concat(valid_config.packageRules, [rule])}))
+
+test_s23_accepts_the_betterleaks_rule_to_the_letter if {
+	accepted(checked(valid_config, valid_platform))
+}
+
+test_s23_rejects_a_config_without_the_betterleaks_rule if {
+	denied_with(checked(without_betterleaks_rule(valid_config), valid_platform), "no packageRules entry keeps Betterleaks on allowedVersions /^v?1\\.")
+}
+
+test_s23_rejects_a_betterleaks_rule_on_version_2 if {
+	rule := with_value(betterleaks_rule, "allowedVersions", "/^v?2\\./")
+	denied_with(checked(with_betterleaks(rule), valid_platform), "sets allowedVersions /^v?2\\./ for Betterleaks")
+}
+
+test_s23_rejects_a_betterleaks_rule_that_lets_every_version_through if {
+	rule := with_value(betterleaks_rule, "allowedVersions", "/.*/")
+	denied_with(checked(with_betterleaks(rule), valid_platform), "for Betterleaks; only /^v?1\\./ is allowed")
+}
+
+test_s23_rejects_a_betterleaks_rule_for_another_datasource if {
+	rule := with_value(betterleaks_rule, "matchDatasources", ["docker"])
+	denied_with(checked(with_betterleaks(rule), valid_platform), "no packageRules entry keeps Betterleaks")
+}
+
+test_s23_rejects_a_betterleaks_rule_with_another_criterion if {
+	rule := with_value(betterleaks_rule, "matchUpdateTypes", ["major"])
+	denied_with(checked(with_betterleaks(rule), valid_platform), "no packageRules entry keeps Betterleaks")
+}
+
+test_s23_rejects_a_betterleaks_rule_that_misses_the_name if {
+	rule := with_value(betterleaks_rule, "matchPackageNames", ["betterleaks/betterleaks-action"])
+	denied_with(checked(with_betterleaks(rule), valid_platform), "no packageRules entry keeps Betterleaks")
 }
