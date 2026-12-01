@@ -34,11 +34,13 @@ public static class HealthEndpoints
     {
         // Liveness: the process answers; neither the database nor the cache is touched.
         app.MapGet("/api/healthz", () => TypedResults.Ok(new HealthResponse(Ok)))
+            .AllowAnonymous()
             .WithTags(Tag);
 
         app.MapGet("/api/readyz", ReadyAsync)
             .Produces<ReadinessResponse>(StatusCodes.Status200OK)
             .Produces<ReadinessResponse>(StatusCodes.Status503ServiceUnavailable)
+            .AllowAnonymous()
             .WithTags(Tag);
         return app;
     }

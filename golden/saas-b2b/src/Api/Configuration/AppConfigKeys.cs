@@ -25,4 +25,22 @@ public static class AppConfigKeys
 
     /// <summary>Path of the PEM bundle of the CA of the cache, mounted by the target layer; read under VerifyCA and VerifyFull only.</summary>
     public const string CacheTlsCaFile = "CACHE_TLS_CA_FILE";
+
+    /// <summary>Enforce checks every token; Disabled checks none and is for the lite profile of the local layer only (ADR-019). Absent or unknown stops the API.</summary>
+    public const string AuthMode = "AUTH_MODE";
+
+    /// <summary>The iss claim that a token must carry, a value of the target (ADR-013).</summary>
+    public const string AuthIssuer = "AUTH_ISSUER";
+
+    /// <summary>A value that the aud claim of a token must hold (ADR-013).</summary>
+    public const string AuthAudience = "AUTH_AUDIENCE";
+
+    /// <summary>Where the API reads the public keys of the issuer.</summary>
+    public const string AuthKeysUri = "AUTH_KEYS_URI";
+
+    /// <summary>jwks (a JSON key set) or x509 (a JSON object of kid to PEM certificate).</summary>
+    public const string AuthKeysFormat = "AUTH_KEYS_FORMAT";
+
+    /// <summary>true admits an http:// address of keys. Only the local layer sets it, because Keycloak speaks HTTP inside the cluster.</summary>
+    public const string AuthKeysAllowHttp = "AUTH_KEYS_ALLOW_HTTP";
 }
