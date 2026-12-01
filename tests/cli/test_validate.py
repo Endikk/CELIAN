@@ -176,7 +176,7 @@ def test_a_target_outside_the_matrix_says_why(capsys: pytest.CaptureFixture[str]
 
     [(where, rule, why)] = _errors(err)
     assert (where, rule) == ("/targets/1", "enum")
-    assert "hors matrice du MVP" in why
+    assert "outside the MVP matrix" in why
     assert "'aws'" in why
 
 
@@ -535,3 +535,13 @@ def test_the_resolution_examples_exist_and_are_marked_as_such() -> None:
         text = path.read_text(encoding="utf-8")
         assert "# stage: resolution" in text, name
         assert [found for _, found in _expected(path)] == [rule], name
+
+
+def test_no_message_of_the_cli_is_in_french() -> None:
+    """E1-10: the messages are in English, like the code and the contract."""
+    sources = sorted((REPO / "cli" / "src" / "celian").glob("*.py"))
+    french = re.compile(r"hors matrice|pas encore|livrée|seules les cibles|sont couvertes")
+
+    offenders = [path.name for path in sources if french.search(path.read_text(encoding="utf-8"))]
+
+    assert offenders == []

@@ -111,7 +111,7 @@ def test_commands_say_not_delivered_and_exit_2(
     from celian import cli
 
     assert cli.main([command]) == 2
-    assert "pas encore livrée" in capsys.readouterr().err
+    assert "not delivered yet" in capsys.readouterr().err
 
 
 def test_lock_pins_every_package_with_hashes() -> None:
