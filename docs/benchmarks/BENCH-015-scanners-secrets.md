@@ -219,6 +219,37 @@ demande l'historique : Trivy ne le remplace pas.
 gitleaks 8,2 Mo, Betterleaks 1.10.1 10,3 Mo, TruffleHog 36,7 Mo, Kingfisher
 24,5 Mo. Binaire décompressé darwin_arm64 : 21,3 ; 24,0 ; 177,8 ; 39,8 Mo.
 
+### 4.5 Garde `textconv`, ajoutée le 2026-12-01
+
+[BENCH] Ajoutée après la décision du DSI, à la demande de l'ADR-017 (condition 2).
+Le dépôt scanné déclare dans sa configuration Git un pilote `textconv` pour les
+fichiers `*.txt`, qui écrit une ligne dans un fichier témoin. Chaque outil scanne
+ce dépôt en mode historique (deux commits) et en mode indexé (une modification
+indexée). Un contrôle par `git log -p` et `git diff --cached` prouve que le
+pilote tourne quand Git produit un diff. Machine de la section 4.2, sur secteur
+cette fois, git 2.54.0 :
+
+| Outil | Historique | Indexé |
+| --- | --- | --- |
+| Git, contrôle | pilote exécuté | pilote exécuté |
+| gitleaks 8.30.1 | pilote exécuté | pilote exécuté |
+| Betterleaks 1.10.1 | non exécuté | non exécuté |
+| Betterleaks 2.0.0-rc.16 | non exécuté | non exécuté |
+| TruffleHog 3.100.1 | non exécuté | pilote exécuté |
+| Kingfisher 2.20.0 | non exécuté | non exécuté |
+
+[BENCH] gitleaks et TruffleHog exécutent donc la commande d'un dépôt scanné, ce
+que l'avis GHSA-93cv-92xc-php5 reprochait à Betterleaks avant la 1.10.0. Le
+corrigé de Betterleaks tient sur les deux modes. gitleaks sert de témoin
+positif au niveau de l'outil. Pour rejouer la garde seule :
+`STEPS=textconv tests/bench/bench-015-secret-scanners.sh /chemin/vers/un/dossier/vide`.
+Le script sort en 5 si un outil exécute le pilote, et en 6 si le contrôle de Git
+ne l'exécute pas (alors l'essai ne prouve rien). Son SHA-256 devient
+`9be03dce9f1ed4304aac540d7aa24760a0c3f1bfeb57ba4348782ac2fad63df8`. Il passe
+shellcheck 0.11.0 et `bash -n`. Une version de Betterleaks antérieure à 1.10.0
+n'a pas été lancée : le test n'a donc pas été vu en échec sur l'outil de
+l'avis, seulement sur gitleaks et sur TruffleHog.
+
 ## 5. Notation par critère
 
 Notes de 0 à 5, points = note × poids / 5 (règles de `TEMPLATE.md`). gitleaks
@@ -351,11 +382,15 @@ faux positif sur le corpus et sur CELIAN, et reste le plus silencieux. Aucun
 candidat ne l'écrase en détection ou en empreinte ; l'écart tient à sa
 maintenance et à sa gouvernance (un seul auteur, plus de développement).
 
-unique, sans fondation. Aucun des quatre scanners étudiés ni des six candidats lus en
+[BENCH] Principe V. Les trois options retenues sont à éditeur unique, sans
+fondation. Aucun des quatre scanners étudiés ni des six candidats lus en
 section 2 n'est porté par une fondation (CNCF, Linux Foundation, Apache) d'après
 leurs dépôts, mais je n'ai pas cherché dans les listes des fondations : à confirmer
-contrepoids : le scanner s'exécute en local et en CI, sans donnée client, et se
-remplace en changeant une ligne du hook et une du workflow.
+par [SECU]. Le choix demande donc une dérogation au principe V, écrite dans l'ADR.
+Son contrepoids : le scanner s'exécute en local et en CI, sans donnée client, et se
+remplace en changeant une ligne du hook et une du workflow. (Ce paragraphe avait
+perdu ses premières et dernières lignes à la fusion de la PR #102. Il est rétabli
+le 2026-12-01 d'après les lignes qui restaient, sans fait nouveau.)
 
 [BENCH] Réserves. Betterleaks 2 passe en version stable bientôt (16 candidates
 en deux mois) : sa v1.10.1 portera alors un changement de ligne de commande, à
@@ -390,7 +425,7 @@ les fichiers de tests, à mettre en exceptions.
 | Détection hors ligne uniquement | TruffleHog et Kingfisher perdent leur fonction de vérification, qui réduit les faux positifs | Un essai en ligne, avec de vrais secrets de test, accepté par Lucas |
 | Signatures cosign et sigstore non vérifiées | La note de sécurité de TruffleHog et de Betterleaks est prudente | Installer cosign dans le dossier de travail et relancer |
 | Notes de gouvernance et de maturité tirées de profils GitHub publics et de dates de dépôt | Une note d'un cran change le classement (section 7) | Une lecture par [SECU] |
-| Test `textconv` de gitleaks, TruffleHog et Kingfisher non fait | La note de sécurité de gitleaks et de ces outils ignore la faille de l'avis de Betterleaks | Ajouter l'essai au script |
+| Test `textconv` de gitleaks, TruffleHog et Kingfisher non fait dans la première série | La note de sécurité de gitleaks et de ces outils ignore la faille de l'avis de Betterleaks | Fait le 2026-12-01 : section 4.5 |
 
 ## 9. Sources
 

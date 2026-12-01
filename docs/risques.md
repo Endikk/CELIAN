@@ -1145,6 +1145,17 @@ TruffleHog, Kingfisher au moins), ouvert après le golden repo et avant la
 mise en template de la phase 3 (décision de Lucas du 25/11/2026), et au plus
 tard avant le 21/03/2027.
 
+Mise à jour du 01/12/2026. BENCH-015 est rendu et l'ADR-017 tranche : Betterleaks
+1.10.1 (branche v1) remplace gitleaks, Kingfisher 2.20.0 en repli, TruffleHog
+écartée, sous une dérogation datée aux principes V et VI. Le risque reste
+ouvert, parce que gitleaks tient encore le hook et la CI de CELIAN et du golden
+repo : il se ferme à la fusion de la PR de remplacement (condition 7). Deux
+risques voisins s'y ajoutent : une régression de détection à la migration vers
+Betterleaks 2, qui manque l'URL Postgres avec mot de passe en 2.0.0-rc.16
+(condition 9), et un faux secret ou un secret réel envoyé à un fournisseur si une
+option de validation en ligne revenait dans une commande (condition 3, gardée
+par un test). Relecture des avis de Betterleaks et de Kingfisher au 01/03/2027.
+
 ### R-41. Jeton de Memorystore sans ressource publiée dans le provider
 
 Ouvert le 25/11/2026 avec l'ADR-015. Sur `gcp`, le cache est Memorystore for

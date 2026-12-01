@@ -23,7 +23,12 @@
 #   5. runs the pre-commit command of each tool on one staged file with a
 #      fake secret and on one clean staged file: exit code and latency (M5);
 #   6. optional: if `trivy` is on the PATH, checks whether it finds a secret
-#      present only in the history (M6).
+#      present only in the history (M6);
+#   7. textconv guard (GHSA-93cv-92xc-php5, ADR-017 condition 2): every tool
+#      scans a repository whose git config declares a textconv driver, in
+#      history mode and in staged mode. The driver writes a marker file. A tool
+#      that makes it run fails the step (exit 5). A control run of plain git
+#      proves that the driver does run when a diff is asked for (exit 6 if not).
 # Every fake value is built here from fragments, at run time, so that no file
 # of the repository contains a complete token (the gitleaks scan of CELIAN
 # would flag it). The synthetic values follow the documented format of their
@@ -40,9 +45,10 @@
 #     RUNS=5      timed runs per tool (one warm-up round comes first)
 #     REPO=PATH   repository to copy for M2 to M4 (default: this repository)
 #     TOOLS="gitleaks betterleaks1 betterleaks2 trufflehog kingfisher"
+#     STEPS="detect time staged trivy textconv"   (the ones to run)
 #   Results (TSV) in WORK_DIR/out: versions.tsv, verify.tsv, detect.tsv,
 #   detect-summary.tsv, runs.tsv, summary.tsv, celian-findings-<tool>.tsv,
-#   staged.tsv, trivy.tsv; reports and logs in WORK_DIR/out/raw.
+#   staged.tsv, trivy.tsv, textconv.tsv; reports and logs in WORK_DIR/out/raw.
 # Needs: bash >= 3.2, gh (logged in), git, jq, awk, shasum or sha256sum,
 #   openssl, base64, tar. gdate for the clock on macOS (GNU `date +%s%N` on
 #   Linux). `/usr/bin/time` for peak memory (-l on macOS, -v on Linux).
@@ -56,6 +62,7 @@ set -euo pipefail
 
 RUNS="${RUNS:-5}"
 TOOLS="${TOOLS:-gitleaks betterleaks1 betterleaks2 trufflehog kingfisher}"
+STEPS="${STEPS:-detect time staged trivy textconv}"
 REPO="${REPO:-$(git rev-parse --show-toplevel)}"
 LEAK_RC=77
 
@@ -393,6 +400,7 @@ build_corpus() {
 # ------------------------------------------------------------------- scanning
 
 # scan_history TOOL REPO REPORT: findings leave a report; exit code returned.
+# shellcheck disable=SC2329  # reached through rc_of and textconv_probe
 scan_history() {
   local tool="$1" repo="$2" report="$3" bin
   bin="$(tool_binary "$tool")"
@@ -548,6 +556,7 @@ time_step() {
 # ------------------------------------------------------------------- pre-commit
 
 # staged_cmd TOOL VARIANT: runs inside the repository, staged changes only.
+# shellcheck disable=SC2329  # reached through rc_of and textconv_probe
 staged_cmd() {
   local tool="$1" variant="$2" bin
   bin="$(tool_binary "$tool")"
@@ -640,17 +649,86 @@ trivy_step() {
   } > "$OUT/trivy.tsv"
 }
 
+# ------------------------------------------------------------------- textconv
+
+# textconv_repo DIR MARKER: a repository whose config declares a textconv
+# driver for *.txt. The driver appends a line to MARKER. Two commits, then one
+# staged change, so that history mode and staged mode both produce a diff.
+textconv_repo() {
+  local repo="$1" marker="$2"
+  mkdir -p "$repo"
+  git -C "$repo" init -q
+  git -C "$repo" config user.email "bench@example.invalid"
+  git -C "$repo" config user.name "bench"
+  git -C "$repo" config commit.gpgsign false
+  git -C "$repo" config diff.probe.textconv "sh -c 'echo ran >> $marker; cat \"\$1\"' sh"
+  put "$repo/.gitattributes" "*.txt diff=probe"
+  put "$repo/note.txt" "first line"
+  git -C "$repo" add .gitattributes note.txt
+  git -C "$repo" commit -q -m "init"
+  put "$repo/note.txt" "first line" "second line"
+  git -C "$repo" add note.txt
+  git -C "$repo" commit -q -m "second"
+  put "$repo/note.txt" "first line" "second line" "third line"
+  git -C "$repo" add note.txt
+}
+
+# textconv_probe LABEL MODE MARKER REPO CMD...: runs CMD in REPO, appends
+# "label, mode, exit code, executed or not" to textconv.tsv.
+textconv_probe() {
+  local label="$1" mode="$2" marker="$3" repo="$4" rc ran=not-executed
+  shift 4
+  rm -f "$marker"
+  rc="$(cd "$repo" && rc_of "$RAW/textconv-$label-$mode.err" "$@")"
+  if [ -s "$marker" ]; then ran=executed; fi
+  printf '%s\t%s\t%s\t%s\n' "$label" "$mode" "$rc" "$ran" >> "$OUT/textconv.tsv"
+}
+
+textconv_step() {
+  local repo="$WORK/textconv" marker="$WORK/textconv.marker" tool variant
+  textconv_repo "$repo" "$marker"
+  printf 'tool\tmode\texit\ttextconv\n' > "$OUT/textconv.tsv"
+  textconv_probe git-control history "$marker" "$repo" git log -p --all
+  textconv_probe git-control staged "$marker" "$repo" git diff --cached
+  for tool in $TOOLS; do
+    variant=default
+    if [ "$tool" = trufflehog ]; then variant=offline; fi
+    textconv_probe "$tool" history "$marker" "$repo" \
+      scan_history "$tool" "$repo" "$RAW/textconv-$tool.json"
+    textconv_probe "$tool" staged "$marker" "$repo" staged_cmd "$tool" "$variant"
+  done
+  if [ "$(awk -F'\t' '$1=="git-control" && $4=="executed"' "$OUT/textconv.tsv" | wc -l | tr -d ' ')" != 2 ]; then
+    echo "textconv control: plain git did not run the driver, the step proves nothing" >&2
+    return 6
+  fi
+  if awk -F'\t' '$1!="git-control" && $4=="executed" {f=1} END {exit !f}' "$OUT/textconv.tsv"; then
+    echo "textconv guard: a tool ran the driver of the scanned repository" >&2
+    return 5
+  fi
+}
+
 # ------------------------------------------------------------------------ main
+
+has_step() {
+  case " $STEPS " in
+    *" $1 "*) return 0 ;;
+  esac
+  return 1
+}
 
 : > "$OUT/verify.tsv"
 for t in $TOOLS; do fetch_tool "$t"; done
 record_versions
 build_corpus
-detect_step
-time_step
-staged_step
-trivy_step
+if has_step detect; then detect_step; fi
+if has_step time; then time_step; fi
+if has_step staged; then staged_step; fi
+if has_step trivy; then trivy_step; fi
+status=0
+if has_step textconv; then textconv_step || status=$?; fi
 
 echo "done: $OUT"
-echo "--- detect-summary.tsv"; cat "$OUT/detect-summary.tsv"
-echo "--- summary.tsv"; cat "$OUT/summary.tsv"
+for f in detect-summary summary textconv; do
+  if [ -f "$OUT/$f.tsv" ]; then echo "--- $f.tsv"; cat "$OUT/$f.tsv"; fi
+done
+exit "$status"
