@@ -51,8 +51,10 @@ scan_policy:
       # They are the one reported group whose rights reach the whole cluster:
       # kustomize-controller and helm-controller are bound to cluster-admin by
       # their manifest, and every controller reads the Secrets (ADR-010, condition 3).
-      # [SECU] reads their findings at the monthly review of the advisories, and
-      # decides whether they block (decision of [OPS], step 12, to be confirmed).
+      # [SECU] reads their findings at the monthly review of the advisories.
+      # Decision of [SECU], step 12 review (E12-13): reported while the binding
+      # stays suspended and has no source; they move to blocking in the PR that
+      # sets suspend to false or adds a source.
       - ghcr.io/fluxcd/source-controller
       - ghcr.io/fluxcd/kustomize-controller
       - ghcr.io/fluxcd/helm-controller
