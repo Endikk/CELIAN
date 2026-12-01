@@ -125,7 +125,7 @@ cat <&3'
 # shellcheck disable=SC2016 # expanded by bash in the pod
 script="FETCH='$fetch'; timeout 30 bash -c \"\$FETCH\" ${keys_host%%:*} ${keys_host##*:} $keys_path; echo \"exit \$?\"; timeout 30 bash -c \"\$FETCH\" ${keys_host%%:*} ${keys_host##*:} /realms/app/.well-known/openid-configuration; echo \"exit \$?\""
 E2E_CLIENT_LABELS="app.kubernetes.io/name=api"
-client_pod "$E2E_APP_NAMESPACE" e32-internal "$script"
+client_pod "$E2E_APP_NAMESPACE" e33-internal "$script"
 if [ "$STATUS" -ne 0 ]; then
   fail "the client pod of AU41 did not run to its end"
   show_output

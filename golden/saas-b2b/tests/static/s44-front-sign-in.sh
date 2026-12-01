@@ -15,7 +15,7 @@
 #   wildcard and no other host, because a token in the memory of the page is
 #   read by any script that runs in it.
 # Runs on the front of the golden repo, then on copies that break each rule,
-# which it must refuse. Usage: s42-front-sign-in.sh [front folder].
+# which it must refuse. Usage: s44-front-sign-in.sh [front folder].
 set -euo pipefail
 
 here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"

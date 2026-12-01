@@ -43,7 +43,7 @@ root="$(CDPATH='' cd -- "$here/../../.." && pwd)"
 # The tests alone took 369, 255, 195 and 156 s in the run 46526621629 of
 # CELIAN (2026-11-30), one cluster for all; a part adds its first task up.
 part_a="e24-decoy-kubeconfig.sh e19-kubeconfig.sh e01-up-from-scratch.sh e03-loopback.sh e05-secrets-kept.sh e12-postgres.sh e13-cache-auth.sh e29-identity.sh"
-part_b="e02-note-cache.sh e09-warm-no-pull.sh e17-durations.sh e18-warm-under-90s.sh e11-running-images.sh e14-profile-components.sh e15-flux-rights.sh e31-mail.sh e32-api-token.sh e06-secrets-not-in-repo.sh e07-reload.sh"
+part_b="e02-note-cache.sh e09-warm-no-pull.sh e17-durations.sh e18-warm-under-90s.sh e11-running-images.sh e14-profile-components.sh e15-flux-rights.sh e31-mail.sh e33-api-token.sh e06-secrets-not-in-repo.sh e07-reload.sh"
 part_c="e21-volume-without-secrets.sh e30-lite-to-standard.sh e04-secrets-fresh.sh"
 part_d="e22-foreign-container.sh e08-down.sh"
 
