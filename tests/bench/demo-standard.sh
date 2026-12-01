@@ -17,7 +17,8 @@
 # and after.images (engine images, id, name, bytes), pinned.tsv (the node and
 # mirror images, by digest: bytes or absent, before and after), steps.log (the output of
 # task up), memory.tsv (one line per sample: epoch, container, MiB), net.tsv
-# (host interface counters before and after), net-samples.tsv (the same counter
+# (host interface counters before and after), netio.tsv (bytes received by the node
+# and the mirror container), net-samples.tsv (the host counter
 # every 5 s), summary.tsv (the figures).
 #
 # What it does not do: it does not clean the machine, and it does not stop
@@ -194,12 +195,25 @@ fi
 end="$(epoch)"
 printf 'task_up_end\t%s\ntask_up_exit\t%s\n' "$end" "$status" >>"$out/meta.tsv"
 
+# Bytes received by the node and by the mirror container (docker stats, NET
+# I/O): the mirror counts what it pulled from the registries, the node what it
+# pulled from the mirror. Unlike the host interface, no other program of the
+# host is in it. The mirror container is new at every task up, so its counter
+# starts at zero. Written to netio.tsv: label, container, "<in> / <out>".
+record_netio() {
+  docker stats --no-stream --format '{{.Name}}	{{.NetIO}}' 2>/dev/null |
+    awk -F '\t' -v label="$1" -v node="$NODE_CONTAINER" -v mirror="$MIRROR_CONTAINER" \
+      '$1 == node || $1 == mirror { print label "\t" $1 "\t" $2 }' >>"$out/netio.tsv"
+}
+
 printf 'after_up\t%s\t%s\n' "$(epoch)" "$(received_bytes)" >>"$out/net.tsv"
+record_netio after_up
 
 if [ "$status" -eq 0 ]; then
   sleep "$REST_SECONDS"
 fi
 printf 'after_rest\t%s\t%s\n' "$(epoch)" "$(received_bytes)" >>"$out/net.tsv"
+record_netio after_rest
 
 cleanup
 trap - EXIT
