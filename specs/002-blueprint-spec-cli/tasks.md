@@ -1,0 +1,433 @@
+---
+description: "Tâches de la fonctionnalité 002 : blueprint SaaS B2B, spec projet v1 et CLI"
+---
+
+# Tasks: blueprint SaaS B2B, spec projet v1 et CLI
+
+**Input** : documents de conception de `specs/002-blueprint-spec-cli/` : [plan.md](plan.md), [spec.md](spec.md), [research.md](research.md), [data-model.md](data-model.md), [contracts/](contracts/) et [quickstart.md](quickstart.md). Écrit par [DEV] le 2026-12-01 avec `/speckit-tasks`.
+
+**Prerequisites** : plan.md et spec.md présents ; constitution 2.0.0 ; GATE 2 passée le 2026-12-01.
+
+**Tests** : demandés. Le principe I exige un test automatique pour tout ce qui sort. Dans chaque étape, les tâches de test précèdent le code qu'elles vérifient. Le rouge se prouve en local, dans un commit séparé du code ; on ne pousse pas le rouge seul (rythme de livraison du 2026-12-01).
+
+**Organisation** : les tâches suivent les étapes livrables du plan, une étape par PR (deux au plus), dans l'ordre de construction de la colonne « Dépend de ». Chaque étape est rangée dans la phase du récit qu'elle rend testable. Les agents codent en local en parallèle ; le DSI pousse et ouvre les PR en fin de lot.
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]** : peut avancer en même temps que les autres tâches [P] de la même étape ; fichiers distincts.
+- **[Story]** : US1 à US7, les récits de la spec. Les tâches de Setup et de Polish n'en portent pas.
+- `Trace :` en fin de tâche : les exigences (FR-xxx, SC-xxx), puis l'ADR ou le risque que la tâche tient.
+- `Porteur :` le rôle qui mène la tâche quand ce n'est pas [DEV].
+- `Bloquée jusqu'à ... :` en tête d'une tâche qui attend un fait ou une décision.
+
+## Path Conventions
+
+- Chemins depuis la racine de CELIAN.
+- CLI : `cli/pyproject.toml`, `cli/src/celian/` ; tests de la CLI : `tests/cli/`.
+- Schéma et exemples de la spec : `schema/spec.schema.json`, `schema/examples/valid/`, `schema/examples/invalid/` ; tests : `tests/spec/`.
+- Catalogue : `catalog/`, `schema/catalog-entry.schema.json`, `scripts/catalog/`, `tests/catalog/`.
+- Blueprint : `copier.yml` à la racine ; `blueprints/saas-b2b/` ; inventaire : `blueprints/saas-b2b-inventory.yaml` ; tests : `tests/blueprint/` ; génération croisée : `tests/matrix/`.
+- Golden repo : `golden/saas-b2b/`, devenu le rendu du blueprint à l'étape 12.
+- Chaque vérification datée écrit la source (URL), la date de lecture et la conclusion dans le point RS-xx de [research.md](research.md), et ne touche à aucune autre section.
+
+## Règles qui valent pour toutes les tâches
+
+- Aucune tâche ne lance `tofu`, `gcloud`, ni une commande qui crée une ressource cloud (principe X). Aucun cloud, aucun compte, aucun secret n'entrent dans la phase (principe IX).
+- Aucun interpréteur lancé à la main (`python`, `node`, `perl`), ni `curl` ni `wget` : les tests passent par `pre-commit` et par la CI. Aucun `docker run` ni `docker exec` hors du code que la CI du golden repo lance déjà.
+- Aucune version ni syntaxe d'outil tiers n'entre dans un fichier sans la tâche de vérification qui la précède (principe VIII).
+- Le blueprint ne contient jamais `_tasks`, `_migrations` ni `_jinja_extensions`, et la CLI n'accorde jamais la confiance à Copier (ADR-002).
+- Titre de PR : celui de l'étape ; les titres sont proposés, le DSI les relit.
+- Chaque étape note ses écarts dans sa section de ce fichier, sous un identifiant `E<étape>-<n>`.
+
+---
+
+## Phase 1: Setup (Shared Infrastructure)
+
+**Purpose** : le paquet de la CLI, ses vérifications et son job de CI. Prérequis de toutes les étapes qui écrivent du Python.
+
+### Étape 1 : socle de la CLI
+
+- PR : `chore(cli): scaffold the celian package and its checks`
+- Dépend de : plan validé
+- État : prête
+- Contrôles mis au vert : `cli-tests` (hook et job), paquetage
+
+- [ ] T001 [P] Vérifier et dater la version minimale de Python : fins de support de 3.12 et 3.13 (source officielle de Python), Python présent sur les runners GitHub (ADR-003 cite 3.11 à 3.15.2 pour l'image Ubuntu 24.04, à relire), Python fourni par macOS et par les distributions visées (Q5) ; décider 3.12 ou plus ; consigner au point RS-09 de `specs/002-blueprint-spec-cli/research.md`. Trace : FR-017, H11 ; ADR-003, condition 2.
+- [ ] T002 [P] Vérifier et dater les dépendances directes de la CLI : Copier (9.19.1, plafond `<10`), Jinja2 (3.1.6 au moins), PyYAML (version publiée sur PyPI, âge d'au moins 7 jours, principe VI), python-jsonschema (4.26.0), pytest ; licence et date de chaque release ; consigner au point RS-09. Trace : FR-010, FR-017 ; ADR-002, conditions 1 et 2 ; ADR-001.
+- [ ] T003 [P] Vérifier l'outil du verrou à empreintes et la commande d'installation qui les exige, sur la documentation officielle de l'outil ; décision de [DEV], relue par [SECU] ; consigner au point RS-09. Porteur : [DEV], [SECU]. Trace : FR-017 ; ADR-002, condition 2 ; R-24.
+- [ ] T004 Écrire en rouge `tests/cli/test_packaging.py` : le paquet déclare Python 3.12 au moins (valeur de T001), pas d'import ni d'appel d'uv dans `cli/src/`, Copier plafonné `<10`, une seule sortie `celian` avec deux commandes (`validate`, `generate`) et aucune autre, les versions du hook `cli-tests` et celles du verrou concordent. Dépend de T001, T002, T003. Trace : FR-017 ; ADR-003, condition 1.
+- [ ] T005 Créer `cli/pyproject.toml`, `cli/src/celian/__init__.py`, `cli/src/celian/__main__.py`, `cli/src/celian/cli.py` (deux sous-commandes qui répondent « pas encore livrée » et sortent en code 2) le verrou `cli/requirements.lock` et `tests/conftest.py` ; T004 au vert. Dépend de T004. Trace : FR-017.
+- [ ] T006 Ajouter à `.pre-commit-config.yaml` le hook `cli-tests` sur le modèle de `catalog-check-tests` : `repo: local`, `language: python`, `pytest -p no:cacheprovider -q tests/cli tests/spec`, dépendances aux versions exactes, y compris les transitives, le chemin de `cli/src` posé par `tests/conftest.py` (pytest lancé depuis la racine ne lit pas `cli/pyproject.toml`) pour que les tests importent `celian` sans installation. Dépend de T005. Trace : FR-017 ; principe I. Ajouter aussi le hook `blueprint-tests` (`tests/blueprint`, `tests/matrix`, dépendances de Copier et de Jinja2 aux versions exactes, `files` limité à `copier.yml`, `blueprints/`, `golden/`, `cli/`, `schema/`, `catalog/` et `tests/`) : les essais de l'étape 2 et les tests des étapes 6 à 13 le lancent.
+- [ ] T007 Ajouter à `.github/workflows/ci.yml` le job `cli` : actions figées par SHA reprises du job `pre-commit`, installation par `--require-hashes` du verrou, `pytest tests/cli tests/spec tests/blueprint tests/matrix`. Dépend de T006. Porteur : [OPS]. Trace : FR-017 ; SC-010.
+- [ ] T008 [P] Régler `renovate.json` pour `cli/` : délai de 7 jours, plafond `<10` sur Copier, version minimale de Jinja2 qui ne descend jamais, regroupement des dépendances transitives ; vérifier la syntaxe sur la documentation de Renovate, datée ; le paquet `renovate_rules` de S23 du golden repo n'est pas touché. Porteur : [OPS]. Trace : FR-017 ; principe VI ; ADR-002, condition 2.
+
+**Checkpoint** : `pre-commit run cli-tests --all-files` passe ; le job `cli` passe ; le paquet s'installe avec le verrou. Les étapes 2, 3, 5 et 6 peuvent démarrer en parallèle.
+
+---
+
+## Phase 2: Foundational (Blocking Prerequisites)
+
+**Purpose** : les essais de Copier, qui tranchent la disposition du blueprint. Ils bloquent les étapes 7 à 10 et la publication du blueprint.
+
+### Étape 2 : essais de Copier et ADR de la disposition
+
+- PR : `docs(adr): decide the blueprint layout, publication and templates`
+- Dépend de : 1 pour la tâche T009 et suivantes (fixture lancée par `cli-tests`)
+- État : prête après 1
+- Contrôles mis au vert : essais de disposition, ADR-019
+
+- [ ] T009 [P] Écrire en rouge `tests/blueprint/trial/test_layout.py` et sa fixture `tests/blueprint/trial/fixture/` (un mini-blueprint de dix fichiers, dans un dépôt Git créé par le test) : un `copier.yml` à la racine avec `_subdirectory` rend le sous-dossier sans exposer le reste du dépôt ; un dossier dont le nom est une condition (`{% if 'local' in targets %}local{% endif %}`) existe quand la condition est vraie et disparaît quand elle est fausse, sur macOS et sur Linux ; un fichier sans suffixe `.jinja` qui contient `${{ }}` et `{{.VAR}}` est copié tel quel ; un fichier `.jinja` qui contient `{% raw %}` rend la syntaxe étrangère intacte ; un fichier avec le suffixe voisin d'un fichier sans lui masque l'autre ; le rendu de la fixture à `diff -r` identique à l'arbre attendu. Trace : FR-009, FR-012 ; RS-01, RS-02 ; H3 ; ADR-002.
+- [ ] T010 [P] Écrire en rouge `tests/blueprint/trial/test_data_and_answers.py` : `run_copy` avec `data` donne à une question de type `yaml` un dictionnaire imbriqué et une liste ; une clé de `data` qui n'est pas une question est refusée ou ignorée (relever laquelle) ; sans `data` pour une question sans défaut, Copier échoue sans rien demander quand l'appel est non interactif ; `.copier-answers.yml` s'écrit par `{{_copier_conf.answers_file}}.jinja` ; `_commit` pour un commit sans étiquette et pour un commit étiqueté (relever le contenu) ; `_skip_if_exists` laisse intact un fichier modifié par le projet à la seconde génération ; `unsafe` reste à faux et `COPIER_SETTINGS_PATH` désigne un fichier sans liste `trust` ; durée du rendu d'une fixture de 700 fichiers. Trace : FR-010, FR-011, FR-013 ; RS-03, RS-04, RS-05 ; H12, H13 ; ADR-002, conditions 3, 5 et 7.
+- [ ] T011 Écrire `docs/adr/ADR-019-disposition-blueprint.md` : un seul modèle, `copier.yml` à la racine, `_subdirectory`, dossiers conditionnels, suffixe `.jinja` sur les fichiers à variables seulement, golden repo devenu rendu, `.copier-answers.yml` hors du golden, risque « 1 template = 1 dépôt », contenu de `_commit` selon T010 ; options écartées (dépôt séparé, délimiteurs personnalisés, suffixe vide) ; conformité à la constitution ; condition de révision. Le numéro est proposé : le DSI le confirme au moment de la PR. Dépend de T009, T010. Porteur : [ARCHI]. Trace : FR-009, FR-015 ; H1, H3 ; RS-01 à RS-05 ; R-11, R-22.
+- [ ] T012 Corriger `CLAUDE.md` : l'arborescence (`blueprints/saas-b2b/` sans `{common,local,gcp}`, `copier.yml` à la racine, `schema/` qui porte aussi le schéma de la spec), la méthode du golden repo devenu rendu. Porteur : [DSI] (le DSI tient `CLAUDE.md`). Dépend de T011. Trace : FR-009, FR-015 ; ADR-009, section « Portée ».
+
+**Checkpoint** : les essais sont verts et leurs résultats sont dans l'ADR ; `CLAUDE.md` est à jour. Si l'essai de `_subdirectory` échoue, le plan bascule sur un dépôt séparé (H3) et le DSI en est prévenu avant l'étape 8.
+
+---
+
+## Phase 3: User Story 1 (Priority: P1), valider une spec
+
+**Goal** : le schéma de la spec v1, ses exemples et `celian validate` valident ou refusent une spec avec le chemin et la raison de chaque erreur, sans rien écrire.
+
+**Independent Test** : passer à la CLI chaque exemple valide et invalide, et comparer à ce que le fichier annonce (SC-001, SC-002).
+
+### Étape 3 : schéma de spec v1 et exemples
+
+- PR : `feat(schema): add the project spec schema v1 and its examples`
+- Dépend de : 1 (le hook `cli-tests` lance `tests/spec`)
+- État : prête
+- Contrôles mis au vert : hygiène du schéma, exemples, absence de nom de service
+
+- [ ] T013 [P] [US1] Relever sur les documentations officielles les règles de `gcp.project_id` et de la région GCP, et le motif d'un compte ou d'une équipe GitHub pour `project.owners` ; consigner au point RS-15 de `research.md` (à ouvrir : ce point manque aujourd'hui) avec l'URL et la date ; fixer les `pattern` de `contracts/spec-v1.md`. Aucun motif écrit de mémoire. Trace : FR-001 ; ADR-001, condition 4 ; principe VIII.
+- [ ] T014 [P] [US1] Écrire en rouge `tests/spec/test_schema_hygiene.py` : `$schema` vaut 2020-12 ; aucun `$ref` qui n'est pas local ; `additionalProperties: false` à chaque objet ; toute chaîne porte `pattern` et `maxLength`, sauf une énumération fermée ; aucun nom de propriété qui évoque un secret (`password`, `token`, `secret`, `key`) ; `schema_version` est une constante ; le schéma passe `check_schema`. Trace : FR-001 ; ADR-001, conditions 3 et 4 ; US-012.
+- [ ] T015 [P] [US1] Écrire `tests/spec/test_pattern_newline.py` : une chaîne qui finit par un saut de ligne passe-t-elle un `pattern` terminé par `$` dans python-jsonschema ? Le test prouve ou réfute, et relève le résultat dans `research.md`, RS-06 ; il garde son rôle de garde-fou dans les deux cas. Trace : FR-001, FR-004 ; ADR-009, « Négatives » ; RS-06.
+- [ ] T016 [P] [US1] Écrire en rouge `tests/spec/test_no_service_names.py` : pour chaque `service` de chaque option de `catalog/*.yaml` (lu à l'exécution), la spec qui le porte comme valeur d'un champ de brique est refusée, la spec qui le porte comme clé de `components` ou de `hosting` est refusée, et la spec qui le cite dans `project.description` ou dans une `reason` est acceptée (H9). Trace : FR-002 ; US-003 ; principe II ; H9.
+- [ ] T017 [P] [US1] Écrire en rouge `tests/spec/test_examples.py` : chaque fichier de `schema/examples/valid/` est accepté ; chaque fichier de `schema/examples/invalid/` est refusé avec exactement les chemins que son en-tête `# expect:` annonce ; une spec à trois erreurs les rend toutes les trois en une passe. Trace : FR-003, SC-001, SC-002 ; US-003.
+- [ ] T018 [US1] Écrire les exemples : valides `golden.yaml` (la spec du golden repo, contrat de la spec), `local-lite.yaml`, `local-standard.yaml`, `both-lite.yaml`, `gcp-only.yaml`, `second-project.yaml` (nom différent, pour le test de FR-012) ; invalides, les cas minimaux listés dans `contracts/spec-v1.md`. Dépend de T013, T017. Trace : FR-003 ; SC-001.
+- [ ] T019 [US1] Écrire `schema/spec.schema.json` d'après `contracts/spec-v1.md` ; T014 à T017 au vert. Dépend de T014, T015, T016, T018. Trace : FR-001, FR-002, FR-005 ; ADR-001.
+- [ ] T020 [US1] Refaire l'essai de BENCH-001 sur le schéma v1 : rejouer `tests/bench/bench-001-validate.sh` adapté (trois erreurs en une passe, chemin et raison, `cloud-sql` refusé, clés inconnues), lancé par la CI et non à la main ; consigner le résultat daté dans l'ADR-020. Dépend de T019. Trace : FR-003 ; ADR-001, condition de révision (dernière puce).
+- [ ] T021 [US1] Écrire `docs/adr/ADR-020-spec-projet-v1.md` : noms de champs, `schema_version`, valeurs abstraites (H5, H6), briques déclarées et déduites (H7), règle des noms de service (H9), champ d'hébergement, résultat de T020 ; ce que l'ADR corrige dans les ADR-005, 007 et 013 ; conformité à la constitution. Le numéro est proposé. Dépend de T019, T020. Porteur : [ARCHI]. Trace : FR-001 à FR-006 ; ADR-001.
+
+**Checkpoint** : `tests/spec/` vert ; le schéma est le contrat de la spec.
+
+### Étape 4 : `celian validate`
+
+- PR : `feat(cli): add the validate command`
+- Dépend de : 1, 3
+- État : prête après 1 et 3
+- Contrôles mis au vert : chargeur strict, `validate`, hook `spec-check`
+
+- [ ] T022 [P] [US1] Écrire en rouge `tests/cli/test_strict_yaml.py` : clé en double, alias, clé de fusion, étiquette d'objet Python (`!!python/object`), chaîne qui finit par un saut de ligne, fichier non UTF-8, fichier trop grand, document vide, plusieurs documents : chacun refusé sans rien exécuter, avec la clé ou la ligne en cause. Trace : FR-004 ; ADR-001, condition 1 ; RS-07.
+- [ ] T023 [P] [US1] Écrire en rouge `tests/cli/test_strict_yaml_matches_catalog.py` : rejouer sur le chargeur de la CLI les cas de refus de `tests/catalog/invalid/` qui touchent la structure YAML, et vérifier qu'ils sont refusés des deux côtés. Trace : FR-004 ; RS-07 ; E4-1.
+- [ ] T024 [P] [US1] Écrire en rouge `tests/cli/test_validate.py` : sortie `ok:` et code 0 sur un exemple valide ; une ligne `error: <fichier>: <chemin>: [<règle>] <raison>` par erreur et code 1 ; trois erreurs en une passe ; version de schéma absente ou inconnue ; `format_checker` actif (un schéma de test avec `format: date` refuse une date impossible) ; aucun fichier créé ; cible hors matrice avec la raison « hors matrice du MVP » ; `hosting` sans `gcp`, `profile` sans `local`, `hosting` qui ne désigne pas exactement les briques de `components` ; raison qui finit par un saut de ligne ; code 2 quand Python, Copier ou Jinja2 est sous le plancher (versions simulées). Trace : FR-004, FR-005, FR-006 ; SC-001, SC-002 ; US-003.
+- [ ] T025 [US1] Écrire `cli/src/celian/strict_yaml.py` : composition sans construction d'objet, détection des doublons, refus des alias et des clés de fusion, `yaml.safe_load` ensuite ; T022 et T023 au vert. Dépend de T022, T023. Trace : FR-004 ; ADR-001, condition 1 ; E4-1.
+- [ ] T026 [US1] Écrire `cli/src/celian/findings.py`, `cli/src/celian/validate.py` et `cli/src/celian/rules.py` : validation 2020-12 avec `format_checker`, toutes les erreurs en une passe triées par chemin, règles que le schéma n'exprime pas (`hosting` contre `components`, noms de service, saut de ligne final) ; le chemin du schéma se déduit de la racine du dépôt, avec `--catalog` et `--schema` pour les tests. Dépend de T024, T025. Trace : FR-004, FR-005 ; ADR-001.
+- [ ] T027 [US1] Brancher `celian validate` dans `cli/src/celian/cli.py` : codes de sortie 0, 1 et 2, plancher de Python, de Copier et de Jinja2 lu par `importlib.metadata` ; T024 au vert. Dépend de T026. Trace : FR-004, FR-017 ; ADR-002, condition 1.
+- [ ] T028 [US1] Mesurer la taille des exemples et fixer la borne de lecture du fichier de spec (64 Kio de départ), l'écrire dans `contracts/spec-v1.md` ; la valeur entre dans T022. Dépend de T018. Trace : FR-004 ; ADR-001, condition 1 (entrée non fiable).
+- [ ] T029 [US1] Ajouter à `.pre-commit-config.yaml` le hook `spec-check` (chaque fichier de `schema/examples/` à la CLI, comparaison au résultat annoncé) et son pendant dans le job `cli` de la CI. Dépend de T027. Trace : FR-003 ; SC-001.
+
+**Checkpoint (récit 1)** : `celian validate` rend 100 % des exemples comme annoncé, en une passe, sans écrire ; US1 se livre seule.
+
+---
+
+## Phase 4: User Stories 7 and 3 (Priority: P2 and P1), catalogue et résolution
+
+**Goal** : le catalogue décrit les briques du blueprint ; la résolution traduit la spec en service concret et refuse ce qui n'est pas couvert (US-013).
+
+**Independent Test US7** : `pre-commit run catalog-check --all-files` sur le catalogue complet, puis sur des entrées invalides.
+
+**Independent Test US3** : résoudre une spec `gcp` sans mode, avec une raison vide, avec `self-hosted` non couvert, puis une spec complète.
+
+### Étape 5a : catalogue complété
+
+- PR : `feat(catalog): add the database, cache, identity and test-mail bricks and the schema v2`
+- Dépend de : plan validé (indépendante des étapes 3 et 4)
+- État : prête
+- Contrôles mis au vert : schéma d'entrée v2, `catalog-check`, `catalog-check-tests`
+
+- [ ] T030 [P] [US7] Relever sur leurs sources officielles les standards `jwt`, `openid-connect` et `smtp` (RFC 7519 et RFC 5321 pour les deux qui ont une RFC ; page de la spécification OpenID Connect ; l'ADR-014 cite la page de l'éditeur des RFC lue le 2026-11-24), chacun relu le jour de la tâche ; écrire les lignes du tableau « Standards exposés » de `catalog/README.md`. Porteur : [ARCHI]. Trace : FR-007 ; ADR-013, ADR-014 ; principe VIII.
+- [ ] T031 [P] [US7] Écrire en rouge dans `tests/catalog/` les tests du schéma d'entrée v2 : type `absent` (permis sur `gcp` seulement, pour une brique `declared_by: target` seulement, champs obligatoires et refusés des quatre règles de l'ADR-014, échéance de six mois comme les autres, pas d'avertissement « aucun standard »), `companions` d'une cible `oss` (mêmes contrôles que l'entrée), `individual` dans `governance.model`, standards `jwt`, `openid-connect`, `smtp`, `abstract_value` obligatoire pour `declared_by: spec` et refusé sinon, entrée en version 1 toujours valide, champ ouvert avec `blocking` (vrai par défaut, faux admis avec une raison d'une ligne, H14). Trace : FR-007 ; ADR-011, ADR-013, ADR-014 ; RS-10.
+- [ ] T032 [US7] Faire évoluer `schema/catalog-entry.schema.json` et `scripts/catalog/catalog_rules.py` (version 2, ajouts de T031) et mettre à jour les tableaux de `catalog/README.md` ; T031 au vert ; `tests/catalog/` existants toujours verts. Dépend de T030, T031. Trace : FR-007 ; ADR-009.
+- [ ] T033 [US7] Migrer `catalog/gateway.yaml` et `catalog/secrets.yaml` : `abstract_value` (`gateway-api`, `kubernetes-secret`) et retrait de la mention « provisoire » de leur en-tête ; vérifier que `kubernetes-cluster.yaml`, `gitops.yaml` et `secret-scanner.yaml` restent valides sans changement. Faire relire chaque champ ouvert existant par son porteur (dix aujourd'hui : `gateway-class` ; `flux-source` et `flux-controllers` ; `configmanagement-api`, `metrics-export`, `x86-nodes` et `pod-billing` ; `secret-region`, `existing-secret` et `sync-billing`, dont les porteurs sont [OPS], [FINOPS] et Lucas) : pour chacun, dire s'il bloque la génération du golden repo, écrire `blocking` et sa raison ; ce que seul Lucas tranche remonte au DSI. Sans cette relecture, la spec du golden repo ne se résout pas (H14). Dépend de T032. Trace : FR-007 ; H6, H7.
+- [ ] T034 [P] [US7] Écrire `catalog/database.yaml` : `abstract_value: postgres` ; `local`, image officielle de PostgreSQL dans un StatefulSet (ADR-012), licence relue sur le fichier COPYRIGHT du dépôt de PostgreSQL ; `gcp`, une liste de deux options : Cloud SQL for PostgreSQL 18 en `managed`, `validation: covered`, `offered: true`, et CloudNativePG en `oss`, `validation: not-covered`, `offered: false` (H2). Relire chaque source le jour de la tâche, dont la date de la mineure 18.6 sur la page de notes de version de Cloud SQL, que la recherche du 2026-12-01 donne le 2026-11-03 alors que le README du golden repo dit le 2026-11-20 : l'écart se note (E5a-1). Chaque champ ouvert de l'ADR-012 que le golden repo a déjà levé se ferme avec sa source ; les autres reçoivent `blocking` (H14) ; T035 à T038 suivent la même règle. Porteur : [ARCHI]. Trace : FR-007 ; ADR-012, ADR-009 ; US-013 ; R-43.
+- [ ] T035 [P] [US7] Écrire `catalog/cache.yaml` : `abstract_value: redis` ; `local`, Valkey, licence BSD-3-Clause, gouvernance `foundation` (LF Projects) ; `gcp`, deux options : Memorystore for Valkey en `managed` (`covered`, `offered: true`) et le chart `valkey` du projet en `oss` (`not-covered`, `offered: false`) ; l'opérateur Valkey, en v1alpha1, ne figure pas ; les `pending` de l'ADR-015 qui restent vraies. Relire chaque source le jour de la tâche. Porteur : [ARCHI]. Trace : FR-007 ; ADR-015, ADR-009 ; H2.
+- [ ] T036 [P] [US7] Écrire `catalog/identity.yaml` : `declared_by: target` ; `local`, Keycloak (Apache-2.0, CNCF Incubating, standards `jwt` et `openid-connect`) ; `gcp`, Identity Platform en `managed`, avec les `pending` de l'ADR-013 qui restent vrais, donc inutilisable par le blueprint (principe IV) ; pas d'option auto-hébergée. Relire chaque source le jour de la tâche. Porteur : [ARCHI]. Trace : FR-007 ; ADR-013 ; H7.
+- [ ] T037 [P] [US7] Écrire `catalog/test-mail.yaml` : `declared_by: target` ; `local`, Mailpit (MIT, gouvernance `individual`, standard `smtp`) ; `gcp`, type `absent` avec `reason` et `readme_gap` (ADR-014). Relire chaque source le jour de la tâche. Porteur : [ARCHI]. Trace : FR-007 ; ADR-014.
+- [ ] T038 [P] [US7] Ajouter le miroir de registres, zot, en `companions` de la cible `local` de `catalog/kubernetes-cluster.yaml` (ADR-011) : licence Apache-2.0, CNCF Sandbox, dates relues. Porteur : [ARCHI]. Trace : FR-007 ; ADR-011 ; R-34.
+- [ ] T039 [US7] Écrire en rouge dans `tests/catalog/` le test d'une sortie `--list-expiry` : liste triée des échéances (entrée, option, date de `verified_on` et de chaque `read_on`, date d'expiration, règle des 12 mois pour `last_release_on`). Dépend de T033 à T038. Trace : FR-007, SC-008 ; ADR-009, section 3 ; RS-11.
+- [ ] T040 [US7] Ajouter `--list-expiry` à `scripts/catalog/check_catalog.py` sans changer ses règles ; T039 au vert. Dépend de T039. Trace : FR-007, SC-008 ; RS-11.
+- [ ] T041 [US7] Mesurer la charge de relecture du catalogue complet : nombre d'entrées, de sources, de relectures sur douze mois, première échéance, temps d'une relecture mesuré sur une entrée relue pour de bon ; écrire `specs/002-blueprint-spec-cli/catalog-review-load.md`, daté, avec la conclusion pour la condition de révision de l'ADR-009 (« la charge dépasse ce que l'équipe tient »). Porteur : [ARCHI]. Dépend de T040. Trace : SC-008 ; ADR-009 ; R-06.
+- [ ] T042 [US7] Écrire `docs/adr/ADR-021-catalogue-version-2.md` : version 2 du schéma d'entrée, `abstract_value`, type `absent`, `companions`, `individual`, standards ajoutés ; ce qu'il change à l'ADR-009 et à l'ADR-013 (identité déclarée par la cible) ; résultat de T041, et la décision H14 (un champ ouvert bloque ou non), à faire confirmer par Lucas. Le numéro est proposé. Dépend de T041. Porteur : [ARCHI]. Trace : FR-007 ; ADR-009, ADR-011, ADR-013, ADR-014.
+- [ ] T043 [US7] Passer `pre-commit run catalog-check --all-files` et `catalog-check-tests` sur le catalogue complet, à la date du jour : zéro erreur, avertissements relevés ; mettre à jour `catalog/README.md` (liste des briques, types, champs). Dépend de T033 à T038, T042. Trace : SC-008 ; US-004 du PRD.
+
+**Checkpoint (récit 7)** : le catalogue complet passe son contrôle ; la charge de relecture est écrite.
+
+### Étape 5b : résolution de la spec par le catalogue
+
+- PR : `feat(cli): resolve a project spec against the catalog`
+- Dépend de : 4, 5a
+- État : prête après 4 et 5a
+- Contrôles mis au vert : résolution, combinaisons
+
+- [ ] T044 [P] [US3] Écrire en rouge `tests/cli/test_resolve.py` : pour chaque brique et chaque cible visée, l'option du catalogue retenue (`option_index`, `service`, `version`, `mode`, `companions`) ; refus pour chaque règle (`[no-entry]`, `[abstract-value]`, `[pending]` pour un champ ouvert bloquant, avertissement pour un champ ouvert non bloquant, `[status]`, `[not-covered]`, `[not-offered]`) sur des catalogues de test ; échec fermé sur un cas non classé ; briques déduites du profil (identité, courrier de test et GitOps en `standard` seulement, sur `local`) ; `self-hosted` refusé pour une option `not-covered` ; `hosting` sur `local` seul refusé ; aucun nom de service ne vient de la spec. Trace : FR-006, FR-008 ; US-013 ; principes I et IV.
+- [ ] T045 [P] [US3] Écrire en rouge `tests/cli/test_combinations.py` : seules les cinq combinaisons du data-model sont acceptées ; `gcp` seule avec un profil est refusée ; `local` seule sans profil est refusée. Trace : FR-005 ; H8 ; principe I.
+- [ ] T046 [US3] Écrire `cli/src/celian/catalog.py` : charge `catalog/*.yaml` par le chargeur strict et le schéma d'entrée v2, rend des entrées typées ; refuse un catalogue invalide avec le code 2. Dépend de T044, T025. Trace : FR-008 ; ADR-009.
+- [ ] T047 [US3] Écrire `cli/src/celian/resolve.py` d'après `data-model.md` ; T044 et T045 au vert. Dépend de T046. Trace : FR-006, FR-008.
+- [ ] T048 [US3] Brancher la résolution dans `celian validate` : sortie `ok: <spec>: valid, N bricks resolved`, erreurs avec leur règle. Dépend de T047. Trace : FR-004, FR-008 ; SC-001.
+- [ ] T049 [US3] Ajouter des exemples invalides qui échouent à la résolution (`self-hosted` non couvert, brique sans entrée, option non proposée) dans `schema/examples/invalid/`, avec `# expect:` portant la règle ; le hook `spec-check` les passe. Dépend de T048. Trace : FR-003, FR-006 ; SC-001.
+
+**Checkpoint (récit 3)** : une spec `gcp` se résout, ou se refuse avec sa règle.
+
+---
+
+## Phase 5: User Story 5 (Priority: P2), inventaire du golden repo
+
+**Goal** : chaque fichier du golden repo est rangé par couche, chaque valeur répétée est listée comme variable, avant d'écrire une ligne de blueprint.
+
+### Étape 6 : inventaire
+
+- PR : `docs(blueprint): inventory the golden repo by layer and variable`
+- Dépend de : 1 (le hook `blueprint-tests` lance `tests/blueprint`)
+- État : prête
+- Contrôles mis au vert : couverture de l'inventaire
+
+- [ ] T050 [P] [US5] Écrire en rouge `tests/blueprint/test_inventory.py` : `blueprints/saas-b2b-inventory.yaml` couvre chaque fichier de `git ls-files golden/saas-b2b` ; la couche suit la règle de chemins (`local/` donne `local`, `gcp/` donne `gcp`, le reste est commun) ; chaque fichier marqué gabarit nomme au moins une variable ; chaque fichier est classé « projet » ou « blueprint » ; aucun fichier ne cumule un digest d'image et une variable sans que l'inventaire propose son extraction. Trace : FR-012, FR-013 ; RS-02, RS-05.
+- [ ] T051 [US5] Écrire `blueprints/saas-b2b-inventory.yaml` : un motif par groupe de fichiers (les 718 fichiers), avec sa couche, son propriétaire, s'il est gabarit et ses variables. Dépend de T050. Porteur : [DEV]. Trace : FR-012, FR-013 ; R-11.
+- [ ] T052 [US5] Écrire `specs/002-blueprint-spec-cli/golden-inventory.md` : la liste des valeurs répétées devenues variables (nom du projet, valeurs de `platform.yaml`, noms d'hôte, propriétaires, identifiants GCP), les fichiers communs branchés sur la cible (`Taskfile.yml`, README, workflows, overlays), la classification du `README.md` entre projet et blueprint, la dette de gabarit mesurée (nombre de fichiers `.jinja`). Dépend de T051. Porteur : [DEV]. Trace : FR-012, FR-013 ; RS-02.
+- [ ] T053 [US1] Amender `schema/spec.schema.json`, `contracts/spec-v1.md` et les exemples avec les champs de projet que T052 liste et que le schéma n'a pas (le nombre exact vient de l'inventaire) ; les tests de `tests/spec/` restent verts. Dépend de T052, T019. Trace : FR-001, FR-002 ; ADR-020.
+- [ ] T054 [US5] Relire l'inventaire : chaque valeur répétée est-elle vraiment une variable, chaque fichier bien rangé ; la relecture note ses retours dans `golden-inventory.md`. Porteur : [ARCHI]. Dépend de T052. Trace : FR-012, FR-013.
+
+**Checkpoint** : l'inventaire couvre le golden repo ; la liste des variables est relue. Les étapes 8 à 10 peuvent démarrer.
+
+---
+
+## Phase 6: User Story 2 (Priority: P1), générer
+
+**Goal** : `celian generate` rend un dépôt depuis une spec, sous les conditions de l'ADR-002.
+
+**Independent Test** : générer deux fois depuis la même spec sur le blueprint de la fixture et comparer ; passer les gardes (SC-003).
+
+### Étape 7 : `celian generate`
+
+- PR : `feat(cli): add the generate command`
+- Dépend de : 2, 4, 5b
+- État : prête après 2, 4 et 5b
+- Contrôles mis au vert : gardes, déterminisme, atomicité
+
+- [ ] T055 [P] [US2] Écrire en rouge `tests/cli/test_guards.py` : Copier sous 9.19.0, Jinja2 sous 3.1.6, Python sous le plancher : refus de démarrer, code 2, condition de l'ADR-002 nommée ; blueprint avec `_tasks`, `_migrations` ou `_jinja_extensions` dans `copier.yml` ou dans un fichier `.jinja` : refus ; source qui n'est pas le blueprint du dépôt de CELIAN : refus ; `--blueprint-ref` qui n'est pas un SHA complet de commit (étiquette, branche, abrégé) : refus ; aucun appel avec `unsafe` vrai ni `--trust` ; `COPIER_SETTINGS_PATH` désigne un fichier temporaire sans liste `trust`, même quand le poste en a un. Trace : FR-010, FR-011 ; ADR-002, conditions 1, 3, 5, 6 et 7 ; R-23.
+- [ ] T056 [P] [US2] Écrire en rouge `tests/cli/test_generate.py` sur le blueprint de fixture de T009 : deux générations donnent deux arbres identiques fichier par fichier ; destination non vide refusée ; spec invalide : rien n'est créé ; échec en cours de rendu : la destination reste intacte (rendu dans un dossier voisin, puis renommage) ; `celian.spec.yaml` copié tel quel, octet pour octet, et `celian.lock.yaml` écrit avec le SHA du blueprint et les options résolues (H15) ; dépôt Git initialisé sans commit ; durée de chaque étape affichée ; code 2 sur un échec de Copier, sans trace de pile. Trace : FR-011, FR-019 ; SC-003 ; US-004 ; ENF-06.
+- [ ] T057 [P] [US2] Écrire en rouge `tests/cli/test_no_cloud_no_secret.py` : un parcours du code de `cli/src/` échoue sur `tofu`, `gcloud`, `kubectl`, `docker`, un appel réseau, ou un processus lancé autre que `git` ; aucune lecture de variable d'environnement qui évoque un secret ; aucune écriture hors de la destination et du dossier temporaire. Trace : FR-018 ; principes IX et X ; SC-010.
+- [ ] T058 [US2] Écrire `cli/src/celian/guards.py` : les gardes de T055. Dépend de T055. Trace : FR-010 ; ADR-002.
+- [ ] T059 [US2] Écrire `cli/src/celian/copier_run.py` : fichier de réglages temporaire, appel de `run_copy` sans confiance, correspondance entre la résolution et les données de Copier (liste de `contracts/blueprint-layout.md`). Dépend de T058, T010. Trace : FR-010, FR-011 ; RS-03.
+- [ ] T060 [US2] Écrire `cli/src/celian/generate.py` : validation et résolution d'abord, rendu atomique, copie de la spec, écriture de `celian.lock.yaml`, initialisation de Git, mesure des étapes. Dépend de T056, T057, T059. Trace : FR-011, FR-018, FR-019.
+- [ ] T061 [US2] Brancher `celian generate` dans `cli/src/celian/cli.py` ; T055 à T057 au vert. Dépend de T060. Trace : FR-011.
+- [ ] T062 [P] [US2] Écrire `cli/README.md` : installation par pipx et par uv, avec un Python hors uv pour qui le veut, et l'option `--no-python-downloads` pour qui garde uv ; prérequis et version minimale de Python ; usage de `validate` et de `generate` ; ce que la CLI ne fait pas. Trace : FR-017 ; ADR-003, condition 1.
+
+**Checkpoint** : la CLI rend la fixture, refuse ce qu'elle doit refuser.
+
+---
+
+## Phase 7: User Story 2 (Priority: P1), le blueprint
+
+**Goal** : le blueprint `saas-b2b` rend, par couche, le sous-arbre du golden repo.
+
+**Independent Test** : à la fin de chaque étape, le rendu des fichiers de la couche égale le sous-arbre du golden repo, par `diff -r` (SC-004).
+
+### Étape 8 : blueprint, couche commune
+
+- PR : `feat(blueprint): add the saas-b2b blueprint, common layer`
+- Dépend de : 2, 6, 7
+- État : prête après 2, 6 et 7
+- Contrôles mis au vert : rendu de la couche commune, hygiène des gabarits, listes de propriété, cible unique
+
+- [ ] T063 [US2] Écrire en rouge `tests/blueprint/render.py` (assistant : rend une spec par `celian.generate` dans un dossier temporaire) et `tests/blueprint/test_layer_common.py` : le rendu de `golden.yaml`, restreint à ce qui est hors de `local/` et de `gcp/`, égale le même sous-arbre de `golden/saas-b2b/`, par comparaison d'arbres ; `.copier-answers.yml` et `celian.lock.yaml` exclus. Trace : FR-009, FR-015 ; SC-004.
+- [ ] T064 [P] [US2] Écrire en rouge `tests/blueprint/test_template_hygiene.py` : un fichier `.jinja` porte au moins une variable ou une condition ; le suffixe n'est jamais dans une condition de nom de fichier ; un dossier ne porte jamais le suffixe ; aucun `_tasks`, `_migrations`, `_jinja_extensions` dans `copier.yml` ni dans le modèle ; aucun digest d'image dans un fichier `.jinja`. Trace : FR-009, FR-010 ; RS-02 ; ADR-002, condition 6 ; S23.
+- [ ] T065 [P] [US2] Écrire en rouge `tests/blueprint/test_single_target_no_trace.py` : un rendu `local` seul ne contient ni dossier `gcp/` ni référence à la couche `gcp` (tâche, README, workflow, composition de kustomize, `CODEOWNERS`) ; un rendu `gcp` seul, de même pour `local/` ; un rendu à une seule cible n'a pas de test de parité. Trace : FR-012 ; SC-005 ; US-006 ; principe II.
+- [ ] T066 [P] [US2] Écrire en rouge `tests/blueprint/test_ownership_lists.py` : chaque fichier du rendu complet est classé « projet » ou « blueprint » par l'inventaire, `_skip_if_exists` de `copier.yml` égale la liste « projet », et aucun fichier n'est dans les deux. Trace : FR-013 ; R-11 ; RS-05.
+- [ ] T067 [US2] Créer `copier.yml` à la racine (questions de `contracts/blueprint-layout.md`, `_subdirectory: blueprints/saas-b2b`, `_skip_if_exists`, aucune clé exécutable) ; retirer les dossiers `blueprints/saas-b2b/common`, `local` et `gcp` posés en phase 0 ; ajouter `blueprints/saas-b2b/{{_copier_conf.answers_file}}.jinja`. Dépend de T063 à T066. Trace : FR-009, FR-013 ; H3 ; ADR-019.
+- [ ] T068 [P] [US2] Porter `src/` (API .NET, tests, front React, fichiers de construction) du golden repo vers `blueprints/saas-b2b/src/`, avec le suffixe `.jinja` et les variables que l'inventaire nomme, et seulement là. Dépend de T067. Trace : FR-009, FR-012 ; US-004.
+- [ ] T069 [P] [US2] Porter `k8s/` (base et overlays) vers `blueprints/saas-b2b/k8s/`. Dépend de T067. Trace : FR-009, FR-012.
+- [ ] T070 [P] [US2] Porter `policy/`, `security/` et `tests/` communs vers `blueprints/saas-b2b/`. Dépend de T067. Trace : FR-009, FR-012.
+- [ ] T071 [P] [US2] Porter les fichiers de racine et de convention Git : `.github/` (workflows, `CODEOWNERS`, modèle de PR), `.pre-commit-config.yaml`, `.commitlintrc.yaml`, `renovate.json`, `release-please-config.json`, `.release-please-manifest.json`, `.gitignore`, `.editorconfig`, `platform.yaml`. Dépend de T067. Trace : FR-009, FR-012 ; US-008 du PRD.
+- [ ] T072 [US2] Porter les fichiers communs branchés sur la cible (`Taskfile.yml`, `README.md`, workflows, compositions de `k8s/overlays/`) en fichiers `.jinja` avec les conditions de l'inventaire ; une cible absente ne laisse aucune référence. Dépend de T068 à T071. Trace : FR-012 ; SC-005.
+- [ ] T073 [US2] Mettre T063 à T066 au vert ; noter chaque écart de gabarit rencontré sous `E8-<n>` en fin d'étape. Dépend de T072. Trace : FR-009, FR-012, FR-013 ; SC-004.
+
+**Checkpoint** : la couche commune se rend comme le golden repo ; les rendus à cible unique ne portent aucune trace de l'autre.
+
+### Étape 9 : blueprint, couche `local`
+
+- PR : `feat(blueprint): add the saas-b2b blueprint, local layer`
+- Dépend de : 8
+- État : prête après 8, en parallèle de l'étape 10
+- Contrôles mis au vert : rendu de la couche `local`
+
+- [ ] T074 [US2] Écrire en rouge `tests/blueprint/test_layer_local.py` : le rendu de `local-standard.yaml`, restreint à `local/`, égale `golden/saas-b2b/local/` ; le rendu de `local-lite.yaml` ne porte ni Flux, ni Keycloak, ni Mailpit ; le dossier `local/` est absent quand `local` n'est pas visée. Dépend de T073. Trace : FR-009, FR-012 ; SC-004 ; US-005 du PRD.
+- [ ] T075 [P] [US2] Porter `local/tasks/`, `local/scripts/`, `local/kind/`, `local/mirror/`, `local/tests/` vers le blueprint. Dépend de T074. Trace : FR-009 ; US-005.
+- [ ] T076 [P] [US2] Porter `local/vendor/`, `local/platform/`, `local/data/`, `local/k8s/`, `local/gitops/`, `local/flux/` vers le blueprint, vendor et sommes de contrôle inclus, sans gabarit sur un digest. Dépend de T074. Trace : FR-009 ; S23.
+- [ ] T077 [P] [US2] Porter `local/identity/`, `local/mail/`, `local/policy/`, `local/security/` vers le blueprint, rendus en `standard` seulement. Dépend de T074. Trace : FR-009, FR-012.
+- [ ] T078 [US2] Mettre T074 au vert, noter les écarts sous `E9-<n>`. Dépend de T075 à T077. Trace : SC-004.
+
+### Étape 10 : blueprint, couche `gcp`
+
+- PR : `feat(blueprint): add the saas-b2b blueprint, gcp layer`
+- Dépend de : 8
+- État : prête après 8, en parallèle de l'étape 9
+- Contrôles mis au vert : rendu de la couche `gcp`
+
+- [ ] T079 [US2] Écrire en rouge `tests/blueprint/test_layer_gcp.py` : le rendu de `gcp-only.yaml`, restreint à `gcp/`, égale `golden/saas-b2b/gcp/` ; `gcp/` est absent quand `gcp` n'est pas visée ; le mode d'hébergement de chaque brique choisit l'option du catalogue (managé, seule option couverte en phase 3) sans nom de service dans la spec. Dépend de T073. Trace : FR-009, FR-012, FR-006 ; SC-004 ; US-006.
+- [ ] T080 [P] [US2] Porter `gcp/tofu/`, `gcp/bootstrap/`, `gcp/budget/`, `gcp/vendor/` vers le blueprint, état OpenTofu et verrou du provider compris, sans appel à `tofu`. Dépend de T079. Trace : FR-009 ; principe X.
+- [ ] T081 [P] [US2] Porter `gcp/k8s/`, `gcp/policy/`, `gcp/tasks/`, `gcp/tests/` vers le blueprint. Dépend de T079. Trace : FR-009.
+- [ ] T082 [US2] Mettre T079 au vert, noter les écarts sous `E10-<n>`. Dépend de T080, T081. Trace : SC-004.
+
+**Checkpoint (récit 2)** : chaque couche se rend comme le golden repo ; une cible seule ne traîne rien de l'autre.
+
+---
+
+## Phase 8: User Story 4 (Priority: P2), schéma C4
+
+**Goal** : chaque rendu porte son architecture en Mermaid, contexte et conteneurs, générée depuis la spec et le catalogue.
+
+**Independent Test** : générer les cinq combinaisons, lire `docs/architecture.md` de chacune et comparer ses éléments à la spec et au catalogue.
+
+### Étape 11 : schéma C4
+
+- PR : `feat(cli): generate the C4 architecture diagrams`
+- Dépend de : 5b pour le module (T083 à T085) ; 8, 9 et 10 pour la preuve sur les cinq combinaisons (T087)
+- État : le module est prêt après 5b ; l'intégration après 8
+- Contrôles mis au vert : contenu C4, structure Mermaid, déterminisme
+
+- [ ] T083 [P] [US4] Écrire en rouge `tests/cli/test_c4.py` : contenu attendu de chaque diagramme pour les cinq combinaisons (éléments, `_Ext` pour un service managé, frontière du cluster, un diagramme de conteneurs par cible) ; déterminisme ; les noms de service viennent du catalogue (le test rend avec un catalogue dont les noms sont remplacés) ; échappement d'une description qui contient des guillemets, des accolades et un retour à la ligne ; `gcp.project_id` ne figure pas. Trace : FR-014 ; SC-007 ; `contracts/c4-architecture.md`.
+- [ ] T084 [P] [US4] Écrire en rouge `tests/cli/test_c4_structure.py` : le premier mot de chaque bloc est `C4Context` ou `C4Container` ; aucun mot-clé hors de la liste permise ; chaque identifiant est déclaré une fois avant sa première relation ; chaque `Rel` relie deux identifiants déclarés ; chaque libellé tient sur une ligne ; le texte passe sur le rendu complet de `golden.yaml`. Trace : FR-014 ; H10.
+- [ ] T085 [US4] Écrire `cli/src/celian/c4.py` (fonction pure : spec résolue vers deux textes Mermaid), puis donner les blocs à Copier comme données (`c4_context`, `c4_containers_local`, `c4_containers_gcp`) ; T083 et T084 au vert. Dépend de T083, T084, T047. Trace : FR-014 ; RS-08.
+- [ ] T086 [US4] Écrire `blueprints/saas-b2b/docs/architecture.md.jinja` : titre, deux phrases qui disent ce que le fichier est et comment le régénérer, les blocs `mermaid` ; ne contient aucune constante qui nomme un service. Dépend de T067, T085. Trace : FR-014 ; US-004 du PRD.
+- [ ] T087 [US4] Faire passer T083 et T084 sur le rendu des cinq combinaisons (`tests/matrix/test_c4_matrix.py`) ; noter les écarts sous `E11-<n>`. Dépend de T086, T078, T082. Trace : FR-014 ; SC-007.
+- [ ] T088 [US4] Demander à Lucas d'ouvrir `docs/architecture.md` du golden repo sur GitHub, une fois la branche poussée par le DSI, et de dire si les diagrammes C4 s'affichent ; consigner la réponse datée dans `research.md`, RS-08. Bloquée jusqu'à : push du DSI. Porteur : Lucas, par le DSI. Trace : FR-014 ; H10.
+- [ ] T089 [US4] Si les diagrammes ne s'affichent pas : remplacer les blocs C4 par un `flowchart` de même contenu (personnes, systèmes, conteneurs, frontières) dans `cli/src/celian/c4.py`, adapter T084, et écrire le constat dans l'ADR-020. Tâche conditionnelle, à ne lancer que sur retour négatif de T088. Dépend de T088. Trace : FR-014 ; H10.
+
+**Checkpoint (récit 4)** : chaque rendu porte ses diagrammes, qui passent le test de structure ; l'affichage sur GitHub attend T088.
+
+---
+
+## Phase 9: User Story 5 (Priority: P2), le golden repo devient le rendu
+
+**Goal** : le golden repo est le rendu de la spec d'exemple, régénéré et comparé par la CI.
+
+**Independent Test** : régénérer dans un dossier neuf et comparer à `golden/saas-b2b/`.
+
+### Étape 12 : golden repo = rendu
+
+- PR : `ci(golden): make the golden repo the render of the blueprint`
+- Dépend de : 8, 9, 10, 11
+- État : prête après 8 à 11
+- Contrôles mis au vert : `golden-render`
+
+- [ ] T090 [US5] Écrire en rouge `tests/blueprint/test_golden_equals_render.py` : le rendu de `golden.yaml` égale `golden/saas-b2b/` hors `.copier-answers.yml` et `celian.lock.yaml` ; le test échoue en nommant chaque fichier qui diffère, qu'il manque ou qu'il soit en trop ; `.copier-answers.yml` existe dans le rendu avec `_src_path` qui désigne un blueprint de CELIAN, et `celian.lock.yaml` porte le SHA demandé. Trace : FR-015 ; SC-004.
+- [ ] T091 [US5] Écrire en rouge `tests/blueprint/test_second_project.py` : le rendu de `second-project.yaml` ne contient la chaîne `saas-b2b` dans aucun fichier hors `.copier-answers.yml` et `celian.lock.yaml`, et chaque variable de l'inventaire porte la valeur de la seconde spec. Trace : FR-012 ; SC-006.
+- [ ] T092 [US5] Écrire `scripts/golden/render.sh` (régénère `golden/saas-b2b/` depuis `golden.yaml` par la CLI) et `scripts/golden/compare.sh` (rend dans un dossier neuf et compare) ; passés à shellcheck, sans heredoc. Dépend de T090. Trace : FR-015.
+- [ ] T093 [US5] Ajouter à `.github/workflows/ci.yml` le job `golden-render` : installation de la CLI par son verrou, `compare.sh`, sortie qui nomme les fichiers en écart. Dépend de T092. Porteur : [OPS]. Trace : FR-015 ; SC-004, SC-010.
+- [ ] T094 [US5] Régénérer `golden/saas-b2b/` par `render.sh` ; T090 et T091 au vert ; écrire `golden/README.md` (le golden repo ne s'édite plus à la main : toute modification passe par le blueprint, puis `render.sh`). Dépend de T093. Trace : FR-015 ; H1.
+- [ ] T095 [US5] Ajouter `golden-render` aux contrôles requis de `.github/rulesets/main.json` ; Lucas applique le ruleset par `scripts/github/apply-settings.sh`, avec les droits admin. Porteur : [DSI], puis Lucas. Dépend de T093. Trace : FR-015 ; R-08.
+
+**Checkpoint (récit 5)** : toute différence entre le blueprint et le golden repo fait échouer la CI en nommant le fichier.
+
+---
+
+## Phase 10: User Story 6 (Priority: P2), génération croisée
+
+**Goal** : les cinq combinaisons se rendent et passent les contrôles sans cluster.
+
+**Independent Test** : lancer le job et lire le résultat de chaque combinaison.
+
+### Étape 13 : génération croisée, CI et écarts 220 et 221
+
+- PR : `ci(matrix): render every target and profile combination` ; une seconde PR possible pour les écarts 220 et 221
+- Dépend de : 12
+- État : prête après 12
+- Contrôles mis au vert : `blueprint-matrix`, workflows du projet généré
+
+- [ ] T096 [P] [US6] Écrire en rouge `tests/matrix/test_combinations.py` : rendu des cinq combinaisons sans erreur ; les tests de chemins du golden repo (S06 et voisins, par `tests/run-static.sh` du rendu) passent sur chacune ; parité générée et passée sur les combinaisons à deux cibles seulement ; une combinaison hors du tableau est refusée par la CLI. Trace : FR-016 ; SC-005 ; principe I.
+- [ ] T097 [US6] Ajouter à `.github/workflows/ci.yml` le job `blueprint-matrix` : matrice de cinq entrées, rendu par la CLI, tests de chemins, aucun cluster, aucun dépôt GitHub créé. Dépend de T096. Porteur : [OPS]. Trace : FR-016 ; H4 ; SC-010.
+- [ ] T098 [US6] Écrire dans `specs/002-blueprint-spec-cli/golden-inventory.md` la preuve que la combinaison `local` et `gcp` en `standard` est celle du golden repo (même spec, T090) : les jobs sans cloud du golden repo la couvrent déjà, sans job de plus ; chaque autre combinaison passe le rendu et les tests de chemins (H4). Dépend de T097. Trace : FR-016 ; H4.
+- [ ] T099 [US6] Écrire `docs/adr/ADR-022-ci-projet-genere.md` : jobs sur kind du projet généré (écart 221) et relecture obligatoire des propriétaires (écart 220), choix retenus et options écartées, question de coût en minutes pour [FINOPS] (R-16), et pourquoi le projet généré ne pose pas lui-même ses réglages. Le numéro est proposé. Porteur : [ARCHI], [OPS]. Dépend de T097. Trace : FR-020 ; écarts 220 et 221 de la spec 001 ; RS-14.
+- [ ] T100 [P] [US6] Écrire en rouge `tests/blueprint/test_generated_workflows.py` : le rendu a les jobs `e2e-lite` et `gcp-on-kind` selon les cibles, sans `tofu plan`, `apply` ni `destroy`, sans identifiant cloud, actions figées par SHA (S17 étendu au projet généré) ; le script de réglages du dépôt est présent, passe shellcheck, ne contient aucun jeton. Dépend de T099. Porteur : [OPS]. Trace : FR-020 ; S17.
+- [ ] T101 [US6] Ajouter aux workflows du blueprint les jobs sur kind, repris de ceux de CELIAN (`.github/workflows/golden-saas-b2b.yml`) sans réécrire leur logique, et adapter `README.md.jinja` ; régénérer le golden repo. Dépend de T100. Porteur : [OPS]. Trace : FR-020 ; écart 221.
+- [ ] T102 [US6] Écrire `blueprints/saas-b2b/scripts/github/apply-settings.sh.jinja` et le ruleset du projet généré sur le modèle de `scripts/github/apply-settings.sh` de CELIAN : relecture obligatoire des propriétaires, lancé par l'utilisateur avec ses droits ; le README le dit ; régénérer le golden repo. Dépend de T100. Porteur : [OPS], [SECU]. Trace : FR-020 ; écart 220 ; ENF-04.
+- [ ] T103 [US6] Mettre T096 et T100 au vert ; noter les écarts sous `E13-<n>`. Dépend de T097, T101, T102. Trace : FR-016, FR-020 ; SC-005.
+
+**Checkpoint (récit 6)** : cinq combinaisons sur cinq ; les écarts 220 et 221 sont traités ou tranchés par l'ADR-022.
+
+---
+
+## Phase 11: Polish & Cross-Cutting Concerns
+
+**Purpose** : mesures, documentation, risques, relecture de lot.
+
+### Étape 14 : mesures, documentation, clôture
+
+- PR : `docs(blueprint): measure generation time and document the blueprint`
+- Dépend de : 13
+- État : prête après 13
+- Contrôles mis au vert : aucun nouveau ; la clôture de la phase
+
+- [ ] T104 Mesurer la durée de `celian validate` et de `celian generate` sur le blueprint complet : trois exécutions de chacune dans la CI, sur un poste de Lucas pour l'une d'elles ; écrire `specs/002-blueprint-spec-cli/generation-timing.md`, daté, avec la valeur rapportée au budget de 15 minutes et la correction éventuelle de SC-009 et de H13. Trace : FR-019 ; SC-009 ; R-04 ; ENF-01.
+- [ ] T105 [P] Écrire `blueprints/README.md` : comment éditer le blueprint, comment régénérer le golden repo, la règle du suffixe `.jinja`, la liste des fichiers du projet et du blueprint, ce qu'on ne met jamais dans le modèle (`_tasks`, digest dans un gabarit). Trace : FR-009, FR-015 ; R-11.
+- [ ] T106 [P] Écrire dans `tasks.md` la section « Écarts relevés » de la phase : chaque `E<étape>-<n>` noté, avec son porteur et sa suite ; reporter dans `docs/risques.md` les risques à ouvrir, par le DSI. Porteur : [DSI]. Trace : FR-015 ; R-11, R-24.
+- [ ] T107 Proposer au DSI les mises à jour de `ROADMAP.md`, de `docs/risques.md` (double maintenance du golden repo et du blueprint, digest en fichier gabarit, « 1 template = 1 dépôt », contenu de `_commit`, dette de gabarit mesurée, doublon du chargeur YAML, affichage du C4 sur GitHub) et de `CLAUDE.md` (gates, golden repo devenu rendu, commandes de la CLI). Porteur : [DSI]. Dépend de T104, T088. Trace : FR-015 ; H1.
+- [ ] T108 Relecture [SECU] du lot : chargeur YAML, gardes de Copier, réglages isolés, absence de `_tasks`, `settings` du poste ignorés, étapes qui lisent des fichiers de l'utilisateur, scripts de réglages du projet généré ; une relecture par lot de PR, et non une par PR (rythme du 2026-12-01). Porteur : [SECU]. Dépend de T103. Trace : FR-010, FR-018 ; R-23.
+
+**Checkpoint (phase)** : tous les récits livrés ; le DSI présente à Lucas la GATE 3 : critères SC-001 à SC-010, mesures T041 et T104, réponse de T088.
+
+---
+
+## Dependencies & Execution Order
+
+### Phase Dependencies
+
+- Setup (étape 1) : aucune dépendance ; bloque les étapes qui écrivent du Python.
+- Foundational (étape 2) : après l'étape 1 pour lancer ses essais par `cli-tests` ; bloque les étapes 7 à 10.
+- Récit 1 (étapes 3 et 4) : l'étape 3 après 1 ; l'étape 4 après 1 et 3.
+- Catalogue et résolution (étapes 5a et 5b) : 5a part tout de suite ; 5b après 4 et 5a.
+- Inventaire (étape 6) : après 1.
+- `generate` (étape 7) : après 2, 4 et 5b.
+- Blueprint (étapes 8 à 10) : 8 après 2, 6 et 7 ; 9 et 10 après 8, en parallèle.
+- C4 (étape 11) : module après 5b ; preuve après 8, 9 et 10.
+- Golden = rendu (étape 12) : après 8 à 11.
+- Génération croisée (étape 13) : après 12.
+- Polish (étape 14) : après 13.
+
+### Étapes parallélisables
+
+| Vague | Étapes qui avancent ensemble | Chacune a ses fichiers |
+| --- | --- | --- |
+| A | 1 | `cli/`, `.pre-commit-config.yaml`, `ci.yml` |
+| B | 2, 3, 5a, 6 | `tests/blueprint/trial/` ; `schema/`, `tests/spec/` ; `catalog/`, `scripts/catalog/` ; `blueprints/saas-b2b-inventory.yaml` |
+| C | 4, puis 5b ; 7 après 2, 4 et 5b ; module C4 après 5b | `cli/src/celian/` (fichiers distincts) |
+| D | 8 | `copier.yml`, `blueprints/saas-b2b/` hors couches |
+| E | 9, 10, 11 (intégration) | `local/`, `gcp/`, `docs/` du blueprint |
+| F | 12 | `scripts/golden/`, `ci.yml` |
+| G | 13 | `tests/matrix/`, workflows du blueprint |
+| H | 14 | documents |
+
+Dans une étape, les tâches [P] touchent des fichiers distincts : les quatre portages de l'étape 8 (T068 à T071), les trois de l'étape 9 (T075 à T077), les deux de l'étape 10 (T080 et T081), les cinq entrées de catalogue de l'étape 5a (T034 à T038).
+
+### Within Each Step
+
+- Vérifications datées d'abord, puis tests en rouge, puis code, puis branchement en CI.
+- Le rouge se prouve en local, en commit séparé du code ; aucun rouge n'est poussé.
+- Chaque PR finit avec ses contrôles au vert ; un contrôle porté par une étape plus tardive se signale dans « Écarts relevés ».
+- Après chaque étape : mettre à jour `ROADMAP.md` (DSI).
+
+## Implementation Strategy
+
+- Livraison d'abord du récit 1 (étapes 1, 3 et 4) : une CLI qui valide, avec son schéma, tient seule et se démontre sans Copier.
+- Puis le catalogue et la résolution (étapes 5a et 5b), le récit 3.
+- Puis le chemin critique : essais (2), inventaire (6), `generate` (7), blueprint (8 à 10), golden (12). C'est lui qui fixe la date de la GATE 3.
+- Le schéma C4 (11) et la génération croisée (13) arrivent sur le blueprint en place.
+- Si l'essai de `_subdirectory` échoue (T009), le DSI arbitre un dépôt séparé avant l'étape 8, et le plan se réécrit sur ce seul point.
+
+## Écarts relevés
+
+Liste propre à la spec 002. Chaque ligne porte l'identifiant `E<étape>-<n>`, ce qui l'a fait naître et sa suite. Les écarts de la spec 001 restent dans son propre fichier.
+
+- E4-1. Le chargeur YAML de la CLI duplique celui de `scripts/catalog/catalog_yaml.py` (RS-07). Écart voulu : la CLI se distribue comme un paquet, et le script du catalogue tourne dans un hook sans le paquet. Suite : T023 rejoue le corpus des deux côtés ; fusionner les deux chargeurs si le catalogue entre un jour dans le paquet.
+- E5a-1. Écart de date relevé par la recherche du 2026-12-01 : la mineure 18.6 de Cloud SQL date du 2026-11-03 sur la page de notes de version, et le README du golden repo écrit le 2026-11-20. À corriger dans le blueprint, donc dans le golden repo régénéré, après relecture de la source (T034).
