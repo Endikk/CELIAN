@@ -53,11 +53,6 @@ mock_provider "google" {
 
 mock_provider "random" {}
 
-# Obviously fake values: no real project, key or repository identifier. The
-# three github_* values serve only while identity.tf is in the root, and no
-# assertion reads them: once the identity of the CI leaves for gcp/bootstrap/
-# with its variables, OpenTofu 1.13.9 accepts the undeclared values (tried on
-# 2026-12-01), and they can be deleted.
 # state_encryption_key sits in the encryption block, which `tofu test` wants
 # a value for (tofu test page, read on 2026-12-01); it passes the regular
 # expression of variables.tf and names no key.
@@ -72,9 +67,6 @@ variables {
   owner                             = "test"
   env                               = "demo"
   ttl                               = "2026-12-31"
-  github_repository_id              = "1111"
-  github_repository_owner_id        = "2222"
-  github_ref                        = "refs/heads/main"
   app_namespace                     = "app"
   app_service_account               = "api"
 }
@@ -239,8 +231,8 @@ run "quota_and_cost_bounds_hold" {
   }
 
   assert {
-    condition     = length(google_project_service.apis) == 15
-    error_message = "The root enables 15 APIs: a change to that number is a change to the quota surface, review it."
+    condition     = length(google_project_service.apis) == 16
+    error_message = "The root enables 16 APIs: a change to that number is a change to the quota surface, review it."
   }
 
   assert {

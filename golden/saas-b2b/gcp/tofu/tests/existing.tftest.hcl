@@ -87,9 +87,6 @@ variables {
   owner                             = "test"
   env                               = "demo"
   ttl                               = "2026-12-31"
-  github_repository_id              = "1111"
-  github_repository_owner_id        = "2222"
-  github_ref                        = "refs/heads/main"
   app_namespace                     = "app"
   app_service_account               = "api"
 }
