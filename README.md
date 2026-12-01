@@ -1,13 +1,167 @@
-# CELIAN
+<!-- markdownlint-disable MD033 -->
+<h1 align="center">CELIAN</h1>
 
-Générateur de projets d'architecture dev et data. Après un entretien guidé, il
-produit un dépôt complet (infrastructure as code, Kubernetes, CI/CD, sécurité,
-conventions Git, documentation). Ce dépôt démarre en une commande sur un PC et
-se déploie sur la cible choisie.
+<p align="center">
+  Un entretien guidé, puis un dépôt d'architecture complet qui démarre en une commande.<br>
+  Infrastructure en code, Kubernetes, CI/CD, sécurité et conventions Git, testés avant d'être livrés.
+</p>
 
-État : phase 0, cadrage. Rien n'est encore utilisable.
+<p align="center">
+  <a href="https://github.com/Endikk/CELIAN/actions/workflows/ci.yml"><img src="https://github.com/Endikk/CELIAN/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/Endikk/CELIAN/actions/workflows/golden-saas-b2b.yml"><img src="https://github.com/Endikk/CELIAN/actions/workflows/golden-saas-b2b.yml/badge.svg?branch=main" alt="Golden repo SaaS B2B"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-1f4e79" alt="Licence Apache-2.0"></a>
+</p>
 
-- Brief d'origine : [docs/brief-v1.0.md](docs/brief-v1.0.md)
-- Règles du projet : [CLAUDE.md](CLAUDE.md)
+<p align="center">
+  <img src="docs/media/golden-notes.jpg" width="640" alt="Écran Notes de l'application d'exemple du golden repo SaaS B2B : un formulaire d'ajout de note, la dernière note lue avec la mention « Served from the cache », et la liste des dernières notes.">
+</p>
 
-Licence : [Apache-2.0](LICENSE).
+<p align="center"><sub>
+  L'application d'exemple du golden repo SaaS B2B, démarrée par <code>task up</code> le 2026-12-01 :<br>
+  une note écrite en base, puis relue par le cache.
+</sub></p>
+
+## Ce que fait CELIAN
+
+On répond à une dizaine de questions : la cible, le type de projet, les contraintes. L'entretien produit une spec YAML
+abstraite, qui dit `database: postgres` et jamais le nom d'un service. Le catalogue la traduit selon la cible, brique par
+brique : sur un cloud, chaque brique est managée ou auto-hébergée, avec une raison écrite.
+
+Le dépôt sort ensuite de blueprints Copier déjà testés, de façon déterministe. Un agent n'écrit que ce qui est propre au
+projet, les ADR et les textes. Avant la livraison, une validation automatique tourne et renvoie l'agent corriger en cas
+d'échec. Plus tard, `copier update` apporte au projet les correctifs du blueprint.
+
+```mermaid
+flowchart LR
+  E[Entretien guidé] --> S[Spec YAML abstraite]
+  S --> C[Catalogue daté<br>service par cible]
+  C --> B[Blueprint Copier testé]
+  B --> D[Dépôt généré]
+  D --> A[Agent : ADR et textes du projet]
+  A --> V{Validation}
+  V -- échec --> A
+  V -- vert --> L[Livraison]
+```
+
+Le critère du MVP : une personne qui ne connaît pas le projet lance la commande, répond aux questions, et obtient en
+moins de 15 minutes un dépôt qui démarre sur son PC, prêt à se déployer sur son GCP, avec une CI verte.
+
+## Où en est le projet
+
+Le générateur lui-même n'existe pas encore. Il prendra la forme d'un plugin Claude Code qui pilote une petite CLI
+Python. Ce qui tourne aujourd'hui, c'est le golden repo : le projet de référence construit à la main, que le premier
+blueprint reprendra.
+
+| Phase | Objet | État |
+| :--- | :--- | :--- |
+| 0 | Cadrage : vision, PRD, constitution | terminée le 2026-11-15 |
+| 1 | Benchmarks, ADR, catalogue daté | terminée le 2026-11-20 |
+| 2 | Golden repo SaaS B2B, construit à la main | démo de fin de phase en cours |
+| 3 | Template Copier, JSON Schema de la spec | à venir |
+| 4 | Validation croisée de chaque blueprint sur chaque cible | à venir |
+| 5 | Plugin Claude Code : entretien, génération, validation | à venir |
+| 6 | Essai avec une personne extérieure | à venir |
+
+Le détail, phase par phase et décision par décision, est dans la [feuille de route](ROADMAP.md).
+
+## Essayer le golden repo
+
+Il faut un moteur de conteneurs (Docker Engine 28 ou plus sous Linux ; sous macOS, aucun moteur libre n'est encore
+validé), kind 0.33.0, kubectl 1.35 à 1.37, Task 3.54.0 et Git. Task s'installe avec sa somme SHA-256 vérifiée :
+
+```bash
+git clone https://github.com/Endikk/CELIAN.git
+cd CELIAN
+bash golden/saas-b2b/tests/tools/install.sh ~/.local/bin task    # ~/.local/bin doit être sur le PATH
+```
+
+Puis une seule commande :
+
+```bash
+cd golden/saas-b2b
+task up                       # profil choisi selon la mémoire que déclare le moteur
+PROFILE=standard task up      # ajoute Flux, Keycloak et Mailpit
+```
+
+`task up` crée un cluster kind, un miroir de registres, la passerelle, la base, le cache, l'API et le front, puis attend
+que tout réponde. Tout écoute sur 127.0.0.1 seulement.
+
+| Adresse | Ce qu'on y voit |
+| :--- | :--- |
+| <http://localhost:18080/> | l'écran Notes : écrire une note, la relire par le cache |
+| <http://localhost:18080/api/readyz> | `ready` quand la base et le cache répondent |
+| <http://localhost:18080/mail/> | Mailpit, qui capte les mails du cluster (profil standard) |
+| <http://localhost:18080/admin/> | la console Keycloak (profil standard) |
+
+Durées relevées le 2026-12-01 sur un Mac arm64 en Wi-Fi, avec OrbStack et le cache de construction du moteur déjà
+rempli. Elles dépendent du poste et du réseau, et ne sont pas une promesse.
+
+| Profil | Premier démarrage | Redémarrage | Volume tiré |
+| :--- | :--- | :--- | :--- |
+| lite | 225 et 262 s | 54 et 63 s | 301 MB |
+| standard | 326, 813 et 940 s | 88 s | 820 MB |
+
+`task down` retire le cluster et garde le miroir, `task reload` reconstruit l'API et le front, `task check` lance les
+contrôles statiques. Le [README du golden repo](golden/saas-b2b/README.md) dit tout le reste : profils, sécurité,
+dépannage.
+
+## La cible GCP
+
+CELIAN ne déploie rien sur un cloud. La couche [`golden/saas-b2b/gcp/`](golden/saas-b2b/gcp/README.md) est livrée
+prête à lancer sur le GCP de l'utilisateur : une racine d'amorçage (bucket de l'état, clé KMS, Workload Identity), un
+plan OpenTofu sur chaque PR par un compte en lecture seule, aucun `apply` en CI, et un parcours pour reprendre un
+projet ou des ressources qui existent déjà.
+
+Sans compte GCP, la preuve est statique : `tofu validate`, conftest, Trivy et `tofu test` avec des providers simulés. Le
+guide dit ce qui ne se vérifie qu'au premier `apply` : l'ordre d'activation des API, le délai de propagation des droits,
+les quotas.
+
+## Comment il se construit
+
+Une [constitution](.specify/memory/constitution.md) de dix principes fait foi. Rien n'est généré sans être testé. Aucune
+version ni aucun fait technique n'est écrit de mémoire : chacun est vérifié à sa source et daté. Aucun secret n'entre
+dans le dépôt, et aucune action cloud payante n'a lieu sans accord explicite.
+
+Chaque choix structurant passe par un benchmark pondéré, puis par un ADR : 16 benchmarks et 18 ADR à ce jour. Chaque
+brique du [catalogue](catalog/) porte sa licence, sa gouvernance, son statut et la date de sa dernière vérification. Les
+fonctionnalités se spécifient avec Spec Kit.
+
+Le travail est fait par une équipe d'agents Claude Code, un par rôle (produit, architecture, développement,
+exploitation, sécurité, coûts, qualité, veille, documentation), pilotés par un agent DSI. Chaque phase se ferme sur une
+gate que valide une personne.
+
+| Domaine | Briques |
+| :--- | :--- |
+| Projet généré | API .NET, front React, Postgres, Valkey, Flux, Keycloak, Mailpit |
+| Poste local | kind, Envoy Gateway, miroir de registres zot, Task, redémarrage hors réseau après un premier lancement |
+| GCP | GKE Autopilot, Cloud SQL, Memorystore for Valkey, Secret Manager, Config Sync, OpenTofu |
+| Chaîne d'approvisionnement | SBOM et scan Trivy, vérification de signature cosign, Betterleaks, conftest, Renovate |
+| Générateur, à venir | plugin Claude Code, CLI Python, Copier, JSON Schema |
+
+## Dépôt
+
+```text
+docs/          vision, PRD, risques, ADR et benchmarks
+catalog/       une fiche par brique : services par cible, licence, gouvernance, date de vérification
+schema/        JSON Schema du catalogue ; celui de la spec arrive en phase 3
+golden/        projets de référence construits à la main (saas-b2b)
+blueprints/    templates Copier, vides jusqu'à la phase 3
+specs/         spécifications Spec Kit
+tests/         benchmarks, contrôles du catalogue et de la CI, matrice à venir
+.claude/       sous-agents de l'équipe, un par rôle
+```
+
+## Pour aller plus loin
+
+[Feuille de route](ROADMAP.md) ·
+[Vision](docs/vision.md) ·
+[PRD du MVP](docs/prd-mvp.md) ·
+[Risques](docs/risques.md) ·
+[ADR](docs/adr/) ·
+[Benchmarks](docs/benchmarks/) ·
+[Golden repo](golden/saas-b2b/README.md) ·
+[Brief d'origine](docs/brief-v1.0.md)
+
+## Licence
+
+Code sous licence Apache-2.0, voir [LICENSE](LICENSE).
