@@ -18,10 +18,15 @@
 # GPUs are not in the pages read, so they are not lowered here (research
 # RS-16, open items).
 #
-# Destroy: Google does not support deleting a quota preference. The provider
-# only removes it from the state and says so, so the quota stays lowered after
-# the teardown (R-15). To restore it, set the quota back to its default value
-# in the console, which removes the override.
+# Destroy, read on 2026-12-01 in the provider at v8.12.0: the delete function
+# only logs that the preference "cannot be deleted from Google Cloud", empties
+# its id and returns, so the state loses it and the quota stays lowered after
+# the teardown (R-15). Google says the same: deleting a QuotaPreference is not
+# supported. The documentation of the resource lists a deletion_policy
+# argument (DELETE, PREVENT, ABANDON), but the schema of 8.12.0 has none:
+# OpenTofu 1.13.9 answers "An argument named deletion_policy is not expected
+# here", so it is not written. To restore the quota, set it back to its
+# default value in the console, which removes the override.
 resource "google_cloud_quotas_quota_preference" "cpus" {
   parent     = "projects/${var.project_id}"
   name       = "compute_googleapis_com-CPUS-per-project-region_${var.region}"

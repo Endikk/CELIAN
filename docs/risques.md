@@ -259,7 +259,10 @@ abaissé à 8 par une préférence de quota (T161, `golden/saas-b2b/gcp/tofu/quo
 politique `tofu_quota`). Valeur proposée par [FINOPS], à valider par Lucas à la
 GATE 2. Les quotas d'adresses externes et de GPU ne sont pas posés : leurs
 identifiants ne figurent dans aucune page lue (research RS-16). Une préférence
-de quota ne se supprime pas : après `tofu destroy`, le quota reste abaissé.
+de quota ne se supprime pas chez Google : le code du provider 8.12.0 la retire
+de l'état et la laisse en place, donc après `tofu destroy` le quota reste
+abaissé (relu le 2026-12-01). L'argument `deletion_policy`, listé par la
+documentation de la ressource, n'existe pas dans le schéma de 8.12.0.
 
 ### R-06. Catalogue qui se périme
 
