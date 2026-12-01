@@ -563,6 +563,70 @@ test_s33_accepts_a_smtp_sender_on_localhost if {
 	accepted(with_patch(valid_job, job_command(job_script(replace(smtp_json, "saas-b2b.invalid", "localhost")))))
 }
 
+# Every other way to set the SMTP server, or a second place that mentions it, is
+# refused: the one conforming line is the only mention of smtpServer, and the
+# only update of the realm app.
+app_line := sprintf("kcadm.sh update realms/app -s 'smtpServer=%s'", [smtp_json])
+
+job_denied_with(script, fragment) if {
+	denied_with(with_patch(valid_job, job_command(script)), fragment)
+}
+
+test_s33_rejects_a_dotted_smtp_host_after_the_conforming_line if {
+	script := concat("\n", ["kcadm.sh update realms/master -s bruteForceProtected=true", app_line, "kcadm.sh update realms/app -s smtpServer.host=smtp.evil.example"])
+	job_denied_with(script, "outside its one update realms/app line")
+}
+
+test_s33_rejects_a_dotted_smtp_host_in_place_of_the_json if {
+	script := "kcadm.sh update realms/master -s bruteForceProtected=true\nkcadm.sh update realms/app -s smtpServer.host=smtp.evil.example"
+	job_denied_with(script, "outside its one update realms/app line")
+}
+
+test_s33_rejects_a_dotted_smtp_host_without_the_conforming_line if {
+	script := "kcadm.sh update realms/master -s bruteForceProtected=true\nkcadm.sh update realms/app -s smtpServer.host=smtp.evil.example"
+	job_denied_with(script, "does not set the smtpServer of the realm app")
+}
+
+test_s33_rejects_a_realm_file_for_the_app if {
+	script := concat("\n", ["kcadm.sh update realms/master -s bruteForceProtected=true", app_line, "kcadm.sh update realms/app -f /tmp/realm.json"])
+	job_denied_with(script, "expected exactly one update realms/app line")
+}
+
+test_s33_rejects_a_file_on_the_conforming_line if {
+	script := sprintf("%s -f /tmp/realm.json", [app_line])
+	job_denied_with(script, "takes a file or a body")
+}
+
+test_s33_rejects_a_body_on_the_conforming_line if {
+	script := sprintf("%s -b '{}'", [app_line])
+	job_denied_with(script, "takes a file or a body")
+}
+
+test_s33_rejects_a_second_update_of_the_app if {
+	script := concat("\n", [app_line, "kcadm.sh update realms/app -s sslRequired=none"])
+	job_denied_with(script, "expected exactly one update realms/app line")
+}
+
+test_s33_rejects_a_variable_in_place_of_the_json if {
+	script := "smtp='{\"host\":\"smtp.evil.example\"}'\nkcadm.sh update realms/app -s \"smtpServer=$smtp\""
+	job_denied_with(script, "outside its one update realms/app line")
+}
+
+test_s33_rejects_a_line_cut_by_a_backslash if {
+	script := "kcadm.sh update realms/app \\\n  -s 'smtpServer={\"host\":\"smtp.evil.example\",\"port\":\"25\"}'"
+	job_denied_with(script, "outside its one update realms/app line")
+}
+
+test_s33_rejects_a_second_mention_on_the_conforming_line if {
+	script := sprintf("%s -s smtpServer.host=smtp.evil.example", [app_line])
+	job_denied_with(script, "more than once")
+}
+
+test_s33_rejects_a_comment_that_hides_a_second_mention if {
+	script := concat("\n", [app_line, "# smtpServer"])
+	job_denied_with(script, "outside its one update realms/app line")
+}
+
 test_s33_rejects_a_smtp_server_in_the_realm if {
 	denied_with(with_realm(object.union(valid_realm, {"smtpServer": {"host": "mailpit", "port": "1025"}})), "the realm holds smtpServer")
 }

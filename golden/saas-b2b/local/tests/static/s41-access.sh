@@ -313,6 +313,82 @@ if ! grep -q -F '| `task access` |' "$readme"; then
   report "$readme does not list task access in its table of commands"
 fi
 
+# The README says that the rule "a task that handles a secret shows no value" has
+# one exception.
+# shellcheck disable=SC2016 # the backticks are part of the Markdown to find
+if ! grep -q -F 'sauf `task access`, voir le contrat' "$readme"; then
+  report "$readme does not say, where it says that a task that handles a secret shows no value, \"sauf \`task access\`, voir le contrat\""
+fi
+
+# E32 removes its own mail by identifier: no delete of every message of Mailpit.
+e32="local/tests/e2e/e32-guided-tour.sh"
+# shellcheck disable=SC2016 # the dollar sign is part of the text to find
+if grep -n -E 'DELETE "\$MAIL_MESSAGES"( >|$)' "$e32" >/dev/null 2>&1; then
+  report "$e32 deletes every message of Mailpit: it removes the mail of its own test by identifier ({\"IDs\":[...]}), so as not to erase the mails of a person on the tour"
+fi
+
+# --- no caller but E32 and this control -------------------------------------------------
+# task access prints credentials, so it is for a person at a terminal: nothing
+# that runs by itself calls it. stray_callers BASE [ROOT...] prints one line per
+# call of task access, of local:access or of access.sh in the root Taskfile and
+# under local/, gcp/, tests/ and .github/ of BASE, and under each ROOT, outside
+# E32, this control and the script itself, and outside comments. The wiring of
+# the task is the three lines that define it.
+callers_pattern='task access|task local:access|local:access|access\.sh'
+stray_callers() {
+  local base="$1" hit path rest number text
+  shift
+  # grep runs from BASE, on relative paths: a hit reads "<path>:<line>:<text>".
+  while IFS= read -r hit; do
+    path="${hit%%:*}"
+    rest="${hit#*:}"
+    number="${rest%%:*}"
+    text="${rest#*:}"
+    case "$path" in
+      local/tests/e2e/e32-guided-tour.sh | local/tests/static/s41-access.sh | local/scripts/access.sh) continue ;;
+    esac
+    case "$text" in
+      [[:space:]]*"#"* | "#"*) continue ;;
+    esac
+    case "$path:$text" in
+      "Taskfile.yml:      - task: local:access") continue ;;
+      "local/tasks/local.yml:      - bash local/scripts/access.sh '{{.GATEWAY_HTTP_PORT}}'") continue ;;
+    esac
+    printf '%s:%s: %s\n' "$path" "$number" "$text"
+  done < <(
+    CDPATH='' cd -- "$base" || exit 2
+    targets=""
+    for target in Taskfile.yml local gcp tests .github "$@"; do
+      [ -e "$target" ] && targets="$targets $target"
+    done
+    # shellcheck disable=SC2086 # the targets are paths without a space
+    [ -z "$targets" ] || grep -r -n -I -E -e "$callers_pattern" --exclude-dir=node_modules --exclude-dir=.terraform $targets 2>/dev/null || true
+  )
+}
+
+sample="$work/sample"
+mkdir -p "$sample/local/scripts" "$sample/local/tests/e2e" "$sample/tests" "$sample/.github/workflows"
+printf '%s\n' 'bash local/scripts/other.sh' '# task access in a comment' >"$sample/local/scripts/fine.sh"
+printf '%s\n' 'task access' >"$sample/local/tests/e2e/e32-guided-tour.sh"
+printf '%s\n' 'task access' >"$sample/tests/caller.sh"
+printf '%s\n' '      - run: task access' >"$sample/.github/workflows/ci.yml"
+printf '%s\n' '  access:' '      - bash local/scripts/access.sh x' >"$sample/local/scripts/wired.sh"
+found_samples="$(stray_callers "$sample" | LC_ALL=C sort)"
+expected_samples="$(printf '%s\n' \
+  ".github/workflows/ci.yml:1:       - run: task access" \
+  "local/scripts/wired.sh:2:       - bash local/scripts/access.sh x" \
+  "tests/caller.sh:1: task access" | LC_ALL=C sort)"
+if [ "$found_samples" != "$expected_samples" ]; then
+  report "the search for callers found, on its samples: $found_samples"
+fi
+extra_roots=""
+[ -d "$root/../../.github" ] && extra_roots="../../.github"
+# shellcheck disable=SC2086 # at most one root, a path without a space
+real_callers="$(stray_callers "$root" $extra_roots)"
+if [ -n "$real_callers" ]; then
+  report "task access is called by something other than a person, E32 and this control (it prints credentials): $real_callers"
+fi
+
 if [ "$problems" -ne 0 ]; then
   exit 1
 fi

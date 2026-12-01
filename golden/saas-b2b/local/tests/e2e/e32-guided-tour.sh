@@ -15,7 +15,10 @@
 #   asks the administration API for the action Verify Email (the mail that
 #   the console sends from "Credential Reset"), reads the mail through the
 #   gateway with the credential of mail-ui-auth, checks its sender and that
-#   its link starts at the gateway, then removes the user and the mails. No
+#   its link starts at the gateway, then removes the user (by its user name,
+#   whatever happened) and its own mail (by its identifier: never the delete of
+#   every mail, which would erase those of a person on the tour), and compares
+#   the number of users before and after. No
 #   pod, no docker exec: the same two doors as a person, the gateway.
 # The credentials stay in the memory of this shell, go through pipes and
 # bash builtins, and no message prints them; the output of task access, which
@@ -38,6 +41,8 @@ admin_user=""
 admin_password=""
 good_header=""
 user_id=""
+user_name=""
+email=""
 
 # admin_headers: a fresh session of the bootstrap administrator on the realm
 # master (its tokens live 60 s), as E2E_REQUEST_HEADERS. Fails without one.
@@ -58,13 +63,35 @@ mail_headers() {
   E2E_REQUEST_HEADERS="$good_header"$'\r\n'
 }
 
-cleanup() {
-  if [ -n "$user_id" ] && admin_headers; then
-    http_request DELETE "/admin/realms/$REALM_APP/users/$user_id" >/dev/null 2>&1 || :
+# test_mail_id: the identifier, in Mailpit, of the one mail addressed to the test
+# user (the search "to:" of Mailpit, https://mailpit.axllent.org/docs/usage/search-filters/,
+# read on 2026-12-01); empty when there is none. It leaves every other mail
+# alone: a person who follows the tour may have mails of their own there.
+test_mail_id() {
+  [ -n "$email" ] && [ -n "$good_header" ] || return 0
+  mail_headers
+  if http_request GET "/mail/api/v1/search?query=to:$email" && [ "$HTTP_STATUS" = 200 ]; then
+    json_field ID
   fi
-  if [ -n "$good_header" ]; then
+}
+
+# The test user is removed by its user name, whether or not its identifier was
+# read, and its mail by its identifier alone, never with the delete of every
+# message of Mailpit.
+cleanup() {
+  if [ -n "$user_name" ] && admin_headers; then
+    if [ -z "$user_id" ] && http_request GET "/admin/realms/$REALM_APP/users?username=$user_name&exact=true" && [ "$HTTP_STATUS" = 200 ]; then
+      user_id="$(json_field id)"
+    fi
+    if [ -n "$user_id" ]; then
+      http_request DELETE "/admin/realms/$REALM_APP/users/$user_id" >/dev/null 2>&1 || :
+    fi
+  fi
+  local mail_id
+  mail_id="$(test_mail_id)"
+  if [ -n "$mail_id" ]; then
     mail_headers
-    http_request DELETE "$MAIL_MESSAGES" >/dev/null 2>&1 || :
+    http_request DELETE "$MAIL_MESSAGES" "{\"IDs\":[\"$mail_id\"]}" >/dev/null 2>&1 || :
   fi
   E2E_REQUEST_HEADERS=""
   admin_password=""
@@ -152,8 +179,15 @@ fi
 user_name="e32-$(date +%s)"
 email="$user_name@user.invalid"
 
-mail_headers
-http_request DELETE "$MAIL_MESSAGES" >/dev/null 2>&1 || :
+# The users of the realm before the test, to compare after it: a person may have
+# registered an account, and the test leaves the realm as it found it.
+users_before=""
+admin_headers || fail "no session on the realm master to count the users"
+if http_request GET "/admin/realms/$REALM_APP/users/count" && [ "$HTTP_STATUS" = 200 ]; then
+  users_before="$HTTP_BODY"
+else
+  fail "GET the number of users of the realm $REALM_APP answered \"${HTTP_STATUS:-nothing}\", 200 expected"
+fi
 
 admin_headers || fail "no session on the realm master to make the test user"
 user_body="{\"username\":\"$user_name\",\"email\":\"$email\",\"firstName\":\"E32\",\"lastName\":\"Tour\",\"enabled\":true}"
@@ -180,7 +214,7 @@ mail_headers
 arrived=no
 waited=0
 while [ "$waited" -lt "$MAIL_WAIT_SECONDS" ]; do
-  http_request GET "$MAIL_MESSAGES" || HTTP_STATUS="none"
+  http_request GET "/mail/api/v1/search?query=to:$email" || HTTP_STATUS="none"
   case "$HTTP_BODY" in
     *"$email"*)
       arrived=yes
@@ -197,6 +231,7 @@ else
     *"$SENDER"*) ;;
     *) fail "the mail to $email does not come from $SENDER" ;;
   esac
+  # The search holds the one mail of the test: its identifier is the last "ID".
   message_id="$(json_field ID)"
   if [ -n "$message_id" ] && http_request GET "/mail/api/v1/message/$message_id" && [ "$HTTP_STATUS" = 200 ]; then
     case "$HTTP_BODY" in
@@ -218,7 +253,7 @@ else
 fi
 admin_headers || fail "no session on the realm master to count the users"
 if http_request GET "/admin/realms/$REALM_APP/users/count" && [ "$HTTP_STATUS" = 200 ]; then
-  [ "$HTTP_BODY" = 0 ] || fail "the realm $REALM_APP holds $HTTP_BODY user(s) after the test: it must leave none"
+  [ "$HTTP_BODY" = "$users_before" ] || fail "the realm $REALM_APP holds $HTTP_BODY user(s) after the test, $users_before before: the test must leave the realm as it found it"
 fi
 
 e2e_finish
