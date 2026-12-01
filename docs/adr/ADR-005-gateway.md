@@ -112,6 +112,18 @@ Décidé par le DSI sur la raison de [SECU] (écarts 98, 110 et 111 de [specs/00
 
 Le fichier ne fixe que cette image : S05 refuse un autre champ sous `envoyDeployment`, un autre champ du conteneur, une image sans condensat ou hors de `docker.io/envoyproxy/envoy`. E03 relit l'`EnvoyProxy` du cluster et l'image du pod du proxy. La condition de mise à jour 2 s'étend : le tag de cette image se déplace avec le contrôleur, et le job `envoy-render` le garde. Le champ prime sur le défaut compilé : le job lit `DefaultEnvoyProxyImage` dans `shared_types.go` au tag du contrôleur vendu et échoue, en nommant les deux valeurs, si la référence de l'`EnvoyProxy` diffère ; il est un contrôle requis du ruleset de `main`. Les lectures du code d'Envoy Gateway et de Renovate sont au point RS-02 de [research.md](../../specs/001-golden-repo-saas-b2b/research.md).
 
+### Complément du 2026-12-01 : la signature du contrôleur se vérifie
+
+Relevé de [SECU] pour T158. L'image `docker.io/envoyproxy/gateway` est signée sans clé : le job `release` de `.github/workflows/release.yaml` (permission `id-token: write`) lance `cosign sign --yes` sur le condensat de l'index multi-arch, et le projet documente la vérification dans `site/content/en/v1.10/install/verify-images.md` (cosign 3.0 ou plus). `cosign verify` retrouve la signature par lui-même ; l'emplacement exact dans le registre n'a pas été relevé. La commande, lancée avec cosign 3.1.6 sur le condensat figé de la condition 1, réussit :
+
+```text
+cosign verify docker.io/envoyproxy/gateway:v1.10.0@sha256:c2243d43518bed91d3ed8c2db849a4b7a14ac9b96eb019f2ab104bb1ca8572b1 \
+  --certificate-identity https://github.com/envoyproxy/gateway/.github/workflows/release.yaml@refs/tags/v1.10.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+L'identité suit la balise de chaque release. Contrôle : S24 (`golden/saas-b2b/local/tests/static/s24-envoy-signature.sh`), dans le job `envoy-render`, échoue en nommant l'image et la cause, et prouve aussi que le même appel avec une identité fausse échoue. Il ne tourne pas dans `task check`, qui reste hors ligne. La condition 3 est remplie pour le contrôleur ; le proxy reste non couvert. La condition de révision « aucune signature du contrôleur n'est vérifiable » n'est pas atteinte.
+
 ## Conséquences
 
 ### Positives
@@ -242,3 +254,5 @@ Ce que BENCH-004 établit se cite par lui ; ses propres sources sont dans sa sec
 | `.claude/settings.json` | 2026-11-19 | Aucune règle sur `kubectl` |
 | Décisions du DSI du 2026-11-19, reprises dans `docs/risques.md` (R-04, R-25) et BENCH-004 (section 4.1) | 2026-11-19 | R-04 et R-25 en probabilité forte, confirmés à la GATE 1 ; règle provisoire de la plate-forme de base |
 | Chart et code d'Envoy Gateway v1.10.0, rendu par condensat et essai sur kind, au point RS-02 de [research.md](../../specs/001-golden-repo-saas-b2b/research.md) | 2026-11-25 | Complément du 2026-11-25 : réglage `watch` du contrôleur, droits qui restent |
+| `.github/workflows/release.yaml` de `envoyproxy/gateway` aux balises v1.10.0 et sur `main`, et `site/content/en/v1.10/install/verify-images.md` à la balise v1.10.0, lus par `gh api` ; notes de la v1.10.0 (`release-notes/v1.10.0.yaml`) | 2026-12-01 | Signature sans clé par `cosign sign --yes` sur le condensat de l index, identité du workflow à la balise, émetteur GitHub Actions ; commande de vérification du projet ; release v1.10.0 publiée le 2026-11-06 |
+| <https://docs.sigstore.dev/cosign/verifying/verify/> et release v3.1.6 de `sigstore/cosign` (publiée le 2026-11-25, `cosign_checksums.txt` et son bundle) | 2026-12-01 | Options `--certificate-identity` et `--certificate-oidc-issuer` ; sommes des binaires ; bundle des sommes vérifié avec `cosign verify-blob` (identité `keyless@projectsigstore.iam.gserviceaccount.com`, émetteur `https://accounts.google.com`) |

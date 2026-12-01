@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Stand-in for cosign, used by tests/ci/s24-envoy-signature-test.sh. It
+# verifies nothing: it answers from the arguments it gets, so the test pins
+# the exact command of S24.
+#   cosign verify <image> --certificate-identity <i> --certificate-oidc-issuer <o>
+# FAKE_COSIGN_MODE:
+#   strict (default)  succeeds only for the image, identity and issuer in
+#                     FAKE_COSIGN_IMAGE, FAKE_COSIGN_IDENTITY, FAKE_COSIGN_ISSUER
+#   reject            fails as cosign does on an image with no valid signature
+#   any               succeeds whatever the identity: a verifier that checks nothing
+set -euo pipefail
+
+[ "${1:-}" = "verify" ] || {
+  echo "fake cosign: only verify is simulated" >&2
+  exit 2
+}
+shift
+image="${1:-}"
+shift || true
+identity=""
+issuer=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --certificate-identity)
+      identity="${2:-}"
+      shift 2
+      ;;
+    --certificate-oidc-issuer)
+      issuer="${2:-}"
+      shift 2
+      ;;
+    *)
+      echo "fake cosign: unexpected argument $1" >&2
+      exit 2
+      ;;
+  esac
+done
+
+case "${FAKE_COSIGN_MODE:-strict}" in
+  any) exit 0 ;;
+  reject)
+    echo "Error: no signatures found" >&2
+    exit 1
+    ;;
+  strict)
+    if [ "$image" = "${FAKE_COSIGN_IMAGE:-}" ] && [ "$identity" = "${FAKE_COSIGN_IDENTITY:-}" ] &&
+      [ "$issuer" = "${FAKE_COSIGN_ISSUER:-}" ]; then
+      exit 0
+    fi
+    echo "Error: no matching signatures: expected identity ${FAKE_COSIGN_IDENTITY:-}, got $identity" >&2
+    exit 1
+    ;;
+  *)
+    echo "fake cosign: unknown mode" >&2
+    exit 2
+    ;;
+esac
