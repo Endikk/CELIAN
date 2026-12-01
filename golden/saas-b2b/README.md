@@ -307,6 +307,19 @@ Chaque refus de `task up` dit ce qu'il a trouvé et rien n'est créé avant lui.
 
 Un refus d'un autre ordre, un déploiement qui n'est pas prêt dans son délai par exemple, nomme la commande `kubectl` à lancer, avec le kubeconfig du projet, pour lire les pods ou le journal.
 
+### Déboguer l'API, qui n'a pas de shell
+
+L'image d'exécution de l'API est une image chiseled (ADR-018) : ni shell, ni gestionnaire de paquets, ni ICU, ni fuseaux horaires. `kubectl exec` y échoue. On attache au pod un conteneur éphémère. Il garde le profil `restricted` du namespace (`--profile=restricted`) et partage les processus de l'API (`--target=api`). Son image est celle du cache, que le cluster a déjà tirée par condensat et qui a un shell : aucune image de plus à servir au miroir.
+
+```text
+export KUBECONFIG="$HOME/.kube/kind-saas-b2b"
+POD="$(kubectl --context kind-saas-b2b --namespace saas-b2b get pod -l app.kubernetes.io/name=api -o name)"
+IMAGE="$(kubectl --context kind-saas-b2b --namespace saas-b2b get deployment cache -o jsonpath='{.spec.template.spec.containers[0].image}')"
+kubectl --context kind-saas-b2b --namespace saas-b2b debug -it "$POD" --target=api --profile=restricted --image="$IMAGE" -- sh
+```
+
+Dans ce shell, `ps` montre l'API en PID 1 et `ls /proc/1/root/app` ses fichiers, sous l'UID 1654 du pod. Essayé le 2026-12-01 sur kind 0.33.0 avec kubectl 1.37.1 : le conteneur éphémère a pris les champs du profil `restricted` (`runAsNonRoot`, capacités retirées, pas d'élévation de privilège, `seccompProfile` `RuntimeDefault`). Sur GKE, le cache est Memorystore : aucun Deployment `cache` ne fournit l'image, et le droit `update` sur `pods/ephemeralcontainers` n'est pas vérifié. L'image de débogage et le droit se tranchent à la GATE 2 (écart E18-2 de `tasks.md`).
+
 ## Pour aller plus loin
 
 La [spécification](../../specs/001-golden-repo-saas-b2b/spec.md), le plan et les tâches sont dans `specs/001-golden-repo-saas-b2b/` de CELIAN, avec les contrats de [commandes](../../specs/001-golden-repo-saas-b2b/contracts/task-cli.md), de [couches](../../specs/001-golden-repo-saas-b2b/contracts/layers.md), de [Secrets](../../specs/001-golden-repo-saas-b2b/contracts/secrets.md) et d'[API](../../specs/001-golden-repo-saas-b2b/contracts/http-api.md). Les décisions sont dans les ADR de CELIAN, `docs/adr/`.

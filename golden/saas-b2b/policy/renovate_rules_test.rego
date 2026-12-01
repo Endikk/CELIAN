@@ -54,6 +54,14 @@ kubectl_rule := {
 	"allowedVersions": "/^v?1\\.36\\./",
 }
 
+# ADR-018, condition 4: the runtime image of the API keeps its noble-chiseled
+# suffix. config_for adds it after the kubectl entry.
+api_rule := {
+	"matchDatasources": ["docker"],
+	"matchPackageNames": ["mcr.microsoft.com/dotnet/aspnet"],
+	"allowedVersions": "/^[0-9]+\\.[0-9]+\\.[0-9]+-noble-chiseled$/",
+}
+
 celian_presets := ["config:recommended", "helpers:pinGitHubActionDigests", "customManagers:githubActionsVersions"]
 
 # The regex managers see tests/: the list of :ignoreModulesAndTests without
@@ -124,7 +132,7 @@ config_for(package_rules, managers) := {
 	"osvVulnerabilityAlerts": true,
 	"regex": regex_object,
 	"customManagers": managers,
-	"packageRules": array.concat(package_rules, [cache_rule, kubectl_rule]),
+	"packageRules": array.concat(package_rules, [cache_rule, kubectl_rule, api_rule]),
 }
 
 config_with(package_rules) := config_for(package_rules, [image_manager, golden_tools_manager, golden_local_manager])
@@ -328,7 +336,7 @@ test_s23_rejects_a_postgres_entry_narrowed_to_some_files if {
 test_s23_rejects_a_postgres_entry_narrowed_to_a_current_version if {
 	rule := with_value(postgres_rule, "matchCurrentVersion", "/^17\\./")
 	renovate := config_with([rule, node_rule, kind_group, envoy_group])
-	denied_with(checked(renovate, valid_platform), "packageRules[0] sets allowedVersions; only the postgres, node, cache and kubectl entries set it")
+	denied_with(checked(renovate, valid_platform), "packageRules[0] sets allowedVersions; only the postgres, node, cache, kubectl and API runtime image entries set it")
 }
 
 test_s23_rejects_a_node_entry_narrowed_to_some_update_types if {
@@ -346,13 +354,13 @@ test_s23_rejects_a_postgres_entry_with_a_negated_pattern if {
 test_s23_rejects_a_later_glob_entry_that_sets_allowed_versions if {
 	rule := {"matchPackageNames": ["*"], "allowedVersions": "/.*/"}
 	renovate := config_with(array.concat(valid_rules, [rule]))
-	denied_with(checked(renovate, valid_platform), "packageRules[4] sets allowedVersions; only the postgres, node, cache and kubectl entries set it")
+	denied_with(checked(renovate, valid_platform), "packageRules[4] sets allowedVersions; only the postgres, node, cache, kubectl and API runtime image entries set it")
 }
 
 test_s23_rejects_a_later_dep_name_entry_that_sets_allowed_versions if {
 	rule := {"matchDepNames": ["postgres"], "allowedVersions": "/^19\\./"}
 	renovate := config_with(array.concat(valid_rules, [rule]))
-	denied_with(checked(renovate, valid_platform), "packageRules[4] sets allowedVersions; only the postgres, node, cache and kubectl entries set it")
+	denied_with(checked(renovate, valid_platform), "packageRules[4] sets allowedVersions; only the postgres, node, cache, kubectl and API runtime image entries set it")
 }
 
 test_s23_rejects_a_kind_group_narrowed_to_some_files if {
@@ -612,7 +620,7 @@ test_s23_rejects_custom_managers_that_is_not_a_list if {
 
 test_s23_names_its_requirements_in_each_message if {
 	msgs := deny with input as checked({}, valid_platform)
-	count(msgs) == 9
+	count(msgs) == 10
 	every msg in msgs {
 		startswith(msg, "S23 (FR-013")
 	}
@@ -735,6 +743,52 @@ test_s23_rejects_a_kubectl_rule_that_misses_the_name if {
 	rule := with_value(kubectl_rule, "matchPackageNames", ["kubernetes/kubectl"])
 	renovate := without_kubectl_rule(object.union(valid_config, {"packageRules": array.concat(valid_config.packageRules, [rule])}))
 	denied_with(checked(renovate, valid_platform), "no packageRules entry keeps kubectl")
+}
+
+# The runtime image of the API: the noble-chiseled variant alone (ADR-018,
+# condition 4). A bare tag, -extra and -composite are other variants that
+# Renovate could otherwise propose.
+
+without_api_rule(renovate) := object.union(renovate, {"packageRules": [rule | some rule in renovate.packageRules; rule != api_rule]})
+
+with_api_rule(renovate, rule) := object.union(renovate, {"packageRules": array.concat(renovate.packageRules, [rule])})
+
+test_s23_rejects_a_config_without_the_api_rule if {
+	denied_with(checked(without_api_rule(valid_config), valid_platform), "no packageRules entry keeps the API runtime image on allowedVersions /^[0-9]+\\.[0-9]+\\.[0-9]+-noble-chiseled$/")
+}
+
+test_s23_rejects_an_api_rule_on_the_bare_version if {
+	rule := with_value(api_rule, "allowedVersions", "/^[0-9]+\\.[0-9]+\\.[0-9]+$/")
+	renovate := with_api_rule(without_api_rule(valid_config), rule)
+	denied_with(checked(renovate, valid_platform), "sets allowedVersions /^[0-9]+\\.[0-9]+\\.[0-9]+$/ for the API runtime image")
+}
+
+test_s23_rejects_an_api_rule_on_the_extra_variant if {
+	rule := with_value(api_rule, "allowedVersions", "/^[0-9]+\\.[0-9]+\\.[0-9]+-noble-chiseled-extra$/")
+	renovate := with_api_rule(without_api_rule(valid_config), rule)
+	denied_with(checked(renovate, valid_platform), "for the API runtime image")
+}
+
+test_s23_rejects_an_api_rule_for_another_datasource if {
+	rule := with_value(api_rule, "matchDatasources", ["github-releases"])
+	renovate := with_api_rule(without_api_rule(valid_config), rule)
+	denied_with(checked(renovate, valid_platform), "no packageRules entry keeps the API runtime image")
+}
+
+test_s23_rejects_an_api_rule_with_another_criterion if {
+	rule := with_value(api_rule, "matchUpdateTypes", ["patch"])
+	renovate := with_api_rule(without_api_rule(valid_config), rule)
+	denied_with(checked(renovate, valid_platform), "no packageRules entry keeps the API runtime image")
+}
+
+test_s23_rejects_an_api_rule_that_misses_the_name if {
+	rule := with_value(api_rule, "matchPackageNames", ["mcr.microsoft.com/dotnet/sdk"])
+	renovate := with_api_rule(without_api_rule(valid_config), rule)
+	denied_with(checked(renovate, valid_platform), "no packageRules entry keeps the API runtime image")
+}
+
+test_s23_accepts_the_api_rule_whole if {
+	accepted(checked(valid_config, valid_platform))
 }
 
 # Flux: the four controllers in one group, none left out, none shared.

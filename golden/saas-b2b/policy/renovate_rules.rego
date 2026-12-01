@@ -8,6 +8,8 @@
 #   kind and its node image share one group (ADR-004, version rule, point 5);
 # - the cache image stays on the patches of the cache_engine_line of
 #   platform.yaml, in the Alpine variant (ADR-015, conditions 2, 9 and 16);
+# - the runtime image of the API stays in the noble-chiseled variant
+#   (ADR-018, condition 4);
 # - the charts and the controller image of Envoy Gateway share one group
 #   (ADR-005, updates, point 2);
 # - no other entry, manager or top setting decides the branch of an update,
@@ -86,6 +88,9 @@ flux_names := {
 # Kubernetes releases (github-releases).
 kubectl_names := {"kubernetes/kubernetes"}
 
+# The runtime image of the API, in the Dockerfile of src/Api (ADR-018).
+api_names := {"mcr.microsoft.com/dotnet/aspnet"}
+
 watched_names := (((postgres_names | kind_pair_names) | envoy_names) | cache_names) | kubectl_names
 
 platform_files contains file if {
@@ -125,6 +130,13 @@ expected_cache := sprintf("/^%s\\.[0-9]+-alpine$/", [replace(platform.cache_engi
 expected_kubectl := sprintf("/^v?%s\\./", [replace(platform.kubernetes_minor, ".", "\\.")]) if {
 	is_string(platform.kubernetes_minor)
 }
+
+# The runtime image of the API: the noble-chiseled variant alone, whatever
+# the version (ADR-018, condition 4). Renovate reads the text after the first
+# hyphen of a tag as a compatibility indicator, which implies that it keeps
+# the suffix; this entry makes it explicit and refuses the bare tag, -extra
+# and -composite.
+expected_api := "/^[0-9]+\\.[0-9]+\\.[0-9]+-noble-chiseled$/"
 
 # Shape of the input.
 
@@ -235,6 +247,8 @@ node_entry(rule) if guard_rule(rule, node_names, expected_node)
 
 cache_entry(rule) if guard_rule(rule, cache_names, expected_cache)
 
+api_entry(rule) if guard_rule(rule, api_names, expected_api)
+
 kubectl_entry(rule) if {
 	plain(rule, guard_keys, kubectl_names)
 	for_github_releases(rule)
@@ -251,6 +265,8 @@ guard_entry(rule) if postgres_entry(rule)
 guard_entry(rule) if node_entry(rule)
 
 guard_entry(rule) if cache_entry(rule)
+
+guard_entry(rule) if api_entry(rule)
 
 group_rule(rule, names) if {
 	plain(rule, group_keys, names)
@@ -269,7 +285,7 @@ deny contains msg if {
 	is_object(rule)
 	"allowedVersions" in object.keys(rule)
 	not guard_entry(rule)
-	msg := sprintf("%s: packageRules[%v] sets allowedVersions; only the postgres, node, cache and kubectl entries set it, with no other key than %s, and only regexes or their own names as patterns", [label_versions, i, concat(", ", guard_keys)])
+	msg := sprintf("%s: packageRules[%v] sets allowedVersions; only the postgres, node, cache, kubectl and API runtime image entries set it, with no other key than %s, and only regexes or their own names as patterns", [label_versions, i, concat(", ", guard_keys)])
 }
 
 # An entry that turns updates off is refused in package renovate_delay,
@@ -487,6 +503,32 @@ deny contains msg if {
 	value := rule.allowedVersions
 	value != expected_kubectl
 	msg := sprintf("%s: packageRules[%v] sets allowedVersions %v for kubectl; only %s is allowed", [label_kubectl, i, value, expected_kubectl])
+}
+
+# The runtime image of the API: the chiseled variant alone, a minor or a
+# major moving by hand with the .NET release (ADR-018). The bare tag would
+# bring back the Ubuntu image with its shell and 89 more packages.
+
+label_api := "S23 (FR-013; ADR-018, condition 4)"
+
+api_rule_found if {
+	some rule in rules
+	api_entry(rule)
+}
+
+deny contains msg if {
+	is_object(config)
+	not api_rule_found
+	msg := sprintf("%s: no packageRules entry keeps the API runtime image on allowedVersions %s, the noble-chiseled variant alone, with matchPackageNames catching %s, no other key than %s, and only regexes or these names as patterns", [label_api, expected_api, concat(", ", api_names), concat(", ", guard_keys)])
+}
+
+deny contains msg if {
+	some i, rule in rules
+	is_object(rule)
+	catches_any(rule, api_names)
+	value := rule.allowedVersions
+	value != expected_api
+	msg := sprintf("%s: packageRules[%v] sets allowedVersions %v for the API runtime image; only %s is allowed", [label_api, i, value, expected_api])
 }
 
 # Envoy Gateway: the charts and the controller image in one group.
