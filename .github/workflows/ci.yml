@@ -97,12 +97,25 @@ jobs:
         run: |
           "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q tests/cli tests/spec tests/blueprint tests/matrix
 
-      # The package installs on top of the lock and its entry point answers
-      # "not delivered yet" with exit code 2 until steps 4 and 7.
+      # The spec-check hook of pre-commit, on the installed lock: every example
+      # of schema/examples/ goes to `celian validate` and its result is compared
+      # with the one announced (T029).
+      - name: Run the spec examples through celian validate
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q tests/cli/test_validate.py -k example
+
+      # The package installs on top of the lock. Its entry point validates the
+      # golden spec (exit 0), refuses an invalid one (exit 1), and `generate`
+      # still answers "not delivered yet" with exit code 2 until step 7.
       - name: Install the package and call the entry point
         run: |
           uv pip install --python "$RUNNER_TEMP/venv/bin/python" --no-deps ./cli
+          celian="$RUNNER_TEMP/venv/bin/celian"
+          "$celian" validate --schema schema/spec.schema.json schema/examples/valid/golden.yaml
           set +e
-          "$RUNNER_TEMP/venv/bin/celian" validate
+          "$celian" validate --schema schema/spec.schema.json schema/examples/invalid/three-errors.yaml
+          code=$?
+          test "$code" -eq 1 || exit 1
+          "$celian" generate
           code=$?
           test "$code" -eq 2
