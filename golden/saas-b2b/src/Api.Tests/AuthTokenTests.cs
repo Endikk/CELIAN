@@ -49,6 +49,8 @@ public sealed class AuthTokenTests
     public static TheoryData<string, TokenOptions> BadTokens() => new()
     {
         { "HS256", new TokenOptions { Algorithm = SecurityAlgorithms.HmacSha256 } },
+        { "RS384", new TokenOptions { Algorithm = SecurityAlgorithms.RsaSha384 } },
+        { "RS512", new TokenOptions { Algorithm = SecurityAlgorithms.RsaSha512 } },
         { "a neighbour issuer", new TokenOptions { Issuer = TestAuth.Issuer + "2" } },
         { "an issuer prefix", new TokenOptions { Issuer = "https://issuer.test/realms" } },
         { "no audience", new TokenOptions { Audience = null } },
