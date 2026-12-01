@@ -56,14 +56,16 @@ def entry_findings(
         *(
             finding
             for name, target in targets.items()
-            for suffix, option in _options(target)
+            for suffix, option in target_options(target)
             for finding in _target_findings(option, ("targets", name, *suffix), shown, ctx)
         ),
         *_standards_findings(targets, shown),
     ]
 
 
-def _options(target: Mapping[str, Any] | list[Mapping[str, Any]]) -> list[tuple[PathParts, Any]]:
+def target_options(
+    target: Mapping[str, Any] | list[Mapping[str, Any]],
+) -> list[tuple[PathParts, Any]]:
     """The options of a target with their path suffix: a list holds several (ADR-009)."""
     if isinstance(target, list):
         return [((index,), option) for index, option in enumerate(target)]
@@ -297,12 +299,12 @@ def _standards_findings(targets: Mapping[str, Any], shown: str) -> list[Finding]
     A target of type absent runs nothing and exposes no standard: the warning
     does not apply to a brick that has one (ADR-014, rule 4).
     """
-    options = [option for target in targets.values() for _, option in _options(target)]
+    options = [option for target in targets.values() for _, option in target_options(target)]
     if any(option["type"] == "absent" for option in options):
         return []
     shared = set.intersection(
         *(
-            {standard for _, option in _options(target) for standard in option["standards"]}
+            {standard for _, option in target_options(target) for standard in option["standards"]}
             for target in targets.values()
         )
     )
