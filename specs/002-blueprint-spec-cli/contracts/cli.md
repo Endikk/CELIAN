@@ -16,6 +16,8 @@ Le catalogue par défaut est `catalog/` du dépôt qui porte la CLI. `--catalog`
 
 Un refus de la résolution porte sa règle : `[pending]` (champ ouvert bloquant sur l'option, H14 ; un champ ouvert non bloquant sort en avertissement), `[status]` (statut autre que `active`), `[not-covered]` (option que la matrice ne couvre pas), `[not-offered]` (option non proposée), `[no-entry]` (aucune entrée pour la cible), `[abstract-value]` (valeur que l'entrée ne sert pas).
 
+Deux règles s'y ajoutent : `[combination]` (couple de cibles et de profil hors des cinq lignes du data-model, ou `hosting` sans `gcp`) et `[unclassified]` (échec fermé : un cas qu'aucune autre règle ne classe). La résolution est tout ou rien : une erreur, et aucune brique ne sort. `N` compte les briques distinctes, pas les couples brique et cible. Un champ ouvert non bloquant sort en `warning: ... [pending]` sur la sortie d'erreur, sans changer le code. Chemin d'une erreur : `/hosting/<brique>/mode` sur `gcp`, `/components/<brique>` sur `local`, `/targets/<i>` pour une brique que la cible apporte. Écarts E5b-3 à E5b-6.
+
 ## `celian generate <spec> <destination> [--blueprint-ref SHA]`
 
 Fait `validate`, puis rend le blueprint.
