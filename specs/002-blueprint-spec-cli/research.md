@@ -94,9 +94,43 @@
 
 **Décision.** Un paquet standard (`pyproject.toml`, disposition `src/`), sans import ni appel d'uv (ADR-003, condition 1). Version minimale de Python : 3.12, valeur proposée par l'ADR-003 (condition 2). Dépendances directes : Copier (9.19.1, plafond `<10`), Jinja2 (3.1.6 au moins), PyYAML (5.4 au moins), python-jsonschema (4.26.0). Un verrou avec empreintes fige l'arbre complet, installé en CI par `pip install --require-hashes`.
 
-**Non vérifié.** La version de Python que livrent macOS et les distributions visées (ADR-003 en fait un prérequis de la confirmation). L'outil qui produit le verrou à empreintes : la décision de [DEV] revient à T003, avec la source officielle de l'outil, lue et datée. Les versions de PyPI et leur âge de 7 jours (principe VI) se vérifient à la même tâche.
-
 **Raison.** Le verrou fige l'arbre pour la CI et pour le poste, et ne rend pas uv obligatoire à l'exécution.
+
+### Vérifié le 2026-12-01 par [DEV] (T001 à T003)
+
+**Python, plancher 3.12 confirmé (T001).**
+
+- Fins de support, <https://devguide.python.org/versions/>, lu le 2026-12-01 : 3.10 en fin de vie depuis le 2026-10-01 ; 3.11, fin en 2027-10 ; 3.12, sortie le 2023-10-02, fin en 2028-10 ; 3.13, fin en 2029-10 ; 3.14, fin en 2030-10 ; 3.15, sortie le 2026-10-09, fin en 2031-10. La page précise que les dates en italique sont planifiées et peuvent bouger.
+- Runner GitHub Ubuntu 24.04, image 20261122.23.1 : Python 3.11.18, 3.12.16, 3.13.18, 3.14.10 et 3.15.2 (`images/ubuntu/Ubuntu2404-Readme.md` du dépôt actions/runner-images, lu par `gh api` le 2026-12-01). La liste de l'ADR-003 (3.11 à 3.15.2) tient. Le même fichier annonce que le label `ubuntu-latest` passera sur Ubuntu 26.04 en novembre 2026 (issue 14748) : `ci.yml` épingle déjà Python par `UV_PYTHON`, donc le changement ne touche pas le job `cli`, mais il se relit à la prochaine mise à jour des runners.
+- Distributions : Ubuntu 24.04 (noble) livre python3 3.12.3 (<https://packages.ubuntu.com/noble/python3>, lu le 2026-12-01) ; Debian stable (trixie) livre 3.13.5 (<https://packages.debian.org/stable/python3>, lu le 2026-12-01). Fedora et Arch : non vérifiés.
+- macOS : aucune source d'Apple lue. Observation locale du 2026-12-01 : `/usr/bin/python3 -V` répond 3.9.6, sous le plancher. Un Mac a donc besoin d'un Python 3.12 au moins par Homebrew, python.org ou uv ; c'est un prérequis de la documentation d'installation (phase 5, ADR-003), et `celian` sort en code 2 sous le plancher (FR-017).
+- Les cinq dépendances directes déclarent `requires_python >= 3.10` sur PyPI (lu le 2026-12-01) : le plancher 3.12 ne les gêne pas.
+
+**Décision : 3.12 au moins.** Il couvre Ubuntu 24.04 et Debian stable, laisse 3.11 de côté malgré son support jusqu'en 2027-10 (le plancher monterait en 2027 sinon), et correspond à la version que `ci.yml` épingle déjà.
+
+**Dépendances directes (T002).** Métadonnées JSON de PyPI, `https://pypi.org/pypi/<paquet>/<version>/json`, lues le 2026-12-01.
+
+| Paquet | Version | Publiée | Âge au 2026-12-01 | Licence |
+| --- | --- | --- | --- | --- |
+| copier | 9.19.1 | 2026-10-13 | 49 jours | MIT |
+| jinja2 | 3.1.6 | 2025-03-05 | plus d'un an | BSD-3-Clause (champ vide sur PyPI ; `gh api repos/pallets/jinja`) |
+| pyyaml | 6.0.4 | 2026-11-20 | 11 jours | MIT |
+| jsonschema | 4.26.0 | 2026-01-07 | 328 jours | MIT |
+| pytest | 9.2.0 | 2026-10-27 | 35 jours | MIT |
+
+Copier 9.19.1 exige jinja2 >= 3.1.6, pyyaml >= 5.3.1, pydantic >= 2.4.2, plumbum, questionary, pathspec, platformdirs, packaging, pygments, colorama, dunamai, funcy et jinja2-ansible-filters (même source). Bornes retenues dans `cli/pyproject.toml` : `copier >= 9.19.1, < 10` (ADR-002, condition 2), `jinja2 >= 3.1.6`, `pyyaml >= 5.4` (ADR-001, condition 1), `jsonschema >= 4.26.0`, et `pytest == 9.2.0` dans l'extra `test`. PyYAML 6.0.4 a 11 jours, plus que les 7 du principe VI. Le build-system demande `setuptools >= 77.0.3` (borne basse du guide <https://packaging.python.org/en/latest/guides/writing-pyproject-toml/>, lu le 2026-12-01) ; setuptools écrit les expressions SPDX dans `project.license` depuis la 77.0.0 (<https://setuptools.pypa.io/en/latest/userguide/pyproject_config.html>, lu le 2026-12-01). La borne basse suffit : le build-system n'est pas figé par le verrou, et pip ne vérifie pas d'empreinte sur les dépendances de construction (limite relevée, voir E1-3).
+
+Les versions transitives du verrou sont celles que le résolveur retient avec `UV_EXCLUDE_NEWER=2026-11-24T00:00:00Z`, soit aucun fichier publié depuis moins de 7 jours au 2026-12-01 ; la licence de chacune n'a pas été relue une à une (E1-2).
+
+**Outil du verrou à empreintes (T003).** Décision de [DEV], relecture [SECU] attendue (T108).
+
+- `uv pip compile`, qui écrit un fichier au format requirements avec `--generate-hashes`. Options lues dans `uv pip compile --help` d'uv 0.12.23 (Homebrew, 2026-10-03), le 2026-12-01 : `--generate-hashes` « Include distribution hashes in the output file » ; `--universal` « single requirements.txt output file that is compatible with all operating systems, architectures, and Python implementations » ; `--only-binary` « Only use pre-built wheels; don't build source distributions » ; `--python-version` ; `--exclude-newer`, avec la variable `UV_EXCLUDE_NEWER`. La page de référence en ligne était trop longue pour être relue en entier : l'aide du binaire fait foi.
+- Installation : `pip install --require-hashes -r cli/requirements.lock`. pip exige alors un `==` et des empreintes pour chaque exigence, dépendances comprises (<https://pip.pypa.io/en/stable/topics/secure-installs/>, lu le 2026-12-01).
+- Le fichier est du texte lisible par pip : uv ne sert qu'à le régénérer, jamais à l'installer ni à l'exécuter (ADR-003, condition 1). Sans uv, `pip-compile` de pip-tools produit le même format ; non évalué ici.
+- Renovate : le gestionnaire `pip-compile` accepte `uv pip compile`, lit la commande dans l'en-tête du fichier (donc pas de `--no-header`), exige un `managerFilePatterns` explicite, et prend `pyproject.toml` comme source par le gestionnaire `pep621` (<https://docs.renovatebot.com/modules/manager/pip-compile/> et <https://docs.renovatebot.com/modules/manager/pep621/>, lues le 2026-12-01). La date limite ne passe donc pas dans la commande : `UV_EXCLUDE_NEWER` se pose à la génération, sinon l'en-tête figerait la date.
+- Commande de génération, lancée depuis la racine du dépôt : `UV_EXCLUDE_NEWER=2026-11-24T00:00:00Z uv pip compile cli/pyproject.toml --extra test --generate-hashes --universal --python-version 3.12 --only-binary :all: -o cli/requirements.lock`.
+
+**Non vérifié, à lever.** Fedora et Arch ; la licence des dépendances transitives ; une source d'Apple pour le Python de macOS ; le comportement de Renovate quand il régénère le verrou (il relit l'en-tête sans `UV_EXCLUDE_NEWER`, donc la règle des 7 jours repose alors sur son propre `minimumReleaseAge`).
 
 ## RS-10 Évolution du schéma d'entrée du catalogue
 
