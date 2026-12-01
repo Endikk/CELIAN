@@ -23,27 +23,45 @@ set -uo pipefail
 here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 root="$(CDPATH='' cd -- "$here/../../.." && pwd)"
 
-# Before anything else: no sandbox, no cleanup trap, no call that changes the
-# engine. The tests remove what they find under the names of the development
-# environment, so they never start over it (lib/guard.sh; P07).
+# The tests, in four parts. Each part creates its own cluster, so that the job
+# e2e-lite of CELIAN runs them side by side on four runners (tasks.md, ECI-1);
+# without E2E_PART, all four run one after the other, in this order. Every
+# test starts with task up (or task down), so none needs what the one before
+# it leaves; S34 checks that each test is in exactly one part. The order inside
+# a part matters: E24 starts the environment with a decoy kubeconfig set; E01
+# removes the cluster, starts it again and checks what a user tries next; E05,
+# E12 and E13 work on that environment; E02 changes the password of the cache,
+# and task up draws a new one; E09, E17 and E18 run task up on a kept cluster;
+# E11 reads the pods; E06 reads the repository; E07 reloads the API and the
+# front with changed sources; E21 breaks the environment and ends with task
+# down; E04 starts two new environments; E22 ends with a cluster that task down
+# removed; E08 runs task app:down, ends with task down and task mirror:purge.
+# The tests alone took 369, 255, 195 and 156 s in the run 46526621629 of
+# CELIAN (2026-11-30), one cluster for all; a part adds its first task up.
+part_a="e24-decoy-kubeconfig.sh e19-kubeconfig.sh e01-up-from-scratch.sh e03-loopback.sh e05-secrets-kept.sh e12-postgres.sh e13-cache-auth.sh"
+part_b="e02-note-cache.sh e09-warm-no-pull.sh e17-durations.sh e18-warm-under-90s.sh e11-running-images.sh e06-secrets-not-in-repo.sh e07-reload.sh"
+part_c="e21-volume-without-secrets.sh e04-secrets-fresh.sh"
+part_d="e22-foreign-container.sh e08-down.sh"
+
+case "${E2E_PART:-}" in
+  "") tests="$part_a $part_b $part_c $part_d" ;;
+  a) tests="$part_a" ;;
+  b) tests="$part_b" ;;
+  c) tests="$part_c" ;;
+  d) tests="$part_d" ;;
+  *)
+    printf 'task test:e2e: unknown E2E_PART "%s": a, b, c or d, or none for all the tests. Nothing was started.\n' "$E2E_PART" >&2
+    exit 2
+    ;;
+esac
+
+# Before anything else but the choice of the part: no sandbox, no cleanup
+# trap, no call that changes the engine. The tests remove what they find under
+# the names of the development environment, so they never start over it
+# (lib/guard.sh; P07).
 # shellcheck disable=SC1091 # lib/guard.sh is checked on its own
 . "$here/lib/guard.sh"
 e2e_guard || exit 1
-
-# The order matters: E24 starts the environment with a decoy kubeconfig set;
-# E01 removes the cluster, starts it again and checks what a user tries next;
-# E05, E12, E13 and E02 work on that environment (E02 changes the password of
-# the cache, and task up draws a new one); E09, E17 and E18 run task up on a
-# kept cluster; E11 reads the pods; E06 reads the repository; E07 reloads the
-# API and the front with changed sources; E21 breaks the environment and ends
-# with task down; E04 starts two new environments; E08 runs task app:down, ends
-# with task down and task mirror:purge.
-tests="e24-decoy-kubeconfig.sh e19-kubeconfig.sh e01-up-from-scratch.sh e03-loopback.sh"
-tests="$tests e05-secrets-kept.sh e12-postgres.sh e13-cache-auth.sh e02-note-cache.sh"
-tests="$tests e09-warm-no-pull.sh e17-durations.sh e18-warm-under-90s.sh e11-running-images.sh"
-tests="$tests e06-secrets-not-in-repo.sh e07-reload.sh e21-volume-without-secrets.sh"
-tests="$tests e04-secrets-fresh.sh"
-tests="$tests e22-foreign-container.sh e08-down.sh"
 
 export DOCKER_CONFIG="${DOCKER_CONFIG:-${HOME:?}/.docker}"
 sandbox_home="$(mktemp -d)" || exit 2
