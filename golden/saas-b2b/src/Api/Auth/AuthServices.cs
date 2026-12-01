@@ -84,6 +84,7 @@ public static class AuthServices
             };
             options.Events = new JwtBearerEvents
             {
+                OnMessageReceived = context => ReadKeysAsync(context),
                 OnTokenValidated = context => CheckSubjectAndIssuedAt(context),
                 OnAuthenticationFailed = context =>
                 {
@@ -92,6 +93,24 @@ public static class AuthServices
                 },
                 OnChallenge = context => ChallengeAsync(context),
             };
+        }
+
+        /// <summary>
+        /// Reads the keys, asynchronously, before the token is validated: the kid of the
+        /// token header (not yet trusted, only used to know whether a read is due) tells
+        /// whether the key is held. The validation then finds it in memory.
+        /// </summary>
+        private async Task ReadKeysAsync(MessageReceivedContext context)
+        {
+            var kid = BearerKid.From(context.Request.Headers.Authorization.ToString());
+            try
+            {
+                await keys.EnsureKeysAsync(kid, context.HttpContext.RequestAborted);
+            }
+            catch (OperationCanceledException) when (context.HttpContext.RequestAborted.IsCancellationRequested)
+            {
+                // The caller left: nothing to answer, and the read goes on for the others.
+            }
         }
 
         private Task CheckSubjectAndIssuedAt(TokenValidatedContext context)

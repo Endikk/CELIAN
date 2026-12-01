@@ -10,8 +10,11 @@ namespace Api.Auth;
 /// are kept in memory. They are read again when they are an hour old, or when a
 /// token names a kid that is not held, but never twice within MinRefreshInterval
 /// (a failed read is retried after RetryAfterFailure): a stream of forged kids
-/// cannot turn the API into a client that floods the issuer. A key that cannot
-/// be read gives no key, so the token is refused.
+/// cannot turn the API into a client that floods the issuer. The read is
+/// asynchronous and one at a time (EnsureKeysAsync, called before the token is
+/// validated); the lookup inside the validation (GetKeys) only reads memory, so
+/// no thread waits for the network. A key that cannot be read gives no key, so
+/// the token is refused, and keys older than MaxHeldAge are no longer served.
 /// </summary>
 public sealed class SigningKeyProvider(
     AuthSettings settings,
@@ -34,82 +37,90 @@ public sealed class SigningKeyProvider(
 
     private const int MaxResponseBytes = 1024 * 1024;
 
-    private readonly object _gate = new();
+    private readonly SemaphoreSlim _reading = new(1, 1);
 
-    private IReadOnlyDictionary<string, SecurityKey>? _keys;
+    private volatile KeyState _state = KeyState.Empty;
 
-    private DateTimeOffset _loadedAt = DateTimeOffset.MinValue;
-
-    private DateTimeOffset _lastAttempt = DateTimeOffset.MinValue;
-
-    private bool _lastAttemptFailed;
-
-    /// <summary>The keys that carry this kid; none when the kid is empty, unknown, or the keys cannot be read.</summary>
+    /// <summary>The keys that carry this kid; none when the kid is empty, unknown, too old, or the keys cannot be read. Reads memory only.</summary>
     public IEnumerable<SecurityKey> GetKeys(string? kid)
     {
-        if (string.IsNullOrEmpty(kid))
+        var state = _state;
+        if (string.IsNullOrEmpty(kid) || state.Keys is null || time.GetUtcNow() - state.LoadedAt >= MaxHeldAge)
         {
             return [];
         }
 
-        lock (_gate)
+        return state.Keys.TryGetValue(kid, out var key) ? [key] : [];
+    }
+
+    /// <summary>
+    /// Reads the keys when a read is due for this kid. Callers that arrive while a read
+    /// runs wait for it without holding a thread, then see its result. A caller that
+    /// gives up (cancellation) leaves the read to the others.
+    /// </summary>
+    public async Task EnsureKeysAsync(string? kid, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(kid) || !IsRefreshDue(_state, time.GetUtcNow(), kid))
+        {
+            return;
+        }
+
+        await _reading.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
             var now = time.GetUtcNow();
-            if (IsRefreshDue(now, kid))
+            if (IsRefreshDue(_state, now, kid))
             {
-                Refresh(now);
+                await RefreshAsync(now).ConfigureAwait(false);
             }
-
-            if (now - _loadedAt >= MaxHeldAge)
-            {
-                return [];
-            }
-
-            return _keys is not null && _keys.TryGetValue(kid, out var key) ? [key] : [];
+        }
+        finally
+        {
+            _reading.Release();
         }
     }
 
-    private bool IsRefreshDue(DateTimeOffset now, string kid)
+    private static bool IsRefreshDue(KeyState state, DateTimeOffset now, string kid)
     {
-        var wait = _lastAttemptFailed ? RetryAfterFailure : MinRefreshInterval;
-        if (now - _lastAttempt < wait)
+        var wait = state.LastAttemptFailed ? RetryAfterFailure : MinRefreshInterval;
+        if (now - state.LastAttempt < wait)
         {
             return false;
         }
 
-        return _keys is null || now - _loadedAt >= MaxAge || !_keys.ContainsKey(kid);
+        return state.Keys is null || now - state.LoadedAt >= MaxAge || !state.Keys.ContainsKey(kid);
     }
 
-    private void Refresh(DateTimeOffset now)
+    private async Task RefreshAsync(DateTimeOffset now)
     {
-        _lastAttempt = now;
+        var previous = _state;
         try
         {
-            var text = Download();
-            _keys = settings.KeysFormat == KeysFormat.X509 ? ParseCertificates(text) : ParseKeySet(text);
-            _loadedAt = now;
-            _lastAttemptFailed = false;
+            var text = await DownloadAsync().ConfigureAwait(false);
+            var keys = settings.KeysFormat == KeysFormat.X509 ? ParseCertificates(text) : ParseKeySet(text);
+            _state = new KeyState(keys, now, now, false);
         }
-        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or JsonException or ArgumentException
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException or JsonException or ArgumentException
                                            or InvalidOperationException or System.Security.Cryptography.CryptographicException or IOException)
         {
-            _lastAttemptFailed = true;
+            _state = previous with { LastAttempt = now, LastAttemptFailed = true };
             logger.LogWarning("The keys of the issuer cannot be read ({Reason}); tokens are refused while no key is held.", error.GetType().Name);
         }
     }
 
-    private string Download()
+    private async Task<string> DownloadAsync()
     {
+        using var timeout = new CancellationTokenSource(RequestTimeout);
         using var client = httpClients.CreateClient(HttpClientName);
         client.Timeout = RequestTimeout;
         using var request = new HttpRequestMessage(HttpMethod.Get, settings.KeysUri);
-        using var response = client.Send(request, HttpCompletionOption.ResponseHeadersRead);
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
-        using var stream = response.Content.ReadAsStream();
+        await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
         using var buffer = new MemoryStream();
         var chunk = new byte[8192];
         int read;
-        while ((read = stream.Read(chunk, 0, chunk.Length)) > 0)
+        while ((read = await stream.ReadAsync(chunk, timeout.Token).ConfigureAwait(false)) > 0)
         {
             buffer.Write(chunk, 0, read);
             if (buffer.Length > MaxResponseBytes)
@@ -160,5 +171,15 @@ public sealed class SigningKeyProvider(
         }
 
         return keys;
+    }
+
+    /// <summary>What the provider holds, replaced as a whole: a reader never sees keys and dates that do not belong together.</summary>
+    private sealed record KeyState(
+        IReadOnlyDictionary<string, SecurityKey>? Keys,
+        DateTimeOffset LoadedAt,
+        DateTimeOffset LastAttempt,
+        bool LastAttemptFailed)
+    {
+        public static readonly KeyState Empty = new(null, DateTimeOffset.MinValue, DateTimeOffset.MinValue, false);
     }
 }
