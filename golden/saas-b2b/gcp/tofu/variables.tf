@@ -107,41 +107,6 @@ variable "ttl" {
   }
 }
 
-# ADR-008, condition 1: the CI is identified by the numeric ids that GitHub
-# writes in its tokens, never by a name that a third party could take over
-# after a rename. Each value is interpolated in a CEL condition: the
-# validation blocks keep a quote from rewriting that expression.
-
-variable "github_repository_id" {
-  description = "Numeric id of the GitHub repository whose CI may impersonate the CI account."
-  type        = string
-
-  validation {
-    condition     = can(regex("^[0-9]+$", var.github_repository_id))
-    error_message = "github_repository_id: digits only, the id that GitHub gives the repository."
-  }
-}
-
-variable "github_repository_owner_id" {
-  description = "Numeric id of the GitHub account or organization that owns the repository."
-  type        = string
-
-  validation {
-    condition     = can(regex("^[0-9]+$", var.github_repository_owner_id))
-    error_message = "github_repository_owner_id: digits only, the id that GitHub gives the owner."
-  }
-}
-
-variable "github_ref" {
-  description = "Git ref allowed to impersonate the CI account, for example refs/heads/main."
-  type        = string
-
-  validation {
-    condition     = can(regex("^refs/(heads|tags)/[A-Za-z0-9._/-]+$", var.github_ref))
-    error_message = "github_ref: refs/heads/<branch> or refs/tags/<tag>, without quotes or spaces."
-  }
-}
-
 # ADR-007, condition 2: each secret is readable by the Kubernetes service
 # account of the application only. Its namespace and name come with the
 # manifests of steps 9 and 14 (spec 001).

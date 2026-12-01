@@ -140,7 +140,7 @@ Une tâche qui manipule un secret n'affiche ni ses commandes ni ses valeurs. Une
 | `task test` | tests unitaires de l'API, du front et de la décision du scan ; demande Docker |
 | `task test:e2e` | tests sur kind du profil courant ; le cluster est créé, puis supprimé |
 | `task test:offline` | tests sans registre public du profil courant ; le cluster est créé, puis supprimé ; ses premiers démarrages demandent le réseau |
-| `task gcp:validate` | formate, initialise contre le verrou et valide la racine OpenTofu de `gcp/tofu/`, sans backend ni identifiant |
+| `task gcp:validate` | formate, initialise contre le verrou et valide les trois racines OpenTofu de la couche `gcp` (`gcp/tofu/`, `gcp/budget/`, `gcp/bootstrap/`), sans backend ni identifiant |
 | `task gcp:policy` | politiques conftest sur le HCL et les manifests de la couche `gcp` |
 | `task gcp:scan` | Trivy sur le HCL |
 
@@ -211,9 +211,9 @@ Le cache ne persiste rien sur les deux cibles : ses données se perdent au redé
 
 ## Couche GCP
 
-`gcp/tofu/` décrit la cible GCP en OpenTofu : réseau privé, GKE Autopilot, Cloud SQL, Memorystore for Valkey, Artifact Registry, Secret Manager, Config Sync et identité de la CI par fédération. `gcp/budget/` est une racine à part qui porte l'alerte budget du projet. Elle prévient, elle ne plafonne rien, et les coûts arrivent en retard à la facturation. [Son README](gcp/budget/README.md) dit comment l'appliquer : à la main, avant la racine principale, par une identité distincte, et la détruire en dernier.
+`gcp/tofu/` décrit la cible GCP en OpenTofu : réseau privé, GKE Autopilot, Cloud SQL, Memorystore for Valkey, Artifact Registry, Secret Manager et Config Sync. `gcp/bootstrap/` est la racine qu'on lance en premier, une seule fois : les API de base, le bucket de l'état, la clé Cloud KMS qui le chiffre, et l'identité de la CI par fédération, sans clé, sur un compte en lecture seule. Le guide pas à pas, sur un projet neuf, est dans [gcp/README.md](gcp/README.md). `gcp/budget/` est une racine à part qui porte l'alerte budget du projet. Elle prévient, elle ne plafonne rien, et les coûts arrivent en retard à la facturation. [Son README](gcp/budget/README.md) dit comment l'appliquer : à la main, avant la racine principale, par une identité distincte, et la détruire en dernier.
 
-Rien dans ce dépôt ne déploie la cible GCP. Aucune tâche et aucun workflow ne lance de plan, d'apply ni de destroy, et S17 le vérifie. `task gcp:validate`, `task gcp:policy` et `task gcp:scan` tournent sans identifiant cloud, et `task check` les lance aussi. Une action payante, création de ressources comprise, attend l'accord explicite de Lucas et un budget validé.
+Rien dans ce dépôt ne déploie la cible GCP. Aucune tâche ne lance de plan, d'apply ni de destroy, aucun workflow ne lance d'apply ni de destroy, et un seul, `gcp-plan.yml`, lance un `tofu plan`, sur une PR, en lecture seule : S17 le vérifie. `task gcp:validate`, `task gcp:policy` et `task gcp:scan` tournent sans identifiant cloud, et `task check` les lance aussi. Une action payante, création de ressources comprise, attend l'accord explicite de Lucas et un budget validé.
 
 `gcp/k8s/` porte la couche Kubernetes de la cible. `gcp/k8s/prod/` compose l'overlay `prod` de la couche commune et le composant `gcp/k8s/component/` : la classe de la Gateway de GKE, les `SecretSync` qui créent `db-auth` et `cache-auth` depuis Secret Manager, le ServiceAccount qui les lit, et la règle d'admission qui refuse un pod sans `requests` (`gcp/k8s/admission/`). Config Sync rend ce dossier. Son `RootSync` et les rôles de son réconciliateur sont dans `gcp/k8s/bootstrap/`, que la personne qui déploie applique une fois, avec la clé de déploiement en lecture seule du dépôt dans le Secret `git-creds` que le dépôt ne contient jamais. Le réconciliateur n'est pas lié à `cluster-admin` : il écrit dans `saas-b2b` et lit les kinds du rendu pour tout le cluster, S10 le vérifie. Les valeurs qui n'existent qu'après l'apply (hôte et autorité de Cloud SQL et de Memorystore, projet de Secret Manager) sont dans `gcp/k8s/values/`, écrites dans une PR relue ; leurs valeurs d'attente échouent fermées, et S31 refuse les dangereuses.
 
@@ -231,7 +231,7 @@ Trois protections empêchent un `tofu destroy` direct : `deletion_protection` du
 
 Les quatre réglages de ces trois protections lisent une seule variable de la racine principale, `deletion_protection`, vraie par défaut et qui refuse `null`. Aucun fichier du dépôt ne lui donne une autre valeur : S15 refuse un défaut à `false`, un fichier `tfvars`, un `TF_VAR_deletion_protection` ou un `-var deletion_protection` dans un fichier suivi, et une protection écrite `false` ou en dur.
 
-Une personne lance chaque temps, jamais la CI ni un agent, et aucune tâche du dépôt ne les contient. Premier temps : elle passe la variable à `false` depuis son propre terminal, par `TF_VAR_deletion_protection=false` ou par `-var deletion_protection=false`, le temps d'un `tofu apply` de la racine principale, sans rien écrire dans un fichier. Second temps : elle lance `tofu destroy` sur la racine principale, puis sur `gcp/budget/`.
+Une personne lance chaque temps, jamais la CI ni un agent, et aucune tâche du dépôt ne les contient. Premier temps : elle passe la variable à `false` depuis son propre terminal, par `TF_VAR_deletion_protection=false` ou par `-var deletion_protection=false`, le temps d'un `tofu apply` de la racine principale, sans rien écrire dans un fichier. Second temps : elle lance `tofu destroy` sur la racine principale, puis sur `gcp/budget/`. La racine `gcp/bootstrap/` ne se détruit pas de cette façon : son bucket et sa clé portent `prevent_destroy`, parce qu'une clé Cloud KMS ne se supprime pas et qu'une clé perdue rend tous les états illisibles. [gcp/README.md](gcp/README.md) dit ce qu'on en fait.
 
 Le lendemain, elle relit le rapport de facturation filtré sur le projet, parce que les coûts arrivent en retard : c'est ce contrôle qui montre ce qui a survécu. Certaines ressources n'ont pas d'étiquette, donc le filtre par projet les voit et le filtre par étiquette les manque : les activations d'API (`google_project_service`), le réseau, le sous-réseau, et le point de terminaison Private Service Connect que le service crée lui-même, dont l'héritage des étiquettes n'est pas vérifié.
 
@@ -276,6 +276,7 @@ Les workflows du projet généré sont dans `.github/workflows/`.
 | `e2e.yml` | les jobs `e2e-lite` (`PROFILE=lite task test:e2e` sur kind, 45 minutes au plus), `e2e-standard` (de même avec `PROFILE=standard`, Flux compris) et `scan-images` (E27 sur les images du profil standard, qui contient celles du lite), sur chaque PR et sur `main` |
 | `ci.yml` | tous les hooks pre-commit sur tous les fichiers, le validateur de configuration de Renovate, commitlint sur le titre de la PR |
 | `secrets.yml` | Betterleaks sur tout l'historique |
+| `gcp-plan.yml` | `tofu plan` de `gcp/tofu/` sur une PR, en lecture seule, après approbation d'un relecteur de l'environnement GitHub `gcp-plan` ; ne tourne qu'une fois la couche GCP amorcée, et jamais d'apply (voir [gcp/README.md](gcp/README.md)) |
 | `release-please.yml` | versions et `CHANGELOG.md`, sur `main` |
 
 Le dépôt porte ses propres conventions Git : Conventional Commits vérifiés par commitlint, hooks pre-commit, Renovate, release-please. Dans une copie autonome du dossier, `pre-commit install` pose les hooks ; dans CELIAN, ce sont ceux de CELIAN qui s'appliquent, et le contrôle X01 exerce ceux-ci dans une copie.
