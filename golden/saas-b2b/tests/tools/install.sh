@@ -164,7 +164,7 @@ install_binary() {
 
   expected="$(expected_sum "$key")" || die "no SHA-256 for $key in $sums_file."
   curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-    --retry 3 --retry-all-errors --retry-delay 3 --output "$archive" "$url"
+    --retry 5 --retry-all-errors --retry-delay 3 --output "$archive" "$url"
   actual="$(sha256_of "$archive")"
   if [ "$actual" != "$expected" ]; then
     die "SHA-256 mismatch for $file: expected $expected, got $actual. Nothing installed."
@@ -187,7 +187,7 @@ fetch_plain() {
   expected="$(expected_sum "$key")" || die "no SHA-256 for $key in $sums_file."
   file="$workdir/$binary.download"
   curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-    --retry 3 --output "$file" "$url"
+    --retry 5 --retry-all-errors --output "$file" "$url"
   actual="$(sha256_of "$file")"
   if [ "$actual" != "$expected" ]; then
     die "SHA-256 mismatch for $binary from $url: expected $expected, got $actual. Nothing installed."
