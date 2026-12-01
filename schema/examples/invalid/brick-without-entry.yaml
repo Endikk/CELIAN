@@ -1,0 +1,31 @@
+# Invalid example: the catalog has no entry for the cache brick
+# stage: resolution
+# catalog: without-cache
+# expect: /hosting/cache/mode no-entry
+schema_version: 1
+project:
+  name: demo-no-entry
+  description: Cas invalide de résolution, brique sans entrée.
+  owners: ["@celian-owners"]
+targets: [gcp]
+gcp:
+  project_id: celian-no-entry
+  region: europe-west9
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret
+hosting:
+  database:
+    mode: managed
+    reason: Seule option couverte.
+  cache:
+    mode: managed
+    reason: Seule option couverte.
+  gateway:
+    mode: managed
+    reason: Seule option couverte.
+  secrets:
+    mode: managed
+    reason: Seule option couverte.

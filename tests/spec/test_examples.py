@@ -13,6 +13,7 @@ import pytest
 from spec_testing import INVALID_DIR, VALID_DIR, Finding, findings_of, load_yaml
 
 EXPECT = re.compile(r"^#\s+expect: (\S+) (\S+)\s*$")
+STAGE_RESOLUTION = re.compile(r"^#\s+stage: resolution\s*$", re.MULTILINE)
 
 REQUIRED_VALID = {
     "golden.yaml",
@@ -61,6 +62,11 @@ def expected_findings(path: Path) -> list[Finding]:
     return sorted(found)
 
 
+def is_refused_at_resolution(path: Path) -> bool:
+    """A header line `# stage: resolution` says the schema accepts the file and the catalog refuses it."""
+    return STAGE_RESOLUTION.search(path.read_text(encoding="utf-8")) is not None
+
+
 def _files(directory: Path) -> list[Path]:
     return sorted(directory.glob("*.yaml"))
 
@@ -82,7 +88,11 @@ def test_a_valid_example_is_accepted(path: Path) -> None:
 def test_an_invalid_example_is_refused_with_the_announced_errors(path: Path) -> None:
     expected = expected_findings(path)
     assert expected, f"{path.name}: no `# expect:` line in the header"
-    assert findings_of(load_yaml(path)) == expected
+    if is_refused_at_resolution(path):
+        # The schema accepts it: the catalog refuses it (T049, tests/cli/test_validate.py).
+        assert findings_of(load_yaml(path)) == []
+    else:
+        assert findings_of(load_yaml(path)) == expected
 
 
 def test_three_errors_come_out_in_one_pass() -> None:

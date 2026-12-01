@@ -1,0 +1,31 @@
+# Invalid example: the managed option is covered but the catalog does not offer it
+# stage: resolution
+# catalog: database-not-offered
+# expect: /hosting/database/mode not-offered
+schema_version: 1
+project:
+  name: demo-not-offered
+  description: Cas invalide de résolution, option non proposée.
+  owners: ["@celian-owners"]
+targets: [gcp]
+gcp:
+  project_id: celian-not-offered
+  region: europe-west9
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret
+hosting:
+  database:
+    mode: managed
+    reason: Seule option couverte.
+  cache:
+    mode: managed
+    reason: Seule option couverte.
+  gateway:
+    mode: managed
+    reason: Seule option couverte.
+  secrets:
+    mode: managed
+    reason: Seule option couverte.

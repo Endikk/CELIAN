@@ -1,8 +1,14 @@
-"""`celian validate` (spec 002, T024; FR-004, FR-005, FR-006; SC-001, SC-002; US-003).
+"""`celian validate` (spec 002, T024, T048; FR-004, FR-005, FR-006; SC-001, SC-002; US-003).
 
-Output: `ok: <spec>: valid` and code 0, or one `error: <file>: <path>: [<rule>]
-<reason>` line per error and code 1, or code 2 when the environment refuses.
-The command creates no file.
+Output: `ok: <spec>: valid, N bricks resolved` and code 0, or one `error:
+<file>: <path>: [<rule>] <reason>` line per error and code 1, or code 2 when
+the environment refuses (a tool below its floor, a schema or a catalog that
+cannot be read). Warnings (`warning: ...`) never change the code. The command
+creates no file.
+
+The tests run on the real catalog with its blocking open fields lifted (see
+celian_catalog_testing.py): which blocking fields the golden repo has closed is
+a data decision (E5a-27), not a rule of the command.
 """
 
 from __future__ import annotations
@@ -14,14 +20,28 @@ from importlib.metadata import PackageNotFoundError
 from pathlib import Path
 
 import pytest
+import yaml
 from celian import cli, environment
+from celian_catalog_testing import REAL_CATALOG, build_catalog
 
 REPO = Path(__file__).resolve().parents[2]
 VALID = sorted((REPO / "schema" / "examples" / "valid").glob("*.yaml"))
 INVALID = sorted((REPO / "schema" / "examples" / "invalid").glob("*.yaml"))
 EXPECT = re.compile(r"^#\s+expect: (\S+) (\S+)\s*$")
+CATALOG_DIRECTIVE = re.compile(r"^#\s+catalog: (\S+)\s*$")
 ERROR_LINE = re.compile(r"^error: (?P<file>[^:]+): (?P<path>/\S*): \[(?P<rule>[^\]]+)\] (?P<why>.+)$")
+OK_LINE = re.compile(r"^ok: (?P<file>.+): valid, (?P<count>\d+) bricks resolved$")
 GOLDEN = REPO / "schema" / "examples" / "valid" / "golden.yaml"
+
+
+@pytest.fixture(scope="module")
+def lifted_catalog(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return build_catalog(tmp_path_factory.mktemp("lifted"))
+
+
+@pytest.fixture(autouse=True)
+def _default_catalog(lifted_catalog: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli, "DEFAULT_CATALOG", lifted_catalog)
 
 
 def _run(capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, str, str]:
@@ -33,6 +53,8 @@ def _run(capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, str, str]
 def _errors(stderr: str) -> list[tuple[str, str, str]]:
     found = []
     for line in stderr.splitlines():
+        if line.startswith("warning: "):
+            continue
         match = ERROR_LINE.match(line)
         assert match, f"not an error line: {line!r}"
         found.append((match["path"], match["rule"], match["why"]))
@@ -48,6 +70,24 @@ def _expected(path: Path) -> list[tuple[str, str]]:
     return sorted(found)
 
 
+def _catalog_directive(path: Path) -> str | None:
+    for line in path.read_text(encoding="utf-8").splitlines():
+        match = CATALOG_DIRECTIVE.match(line)
+        if match:
+            return match.group(1)
+    return None
+
+
+def _bricks_expected(path: Path) -> int:
+    """Count the distinct bricks from the data model, independently of the code."""
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    targets, profile = data["targets"], data.get("profile")
+    local_standard = "local" in targets and profile == "standard"
+    base = 5  # database, cache, gateway, secrets, kubernetes-cluster
+    gitops = 1 if "gcp" in targets or local_standard else 0
+    return base + gitops + (2 if local_standard else 0)
+
+
 def _spec(tmp_path: Path, text: str, name: str = "spec.yaml") -> Path:
     path = tmp_path / name
     path.write_text(text, encoding="utf-8")
@@ -55,21 +95,29 @@ def _spec(tmp_path: Path, text: str, name: str = "spec.yaml") -> Path:
 
 
 @pytest.mark.parametrize("path", VALID, ids=lambda path: path.name)
-def test_a_valid_example_prints_ok_and_exits_zero(
+def test_a_valid_example_prints_ok_with_the_brick_count_and_exits_zero(
     path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     code, out, err = _run(capsys, str(path))
 
     assert code == 0
-    assert out == f"ok: {path}: valid\n"
-    assert err == ""
+    match = OK_LINE.match(out.rstrip("\n"))
+    assert match, out
+    assert match["file"] == str(path)
+    assert int(match["count"]) == _bricks_expected(path)
+    assert all(line.startswith("warning: ") for line in err.splitlines())
 
 
 @pytest.mark.parametrize("path", INVALID, ids=lambda path: path.name)
 def test_an_invalid_example_exits_one_with_the_announced_errors(
-    path: Path, capsys: pytest.CaptureFixture[str]
+    path: Path, capsys: pytest.CaptureFixture[str], tmp_path_factory: pytest.TempPathFactory
 ) -> None:
-    code, out, err = _run(capsys, str(path))
+    directive = _catalog_directive(path)
+    extra = ()
+    if directive:
+        extra = ("--catalog", str(build_catalog(tmp_path_factory.mktemp("variant"), directive)))
+
+    code, out, err = _run(capsys, *extra, str(path))
 
     assert code == 1
     assert out == ""
@@ -365,3 +413,124 @@ def test_the_floors_are_the_ones_of_pyproject() -> None:
     assert project["requires-python"].replace(" ", "") == ">=" + ".".join(
         str(part) for part in environment.PYTHON_FLOOR
     )
+
+
+# Resolution against the catalog (T048; FR-008).
+
+
+def test_the_golden_spec_resolves_eight_bricks(capsys: pytest.CaptureFixture[str]) -> None:
+    code, out, _ = _run(capsys, str(GOLDEN))
+
+    assert code == 0
+    assert out == f"ok: {GOLDEN}: valid, 8 bricks resolved\n"
+
+
+def test_a_non_blocking_open_field_is_a_warning_and_the_code_stays_zero(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code, _, err = _run(capsys, str(GOLDEN))
+
+    warnings = err.splitlines()
+    assert code == 0
+    assert warnings
+    assert all(re.match(r"^warning: .+: /\S*: \[pending\] ", line) for line in warnings)
+
+
+def test_the_catalog_option_replaces_the_default_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    variant = build_catalog(tmp_path / "variant", "database-not-offered")
+
+    code, out, err = _run(capsys, "--catalog", str(variant), str(GOLDEN))
+
+    assert code == 1
+    assert out == ""
+    assert ("/hosting/database/mode", "not-offered") in [
+        (where, rule) for where, rule, _ in _errors(err)
+    ]
+
+
+def test_the_default_catalog_is_read_when_the_option_is_absent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    variant = build_catalog(tmp_path / "variant", "without-cache")
+    monkeypatch.setattr(cli, "DEFAULT_CATALOG", variant)
+
+    code, _, err = _run(capsys, str(GOLDEN))
+
+    assert code == 1
+    assert ("/hosting/cache/mode", "no-entry") in [(w, r) for w, r, _ in _errors(err)]
+
+
+def test_a_catalog_that_cannot_be_read_exits_two_and_names_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, out, err = _run(capsys, "--catalog", str(tmp_path / "nowhere"), str(GOLDEN))
+
+    assert code == 2
+    assert out == ""
+    assert err.startswith("environment: ")
+    assert "nowhere" in err
+
+
+def test_a_catalog_problem_wins_over_a_spec_problem(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    broken = REPO / "schema" / "examples" / "invalid" / "three-errors.yaml"
+
+    code, _, err = _run(capsys, "--catalog", str(tmp_path / "nowhere"), str(broken))
+
+    assert code == 2
+    assert "error:" not in err
+
+
+def test_a_spec_the_schema_refuses_is_not_resolved(capsys: pytest.CaptureFixture[str]) -> None:
+    broken = REPO / "schema" / "examples" / "invalid" / "three-errors.yaml"
+
+    _, _, err = _run(capsys, str(broken))
+
+    assert {rule for _, rule, _ in _errors(err)}.isdisjoint(
+        {"no-entry", "abstract-value", "pending", "status", "not-covered", "not-offered"}
+    )
+
+
+def test_the_real_catalog_refuses_only_for_an_open_blocking_field(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Which open fields block is data (E5a-27). No other rule may refuse the golden spec."""
+    code, out, err = _run(capsys, "--catalog", str(REAL_CATALOG), str(GOLDEN))
+
+    if code == 0:
+        assert OK_LINE.match(out.rstrip("\n"))
+    else:
+        assert code == 1
+        assert {rule for _, rule, _ in _errors(err)} == {"pending"}
+
+
+def test_validate_with_a_catalog_still_creates_no_file(
+    tmp_path: Path,
+    lifted_catalog: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
+
+    _run(capsys, "--catalog", str(lifted_catalog), str(GOLDEN))
+
+    assert sorted(work.rglob("*")) == []
+
+
+def test_the_resolution_examples_exist_and_are_marked_as_such() -> None:
+    names = {
+        "self-hosted-not-covered.yaml": "not-covered",
+        "brick-without-entry.yaml": "no-entry",
+        "option-not-offered.yaml": "not-offered",
+        "blocking-pending.yaml": "pending",
+    }
+    for name, rule in names.items():
+        path = REPO / "schema" / "examples" / "invalid" / name
+        text = path.read_text(encoding="utf-8")
+        assert "# stage: resolution" in text, name
+        assert [found for _, found in _expected(path)] == [rule], name
