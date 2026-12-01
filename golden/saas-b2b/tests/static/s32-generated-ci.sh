@@ -12,6 +12,8 @@
 #   same with PROFILE=standard (step 12), each in 45 minutes at most
 #   like the job of CELIAN, with kind and kubectl from tests/tools/install.sh
 #   (gap 26);
+# - job offline-standard runs `task test:offline` with PROFILE=standard in 60
+#   minutes at most, with the same tools (step 12, T146);
 # - job scan-images runs the scan of the images (E27), with --sbom-dir, and keeps the SBOM 90 days;
 # - each of these jobs checks out with persist-credentials: false and sets no
 #   permissions of its own, so that it keeps the contents: read of the
@@ -168,7 +170,7 @@ installs_with() {
 
 check_workflows() {
   local job file
-  for job in check unit e2e-lite e2e-standard scan-images; do
+  for job in check unit e2e-lite e2e-standard offline-standard scan-images; do
     check_shared "$job"
   done
 
@@ -194,6 +196,15 @@ check_workflows() {
   require_line e2e-standard '^[[:space:]]+run:[[:space:]]*task test:e2e[[:space:]]*$' "does not run 'task test:e2e'."
   require_line e2e-standard '^[[:space:]]+timeout-minutes:[[:space:]]*45[[:space:]]*$' \
     "has no 'timeout-minutes: 45', the delay of the job of CELIAN."
+
+  # The tests without a public registry on the standard profile (step 12,
+  # T146): `task test:offline`, one cluster, an hour at most.
+  installs_with offline-standard kind
+  installs_with offline-standard kubectl
+  require_line offline-standard '^[[:space:]]+PROFILE:[[:space:]]*standard[[:space:]]*$' "does not set PROFILE: standard."
+  require_line offline-standard '^[[:space:]]+run:[[:space:]]*task test:offline[[:space:]]*$' "does not run 'task test:offline'."
+  require_line offline-standard '^[[:space:]]+timeout-minutes:[[:space:]]*60[[:space:]]*$' \
+    "has no 'timeout-minutes: 60', the delay of the job of CELIAN."
 
   # Scan of the pulled images.
   require_line scan-images 'tests/scan/e27-pulled-images\.sh' "does not run tests/scan/e27-pulled-images.sh (E27)."
