@@ -157,9 +157,9 @@ tests/bench/bench-015-secret-scanners.sh /chemin/vers/un/dossier/vide
 ```
 
 [BENCH] Le script (SHA-256
-`7e7752f9f2bf5a9c06eb717572987f2f1195b259d7ff72ea84b33bc1130736b7`) passe
+`4dd62209f923809931730cf75e22260979f814c5bd443f989186ed7f318a18e1`) passe
 shellcheck et `bash -n`. Il ne lance ni curl, ni python, ni conteneur ; il
-n'appelle que `gh` hors du poste.
+n'appelle que `gh` hors du poste. Les séries retenues ont tourné avec une version qui ne diffère que par le nom de deux variables (le hook gitleaks refusait les noms) ; une relance complète du script final donne le même tableau de détection (M1).
 
 ### 4.4 Résultats
 
@@ -187,7 +187,7 @@ Historique de CELIAN (M2, M3, M4), médiane de 5 exécutions, 382 commits :
 | gitleaks | 0,944 s | 0,130 s | 188,5 Mio | 0 |
 | Betterleaks 1.10.1 | 0,490 s | 0,071 s | 157,8 Mio | 12 (5 fichiers de tests, `generic-password`, `generic-credential-uri`) |
 | Betterleaks 2.0.0-rc.16 | 0,224 s | 0,030 s | 161,8 Mio | 13 |
-| TruffleHog | 1,066 s | 0,105 s | 228,8 Mio | 2 (1 fichier : `https://user:secret@github.com/example-owner/...` dans un test Rego) |
+| TruffleHog | 1,066 s | 0,105 s | 228,8 Mio | 2 (1 fichier : URL d'un dépôt avec identifiants factices dans un test Rego) |
 | Kingfisher | 0,325 s | 0,051 s | 185,8 Mio | 5 (même fichier, sans déduplication) |
 
 [BENCH] Le dépôt est petit : les écarts de durée sont des fractions de seconde
