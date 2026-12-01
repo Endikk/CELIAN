@@ -93,6 +93,33 @@ for test in $tests; do
   fi
 done
 
+# The image checks, `task test:images` (E25 to E27; spec 001, T122, T123, T146),
+# once per run: at the end of part a, or after all the tests when no part is
+# given. They need the complete environment: task up starts it again (warm, the
+# cluster of the tests is still there unless the last test took it down), then
+# the task reads the pods, the engine and the images that run. Part a, because
+# its tests end on task up with every component of the profile in place, and
+# because it does not rebuild the images with changed sources (E07, part b) nor
+# end on task down (parts c and d). The SBOM go to IMAGES_SBOM_DIR, which the CI
+# keeps as an artifact. The cluster is removed by the cleanup below, after.
+images_part="a"
+if [ -z "${E2E_PART:-}" ] || [ "${E2E_PART:-}" = "$images_part" ]; then
+  printf '== task test:images\n'
+  images_start="$SECONDS"
+  if images_up="$(CDPATH='' cd -- "$root" && task up 2>&1)"; then
+    if (CDPATH='' cd -- "$root" && task test:images); then
+      printf '== task test:images passed in %s s\n' "$((SECONDS - images_start))"
+    else
+      printf '== task test:images FAILED in %s s\n' "$((SECONDS - images_start))"
+      failed="$failed test:images"
+    fi
+  else
+    printf '%s\n' "$images_up"
+    printf '== task up before task test:images FAILED in %s s\n' "$((SECONDS - images_start))"
+    failed="$failed up-before-test:images"
+  fi
+fi
+
 printf 'Tests on kind: %s s in all.\n' "$((SECONDS - start))"
 if [ -n "$failed" ]; then
   printf 'Failed:%s\n' "$failed"

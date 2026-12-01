@@ -140,13 +140,14 @@ Une tâche qui manipule un secret n'affiche ni ses commandes ni ses valeurs. Une
 | `task test` | tests unitaires de l'API, du front et de la décision du scan ; demande Docker |
 | `task test:e2e` | tests sur kind du profil courant ; le cluster est créé, puis supprimé |
 | `task test:offline` | tests sans registre public du profil courant ; le cluster est créé, puis supprimé ; ses premiers démarrages demandent le réseau |
+| `task test:images` | demande un environnement démarré par `task up` ; relève les images en marche (E25), scanne l'inventaire du profil courant avec les images construites telles que le cluster les fait tourner (E27), vérifie le SBOM CycloneDX de chaque image construite (E26) ; demande le réseau pour la base de vulnérabilités |
 | `task gcp:validate` | formate, initialise contre le verrou et valide la racine OpenTofu de `gcp/tofu/`, sans backend ni identifiant |
 | `task gcp:policy` | politiques conftest sur le HCL et les manifests de la couche `gcp` |
 | `task gcp:scan` | Trivy sur le HCL |
 
 `task test:e2e` refuse de démarrer, en nommant ce qui existe, si le cluster `saas-b2b`, le conteneur `saas-b2b-mirror` ou le volume `saas-b2b-mirror` sont déjà là : il ne retire jamais ce qu'il n'a pas créé. Mesure du 2026-11-26 sur le poste de mesure : 18 tests en 715 s.
 
-À venir (étape 18) : `task test:images`, le relevé des images en marche et le scan de l'inventaire du profil courant en une commande locale. Le scan et le SBOM tournent déjà dans la CI.
+`task test:images` ne construit, ne tague et ne retire aucune image : il lit les pods, les conteneurs du projet sur le moteur et les images que le cluster fait tourner. Il écrit les SBOM dans `IMAGES_SBOM_DIR`, un dossier neuf de l'exécution quand la variable n'existe pas. `task test:e2e` le lance seul, à la fin de la partie `a` (ou après tous les tests quand aucune partie n'est donnée), sur l'environnement complet, avant de retirer le cluster.
 
 ## Profils lite et standard
 
@@ -273,7 +274,7 @@ Les workflows du projet généré sont dans `.github/workflows/`.
 | Workflow | Rôle |
 | --- | --- |
 | `checks.yml` | les jobs `check` (`task check`) et `unit` (`task test`), sur chaque PR et sur `main` |
-| `e2e.yml` | les jobs `e2e-lite` (`PROFILE=lite task test:e2e` sur kind, 45 minutes au plus), `e2e-standard` (de même avec `PROFILE=standard`, Flux compris) et `scan-images` (E27 sur les images du profil standard, qui contient celles du lite), sur chaque PR et sur `main` |
+| `e2e.yml` | les jobs `e2e-lite` (`PROFILE=lite task test:e2e` sur kind, 45 minutes au plus, qui finit par `task test:images`), `e2e-standard` (de même avec `PROFILE=standard`, Flux compris) et `scan-images` (E27 sur les images du profil standard, qui contient celles du lite), sur chaque PR et sur `main` |
 | `ci.yml` | tous les hooks pre-commit sur tous les fichiers, le validateur de configuration de Renovate, commitlint sur le titre de la PR |
 | `secrets.yml` | Betterleaks sur tout l'historique |
 | `release-please.yml` | versions et `CHANGELOG.md`, sur `main` |
