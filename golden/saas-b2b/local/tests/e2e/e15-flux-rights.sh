@@ -42,6 +42,8 @@ must_succeed up || e2e_finish
 if ! printf '%s\n' "$OUTPUT" | grep -q '^Profile: standard'; then
   printf 'note: the lite profile carries no Flux, nothing to check.\n'
   e2e_finish
+  # e2e_finish returns when nothing failed: stop here, the checks below need Flux.
+  exit 0
 fi
 
 # can_i ACCOUNT VERB RESOURCE [NAMESPACE] [NAME]: prints yes or no. A call that

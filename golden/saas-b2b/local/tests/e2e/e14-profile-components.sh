@@ -44,6 +44,9 @@ if [ "$profile" = lite ]; then
   [ "${flux_crds:-0}" -eq 0 ] || fail "the lite profile installed $flux_crds CRD(s) of Flux"
   [ "${flux_images:-0}" -eq 0 ] || fail "the lite profile runs $flux_images container(s) from an image of Flux"
   e2e_finish
+  # e2e_finish returns when nothing failed: stop here, the checks below are the
+  # standard profile's.
+  exit 0
 fi
 
 # Standard: the four controllers and no other.

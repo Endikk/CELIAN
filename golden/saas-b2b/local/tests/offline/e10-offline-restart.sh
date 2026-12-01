@@ -22,7 +22,9 @@
 #   image that no cache holds, fail their pull. The quay.io one names the dead
 #   end 127.0.0.1:9. The docker.io one asks the mirror first, which cannot reach
 #   its own upstream and answers 503: containerd keeps that answer, so the
-#   error names the mirror and the 503 (tasks.md, gap E10-3).
+#   error names the mirror and the 503 (tasks.md, gap E10-3); once the entry of
+#   ghcr.io stands before it, the error may be the not found of that entry
+#   instead (tasks.md, gap E12-24).
 # The result of a failure reopens ADR-011 (condition 1) and goes up to the DSI.
 set -uo pipefail
 # shellcheck disable=SC1091 # lib/offline.sh is checked on its own
@@ -103,7 +105,11 @@ kube_e2e create namespace "$OFFLINE_WITNESS_NAMESPACE" >/dev/null 2>&1
 message="$(witness_pull w-docker-io "$OFFLINE_WITNESS_DOCKER")"
 case "$message" in
   *"http://$E2E_MIRROR:5000/"*"503 Service Unavailable"*) printf 'note: w-docker-io fails its pull: the mirror, cut from its upstream, answers 503.\n' ;;
-  *) fail "the witness pod w-docker-io did not fail with the 503 of the mirror: the cut leaks (got: $message)" ;;
+  # With the entry of ghcr.io before it, zot asks every entry and returns the
+  # best-ranked error: the 404 of the ghcr.io entry (it filters this repository
+  # out) ranks above the 503 of the cut docker.io entry (tasks.md, E12-24).
+  *"failed to resolve reference"*": not found"*) printf 'note: w-docker-io fails its pull: the mirror, cut from its upstreams, answers not found.\n' ;;
+  *) fail "the witness pod w-docker-io did not fail with the 503 or the not found of the mirror: the cut leaks (got: $message)" ;;
 esac
 message="$(witness_pull w-quay-io "$OFFLINE_WITNESS_QUAY")"
 case "$message" in
