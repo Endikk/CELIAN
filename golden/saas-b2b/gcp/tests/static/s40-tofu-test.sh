@@ -159,6 +159,7 @@ expected_failures=(
   "must be readable by the Workload Identity principal of the application only"
   "No API may be disabled at destroy"
   "The cluster must have deletion protection on by default"
+  "The quota preference must never ignore the usage check"
 )
 
 check_mutations() {
@@ -184,6 +185,7 @@ check_mutations() {
   mutate secrets.tf 'roles/secretmanager\.secretAccessor' 'roles/secretmanager.admin'
   mutate apis.tf 'disable_on_destroy( *)= false' 'disable_on_destroy\1= true'
   mutate cluster.tf 'deletion_protection( *)= var\.deletion_protection' 'deletion_protection\1= false'
+  mutate quota.tf 'ignore_safety_checks( *)= "QUOTA_DECREASE_PERCENTAGE_TOO_HIGH"' 'ignore_safety_checks\1= "QUOTA_DECREASE_BELOW_USAGE"'
 
   # The copy shares the data directory: same lock, same providers.
   if out="$(sandboxed tofu -chdir="$work/copy/$dir" test -no-color 2>&1)"; then
