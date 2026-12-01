@@ -121,6 +121,10 @@ Brique : `secret-scanner`, déclarée par la cible (`declared_by: target`) : la 
 1. Forme du hook de pre-commit. Betterleaks publie un `.pre-commit-hooks.yaml` en `language: golang`, qui compile le module au poste (BENCH-015, 5.7). Un hook `repo: local` en `language: system` appellerait le binaire vérifié de `install.sh` et tiendrait la condition 4. Avis d'[ARCHI] : le second, à confirmer par [DEV] et [SECU] dans la PR de remplacement.
 2. Statut du repli. Si le repli s'active, la dérogation de cet ADR ne lui est pas acquise (condition 1). [SECU] peut préférer garder Kingfisher dès maintenant en second scan : ce n'est pas décidé ici.
 
+## Complément du 2026-12-01
+
+Condition 4, précisée par le DSI : la signature de `checksums.txt` se vérifie à l'épinglage, sur les fichiers rangés dans le dépôt, et la somme de l'archive se vérifie à l'usage, à chaque run (`install.sh`, `verify-betterleaks-signature.sh`, S35 ; écarts ESC-3 de `specs/001-golden-repo-saas-b2b/tasks.md`).
+
 ## Sources
 
 | Source | Lue le | Ce qu'elle établit |

@@ -44,7 +44,7 @@ kubectl s'installe par la page officielle (<https://kubernetes.io/docs/tasks/too
 
 ### Outils de `task check`
 
-`task check` demande Task, conftest, OpenTofu et Trivy, et Betterleaks pour le contrôle S36, qui le lance sur un corpus de faux secrets (`install.sh <dossier> betterleaks`, hors de l'installation par défaut). `tests/tools/install.sh <dossier>` les installe dans le dossier donné, après avoir vérifié le SHA-256 de chaque archive contre `tests/tools/SHA256SUMS`, et la signature de `checksums.txt` de Betterleaks avec cosign. Le dossier se met ensuite dans le `PATH`. `task test` demande Docker : les tests de l'API et du front tournent dans leurs images de construction, sans SDK .NET ni Node.js sur le poste.
+`task check` demande Task, conftest, OpenTofu et Trivy, et Betterleaks pour le contrôle S36, qui le lance sur un corpus de faux secrets (`install.sh <dossier> betterleaks`, hors de l'installation par défaut). `tests/tools/install.sh <dossier>` les installe dans le dossier donné, après avoir vérifié le SHA-256 de chaque archive contre `tests/tools/SHA256SUMS`. La signature de `checksums.txt` de Betterleaks se vérifie à l'épinglage (`tests/tools/verify-betterleaks-signature.sh`), sur les fichiers rangés à côté de `install.sh` ; `install.sh` vérifie la somme de l'archive à chaque run. Le dossier se met ensuite dans le `PATH`. `task test` demande Docker : les tests de l'API et du front tournent dans leurs images de construction, sans SDK .NET ni Node.js sur le poste.
 
 | Outil | Version | Licence | Lu le | Source |
 | --- | --- | --- | --- | --- |

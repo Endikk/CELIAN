@@ -14,20 +14,22 @@
 # scan for secrets name them, and Betterleaks takes a private copy of cosign
 # when cosign is not asked for.
 #
-# Betterleaks (ADR-017, conditions 2, 4 and 5): the archive is checked against
-# SHA256SUMS like the others, and so is the signature of the checksum file of
-# its release. checksums.txt and its bundle checksums.txt.sigstore.json are
-# verified by cosign verify-blob, which pins the signer: the release workflow of
-# Betterleaks at the tag of BETTERLEAKS_VERSION, issued by GitHub Actions. That
-# identity was read in the certificate of the bundle of 1.10.1, with openssl, on
-# 2026-12-01, and the bundle then verified by cosign 3.1.4. The line of the
-# archive in the signed file must equal the line pinned in SHA256SUMS. cosign
-# itself comes from its release, checked against SHA256SUMS; the sums come from
-# cosign_checksums.txt of the release, whose bundle cosign verified (signer
-# keyless@projectsigstore.iam.gserviceaccount.com, issuer
-# https://accounts.google.com, read in its certificate on 2026-12-01). A new
-# Betterleaks version needs the identity of its tag, which the script builds
-# from BETTERLEAKS_VERSION, and the lines of its archives in SHA256SUMS.
+# Betterleaks (ADR-017, conditions 2, 4 and 5, and its Complément du 2026-12-01):
+# the signature is checked once, when the version is pinned, not at each run.
+# checksums.txt of the release and its bundle checksums.txt.sigstore.json are
+# kept next to this script, betterleaks-v<version>-checksums.txt and its
+# .sigstore.json, each with a line in SHA256SUMS. verify-betterleaks-signature.sh
+# runs cosign verify-blob on them, which pins the signer: the release workflow of
+# Betterleaks at the tag of BETTERLEAKS_VERSION, issued by GitHub Actions (the
+# identity read in the certificate of the bundle of 1.10.1, with openssl, on
+# 2026-12-01). A job of CELIAN runs it when these files or the version change.
+# Each run here downloads the archive alone: its sum must equal the line of SHA256SUMS
+# and the line of the kept checksums.txt. cosign is not installed unless asked for
+# by name, which only that job does; its own sums come from cosign_checksums.txt of
+# its release, whose bundle cosign verified (signer
+# keyless@projectsigstore.iam.gserviceaccount.com, issuer https://accounts.google.com,
+# read in its certificate on 2026-12-01). A new Betterleaks version needs its
+# checksums.txt and bundle kept, verified, and the lines of its archives in SHA256SUMS.
 # Then put <directory> on PATH. Linux and macOS, amd64 and arm64.
 #
 # kind: the version is KIND_VERSION of local/scripts/lib/preflight-checks.sh,
@@ -162,7 +164,7 @@ install_binary() {
 
   expected="$(expected_sum "$key")" || die "no SHA-256 for $key in $sums_file."
   curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-    --retry 3 --output "$archive" "$url"
+    --retry 3 --retry-all-errors --retry-delay 3 --output "$archive" "$url"
   actual="$(sha256_of "$archive")"
   if [ "$actual" != "$expected" ]; then
     die "SHA-256 mismatch for $file: expected $expected, got $actual. Nothing installed."
@@ -200,34 +202,6 @@ install_plain() {
   local key="$1" binary="$2" url="$3"
   wanted "$binary" || return 0
   fetch_plain "$key" "$binary" "$url" "$dest/$binary"
-}
-
-# Downloads release asset $2 of Betterleaks and the signed checksum file next
-# to it, verifies the signature with the cosign at path $1, and checks that the
-# line of the archive in the signed file is the one pinned in SHA256SUMS, key
-# $3. TUF_ROOT keeps the trust root that cosign fetches out of the home
-# directory. Nothing is opened before this passes (ADR-017, condition 4).
-# --retry-all-errors: GitHub answered the download of checksums.txt with HTTP 618 in
-# the CI of 2026-12-01, a code that --retry alone does not retry.
-verify_betterleaks_signature() {
-  local cosign_bin="$1" file="$2" key="$3" tag base signed pinned
-  tag="v$BETTERLEAKS_VERSION"
-  base="https://github.com/betterleaks/betterleaks/releases/download/$tag"
-  curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-    --retry 3 --retry-all-errors --retry-delay 3 --output "$workdir/betterleaks-checksums.txt" "$base/checksums.txt"
-  curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-    --retry 3 --retry-all-errors --retry-delay 3 --output "$workdir/betterleaks-checksums.txt.sigstore.json" "$base/checksums.txt.sigstore.json"
-  TUF_ROOT="$workdir/tuf" "$cosign_bin" verify-blob "$workdir/betterleaks-checksums.txt" \
-    --bundle "$workdir/betterleaks-checksums.txt.sigstore.json" \
-    --certificate-identity "https://github.com/betterleaks/betterleaks/.github/workflows/release.yml@refs/tags/$tag" \
-    --certificate-oidc-issuer "https://token.actions.githubusercontent.com" ||
-    die "the signature of checksums.txt of Betterleaks $tag does not verify. Nothing installed."
-  signed="$(awk -v name="$file" '$2 == name { print $1; found = 1 } END { if (!found) exit 1 }' "$workdir/betterleaks-checksums.txt")" ||
-    die "$file is not in the signed checksums.txt of Betterleaks $tag."
-  pinned="$(expected_sum "$key")" || die "no SHA-256 for $key in $sums_file."
-  if [ "$signed" != "$pinned" ]; then
-    die "SHA256SUMS holds $pinned for $file, the signed checksums.txt holds $signed. Nothing installed."
-  fi
 }
 
 if wanted kind; then
@@ -284,14 +258,19 @@ esac
 if wanted betterleaks; then
   betterleaks_file="betterleaks_${BETTERLEAKS_VERSION}_${os}_${betterleaks_arch}.tar.gz"
   betterleaks_key="betterleaks/betterleaks/v$BETTERLEAKS_VERSION/$betterleaks_file"
-  if wanted cosign; then
-    cosign_bin="$dest/cosign"
-  else
-    cosign_bin="$workdir/cosign"
-    fetch_plain "$cosign_key" cosign "$cosign_url" "$cosign_bin"
+  betterleaks_kept="$here/betterleaks-v$BETTERLEAKS_VERSION-checksums.txt"
+  [ -f "$betterleaks_kept" ] || die "$betterleaks_kept is missing: it is the signed checksums.txt of Betterleaks $BETTERLEAKS_VERSION, kept in the repository."
+  kept_expected="$(expected_sum "betterleaks/betterleaks/v$BETTERLEAKS_VERSION/checksums.txt")" ||
+    die "no SHA-256 for the kept checksums.txt of Betterleaks $BETTERLEAKS_VERSION in $sums_file."
+  if [ "$(sha256_of "$betterleaks_kept")" != "$kept_expected" ]; then
+    die "$betterleaks_kept changed since its signature was verified: its sum is not the one of $sums_file. Nothing installed."
   fi
-  verify_betterleaks_signature "$cosign_bin" "$betterleaks_file" "$betterleaks_key"
-  echo "Signature of checksums.txt of Betterleaks v$BETTERLEAKS_VERSION verified."
+  signed="$(awk -v name="$betterleaks_file" '$2 == name { print $1; found = 1 } END { if (!found) exit 1 }' "$betterleaks_kept")" ||
+    die "$betterleaks_file is not in $betterleaks_kept."
+  pinned="$(expected_sum "$betterleaks_key")" || die "no SHA-256 for $betterleaks_key in $sums_file."
+  if [ "$signed" != "$pinned" ]; then
+    die "$sums_file holds $pinned for $betterleaks_file, the signed checksums.txt holds $signed. Nothing installed."
+  fi
   install_binary "$betterleaks_key" betterleaks
 fi
 

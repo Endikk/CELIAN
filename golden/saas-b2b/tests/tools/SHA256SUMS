@@ -32,3 +32,5 @@ c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e  betterleaks/be
 9f9b8cd557cf2e5b3df3373a00baa005a86b02391e3e06dd0ce37b3a1533d3a4  sigstore/cosign/v3.1.4/cosign-darwin-arm64
 424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa  sigstore/cosign/v3.1.4/cosign-linux-amd64
 ade83b7aac62e131cacfe96d958948b2150cc9efec46a570a2649b8e27dedad2  sigstore/cosign/v3.1.4/cosign-linux-arm64
+8feef090f9f95bb4a44d8f25a720da99b728605872c8dd1fcd4ea15d1b92f3ce  betterleaks/betterleaks/v1.10.1/checksums.txt
+dc5bf31159ef6ed9d502a6ca3518be25afe0934659eccc528b9dbaf2660330bc  betterleaks/betterleaks/v1.10.1/checksums.txt.sigstore.json
