@@ -506,7 +506,7 @@ description: "Tâches de la fonctionnalité 001 : golden repo SaaS B2B"
 
 - PR : `feat(golden): add Mailpit to the standard profile`
 - Dépend de : étape 12, ADR-014 (après BENCH-013)
-- État : écrite, au-dessus de la branche de l'étape 12 ; contrôles statiques au vert en local, essais sur kind joués par la CI (écarts E16-1 à E16-14)
+- État : écrite, au-dessus de la branche de l'étape 12 ; contrôles statiques au vert en local, essais sur kind joués par la CI (écarts E16-1 à E16-15)
 - Contrôles mis au vert : E10 (standard), E14, E25 à E27 (standard), contrôles fixés par l'ADR-014
 
 - [X] T150 [US1] Relever dans l'ADR-014 l'image, la version, le registre, les Secrets, la mémoire et les contrôles à écrire, puis vérifier et dater ce qui dépend d'une source tierce ; consigner au point RS-15 de `specs/001-golden-repo-saas-b2b/research.md`. Trace : FR-006 ; débloque T151, T152.
@@ -529,6 +529,7 @@ description: "Tâches de la fonctionnalité 001 : golden repo SaaS B2B"
 - E16-12. Relevé à l'étape 16 : aucun essai sur kind n'a été joué en local, selon la consigne de livraison. Les contrôles statiques (S01, S06, S35, S13, S23, politiques et leurs tests) sont au vert ; E04, E05, E10, E14, E25 à E27 et E29 en standard n'ont tourné que sur le papier, et la CI les joue en premier.
 - E16-13. Relevé à l'étape 16 : E29 emploie trois pods qui lancent l'image de Mailpit (elle porte busybox, rien d'autre n'est tiré) pour montrer ce que la NetworkPolicy refuse, dont un jumeau qui porte le nom du serveur sans être choisi par le Service. Le WebSocket de l'interface est lu à la main par `/dev/tcp`, sans client. Ces deux montages n'ont pas tourné : un rouge de la CI sur E29 est d'abord à lire comme un défaut du test.
 - E16-14. Relevé à l'étape 16 : le contrôle statique de la couche Mailpit est S35, et non S33 : S33 est déjà celui du manifeste de Config Sync (plan, tableau des contrôles) et S34 celui des parties de e2e-lite. Le contrôle E29 est libre sur `main`, mais l'étape 15 (Keycloak, écrite en parallèle, non poussée) l'a pris aussi pour son essai (E15-13) : le second à fusionner renumérote le sien.
+- E16-15. Relevé à l'étape 16 (E12-5, E12-17) : la couche rend des Deployments, un Service, une NetworkPolicy et une HTTPRoute, tous types que le Role de `reconciler-local` admet déjà ; l'étape n'ajoute aucun droit à la liaison de Flux, et aucun Secret n'y entre.
 
 **Checkpoint** : profil standard livré, FR-006 complet.
 
