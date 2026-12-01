@@ -136,7 +136,7 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "The bounds of cli/pyproject.toml are floors and a ceiling chosen by ADRs (Copier below 10, Jinja2 3.1.6 at least), not the latest version: with replace, Renovate rewrites a bound only when a new version falls outside it, so it never raises a floor by itself. The S23 policy forbids an allowedVersions or groupName entry for them, so a PR that moves a bound fails tests/cli instead.",
+      "description": "The bounds of cli/pyproject.toml are floors and a ceiling chosen by ADRs (Copier below 10, Jinja2 3.1.6 at least), not the latest version: with replace, Renovate replaces a pep621 range with a newer one if the new version falls outside it, and updates nothing otherwise (rangeStrategy, documentation of Renovate read on 2026-12-01). A new version inside the range leaves the bound alone, but one outside it, such as Copier 10, makes Renovate propose a new range: the ceiling is held by the failing test, not by Renovate. The pip-compile manager also moves the pins of cli/requirements.lock, which are not bounds. The S23 policy forbids an allowedVersions or groupName entry for them, so a PR that moves a bound fails tests/cli instead.",
       "matchManagers": ["pep621"],
       "rangeStrategy": "replace"
     }
