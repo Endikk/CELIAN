@@ -8,6 +8,9 @@
 locals {
   services = [
     "artifactregistry.googleapis.com",
+    # Endpoint of the Cloud Quotas API (Google, API overview, read on
+    # 2026-12-01), for the lowered quota of quota.tf (T161).
+    "cloudquotas.googleapis.com",
     "cloudresourcemanager.googleapis.com",
     "compute.googleapis.com",
     "container.googleapis.com",

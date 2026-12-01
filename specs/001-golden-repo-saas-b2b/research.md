@@ -1253,6 +1253,33 @@ Question de T129, avec [SECU]. Page de GKE sur la sécurisation d'une Gateway : 
 | <https://www.rfc-editor.org/rfc/rfc6761.html> | 2026-11-26 | Section 6.4, `invalid.` : réponse négative immédiate demandée aux résolveurs, NXDOMAIN aux serveurs de cache (SHOULD) |
 | <https://github.com/kubernetes-sigs/gateway-api/releases/tag/v1.5.0> | 2026-11-26 | v1.5.0 du 2026-02-27, `standard-install.yaml`, SHA-256 `510338cf…0c96` |
 
+### Quotas abaissés (T161), relevé du 2026-12-01
+
+Fait par [OPS] et [FINOPS]. Les pages de Google ont été lues par un outil de lecture qui résume : les phrases citées plus bas viennent de ce résumé, pas d'un texte copié à la main. Les fichiers du provider ont été lus au tag `v8.12.0` par `gh api` (lecture seule). Aucune commande `gcloud`, aucun `tofu plan`, aucun identifiant lu.
+
+Mécanisme. Une préférence de quota (`QuotaPreference`) de l'API Cloud Quotas fixe la valeur voulue d'un quota pour un projet, un dossier ou une organisation. Pour abaisser un quota, on lui donne une valeur inférieure à la valeur par défaut (surcharge) ; une valeur égale ou supérieure à la valeur par défaut retire la surcharge.
+
+Ressource du provider : `google_cloud_quotas_quota_preference`. Arguments lus : `parent` (`projects/<id>`, `folders/<id>` ou `organizations/<id>`), `name`, `service`, `quota_id`, `dimensions` (par exemple `{ region = "us-east1" }` ; une dimension absente étend la préférence à toutes les valeurs), `quota_config { preferred_value }` (obligatoire, `-1` veut dire illimité), `ignore_safety_checks` (liste séparée par des virgules : `QUOTA_DECREASE_BELOW_USAGE`, `QUOTA_DECREASE_PERCENTAGE_TOO_HIGH`), `contact_email`, `justification`, `deletion_policy`. Exemple de la page : `quota_id = "CPUS-per-project-region"`, `service = "compute.googleapis.com"`. Import : `{{parent}}/locations/global/quotaPreferences/{{name}}`.
+
+Garde-fous de l'API. L'énumération `QuotaSafetyCheck` : `QUOTA_DECREASE_BELOW_USAGE` (la baisse ne doit pas mettre la limite sous l'usage) et `QUOTA_DECREASE_PERCENTAGE_TOO_HIGH` (la baisse ne doit pas dépasser 10 %). Une baisse de plus de 10 % demande donc ce second contrôle ignoré. La page de présentation de l'API dit que la suppression d'une `QuotaPreference` n'est pas prise en charge : le provider, dans `resource_cloud_quotas_quota_preference.go`, retire la ressource de l'état avec un avertissement et ne la supprime pas chez Google.
+
+Versions. La ressource arrive dans `google` v5.23.0, publiée le 2024-04-01 (notes de version, `gh api repos/hashicorp/terraform-provider-google/releases`). La liste séparée par des virgules de `ignore_safety_checks` arrive dans v8.12.0, publiée le 2026-11-17, soit plus de 7 jours avant le 2026-12-01 (principe VI). La version figée dans `versions.tf`, 8.12.0, contient donc tout ce qui sert : aucune montée.
+
+Décision. Une seule préférence : `CPUS-per-project-region` de `compute.googleapis.com`, dimension `region = var.region`, `parent = projects/<id>`, valeur 8, `ignore_safety_checks = QUOTA_DECREASE_PERCENTAGE_TOO_HIGH`. Raisons : GKE Autopilot demande à Compute Engine les nœuds de ses pods, c'est la seule dépense de calcul que ce quota borne ; Cloud SQL et Memorystore ne sont pas des VM du projet ; l'identifiant est le seul que les pages lues donnent. La valeur n'est pas déduite du code (les pods déclarent 0,06 vCPU, la taille des nœuds d'Autopilot est absente des pages lues) : c'est une proposition de [FINOPS], validée par Lucas à la GATE 2 (tasks.md, E14-2).
+
+Restent ouverts : les identifiants des quotas d'adresses externes et de GPU (la page des quotas de Compute Engine du 2026-12-01 les nomme `IN_USE_ADDRESSES` et « GPUs (all regions) », sans dire que ce sont des identifiants de l'API) ; la valeur par défaut des quotas du projet de démo, qui se lit avec `gcloud quotas info`, hors de portée des agents ; l'activation de `cloudquotas.googleapis.com` (ajoutée à `apis.tf`, nécessité non lue) ; le rôle `cloudquotas.admin` de celui qui applique.
+
+| Source | Lue le | Ce qu'on y prend |
+| --- | --- | --- |
+| <https://docs.cloud.google.com/docs/quotas/view-manage> | 2026-12-01 | Baisser un quota = surcharge sous la valeur par défaut ; valeur égale ou supérieure à la valeur par défaut retire la surcharge ; rôle `roles/servicemanagement.quotaAdmin` ; commandes `gcloud quotas info` et `gcloud quotas preferences` |
+| <https://docs.cloud.google.com/docs/quotas/api-overview> | 2026-12-01 | Point de terminaison `https://cloudquotas.googleapis.com` ; rôle `cloudquotas.admin`, permission `cloudquotas.quotas.update` ; « The ability to delete a QuotaPreference is not supported » ; `reconciling` |
+| <https://docs.cloud.google.com/docs/quotas/reference/rest/v1/QuotaSafetyCheck> | 2026-12-01 | Valeurs de `QuotaSafetyCheck` et limite de 10 % |
+| <https://docs.cloud.google.com/docs/quotas/reference/rest/v1/projects.locations.quotaPreferences> | 2026-12-01 | Champs de `QuotaPreference` (`dimensions` immuable, `quotaConfig` obligatoire) |
+| <https://docs.cloud.google.com/compute/resource-usage> et <https://docs.cloud.google.com/compute/quotas> | 2026-12-01 | Noms `CPUS`, « CPUs (All Regions) », `IN_USE_ADDRESSES`, « GPUs (all regions) » ; aucun identifiant de l'API Cloud Quotas |
+| <https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview> et <https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-resource-requests> | 2026-12-01 | Aucune taille de nœud ; requête minimale de 50m CPU sur les clusters qui prennent en charge le dépassement ; GKE a besoin d'assez de quota pour provisionner |
+| `website/docs/r/cloud_quotas_quota_preference.html.markdown` et `google/services/cloudquotas/resource_cloud_quotas_quota_preference.go` du dépôt `hashicorp/terraform-provider-google`, tag `v8.12.0` | 2026-12-01 | Arguments, import, `ignore_safety_checks`, suppression retirée de l'état seulement |
+| <https://github.com/hashicorp/terraform-provider-google/releases> (v5.23.0, v8.12.0) | 2026-12-01 | v5.23.0 du 2024-04-01 : nouvelle ressource ; v8.12.0 du 2026-11-17 : `ignore_safety_checks` multiple |
+
 ## RS-17. CI du golden repo dans CELIAN
 
 Décision : un workflow racine de CELIAN, `golden-saas-b2b.yml`, appelle les tâches du golden repo ; les workflows du golden repo appellent les mêmes tâches. Le contrôle X01 copie le golden repo dans un dépôt Git neuf pour exercer ses propres hooks et sa configuration.
