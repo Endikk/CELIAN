@@ -39,8 +39,8 @@
 # - the node pulled the images of the proxy and of Postgres through the
 #   mirror (tasks.md, gap 20; ADR-011, condition 1): the catalog of zot,
 #   read by the same pod, lists envoyproxy/envoy and library/postgres. The
-#   log of zot would not tell since step 8: each task up starts a new mirror
-#   container, and the proxy runs from the first task up on.
+#   catalog is the proof, not the log of zot: it lists what the volume holds,
+#   whichever container served it.
 set -uo pipefail
 # shellcheck disable=SC1091 # lib/e2e.sh is checked on its own
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib/e2e.sh"
@@ -352,9 +352,9 @@ fi
 
 # The node pulled the proxy and Postgres through the mirror (tasks.md, gap
 # 20; ADR-011, condition 1): zot syncs on demand, and its catalog lists the
-# repositories it holds, which only a pull through it puts there. The log of
-# zot would not tell: each task up starts a new mirror container, and the
-# proxy runs from the first task up on, since task up applies the Gateway.
+# repositories it holds, which only a pull through it puts there. The catalog
+# is the proof, not the log of zot: it lists what the volume holds, whichever
+# container served it.
 catalog="$(printf '%s\n' "$probe" | sed -n 's/^catalog: //p')"
 for repository in "$PROXY_REPOSITORY" "$POSTGRES_REPOSITORY"; do
   case "$catalog" in

@@ -16,7 +16,8 @@
 #   for any other registry. containerd uses `server` once every host has been
 #   tried (docs/hosts.md), so no pull falls back to the upstream;
 # - local/mirror/zot/config.json sends the on-demand sync of zot to the same
-#   dead end, since each task up starts a new mirror container that reads it.
+#   dead end, since task up recreates a mirror container that runs another
+#   configuration (E17-2) and the new one reads it.
 # The folder is mounted in the node when kind creates it, so the cut holds for
 # the cluster of the next task up and for it alone. The copy keeps the real
 # tree untouched, whatever a test does.
