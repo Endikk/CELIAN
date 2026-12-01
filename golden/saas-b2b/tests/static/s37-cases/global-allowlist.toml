@@ -1,0 +1,7 @@
+# expect: global exception
+[extend]
+useDefault = true
+
+[allowlist]
+description = "all"
+paths = ['''^a\.cs$''']

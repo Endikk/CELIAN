@@ -88,7 +88,7 @@ Aucun marqueur NEEDS CLARIFICATION ne reste : chaque inconnue est soit tranchée
 | VI. Récent mais éprouvé | Passe | Passe | Délai de 7 jours : `google` 8.12.0 utilisable le 2026-11-24, Flux 2.10.1 le 2026-11-27 ; Trivy 0.76.2, publiée le 2026-11-05, le passe ; les autres versions retenues le passent déjà. Les versions du front se lisent avec leur date avant usage (R-05) |
 | VII. Une commande pour démarrer | Passe | Passe | `task up` seul, prérequis listés au README (S18) ; contrats dans [contracts/task-cli.md](contracts/task-cli.md). Le scan tourne en CI et n'ajoute rien à `task up` |
 | VIII. Aucun fait de mémoire | Passe | Passe | Versions sourcées dans le contexte technique ; faits sur Trivy lus le 2026-11-23 et cités avec leur adresse (research RS-22 et RS-23) ; tout le reste est marqué à vérifier dans [research.md](research.md), y compris les syntaxes d'outils tiers, que les contrats évitent en passant par des tâches |
-| IX. Aucun secret dans le dépôt | Passe | Passe | Secrets nés par un tube (ADR-007, condition 1), aucun objet `Secret` versionné (S03), kubeconfig hors du dépôt (E19), miroir sans identifiant (S13), gitleaks en local et sur l'historique ; aucune action tierce de Trivy dans les workflows (S26), après la compromission de mars 2026 qui volait les secrets des pipelines |
+| IX. Aucun secret dans le dépôt | Passe | Passe | Secrets nés par un tube (ADR-007, condition 1), aucun objet `Secret` versionné (S03), kubeconfig hors du dépôt (E19), miroir sans identifiant (S13), Betterleaks en local et sur l'historique (ADR-017, S37, S38) ; aucune action tierce de Trivy dans les workflows (S26), après la compromission de mars 2026 qui volait les secrets des pipelines |
 | X. Aucune dépense cloud sans accord | Passe | Passe | Ni plan, ni apply, ni destroy en phase 2 ; CI sans identifiant cloud (S17) ; aucun contexte GKE sur le poste (FR-019, S19, E24) ; aucun déploiement réel sur GCP sans authentification, même après accord (research RS-25) |
 
 Verdict : aucune violation, rien à justifier dans « Complexity Tracking ».
@@ -215,7 +215,7 @@ Racine OpenTofu dans `gcp/tofu/`, périmètre du socle de l'ADR-008 : API activ�
 
 ### CI dans CELIAN
 
-Un workflow racine, `golden-saas-b2b.yml`, appelle les tâches du golden repo : un job statique (S01 à S23, S25 à S33 et S35), un job de tests unitaires (U01 à U03), un job d'export (X01), puis les jobs sur kind amd64 : `e2e-lite`, `offline-lite`, et plus tard `e2e-standard` et `gcp-on-kind`. `e2e-lite` et `e2e-standard` finissent par le relevé des images, le SBOM et le scan (E25 à E27). Les workflows du golden repo appellent les mêmes tâches, pour que la logique n'existe qu'une fois. Les runners standard sont gratuits pour le dépôt public de CELIAN (R-16, ADR-010).
+Un workflow racine, `golden-saas-b2b.yml`, appelle les tâches du golden repo : un job statique (S01 à S23, S25 à S33, S35, S37 et S38), un job de tests unitaires (U01 à U03), un job d'export (X01), puis les jobs sur kind amd64 : `e2e-lite`, `offline-lite`, et plus tard `e2e-standard` et `gcp-on-kind`. `e2e-lite` et `e2e-standard` finissent par le relevé des images, le SBOM et le scan (E25 à E27). Les workflows du golden repo appellent les mêmes tâches, pour que la logique n'existe qu'une fois. Les runners standard sont gratuits pour le dépôt public de CELIAN (R-16, ADR-010).
 
 La CI du golden repo tourne dans CELIAN seulement, comme le dit la spec (décision du DSI du 2026-11-21). Un dépôt miroir viendra avec le générateur, hors de ce plan. Les jobs bloquants entrent dans les contrôles requis du ruleset de `main`, que Lucas applique avec les droits admin (research RS-17).
 
@@ -303,6 +303,8 @@ Préfixes : S statique, sans cluster, en pre-commit ou en CI ; P contrôle préa
 | S33 | Manifeste de Config Sync vendoré dans `gcp/vendor/` : SHA-256 de chaque fichier tiers, aucun lien, la liste des images nomme exactement celles du manifeste, chacune avec un condensat |
 | S35 | Couche Mailpit de `local` (ADR-014) : rendu de `local/mail/` et des compositions, politique `mail_layer`, aucun Mailpit en lite ni sur `gcp`, écart de `gcp` au README |
 | S36 | Image d'exécution de l'API (ADR-018) : étape `runtime` en `noble-chiseled` par tag et condensat, ni `-extra` ni tag nu ; aucun `RUN`, `SHELL` ni `HEALTHCHECK` et `ENTRYPOINT` en forme `exec` ; `InvariantGlobalization` à `true` partout où il est posé ; aucun `TimeZoneInfo` sous `src/` ; treize cas d'échec joués dans des copies temporaires |
+| S37 | Scanner de secrets (ADR-017) : Betterleaks 1.10.1 au moins, hook local et job `secrets (full history)` sans gitleaks, sans validation en ligne (indicateurs et variables refusés, hook testé contre un faux binaire), exceptions par fichier et par règle, `checksums.txt` et son bundle rangés avec leurs sommes dans `SHA256SUMS`, installation par défaut sans Betterleaks ni cosign |
+| S38 | Détection de Betterleaks (ADR-017) : le binaire du `PATH` est la version épinglée, les 14 secrets du corpus de BENCH-015 sont trouvés avec la liste d'exceptions active, le hook bloque un secret indexé, le pilote `textconv` d'un dépôt scanné ne s'exécute pas |
 | P01 | kind d'une autre version, kubectl hors de la plage, Docker Engine sous 28.0.0 sur Linux : refus avec la version attendue |
 | P02 | Moteur absent ou arrêté : message clair, rien de créé ; contexte Docker hors d'un socket unix local, et moteur muet au-delà de 10 s, refusés (écart 18 de tasks.md) |
 | P03 | Mémoire déclarée : profil choisi et annoncé ; sous le lite, refus avec la mémoire qui manque |
@@ -342,7 +344,7 @@ Préfixes : S statique, sans cluster, en pre-commit ou en CI ; P contrôle préa
 | E26 | Un SBOM CycloneDX JSON par image construite, non vide, gardé en artefact de l'exécution ; échec qui nomme l'image sans SBOM |
 | E27 | Scan de l'inventaire du profil, base téléchargée dans l'exécution : échec qui nomme l'image et la vulnérabilité au seuil sans exception valide ; avec une source de base qui ne résout pas, échec qui le dit, jamais de passage au vert |
 | E28 | Premier démarrage sans registre joignable, miroir vide : `task up` échoue dans un délai borné, nomme le registre et dit que le premier démarrage demande le réseau ; registre lent ou qui limite : échec borné qui le nomme (cas limite de la spec, contrat task-cli ; écart 4 de tasks.md, T126 et T127) |
-| X01 | Copie du golden repo dans un dépôt Git neuf : ses hooks passent, son commitlint refuse un message non conforme, actionlint passe sur ses workflows, ses actions sont figées par SHA, gitleaks passe sur son historique |
+| X01 | Copie du golden repo dans un dépôt Git neuf : ses hooks passent, son commitlint refuse un message non conforme, actionlint passe sur ses workflows, ses actions sont figées par SHA, Betterleaks passe sur son historique |
 | D01 | Poste propre, personne qui ne connaît pas le dépôt : API et front qui répondent après une commande, à chaque essai |
 | D02 | Premier démarrage du profil standard : durée et volume mesurés, rapportés aux 900 s et au débit nécessaire |
 | D03 | Mémoire du profil lite face à un portable de 8 Gio |
@@ -365,7 +367,7 @@ Préfixes : S statique, sans cluster, en pre-commit ou en CI ; P contrôle préa
 | FR-010 Couches et parité | S06, S07 |
 | FR-011 Cible cloud validée sans cloud | S14, S15, S17 |
 | FR-012 Conditions des ADR-007, 008 et 010 sans cloud | S03, S04, S07, S09, S10, S15, S16, E16 |
-| FR-013 Conventions Git | X01, S17, S23 ; titre de PR et gitleaks déjà en CI de CELIAN |
+| FR-013 Conventions Git | X01, S17, S23 ; titre de PR et Betterleaks déjà en CI de CELIAN, S37 et S38 |
 | FR-014 Tests unitaires et bout en bout en CI amd64 | U01, U02, E01 |
 | FR-015 Durées affichées, volume relevé | E17, D02 |
 | FR-016 Démarrage sans registre | E10, E28 |

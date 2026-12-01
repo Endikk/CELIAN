@@ -1,0 +1,6 @@
+# expect: no hook runs tests/tools/betterleaks-hook.sh
+repos:
+  - repo: local
+    hooks:
+      - id: other
+        language: system

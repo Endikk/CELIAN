@@ -1,0 +1,50 @@
+name: betterleaks-signature
+
+# Verifies the signature of the checksums of Betterleaks kept in the repository
+# (ADR-017, condition 4 and Complément du 2026-12-01). The signature is checked
+# when the version is pinned, not at each run: this job runs only when the kept
+# files, the installer that pins the version, or the script change. It is not a
+# required check, so that a download of cosign never blocks an unrelated PR.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - golden/saas-b2b/tests/tools/betterleaks-v*
+      - golden/saas-b2b/tests/tools/install.sh
+      - golden/saas-b2b/tests/tools/SHA256SUMS
+      - golden/saas-b2b/tests/tools/verify-betterleaks-signature.sh
+      - .github/workflows/betterleaks-signature.yml
+  push:
+    branches: [main]
+    paths:
+      - golden/saas-b2b/tests/tools/betterleaks-v*
+      - golden/saas-b2b/tests/tools/install.sh
+      - golden/saas-b2b/tests/tools/SHA256SUMS
+      - golden/saas-b2b/tests/tools/verify-betterleaks-signature.sh
+      - .github/workflows/betterleaks-signature.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: betterleaks-signature-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  betterleaks-signature:
+    name: betterleaks-signature
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # cosign alone, by name: its binary is checked against SHA256SUMS.
+      - name: Install cosign
+        run: |
+          bash golden/saas-b2b/tests/tools/install.sh "$RUNNER_TEMP/tools" cosign
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      - name: Verify the signature of the kept checksums
+        run: bash golden/saas-b2b/tests/tools/verify-betterleaks-signature.sh

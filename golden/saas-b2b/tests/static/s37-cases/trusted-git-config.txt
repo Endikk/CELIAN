@@ -1,0 +1,2 @@
+# expect: must not load its own configuration
+        run: betterleaks git . --trust-local-git-config
