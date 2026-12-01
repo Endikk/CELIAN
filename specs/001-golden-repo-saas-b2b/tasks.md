@@ -573,7 +573,7 @@ description: "Tâches de la fonctionnalité 001 : golden repo SaaS B2B"
 ### Transverses
 
 - [ ] T158 [P] Bloquée jusqu'à la commande cosign vérifiée par [SECU] : écrire S24, contrôle de la signature du contrôleur d'Envoy Gateway, dans `golden/saas-b2b/local/tests/static/s24-envoy-signature.sh`, en PR à part (ADR-005, condition 3) ; un échec rouvre l'ADR-005. Trace : US1, FR-008 ; S24.
-- [ ] T159 [P] Écrire dans `docs/prd-mvp.md` l'écart d'US-009 du PRD : Trivy pour le SBOM et le scan à la place de Syft, confirmé par Lucas le 2026-11-23 (RS-22). Porteur : [PO]. Trace : US7, FR-020.
+- [X] T159 [P] Écrire dans `docs/prd-mvp.md` l'écart d'US-009 du PRD : Trivy pour le SBOM et le scan à la place de Syft, confirmé par Lucas le 2026-11-23 (RS-22). Porteur : [PO]. Trace : US7, FR-020. Fait le 2026-11-25 par #58 : US-009 et l'en-tête du PRD portent la décision, constat du DSI du 2026-12-01.
 - [ ] T160 [P] Mesurer le redémarrage du nœud avec les données de Postgres (série `NODE_RESTART=1`, après BENCH-012 et BENCH-013) et mettre à jour `golden/saas-b2b/README.md` si la mesure le permet. Porteur : [BENCH]. Trace : US1, FR-017 ; aucune étape bloquée.
 
 ---
