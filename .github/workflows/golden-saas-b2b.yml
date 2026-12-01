@@ -519,6 +519,40 @@ jobs:
           PROFILE: lite
         run: task test:offline
 
+  # The same tests on the standard profile (spec 001, step 12, T146): E10 also
+  # asks for the four controllers of Flux, which the node pulls from ghcr.io
+  # through the mirror (tasks.md, gap E12-10). One cluster, one runner, as
+  # offline-lite. Outside the required checks of the ruleset of main until the
+  # DSI decides (tasks.md, notes). Skipped when documentation alone changed
+  # (job changes), like the parts of e2e-standard.
+  offline-standard:
+    name: offline-standard
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Task and conftest
+        working-directory: golden/saas-b2b
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/golden-tools"
+          echo "$RUNNER_TEMP/golden-tools" >> "$GITHUB_PATH"
+
+      - name: Install kind and kubectl
+        run: |
+          bash scripts/ci/install-kind-kubectl.sh "$RUNNER_TEMP/kind-tools"
+          echo "$RUNNER_TEMP/kind-tools" >> "$GITHUB_PATH"
+
+      - name: Run the tests without a public registry (standard profile)
+        working-directory: golden/saas-b2b
+        env:
+          PROFILE: standard
+        run: task test:offline
+
   # Gap 44 of spec 001 (tasks.md): the render of Envoy Gateway in
   # local/vendor/envoy-gateway/ is redone with helm template from the OCI
   # artifacts that local/tasks/local.yml names by digest, with the commands of
