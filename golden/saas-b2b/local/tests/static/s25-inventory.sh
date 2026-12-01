@@ -88,6 +88,34 @@ while IFS= read -r ref; do
   fi
 done < <(printf '%s\n' "$out")
 
+# 2b. The inventory of the standard profile (step 12): everything that lite
+# lists, and the four controllers of Flux, each by tag and digest, from the
+# render of local/flux. The vendored manifest names them by tag alone, and
+# the three controllers that the decision of step 12 leaves out are in no
+# list.
+if ! out_standard="$(bash "$script" standard 2>&1)"; then
+  report "$script standard fails:"
+  printf '%s\n' "$out_standard"
+  out_standard=""
+else
+  while IFS= read -r ref; do
+    [ -n "$ref" ] || continue
+    if ! printf '%s\n' "$out_standard" | grep -F -x -q -e "$ref"; then
+      report "$script standard does not list $ref, which lite lists: the standard profile holds everything of lite."
+    fi
+  done < <(printf '%s\n' "$out")
+  for controller in source kustomize helm notification; do
+    if ! printf '%s\n' "$out_standard" | grep -q -E "^ghcr\.io/fluxcd/$controller-controller:v[0-9.]+@sha256:[0-9a-f]{64}$"; then
+      report "$script standard does not list ghcr.io/fluxcd/$controller-controller by tag and digest (spec 001, T143)."
+    fi
+  done
+  for left_out in image-reflector-controller image-automation-controller source-watcher; do
+    if printf '%s\n' "$out_standard" | grep -q "/fluxcd/$left_out"; then
+      report "$script standard lists $left_out, which the decision of step 12 does not install (research RS-14)."
+    fi
+  done
+fi
+
 # True when the inventory lists $1, written in full by the script.
 listed_in_output() {
   printf '%s\n' "$out" | grep -F -x -q -e "$1" -e "docker.io/$1" -e "docker.io/library/$1"
@@ -203,8 +231,35 @@ printf '%s\n' 'vars:' '  OTHER: value' >"$work/no-mirror-image/local/tasks/local
 refused no-mirror-image "no MIRROR_IMAGE" lite
 
 make_fixture "$work/profiles"
-refused profiles "step 12" standard
 refused profiles "usage:" heavy
+
+# The standard profile adds the render of local/flux. The manifest that
+# local/vendor/flux/ holds names its images by tag, and never enters the
+# inventory itself: only the render, which sets the digests, does. Without
+# local/flux the standard profile is refused, since it cannot be what task up
+# runs.
+hex_flux="$(hex 9)"
+flux_image="ghcr.io/fluxcd/example-controller:v1@sha256:$hex_flux"
+make_fixture "$work/standard"
+mkdir -p "$work/standard/local/vendor/flux" "$work/standard/local/flux" "$work/standard/local/k8s/standard"
+printf '%s\n' 'spec:' '  containers:' '    - image: ghcr.io/fluxcd/example-controller:v1' \
+  >"$work/standard/local/vendor/flux/install.yaml"
+printf '%s\n' 'apiVersion: kustomize.config.k8s.io/v1beta1' 'kind: Kustomization' 'resources:' '  - pod.yaml' \
+  >"$work/standard/local/flux/kustomization.yaml"
+printf '%s\n' 'apiVersion: v1' 'kind: Pod' 'metadata:' '  name: flux' 'spec:' '  containers:' \
+  '    - name: manager' "      image: $flux_image" >"$work/standard/local/flux/pod.yaml"
+printf '%s\n' 'apiVersion: kustomize.config.k8s.io/v1beta1' 'kind: Kustomization' 'resources:' '  - ../lite' \
+  >"$work/standard/local/k8s/standard/kustomization.yaml"
+expected_standard="$(printf '%s\n%s\n' "$expected" "$flux_image" | LC_ALL=C sort)"
+if ! got="$(bash "$work/standard/local/scripts/image-inventory.sh" standard 2>&1)"; then
+  report "$script standard fails on the fixture tree:"
+  printf '%s\n' "$got"
+elif [ "$got" != "$expected_standard" ]; then
+  report "$script standard prints on the fixture tree:"
+  printf '%s\n' "$got" "instead of:" "$expected_standard"
+fi
+make_fixture "$work/standard-without-flux"
+refused standard-without-flux "local/flux" standard
 
 # 4. The gcp profile lists the images of the renders of gcp/k8s/<composition>/,
 # as written and without a digest requirement (the images built for gcp get
@@ -234,7 +289,7 @@ if ! got="$(bash "$work/no-gcp/local/scripts/image-inventory.sh" gcp 2>&1)" || [
   report "$script gcp must print nothing, and succeed, on a tree without gcp/k8s; it prints: $got"
 fi
 
-# 5. The classes of security/scan-policy.yaml against the inventory of lite:
+# 5. The classes of security/scan-policy.yaml against the inventory of standard:
 # a reported image is in the inventory (no entry outlives its image), and no
 # image built by task up is reported.
 classes_helper="tests/scan/image-classes.sh"
@@ -253,13 +308,13 @@ else
     last="${repo##*/}"
     inventory_repositories="$inventory_repositories
 ${repo%/*}/${last%%:*}"
-  done < <(printf '%s\n' "$out")
+  done < <(printf '%s\n' "$out_standard")
   while IFS= read -r line; do
     [ "${line%%|*}" = reported ] || continue
     entry="${line#*|}"
     [ -n "$entry" ] || continue
     if ! printf '%s\n' "$inventory_repositories" | grep -F -x -q -e "$entry"; then
-      report "$policy_file: reported image $entry is in no image of the inventory of lite: remove it, or the inventory lost the image."
+      report "$policy_file: reported image $entry is in no image of the inventory of standard, which holds lite: remove it, or the inventory lost the image."
     fi
     case "$entry" in
       saas-b2b.invalid | saas-b2b.invalid/*)

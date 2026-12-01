@@ -12,7 +12,7 @@
 #   listed file gone, against a simulated kubectl that logs every call, it
 #   refuses, names the file and calls kubectl not once; on the intact copy,
 #   its check passes, still without kubectl;
-# - only files of the form (gateway-api|envoy-gateway)/<name>.yaml are accepted,
+# - only files of the form (gateway-api|envoy-gateway|flux)/<name>.yaml are accepted,
 #   all ordinary files (no symbolic link, no Git mode but 100644 and 100755),
 #   none above MAX_VENDOR_FILE_BYTES of platform.sh; platform.sh refuses the
 #   others too, sums right or not;
@@ -72,8 +72,8 @@ listed=""
 line_number=0
 while IFS= read -r line || [ -n "$line" ]; do
   line_number=$((line_number + 1))
-  if ! [[ $line =~ ^([0-9a-f]{64})\ \ ((gateway-api|envoy-gateway)/[A-Za-z0-9._-]+\.yaml)$ ]]; then
-    fail "$sums_file, line $line_number: \"$line\" is not \"<sha256>  (gateway-api|envoy-gateway)/<name>.yaml\"."
+  if ! [[ $line =~ ^([0-9a-f]{64})\ \ ((gateway-api|envoy-gateway|flux)/[A-Za-z0-9._-]+\.yaml)$ ]]; then
+    fail "$sums_file, line $line_number: \"$line\" is not \"<sha256>  (gateway-api|envoy-gateway|flux)/<name>.yaml\"."
     continue
   fi
   sum="${BASH_REMATCH[1]}"
@@ -87,12 +87,12 @@ while IFS= read -r line || [ -n "$line" ]; do
 done <"$sums_file"
 
 # Everything under local/vendor/ but its directories: a path of the form
-# (gateway-api|envoy-gateway)/<name>.yaml, an ordinary file under the cap.
+# (gateway-api|envoy-gateway|flux)/<name>.yaml, an ordinary file under the cap.
 present="$(CDPATH='' cd -- "$vendor" && find . ! -type d ! -path ./SHA256SUMS | sed 's|^\./||' | LC_ALL=C sort)"
 while IFS= read -r file; do
   [ -n "$file" ] || continue
-  if ! [[ $file =~ ^(gateway-api|envoy-gateway)/[A-Za-z0-9._-]+\.yaml$ ]]; then
-    fail "$vendor/$file is not of the form (gateway-api|envoy-gateway)/<name>.yaml."
+  if ! [[ $file =~ ^(gateway-api|envoy-gateway|flux)/[A-Za-z0-9._-]+\.yaml$ ]]; then
+    fail "$vendor/$file is not of the form (gateway-api|envoy-gateway|flux)/<name>.yaml."
   elif [ -L "$vendor/$file" ] || [ ! -f "$vendor/$file" ]; then
     fail "$vendor/$file is not an ordinary file (a symbolic link or a special file)."
   elif [ "$(wc -c <"$vendor/$file" | tr -d ' ')" -gt "$max_bytes" ]; then

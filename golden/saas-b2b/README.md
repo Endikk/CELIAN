@@ -4,7 +4,7 @@ Projet de référence du blueprint SaaS B2B de CELIAN, construit à la main avan
 
 ## État
 
-Le profil lite démarre de bout en bout. `task up` crée le cluster kind, le miroir de registres, la plate-forme Envoy Gateway, la base, le cache, l'API et le front, puis attend que tout réponde. `task reload`, `task down`, `task app:down` et `task mirror:purge` sont livrés. La cible GCP est du code OpenTofu vérifié sans identifiant cloud, et rien ne la déploie.
+Le profil lite démarre de bout en bout. `task up` crée le cluster kind, le miroir de registres, la plate-forme Envoy Gateway, la base, le cache, l'API et le front, puis attend que tout réponde. Le profil standard y ajoute Flux, dont la liaison est suspendue (voir « Profils lite et standard »). `task reload`, `task down`, `task app:down` et `task mirror:purge` sont livrés. La cible GCP est du code OpenTofu vérifié sans identifiant cloud, et rien ne la déploie.
 
 Ce qui manque encore est signalé dans le texte, avec l'étape de la [spécification](../../specs/001-golden-repo-saas-b2b/spec.md) qui le livre.
 
@@ -124,7 +124,7 @@ Une tâche qui manipule un secret n'affiche ni ses commandes ni ses valeurs. Une
 | `task up` | démarre ou reprend l'environnement local |
 | `task reload` | reconstruit et recharge l'API et le front dont les sources ont changé ; la base et ses données ne sont pas touchées |
 | `task down` | retire le conteneur du miroir, puis le cluster ; garde le volume du miroir et dit ce qui reste sur le poste |
-| `task app:down` | garde le cluster ; retire le miroir, puis le namespace de l'application avec la base, son volume et ses Secrets |
+| `task app:down` | garde le cluster ; en profil standard, suspend d'abord la liaison de Flux si elle ne l'est pas ; retire le miroir, puis le namespace de l'application avec la base, son volume et ses Secrets |
 | `task mirror:purge` | retire le volume du miroir ; le `task up` suivant demande le réseau |
 | `task check` | contrôles statiques de toutes les couches, OpenTofu compris, et contrôles préalables joués contre des binaires simulés ; ni cluster ni identifiant cloud |
 | `task test` | tests unitaires de l'API, du front et de la décision du scan ; demande Docker |
@@ -142,9 +142,9 @@ Une tâche qui manipule un secret n'affiche ni ses commandes ni ses valeurs. Une
 | Profil | Mémoire déclarée par le moteur | Contenu |
 | --- | --- | --- |
 | lite | 2048 Mio | kind, miroir de registres, Envoy Gateway, Postgres, cache, API, front |
-| standard | 2560 Mio | le lite, plus Keycloak, Mailpit et Flux |
+| standard | 2560 Mio | le lite, plus Flux (quatre contrôleurs, liaison suspendue) ; Keycloak et Mailpit s'y ajoutent aux étapes 15 et 16 |
 
-À venir (étape 12) : le profil standard. Il est reconnu puis refusé : sur un moteur qui déclare 2560 Mio ou plus, `task up` sans `PROFILE` s'arrête en le disant, et `PROFILE=lite task up` permet d'avancer.
+Le profil standard installe Flux 2.10.1 (CNCF, Apache-2.0) depuis un manifeste versionné dans `local/vendor/flux/`, vérifié contre son SHA-256 avant toute application, avec quatre contrôleurs : source, kustomize, helm et notification. Ses images sont désignées par condensat, tirées de `ghcr.io` par le miroir. Les options de verrouillage de l'ADR-010 sont posées : aucune référence entre namespaces, aucune base distante, un compte de service par défaut sans droit. La liaison de l'environnement local (`local/gitops/`) est livrée suspendue et sans objet source : Flux ne réconcilie rien, et `task up` et `task reload` restent seuls maîtres des objets de l'application, tant que ce que lit Flux sur le poste n'est pas tranché (ADR-010, question 1). Le compte de service de la liaison n'écrit que dans le namespace de l'application ; les deux contrôleurs qui réconcilient, `kustomize-controller` et `helm-controller`, gardent pourtant le droit `cluster-admin` que leur manifeste leur donne, et tous lisent les Secrets du cluster : écrire sur la branche suivie reviendrait à administrer le cluster (R-33).
 
 À venir (étape 17) : la mesure du nœud avec toute la pile, qui peut changer les deux seuils.
 
@@ -182,7 +182,11 @@ Liste tenue au fil des étapes (ENF-02). Seule la couche de cible change entre l
 | Secrets de l'application | créés par `task up` à partir de `/dev/urandom` | synchronisés depuis Secret Manager par GKE | ADR-007 |
 | Cache : moteur | Valkey 9.1.4 dans le cluster, sans persistance | Memorystore for Valkey, ligne 9.1, un nœud sans réplica | le correctif servi par Memorystore n'est pas publié (ADR-015) |
 | Cache : chiffrement, commandes, mémoire | pas de TLS, ACL plus stricte, `maxmemory 64mb` | TLS, liste de commandes bloquées de Memorystore, mémoire du type de nœud | le poste est plus strict, jamais moins (ADR-015) |
-| GitOps | Flux, en profil standard | Config Sync | À venir (étape 12) |
+| GitOps : moteur et objets de liaison | Flux 2.10.1, en profil standard, liaison suspendue et sans source | Config Sync, service de GKE, un `RootSync` par environnement | ADR-010 ; les deux moteurs lisent la même base Kustomize et les mêmes overlays, seuls les objets de liaison de la couche changent |
+| GitOps : version de Kustomize | v5.8.1, celle que `kustomize-controller` v1.10.2 fige | v5.4.2-gke.11 dans Config Sync 1.25.2 | S09 rend chaque overlay avec les deux et refuse tout écart ; la version de Google n'est pas publiée sur GitHub, le contrôle utilise la v5.4.2 amont qui en est la base |
+| GitOps : droits de la réconciliation | le compte de service de la liaison écrit dans le namespace de l'application seulement ; `kustomize-controller` et `helm-controller` gardent `cluster-admin` par leur manifeste | `roleRefs` de chaque `RootSync` vers un rôle limité à son namespace | ADR-010, condition 3 ; E15 interroge les droits du compte sans réveiller la liaison |
+| GitOps : interrogation de Git, dérive, montée de version | sans objet : aucune source n'est livrée ; Flux se met à jour par Renovate, après un relevé à la main du manifeste | Config Sync interroge Git toutes les 15 s, offre une prévention de dérive par webhook sans équivalent vérifié côté Flux, et se monte de version à la main, même sur GKE | ADR-010, R-32 |
+| GitOps : images signées | les images de Flux sont désignées par condensat ; la signature cosign n'est pas vérifiée | aucune signature des images de Config Sync trouvée : `verifyImages` devra exclure ses namespaces | ADR-010, condition 8, à reprendre quand les politiques Kyverno entrent |
 
 Le cache ne persiste rien sur les deux cibles : ses données se perdent au redémarrage du pod sur le poste, et Memorystore n'a ni persistance ni sauvegarde. L'API n'a pas d'authentification : elle arrive avec l'ADR-013, et aucun déploiement réel sur GCP ne se fait sans elle.
 
@@ -243,16 +247,16 @@ Les workflows du projet généré sont dans `.github/workflows/`.
 | Workflow | Rôle |
 | --- | --- |
 | `checks.yml` | les jobs `check` (`task check`) et `unit` (`task test`), sur chaque PR et sur `main` |
-| `e2e.yml` | les jobs `e2e-lite` (`PROFILE=lite task test:e2e` sur kind, 45 minutes au plus) et `scan-images` (E27 sur les images tirées), sur chaque PR et sur `main` |
+| `e2e.yml` | les jobs `e2e-lite` (`PROFILE=lite task test:e2e` sur kind, 45 minutes au plus), `e2e-standard` (de même avec `PROFILE=standard`, Flux compris) et `scan-images` (E27 sur les images du profil standard, qui contient celles du lite), sur chaque PR et sur `main` |
 | `ci.yml` | tous les hooks pre-commit sur tous les fichiers, le validateur de configuration de Renovate, commitlint sur le titre de la PR |
 | `secrets.yml` | gitleaks sur tout l'historique |
 | `release-please.yml` | versions et `CHANGELOG.md`, sur `main` |
 
 Le dépôt porte ses propres conventions Git : Conventional Commits vérifiés par commitlint, hooks pre-commit, Renovate, release-please. Dans une copie autonome du dossier, `pre-commit install` pose les hooks ; dans CELIAN, ce sont ceux de CELIAN qui s'appliquent, et le contrôle X01 exerce ceux-ci dans une copie.
 
-Les quatre jobs `check`, `unit`, `e2e-lite` et `scan-images` ne portent ni `if:` ni `continue-on-error` : chacun tourne à chaque PR et la fait échouer s'il échoue, et le contrôle S32 le vérifie. kind, kubectl, Task, conftest et Trivy viennent de `tests/tools/install.sh`, chacun vérifié contre sa somme SHA-256 de `tests/tools/SHA256SUMS`, sans action tierce ; kind et kubectl ne s'installent que sous Linux amd64, le runner. Aucun workflow ne s'exécute avec `pull_request_target` ni `workflow_run`, aucun ne lance un téléchargement par un tube vers un shell, et seul `release-please.yml` écrit, avec ses trois droits (S17).
+Les cinq jobs `check`, `unit`, `e2e-lite`, `e2e-standard` et `scan-images` ne portent ni `if:` ni `continue-on-error` : chacun tourne à chaque PR et la fait échouer s'il échoue, et le contrôle S32 le vérifie. kind, kubectl, Task, conftest et Trivy viennent de `tests/tools/install.sh`, chacun vérifié contre sa somme SHA-256 de `tests/tools/SHA256SUMS`, sans action tierce ; kind et kubectl ne s'installent que sous Linux amd64, le runner. Aucun workflow ne s'exécute avec `pull_request_target` ni `workflow_run`, aucun ne lance un téléchargement par un tube vers un shell, et seul `release-please.yml` écrit, avec ses trois droits (S17).
 
-Dans CELIAN, le workflow `golden-saas-b2b.yml` lance en plus `envoy-render`, `export` et `gcp-on-kind` (E16, la couche `gcp` sous Config Sync sur kind), et ses propres `unit`, `e2e-lite` et `scan-images`, qui installent kind par le catalogue de CELIAN. Sur un projet privé, `e2e-lite` crée un cluster à froid à chaque PR et à chaque `push` sur `main`, et consomme des minutes de CI ; ce coût n'est pas encore chiffré.
+Dans CELIAN, le workflow `golden-saas-b2b.yml` lance en plus `envoy-render`, `export` et `gcp-on-kind` (E16, la couche `gcp` sous Config Sync sur kind), et ses propres `unit`, `e2e-lite`, `e2e-standard` et `scan-images`, qui installent kind par le catalogue de CELIAN. Sur un projet privé, `e2e-lite` et `e2e-standard` créent chacun un cluster à froid à chaque PR et à chaque `push` sur `main`, et consomment des minutes de CI ; ce coût n'est pas encore chiffré.
 
 ## Démonter l'environnement local
 
@@ -274,7 +278,6 @@ Chaque refus de `task up` dit ce qu'il a trouvé et rien n'est créé avant lui.
 | `kubectl is not installed` ou `kubectl ... found` | kubectl absent ou hors de la plage 1.35 à 1.37 | installer un kubectl de cette plage |
 | `Docker Engine ... found, 28.0.0 or later expected on Linux` | un moteur plus ancien laisse le réseau local joindre des ports non publiés | mettre Docker Engine à jour |
 | `the container engine declares ... MiB of memory` | la mémoire déclarée est sous le seuil du profil | donner plus de mémoire à la machine virtuelle du moteur, du nombre de Mio que dit le message |
-| `the standard profile is not delivered yet` | le profil standard arrive à l'étape 12 | `PROFILE=lite task up` |
 | `host port ... is already in use on 127.0.0.1` | un autre programme tient le port | libérer le port, puis relancer |
 | `host port ... cannot be checked` | le bash de la machine n'a pas `/dev/tcp`, ou un filtre coupe 127.0.0.1 | utiliser un bash qui le prend en charge |
 | `the cluster saas-b2b exists, but does not publish host port` | le cluster date d'avant ces ports | `task down`, puis `task up` |

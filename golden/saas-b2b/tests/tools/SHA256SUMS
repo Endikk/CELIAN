@@ -20,3 +20,7 @@ aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d  kubernetes-sig
 f84f4dfbebf4a6b0b230385fa065a39ea35e02608c2b50d025dcf64775a69d67  yannh/kubeconform/v0.8.0/kubeconform-darwin-arm64.tar.gz
 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883  yannh/kubeconform/v0.8.0/kubeconform-linux-amd64.tar.gz
 1f53fc8e81258197a35e8603054162a5af1de8c5af13746c71ab680d9534ed87  yannh/kubeconform/v0.8.0/kubeconform-linux-arm64.tar.gz
+d1dadf6d51058cdda6470344c95767e1c283cc5a36d5019eb32f8e43e63bd0df  kubernetes-sigs/kustomize/kustomize/v5.4.2/kustomize_v5.4.2_darwin_amd64.tar.gz
+9b7da623cb40542f2dd220fa31d906d9254759b4e27583706e4e846fccba9fab  kubernetes-sigs/kustomize/kustomize/v5.4.2/kustomize_v5.4.2_darwin_arm64.tar.gz
+881c6e9007c7ea2b9ecc214d13f4cdd1f837635dcf4db49ce4479898f7d911a3  kubernetes-sigs/kustomize/kustomize/v5.4.2/kustomize_v5.4.2_linux_amd64.tar.gz
+175af88af8a7d8d7d6b1f26659060950f0764d00b9979b4e11b61b8b212b7c22  kubernetes-sigs/kustomize/kustomize/v5.4.2/kustomize_v5.4.2_linux_arm64.tar.gz

@@ -17,6 +17,11 @@ vars:
   # The host ports of the gateway, on 127.0.0.1 (research RS-20): HTTP, and
   # HTTPS for its listener (T074). local/kind/cluster.yaml publishes them, the
   # preflight checks test them; S05 keeps both in step.
+  # The profile that task up retains, "lite" or "standard", asked of the
+  # preflight checks (preflight.sh profile) wherever a step depends on it. A
+  # command, not a variable of Task: PROFILE reaches it through the env of the
+  # task, never through a template that a shell would read.
+  PROFILE_OF: bash local/scripts/preflight.sh profile
   GATEWAY_HTTP_PORT: "18080"
   GATEWAY_HTTPS_PORT: "18443"
   # Envoy Gateway, one release (ADR-005, "Versions et condensats"; research
@@ -36,9 +41,10 @@ vars:
 tasks:
   # Preflight checks first, before anything is created (contracts/task-cli.md),
   # with the host ports of the gateway; then the cluster, the mirror, the
-  # namespace of the application with the Secrets, the platform, the images,
-  # the application layer, and the wait for "ready" (plan, "Ce que fait task
-  # up", points 1 to 9). PROFILE forces the profile, given either way:
+  # namespace of the application with the Secrets, the platform, Flux (standard
+  # profile only, step 12), the images, the application layer, and the wait for
+  # "ready" (plan, "Ce que fait task up", points 1 to 9). PROFILE forces the
+  # profile, given either way:
   # PROFILE=lite task up, or task up PROFILE=lite. Task does not export a
   # command-line variable to the commands, hence env; a PROFILE already in
   # the environment wins over it (research RS-08). The checks of the mirror,
@@ -63,13 +69,17 @@ tasks:
       - bash local/scripts/steps.sh run preflight -- bash local/scripts/preflight.sh '{{.GATEWAY_HTTP_PORT}}' '{{.GATEWAY_HTTPS_PORT}}'
       - bash local/scripts/mirror.sh check '{{.MIRROR_IMAGE}}'
       - bash local/scripts/platform.sh check '{{.ENVOY_GATEWAY_IMAGE}}'
-      - bash local/scripts/app.sh check
+      - cmd: bash local/scripts/flux.sh check
+        if: '[ "$({{.PROFILE_OF}})" = standard ]'
+      - bash local/scripts/app.sh check "$({{.PROFILE_OF}})"
       - bash local/scripts/steps.sh run cluster -- bash local/scripts/cluster.sh up
       - bash local/scripts/steps.sh run mirror -- bash local/scripts/mirror.sh up '{{.MIRROR_IMAGE}}'
       - task: secrets
       - bash local/scripts/steps.sh run platform -- bash local/scripts/platform.sh up '{{.ENVOY_GATEWAY_IMAGE}}'
+      - cmd: bash local/scripts/steps.sh run flux -- bash local/scripts/flux.sh up
+        if: '[ "$({{.PROFILE_OF}})" = standard ]'
       - bash local/scripts/steps.sh run images -- bash local/scripts/app.sh images
-      - bash local/scripts/steps.sh run application -- bash local/scripts/app.sh apply
+      - bash local/scripts/steps.sh run application -- bash local/scripts/app.sh apply "$({{.PROFILE_OF}})"
       - bash local/scripts/steps.sh run database -- bash local/scripts/app.sh database
       - bash local/scripts/steps.sh run cache -- bash local/scripts/cache.sh wait
       - bash local/scripts/steps.sh run ready -- bash local/scripts/app.sh ready '{{.GATEWAY_HTTP_PORT}}'
@@ -97,13 +107,15 @@ tasks:
 
   # The cluster stays; the mirror container goes as with task down, then the
   # namespace of the application, with the database, its volume and its
-  # Secrets (contracts/task-cli.md). The profile standard will suspend the
-  # binding of Flux first, once Flux is delivered (step 12). The next task up
-  # recreates the Secrets, then the platform, whose Role in the namespace went
-  # with it (tasks.md, gap 93).
+  # Secrets (contracts/task-cli.md). Flux first: its binding is suspended, if
+  # it is not already, so that nothing of Flux acts on the namespace as it
+  # goes (step 12; flux.sh says so, and does nothing, in a cluster without
+  # Flux). The next task up recreates the Secrets, then the platform, whose
+  # Role in the namespace went with it (tasks.md, gap 93).
   app-down:
     silent: true
     cmds:
+      - bash local/scripts/flux.sh suspend
       - bash local/scripts/mirror.sh down
       - bash local/scripts/app.sh down
 
@@ -118,11 +130,13 @@ tasks:
   # images and so the same objects (E07).
   reload:
     silent: true
+    env:
+      PROFILE: '{{.PROFILE}}'
     cmds:
-      - bash local/scripts/steps.sh run reload -- bash local/scripts/app.sh reload '{{.GATEWAY_HTTP_PORT}}'
+      - bash local/scripts/steps.sh run reload -- bash local/scripts/app.sh reload '{{.GATEWAY_HTTP_PORT}}' "$({{.PROFILE_OF}})"
 
   # The tests on kind of the current profile; the cluster is created, then
-  # deleted (contracts/task-cli.md). Until step 12, PROFILE=lite.
+  # deleted (contracts/task-cli.md). PROFILE=lite or PROFILE=standard.
   test-e2e:
     env:
       PROFILE: '{{.PROFILE}}'

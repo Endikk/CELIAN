@@ -42,7 +42,13 @@ registry_of() {
 
 digest_pattern='@sha256:[0-9a-f]{64}$'
 checked=0
-for namespace in "$E2E_APP_NAMESPACE" envoy-gateway-system; do
+namespaces="$E2E_APP_NAMESPACE envoy-gateway-system"
+# The standard profile runs the controllers of Flux in flux-system, from
+# ghcr.io: that registry is in the list too (step 12; ADR-011).
+if kube_e2e get namespace flux-system >/dev/null 2>&1; then
+  namespaces="$namespaces flux-system"
+fi
+for namespace in $namespaces; do
   images="$(kube_e2e --namespace "$namespace" get pods \
     --output 'jsonpath={range .items[*]}{range .spec.initContainers[*]}{.image}{"\n"}{end}{range .spec.containers[*]}{.image}{"\n"}{end}{end}' | grep . | LC_ALL=C sort -u)"
   if [ -z "$images" ]; then

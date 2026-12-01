@@ -148,7 +148,8 @@ golden/saas-b2b/
 │   ├── scripts/                  scripts bash appelés par les tâches
 │   ├── kind/cluster.yaml         configuration du cluster
 │   ├── mirror/                   liste des registres, configuration zot, certs.d dérivés
-│   ├── vendor/                   manifests tiers et SHA256SUMS : CRD Gateway API, Envoy Gateway rendu, Flux
+│   ├── vendor/                   manifests tiers et SHA256SUMS : CRD Gateway API, Envoy Gateway rendu, Flux (install.yaml tel que publié, et son enveloppe)
+│   ├── flux/                     Flux du profil standard : le manifeste vendoré, quatre contrôleurs, options de verrouillage, images par condensat
 │   ├── platform/                 EnvoyProxy, GatewayClass
 │   ├── data/                     Postgres (StatefulSet, Service, script d'init) ; cache après l'ADR-015
 │   ├── gitops/                   objets de liaison de Flux, suspendus (profil standard)
@@ -179,7 +180,7 @@ Ordre de l'ADR-006, complété par l'ADR-011 et l'ADR-012. Le contrat complet, e
 1. Contrôles préalables, avant toute création, dans l'ordre du contrat task-cli : moteur joignable, version exacte de kind, mineure de kubectl, Docker Engine sous Linux, mémoire déclarée par le moteur qui fixe le profil, ports de l'hôte libres (écart 1 de tasks.md). Le moteur n'est accepté que derrière un socket unix local, chaque appel à `docker` est borné à 10 s, et seul « Connection refused » vaut port libre (écart 18 de tasks.md, research RS-08).
 2. Cluster kind créé depuis `local/kind/cluster.yaml`, ou réutilisé s'il existe. Kubeconfig du projet écrit hors du dépôt ; chaque commande vise ce fichier et le contexte du cluster local (FR-019).
 3. Miroir zot : retrait contrôlé d'un ancien conteneur du projet, puis lancement sur le réseau `kind`, sans port publié, configuration montée en lecture seule, volume du projet ; attente de sa réponse.
-4. Plate-forme de base : SHA-256 de chaque fichier de `local/vendor/` vérifié, puis CRD Gateway API, Envoy Gateway, EnvoyProxy et GatewayClass. En profil standard, Flux, liaison suspendue (research RS-14).
+4. Plate-forme de base : SHA-256 de chaque fichier de `local/vendor/` vérifié, puis CRD Gateway API, Envoy Gateway, EnvoyProxy et GatewayClass. En profil standard, une étape `flux` suit (`local/scripts/flux.sh`) : rendu de `local/flux/`, attente des CRD et des quatre contrôleurs, puis application de `local/gitops/`, liaison suspendue et sans source (research RS-14).
 5. Construction de l'API et du front sous l'hôte réservé `saas-b2b.invalid`, étiquette neuve, chargement par `kind load docker-image`.
 6. Namespace de l'application (profil `restricted`), puis création des Secrets absents par un tube. Volume de la base présent sans ses Secrets : arrêt avec un message (ADR-012, condition 3).
 7. Application de `local/k8s/<profil>` par `kubectl apply -k`.
@@ -479,7 +480,7 @@ Les questions ci-dessous sortent du tableau des points ouverts. Chacune garde sa
 | --- | --- | --- | --- | --- |
 | Moteur du cache, local et Memorystore, et son authentification | BENCH-014 ouvert le 2026-11-21, lectures en cours, mesures après BENCH-012 et BENCH-013 | [BENCH], [ARCHI] | ADR-015 : image, forme, registre, clés de `cache-auth`, variante et authentification de Memorystore | 19 et 20, donc 9 et la suite du profil lite |
 | Keycloak et Mailpit | BENCH-012 et BENCH-013 en cours | [BENCH], [ARCHI] | ADR-013 et ADR-014 ; image, version, registre, Secrets, mémoire | 15 et 16 |
-| Flux à quatre contrôleurs | ouvert (ADR-010, question 4) | [OPS] | Décision d'[OPS] ; le plan suppose quatre contrôleurs, comme R-04 | 12 |
+| Flux à quatre contrôleurs | décidé par [OPS] le 2026-11-30 (ADR-010, question 4) : source, kustomize, helm et notification | [OPS] | Research RS-14 : les trois autres (image-reflector, image-automation, source-watcher) servent à ce que le projet écarte, et helm-controller reste parce que son compte de service est lié à `cluster-admin` par le manifeste | 12 |
 | Échéance maximale d'une exception, faille `UNKNOWN` | 90 jours proposés ; `UNKNOWN` non bloquant (research RS-23) | [SECU] | Relecture de la première PR de l'étape 18 | 18 |
 | Nombre de failles `HIGH` et `CRITICAL` sur les images de la stack | non mesuré | [SECU], [DEV] | Premier passage du scan, première PR de l'étape 18 | 18 |
 | Certificat de l'écouteur HTTPS en local | non décidé | [SECU], [DEV] | Méthode qui crée la clé sans fichier ni argument (research RS-10) | 7 |
@@ -490,7 +491,7 @@ Les questions ci-dessous sortent du tableau des points ouverts. Chacune garde sa
 | Profil `restricted` pour l'API et le front | non vérifié | [DEV] | E12 ; image nginx non root à choisir (R-05) | 8, 9 |
 | Versions du front, des frameworks de test, de Task, conftest, kubeconform, cosign, du provider `random` | à vérifier | [DEV] | Lecture datée de la source officielle avant usage (research RS-05, RS-18) | 2 à 19 |
 | Points techniques du scan : code de sortie de Trivy sans base, lecture des images construites, rapport JSON, données de conftest, images préchargées du nœud | à vérifier | [DEV], [SECU], [OPS] | Lectures de la documentation de la version retenue (research RS-22 à RS-24) | 18 |
-| `Kustomization` suspendue sans objet source | à vérifier sur la documentation de Flux 2.10 | [DEV] | Lecture, puis repli décrit dans research RS-14 | 12 |
+| `Kustomization` suspendue sans objet source | vérifié le 2026-11-30 : admise par l'API, inerte (« Reconciliation is suspended for this object », aucun état) | [OPS] | Essai sur kind, research RS-14 ; le repli (contrôleurs seuls) n'est pas nécessaire | 12 |
 | Attributs OpenTofu des activations GKE | non vérifiés (ADR-005, 007, 010) | [OPS] | Documentation du provider `google` | 13 |
 | Validation OpenTofu hors ligne avec chiffrement et verrou multi-plateformes | non vérifiée (ADR-008, question 5) | [OPS] | Essai sur la racine du golden repo | 13 |
 | Alerte budget | tranchée par le DSI le 2026-11-25 : racine séparée `gcp/budget/` (T110, RS-26) | [OPS], [SECU] | Racine séparée ou alias de provider | 13 |

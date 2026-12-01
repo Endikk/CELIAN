@@ -8,7 +8,8 @@
 # - job check installs kubectl from tests/tools/install.sh, checked against its
 #   SHA-256, instead of the one of the runner image (gap 40);
 # - job unit runs `task test`;
-# - job e2e-lite runs `task test:e2e` with PROFILE=lite, in 45 minutes at most
+# - job e2e-lite runs `task test:e2e` with PROFILE=lite, and job e2e-standard the
+#   same with PROFILE=standard (step 12), each in 45 minutes at most
 #   like the job of CELIAN, with kind and kubectl from tests/tools/install.sh
 #   (gap 26);
 # - job scan-images runs the scan of the images (E27), with --sbom-dir, and keeps the SBOM 90 days;
@@ -167,7 +168,7 @@ installs_with() {
 
 check_workflows() {
   local job file
-  for job in check unit e2e-lite scan-images; do
+  for job in check unit e2e-lite e2e-standard scan-images; do
     check_shared "$job"
   done
 
@@ -185,9 +186,21 @@ check_workflows() {
   require_line e2e-lite '^[[:space:]]+timeout-minutes:[[:space:]]*45[[:space:]]*$' \
     "has no 'timeout-minutes: 45', the delay of the job of CELIAN."
 
+  # The same on the standard profile, with Flux (step 12, T146): the same tools,
+  # the same delay, PROFILE: standard.
+  installs_with e2e-standard kind
+  installs_with e2e-standard kubectl
+  require_line e2e-standard '^[[:space:]]+PROFILE:[[:space:]]*standard[[:space:]]*$' "does not set PROFILE: standard."
+  require_line e2e-standard '^[[:space:]]+run:[[:space:]]*task test:e2e[[:space:]]*$' "does not run 'task test:e2e'."
+  require_line e2e-standard '^[[:space:]]+timeout-minutes:[[:space:]]*45[[:space:]]*$' \
+    "has no 'timeout-minutes: 45', the delay of the job of CELIAN."
+
   # Scan of the pulled images.
   require_line scan-images 'tests/scan/e27-pulled-images\.sh' "does not run tests/scan/e27-pulled-images.sh (E27)."
   installs_with scan-images trivy
+  # The job scans the standard profile, which holds every image of lite and adds
+  # the controllers of Flux (step 12).
+  require_line scan-images '^[[:space:]]+SCAN_PROFILE:[[:space:]]*standard[[:space:]]*$' "does not set SCAN_PROFILE: standard: the scan covers the standard profile, Flux included."
   # The scan refuses to run without a directory for the SBOM, and the SBOM is
   # kept as an artifact for 90 days (FR-020; decision of the DSI, 2026-11-26).
   require_line scan-images '--sbom-dir' "does not pass --sbom-dir to the scan: it refuses to run without a directory for the SBOM (FR-020)."

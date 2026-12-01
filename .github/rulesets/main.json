@@ -52,6 +52,9 @@
             "context": "e2e-lite"
           },
           {
+            "context": "e2e-standard"
+          },
+          {
             "context": "unit"
           },
           {

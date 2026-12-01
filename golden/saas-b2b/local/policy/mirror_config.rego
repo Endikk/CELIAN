@@ -111,8 +111,59 @@ sync_registries := object.get(sync, "registries", [])
 deny contains msg if {
 	some i, entry in sync_registries
 	some key, _ in entry
-	not key in {"urls", "onDemand", "tlsVerify"}
-	msg := sprintf("%s: extensions.sync.registries[%v] holds %s; only urls, onDemand and tlsVerify are expected", [label, i, key])
+	not key in {"urls", "onDemand", "tlsVerify", "content"}
+	msg := sprintf("%s: extensions.sync.registries[%v] holds %s; only urls, onDemand, tlsVerify and content are expected", [label, i, key])
+}
+
+# Several upstreams, one zot (ADR-011, "plusieurs amonts", mounting a; research
+# RS-13). docker.io is served at the root of the mirror, as BENCH-010 measured
+# it: its entry has no filter. Every other registry R is served under its own
+# name: its entry keeps the repositories of that namespace alone, content
+# [{"prefix": "**", "destination": "/R"}], so that zot asks R for a name of
+# the namespace R/..., and only R. Without a filter, an entry answers for every
+# repository, and an upstream could serve a name that another registry owns.
+# Nothing else is admitted in content: no tag filter, no other prefix, no
+# stripPrefix (the local name keeps the registry).
+root_registry := "docker.io"
+
+namespace_of(url) := namespace if {
+	some entry in data.registries
+	entry.upstream == url
+	namespace := entry.namespace
+}
+
+content_of(entry) := object.get(entry, "content", null)
+
+expected_content(namespace) := [{"prefix": "**", "destination": sprintf("/%s", [namespace])}] if namespace != root_registry
+
+deny contains msg if {
+	some i, entry in sync_registries
+	url := entry.urls[0]
+	namespace := namespace_of(url)
+	namespace == root_registry
+	content_of(entry) != null
+	msg := sprintf("%s: extensions.sync.registries[%v] fetches from %s and has a content filter: %s is served at the root of the mirror, with none", [label, i, url, root_registry])
+}
+
+deny contains msg if {
+	some i, entry in sync_registries
+	url := entry.urls[0]
+	namespace := namespace_of(url)
+	namespace != root_registry
+	content_of(entry) != expected_content(namespace)
+	msg := sprintf("%s: extensions.sync.registries[%v] fetches from %s and its content must be %v, the repositories of the namespace %s alone", [label, i, url, expected_content(namespace), namespace])
+}
+
+# An entry with a filter comes before the entry without one: zot asks the
+# registries in the order of the file, and the one without a filter answers
+# for every name.
+deny contains msg if {
+	some i, entry in sync_registries
+	some j, later in sync_registries
+	j > i
+	content_of(entry) == null
+	content_of(later) != null
+	msg := sprintf("%s: extensions.sync.registries[%v] has no content filter and comes before registries[%v], which has one: the entries with a filter come first", [label, i, j])
 }
 
 deny contains msg if {
@@ -221,19 +272,39 @@ deny contains msg if {
 	msg := sprintf("%s: %s sends the fallback to %v, not to an https upstream", [label, file.path, server])
 }
 
+# The mirror as one registry sees it: the root of the mirror for docker.io, and
+# /v2/<registry> for every other one, which that registry's hosts.toml gives as
+# the root of the API (override_path), so that the repositories of its
+# namespace reach the entry of zot that is filtered to it.
+expected_host(namespace) := mirror_url if namespace == root_registry
+
+expected_host(namespace) := sprintf("%s/v2/%s", [mirror_url, namespace]) if namespace != root_registry
+
+expected_settings(namespace) := {"capabilities"} if namespace == root_registry
+
+expected_settings(namespace) := {"capabilities", "override_path"} if namespace != root_registry
+
 deny contains msg if {
 	some namespace, file in hosts_files
 	hosts := {host | some host, _ in object.get(file.contents, "host", {})}
-	hosts != {mirror_url}
-	msg := sprintf("%s: %s declares the hosts %v; the mirror %s alone is expected", [label, file.path, hosts, mirror_url])
+	hosts != {expected_host(namespace)}
+	msg := sprintf("%s: %s declares the hosts %v; the mirror at %s alone is expected", [label, file.path, hosts, expected_host(namespace)])
 }
 
 deny contains msg if {
 	some namespace, file in hosts_files
 	some host, settings in object.get(file.contents, "host", {})
 	some key, _ in settings
-	key != "capabilities"
-	msg := sprintf("%s: %s gives the host %s the setting %s; only capabilities is expected", [label, file.path, host, key])
+	not key in expected_settings(namespace)
+	msg := sprintf("%s: %s gives the host %s the setting %s; only %v is expected", [label, file.path, host, key, expected_settings(namespace)])
+}
+
+deny contains msg if {
+	some namespace, file in hosts_files
+	namespace != root_registry
+	some host, settings in object.get(file.contents, "host", {})
+	object.get(settings, "override_path", null) != true
+	msg := sprintf("%s: %s gives %s no override_path = true: without it containerd asks %s for /v2/<repository>, and the namespace of %s is lost", [label, file.path, host, data.mirror_name, namespace])
 }
 
 deny contains msg if {

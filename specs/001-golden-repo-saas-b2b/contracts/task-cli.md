@@ -31,7 +31,7 @@ Sortie en cas de succès :
 
 - le profil retenu ;
 - l'adresse du front et celle de l'API, en `http://localhost:<port>/` et `http://localhost:<port>/api/`, une par ligne (`Front: ...`, `API: ...`). Le port est publié sur 127.0.0.1 seulement ; les HTTPRoute locales nomment l'hôte `localhost`, parce que Gateway API refuse une IP dans `hostnames` (écart 141) ;
-- la durée de chaque étape, une ligne `Step <nom>: <n> s.` dans l'ordre du plan (preflight, cluster, mirror, secrets, platform, images, application, database, cache, ready), puis `Total: <n> s.` en dernière ligne de durée (FR-015) ;
+- la durée de chaque étape, une ligne `Step <nom>: <n> s.` dans l'ordre du plan (preflight, cluster, mirror, secrets, platform, flux en profil standard seulement, images, application, database, cache, ready), puis `Total: <n> s.` en dernière ligne de durée (FR-015) ;
 - la taille du volume du miroir, `Mirror volume <nom>: <taille>.`.
 
 Comportements attendus :
@@ -55,7 +55,7 @@ Retire le conteneur du miroir, après contrôle de son nom, de son étiquette et
 
 ## `task app:down`
 
-Garde le cluster. En profil standard, suspend d'abord la liaison de Flux, si elle ne l'est pas déjà : elle est livrée suspendue tant que la question 1 de l'ADR-010 reste ouverte. Retire le conteneur du miroir comme `task down`, puis supprime le namespace de l'application, avec la base, son volume et ses Secrets. Le `task up` suivant réutilise le cluster sans tirer d'image et tire de nouveaux Secrets. Affiche la mémoire que garde le cluster.
+Garde le cluster. En profil standard, suspend d'abord la liaison de Flux, si elle ne l'est pas déjà (`local/scripts/flux.sh suspend`, qui ne fait rien dans un cluster sans Flux) : elle est livrée suspendue tant que la question 1 de l'ADR-010 reste ouverte. Retire le conteneur du miroir comme `task down`, puis supprime le namespace de l'application, avec la base, son volume et ses Secrets. Le `task up` suivant réutilise le cluster sans tirer d'image et tire de nouveaux Secrets. Affiche la mémoire que garde le cluster.
 
 ## `task mirror:purge`
 

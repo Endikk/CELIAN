@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Installs the tools of `task check` into a directory: Task, conftest, kubeconform,
-# OpenTofu and Trivy, from their GitHub releases. Each archive is checked
+# Kustomize, OpenTofu and Trivy, from their GitHub releases. Each archive is checked
 # against the SHA-256 written in SHA256SUMS, next to this script, before it is
 # opened. No third-party GitHub Action is involved (spec 001, T011), and never
 # the actions of Trivy (S26).
 #
-# Usage: tests/tools/install.sh <directory> [task|conftest|kubeconform|tofu|trivy|kind|kubectl ...]
-# Without a tool name, the first five are installed. A job that needs fewer
+# Usage: tests/tools/install.sh <directory> [task|conftest|kubeconform|tofu|trivy|kustomize|kind|kubectl ...]
+# Without a tool name, the first six are installed. A job that needs fewer
 # names them, so that it downloads and runs nothing else. kind and kubectl are
 # for the CI only (spec 001, tasks.md, gaps 26 and 40): they install on request,
 # on Linux amd64, the runner, and never by default.
@@ -48,6 +48,12 @@ TOFU_VERSION="1.13.9"
 TRIVY_VERSION="0.76.2"
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
 KUBECTL_VERSION="1.36.6"
+# The Kustomize that stands for the one of Config Sync 1.25.2 in S09: the
+# upstream release under the build that Config Sync runs, v5.4.2-gke.11, which
+# Google publishes in a bucket and not on GitHub (research RS-14, read on
+# 2026-11-30). Not a _VERSION constant and under no renovate comment, on purpose:
+# it moves with Config Sync, by hand, together with S09, never on its own.
+KUSTOMIZE_STAND_IN="5.4.2"
 
 here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 sums_file="$here/SHA256SUMS"
@@ -58,17 +64,17 @@ die() {
   exit 1
 }
 
-[ "$#" -ge 1 ] || die "usage: tests/tools/install.sh <directory> [task|conftest|kubeconform|tofu|trivy|kind|kubectl ...]"
+[ "$#" -ge 1 ] || die "usage: tests/tools/install.sh <directory> [task|conftest|kubeconform|tofu|trivy|kustomize|kind|kubectl ...]"
 dest="$1"
 shift
 tools=" $* "
 if [ "$#" -eq 0 ]; then
-  tools=" task conftest kubeconform tofu trivy "
+  tools=" task conftest kubeconform tofu trivy kustomize "
 fi
 for name in "$@"; do
   case "$name" in
-    task | conftest | kubeconform | tofu | trivy | kind | kubectl) ;;
-    *) die "unknown tool $name: task, conftest, kubeconform, tofu, trivy, kind or kubectl." ;;
+    task | conftest | kubeconform | tofu | trivy | kustomize | kind | kubectl) ;;
+    *) die "unknown tool $name: task, conftest, kubeconform, tofu, trivy, kustomize, kind or kubectl." ;;
   esac
 done
 
@@ -106,7 +112,8 @@ sha256_of() {
   fi
 }
 
-# Expected SHA-256 of release asset $1 ("<owner>/<repo>/<tag>/<file>").
+# Expected SHA-256 of release asset $1 ("<owner>/<repo>/<tag>/<file>"; the tag of
+# kustomize holds a slash: kustomize/v<version>).
 expected_sum() {
   awk -v key="$1" '$2 == key { print $1; found = 1 } END { if (!found) exit 1 }' "$sums_file"
 }
@@ -121,8 +128,9 @@ install_binary() {
   wanted "$binary" || return 0
   owner="$(printf '%s' "$key" | cut -d / -f 1)"
   repo="$(printf '%s' "$key" | cut -d / -f 2)"
-  tag="$(printf '%s' "$key" | cut -d / -f 3)"
-  file="$(printf '%s' "$key" | cut -d / -f 4)"
+  file="${key##*/}"
+  tag="${key#"$owner/$repo/"}"
+  tag="${tag%/"$file"}"
   url="https://github.com/$owner/$repo/releases/download/$tag/$file"
   archive="$workdir/$file"
 
@@ -190,6 +198,8 @@ install_binary "yannh/kubeconform/v$KUBECONFORM_VERSION/kubeconform-${os}-${arch
 
 install_binary "opentofu/opentofu/v$TOFU_VERSION/tofu_${TOFU_VERSION}_${os}_${arch}.tar.gz" tofu
 
+install_binary "kubernetes-sigs/kustomize/kustomize/v$KUSTOMIZE_STAND_IN/kustomize_v${KUSTOMIZE_STAND_IN}_${os}_${arch}.tar.gz" kustomize
+
 case "$os" in
   linux) trivy_os="Linux" ;;
   darwin) trivy_os="macOS" ;;
@@ -207,5 +217,6 @@ if wanted conftest; then "$dest/conftest" --version; fi
 if wanted kubeconform; then "$dest/kubeconform" -v; fi
 if wanted tofu; then "$dest/tofu" version; fi
 if wanted trivy; then "$dest/trivy" --version; fi
+if wanted kustomize; then "$dest/kustomize" version; fi
 if wanted kind; then "$dest/kind" version; fi
 if wanted kubectl; then "$dest/kubectl" version --client; fi

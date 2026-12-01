@@ -4,10 +4,14 @@
 # never copied by hand:
 # - the node image of local/kind/cluster.yaml;
 # - the mirror image, MIRROR_IMAGE of local/tasks/local.yml;
-# - the image fields of local/vendor/, local/platform/ and local/data/;
+# - the image fields of local/vendor/ (but the manifest of Flux, which names its
+#   images by tag: the render below holds them by digest), local/platform/ and
+#   local/data/;
 # - the image fields of the render of local/k8s/<profile>, once it exists
 #   (step 8), rendered by the Kustomize of kubectl, which reads no kubeconfig
 #   (research RS-24);
+# - for the standard profile, the image fields of the render of local/flux, the
+#   four controllers of Flux by tag and digest (step 12, ADR-010 condition 6);
 # - local/security/unlisted-images, the images that no file names.
 #
 # Prints one reference per line, written in full as Docker reads it
@@ -20,7 +24,7 @@
 # The gcp profile lists instead the images of the renders of gcp/k8s/, as written
 # (no digest required); see the block of the profile below.
 #
-# Usage: local/scripts/image-inventory.sh lite|gcp
+# Usage: local/scripts/image-inventory.sh lite|standard|gcp
 set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -45,9 +49,8 @@ die() {
 
 profile="${1:-}"
 case "$profile" in
-  lite | gcp) ;;
-  standard) die "the standard profile arrives with step 12 of spec 001: its inventory is not delivered yet." ;;
-  *) die "usage: local/scripts/image-inventory.sh lite|gcp" ;;
+  lite | standard | gcp) ;;
+  *) die "usage: local/scripts/image-inventory.sh lite|standard|gcp" ;;
 esac
 
 # Writes reference $1 in full, as distribution/reference v0.6.0 reads it
@@ -152,7 +155,7 @@ fi
 
 while IFS= read -r file; do
   image_fields "$file" >>"$found"
-done < <(find local/vendor local/platform local/data -type f \( -name '*.yaml' -o -name '*.yml' \) 2>/dev/null | LC_ALL=C sort)
+done < <(find local/vendor local/platform local/data -type f \( -name '*.yaml' -o -name '*.yml' \) -not -path 'local/vendor/flux/*' 2>/dev/null | LC_ALL=C sort)
 
 if [ -f "local/k8s/$profile/kustomization.yaml" ]; then
   if ! command -v kubectl >/dev/null 2>&1; then
@@ -162,6 +165,22 @@ if [ -f "local/k8s/$profile/kustomization.yaml" ]; then
     die "kubectl kustomize local/k8s/$profile fails: $(cat "$work/render.err")"
   fi
   image_fields "$work/render.yaml" "render of local/k8s/$profile" >>"$found"
+fi
+
+# The standard profile runs Flux: its controllers come from the render of
+# local/flux, where the images transformer sets each digest. The vendored
+# manifest, which names them by tag, is not read for images (see the find
+# above). Without local/flux the standard profile is not what task up runs.
+if [ "$profile" = standard ]; then
+  [ -f local/flux/kustomization.yaml ] ||
+    die "local/flux/kustomization.yaml is missing: the controllers of Flux belong to the inventory of the standard profile (spec 001, T143)."
+  if ! command -v kubectl >/dev/null 2>&1; then
+    die "kubectl is not on PATH: it renders local/flux, whose images belong to the inventory of the standard profile."
+  fi
+  if ! kubectl kustomize local/flux >"$work/flux.yaml" 2>"$work/flux.err"; then
+    die "kubectl kustomize local/flux fails: $(cat "$work/flux.err")"
+  fi
+  image_fields "$work/flux.yaml" "render of local/flux" >>"$found"
 fi
 
 [ -f "$unlisted" ] || die "$unlisted is missing: it lists the images that no file names (research RS-24)."

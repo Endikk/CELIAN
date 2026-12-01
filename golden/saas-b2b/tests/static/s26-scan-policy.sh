@@ -352,6 +352,22 @@ if [ "$built" -ge 1 ]; then
   done
 fi
 
+# The standard profile (step 12): the inventory holds the four controllers of
+# Flux besides the lite images, and the scan reads each of them from its
+# registry, for the platform of the run. The built images are the same.
+pulled_standard="$(bash "$inventory" standard | grep -c -v '^saas-b2b\.invalid/' || true)"
+if [ "$pulled_standard" -le "$pulled" ]; then
+  report "the inventory of standard lists $pulled_standard pulled image(s), the one of lite $pulled: the standard profile adds the four controllers of Flux (step 12)."
+fi
+run_scan ok standard
+if [ "$status" -ne 0 ]; then
+  report "$scan standard fails with a fake trivy that finds nothing (status $status):"
+  printf '%s\n' "$out"
+fi
+if [ "$(grep -c -F -e '|--image-src|remote|' "$log" || true)" != "$pulled_standard" ]; then
+  report "$scan standard did not scan the $pulled_standard pulled images of its inventory, Flux included, one report each."
+fi
+
 # The platform of the run: the pulled images, the build and the file name of
 # the SBOM follow it; a platform that is neither amd64 nor arm64 is refused
 # before anything runs.

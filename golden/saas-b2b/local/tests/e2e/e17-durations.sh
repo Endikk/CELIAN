@@ -16,9 +16,18 @@ set -uo pipefail
 # shellcheck disable=SC1091 # lib/e2e.sh is checked on its own
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib/e2e.sh"
 
-readonly STEPS="preflight cluster mirror secrets platform images application database cache ready"
+STEPS="preflight cluster mirror secrets platform images application database cache ready"
 
 must_succeed up || e2e_finish
+
+# The standard profile installs Flux after the platform, as a step of its own
+# (tasks.md, step 12; plan, "Ce que fait task up"): its line sits between
+# platform and images. The lite profile has no such step.
+if printf '%s\n' "$OUTPUT" | grep -q '^Profile: standard'; then
+  STEPS="preflight cluster mirror secrets platform flux images application database cache ready"
+elif printf '%s\n' "$OUTPUT" | grep -q '^Step flux: '; then
+  fail "the lite profile shows a step flux: it installs no Flux"
+fi
 
 sum=0
 previous=0

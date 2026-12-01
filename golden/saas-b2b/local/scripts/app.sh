@@ -2,15 +2,16 @@
 # The application layer of the local cluster (spec 001, plan, "Ce que fait
 # task up", points 5, 7 and 8; contracts/task-cli.md).
 #
-# Usage: bash local/scripts/app.sh check
-#        bash local/scripts/app.sh images | apply | database
-#        bash local/scripts/app.sh ready PORT | reload PORT | down
-#   check     the files of the composition are there; calls no kubectl and
+# Usage: bash local/scripts/app.sh check [PROFILE]
+#        bash local/scripts/app.sh images | database | apply PROFILE
+#        bash local/scripts/app.sh ready PORT | reload PORT PROFILE | down
+#   check     the files of the compositions are there, those of the profile
+#             given when there is one (lite or standard); calls no kubectl and
 #             creates nothing: task up runs it before it creates the cluster
 #   images    builds the images of the API and the front under saas-b2b.invalid
 #             (research RS-07), tags each with the first twelve digits of its
 #             own image ID, and loads it into the cluster with kind load
-#   apply     applies local/k8s/lite server-side (kubectl apply -k): the
+#   apply     applies local/k8s/PROFILE server-side (kubectl apply -k): the
 #             local environment of the common layer, with the component of
 #             the local target (research RS-01), the two images under the tag
 #             that Kustomize sets
@@ -58,8 +59,9 @@ esac
 . "$here/lib/pull-wait.sh"
 root="$(CDPATH='' cd -- "$here/../.." && pwd -P)"
 
-# The one profile delivered until step 12 (tasks.md, gap 14).
-readonly COMPOSITION="local/k8s/lite"
+# The composition of a profile: local/k8s/lite or local/k8s/standard (step 12).
+# The standard profile is the lite composition and, from steps 15 and 16, its
+# own layers; Flux is not part of either (contracts/layers.md).
 readonly DATABASE_STATEFULSET="postgres"
 readonly DATABASE_POD="postgres-0"
 readonly DATABASE_CONTAINER="postgres"
@@ -111,8 +113,20 @@ die() {
   exit 1
 }
 
+# profile_composition PROFILE: the folder that task up applies for PROFILE.
+profile_composition() {
+  case "${1:-}" in
+    lite | standard) printf 'local/k8s/%s' "$1" ;;
+    *) die "\"${1:-}\" is not a profile: task up passes lite or standard." ;;
+  esac
+}
+
 check() {
   local file
+  if [ -n "${1:-}" ]; then
+    [ -f "$root/$(profile_composition "$1")/kustomization.yaml" ] ||
+      die "$(profile_composition "$1")/kustomization.yaml is missing. Restore it from the repository. Nothing was applied."
+  fi
   for file in local/k8s/lite/kustomization.yaml local/k8s/component/kustomization.yaml \
     local/k8s/component/app-config.yaml k8s/base/api.yaml k8s/base/front.yaml \
     src/Api/Dockerfile src/front/Dockerfile \
@@ -179,8 +193,9 @@ climb() {
 }
 
 apply() {
-  local api_tag front_tag work
-  check
+  local api_tag front_tag work COMPOSITION
+  COMPOSITION="$(profile_composition "${1:-}")"
+  check "${1:-}"
   api_tag="$(image_tag "$API_IMAGE")"
   front_tag="$(image_tag "$FRONT_IMAGE")"
   work="$(mktemp -d)"
@@ -270,7 +285,7 @@ ready() {
 
 reload() {
   images
-  apply
+  apply "${2:-}"
   ready "${1:-}"
 }
 
@@ -291,12 +306,12 @@ down() {
 }
 
 case "${1:-}" in
-  check) check ;;
+  check) check "${2:-}" ;;
   images) images ;;
-  apply) apply ;;
+  apply) apply "${2:-}" ;;
   database) database ;;
   ready) ready "${2:-}" ;;
-  reload) reload "${2:-}" ;;
+  reload) reload "${2:-}" "${3:-}" ;;
   down) down ;;
-  *) die "usage: bash local/scripts/app.sh check | images | apply | database | ready PORT | reload PORT | down" ;;
+  *) die "usage: bash local/scripts/app.sh check [PROFILE] | images | apply PROFILE | database | ready PORT | reload PORT PROFILE | down" ;;
 esac

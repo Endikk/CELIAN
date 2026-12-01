@@ -25,7 +25,8 @@ scan_policy:
   #   the advisories. A closed list of full repositories, no tag, no digest.
   # An image in neither list blocks (closed on failure): a new image of the
   # inventory is classified here, in the PR that adds it. S25 refuses a
-  # reported entry that the inventory of lite no longer holds, and S26 refuses
+  # reported entry that the inventory of standard (which holds lite) no longer
+  # holds, and S26 refuses
   # any other class, an image in both lists, and a reported image that a render
   # of gcp/k8s/ deploys.
   image_classes:
@@ -45,3 +46,16 @@ scan_policy:
       # Valkey of the local layer (local/data/cache/): a third-party image, on
       # the cluster of the machine only; gcp uses Memorystore (ADR-015).
       - docker.io/valkey/valkey
+      # The four controllers of Flux, standard profile (local/flux/): third-party
+      # images, on the cluster of the machine only; gcp runs Config Sync (ADR-010).
+      # They are the one reported group whose rights reach the whole cluster:
+      # kustomize-controller and helm-controller are bound to cluster-admin by
+      # their manifest, and every controller reads the Secrets (ADR-010, condition 3).
+      # [SECU] reads their findings at the monthly review of the advisories.
+      # Decision of [SECU], step 12 review (E12-13): reported while the binding
+      # stays suspended and has no source; they move to blocking in the PR that
+      # sets suspend to false or adds a source.
+      - ghcr.io/fluxcd/source-controller
+      - ghcr.io/fluxcd/kustomize-controller
+      - ghcr.io/fluxcd/helm-controller
+      - ghcr.io/fluxcd/notification-controller

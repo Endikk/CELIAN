@@ -70,11 +70,16 @@ remote(entry) if {
 #   An entry takes name, files and literals; each file is checked like a
 #   resource. envs and env are not admitted: they are not used, and read a
 #   file. secretGenerator stays out: no Secret is versioned (S03).
-# images and commonLabels are not here: neither the plan nor the contracts
-# ask for them.
+# - images: the controllers of Flux are named by digest, through the images
+#   transformer, over a manifest vendored as it was published (ADR-010,
+#   condition 6; local/flux/). An entry takes name, newTag and digest, the
+#   digest being mandatory: newName would send an image to another registry,
+#   past the list of the mirror (ADR-011), and is not admitted.
+# commonLabels is not here: neither the plan nor the contracts
+# ask for it.
 allowed_keys := [
 	"apiVersion", "kind", "metadata", "namespace", "resources", "components",
-	"patches", "labels", "configMapGenerator",
+	"patches", "labels", "configMapGenerator", "images",
 ]
 
 allowed_kinds := ["Kustomization", "Component"]
@@ -82,6 +87,8 @@ allowed_kinds := ["Kustomization", "Component"]
 patch_keys := ["path", "patch", "target"]
 
 generator_keys := ["name", "files", "literals"]
+
+image_keys := ["name", "newTag", "digest"]
 
 list_keys := ["resources", "components"]
 
@@ -193,4 +200,31 @@ deny contains msg if {
 	is_string(entry)
 	remote_file(entry)
 	msg := sprintf("%s: %s, configMapGenerator[%d].files[%d] is \"%v\": a Kustomization takes local relative paths only, nothing from a URL, a host name, an absolute path or a query string", [label, file.path, i, j, entry])
+}
+
+deny contains msg if {
+	some file in input
+	is_object(file.contents)
+	some i, image in object.get(file.contents, "images", [])
+	not is_object(image)
+	msg := sprintf("%s: %s, images[%d] is not an object: an entry takes %s only", [label, file.path, i, concat(", ", image_keys)])
+}
+
+deny contains msg if {
+	some file in input
+	is_object(file.contents)
+	some i, image in object.get(file.contents, "images", [])
+	is_object(image)
+	some key, _ in image
+	not key in image_keys
+	msg := sprintf("%s: %s, images[%d] has the key \"%s\": an entry takes %s only, so that no image is sent to another registry", [label, file.path, i, key, concat(", ", image_keys)])
+}
+
+deny contains msg if {
+	some file in input
+	is_object(file.contents)
+	some i, image in object.get(file.contents, "images", [])
+	is_object(image)
+	not regex.match(`^sha256:[0-9a-f]{64}$`, object.get(image, "digest", ""))
+	msg := sprintf("%s: %s, images[%d] has no digest of the form sha256:<64 hex digits>: an image of a Kustomization is named by digest (ADR-010, condition 6)", [label, file.path, i])
 }

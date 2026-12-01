@@ -3,12 +3,14 @@
 # EnvoyProxy and GatewayClass of the local layer (spec 001, plan, "Ce que
 # fait task up", point 4; ADR-005; contracts/task-cli.md).
 #
-# Usage: bash local/scripts/platform.sh check IMAGE | up IMAGE
-#   check  checks local/vendor/: ordinary files at (gateway-api|envoy-gateway)/<name>.yaml
+# Usage: bash local/scripts/platform.sh check IMAGE | sums | up IMAGE
+#   check  checks local/vendor/: ordinary files at (gateway-api|envoy-gateway|flux)/<name>.yaml
 #          under MAX_VENDOR_FILE_BYTES, each against local/vendor/SHA256SUMS
 #          (every file listed, every listed file there, every sum equal),
 #          then that the vendored render runs IMAGE. It calls no kubectl and
 #          creates nothing: task up runs it before it creates the cluster
+#   sums   the first half of check alone, the sums of local/vendor/, with no
+#          image to compare: flux.sh checks the vendored manifest of Flux with it
 #   up     runs check again, then applies, from the files of the repository
 #          only (ADR-004, condition 4): the CRDs of Gateway API, the CRDs of
 #          Envoy Gateway, the namespace of Envoy Gateway, its controller,
@@ -79,7 +81,7 @@ sha256_of() {
 }
 
 # verify_sums: local/vendor/ holds ordinary files only, each at a path of the
-# form (gateway-api|envoy-gateway)/<name>.yaml and under the size cap; every
+# form (gateway-api|envoy-gateway|flux)/<name>.yaml and under the size cap; every
 # one of them but SHA256SUMS has one line in it, and every line names a file
 # whose SHA-256 it gives (S02). A symbolic link, a special file, another
 # folder or another extension is refused even when its sum is listed.
@@ -89,8 +91,8 @@ verify_sums() {
   [ ! -L "$SUMS" ] || die "local/vendor/SHA256SUMS is a symbolic link. Restore it from the repository. Nothing was applied."
   while IFS= read -r line || [ -n "$line" ]; do
     number=$((number + 1))
-    if ! [[ $line =~ ^([0-9a-f]{64})\ \ ((gateway-api|envoy-gateway)/[A-Za-z0-9._-]+\.yaml)$ ]]; then
-      die "local/vendor/SHA256SUMS, line $number (\"${line//[![:print:]]/?}\"), is not \"<sha256>  (gateway-api|envoy-gateway)/<name>.yaml\". Restore it from the repository. Nothing was applied."
+    if ! [[ $line =~ ^([0-9a-f]{64})\ \ ((gateway-api|envoy-gateway|flux)/[A-Za-z0-9._-]+\.yaml)$ ]]; then
+      die "local/vendor/SHA256SUMS, line $number (\"${line//[![:print:]]/?}\"), is not \"<sha256>  (gateway-api|envoy-gateway|flux)/<name>.yaml\". Restore it from the repository. Nothing was applied."
     fi
     sum="${BASH_REMATCH[1]}"
     file="${BASH_REMATCH[2]}"
@@ -108,7 +110,7 @@ verify_sums() {
     [ "$found" = SHA256SUMS ] && continue
     case "$listed" in
       *$'\n'"$found"$'\n'*) ;;
-      *) die "local/vendor/$found has no SHA-256 in SHA256SUMS, or is not of the form (gateway-api|envoy-gateway)/<name>.yaml: nothing unchecked is applied. Remove it, or add its sum. Nothing was applied." ;;
+      *) die "local/vendor/$found has no SHA-256 in SHA256SUMS, or is not of the form (gateway-api|envoy-gateway|flux)/<name>.yaml: nothing unchecked is applied. Remove it, or add its sum. Nothing was applied." ;;
     esac
   done < <(find "$VENDOR" ! -type d)
 }
@@ -195,6 +197,7 @@ up() {
 
 case "${1:-}" in
   check) check "${2:-}" ;;
+  sums) verify_sums ;;
   up) up "${2:-}" ;;
-  *) die "usage: bash local/scripts/platform.sh check IMAGE | up IMAGE" ;;
+  *) die "usage: bash local/scripts/platform.sh check IMAGE | sums | up IMAGE" ;;
 esac

@@ -8,8 +8,10 @@
 # image_digests, then the policy on every Dockerfile of the golden repo, of
 # which there must be at least one, and on the renders of the local layer,
 # made with the Kustomize of kubectl: the common layer alone, and
-# local/k8s/lite, the composition that task up applies (T086). The renders
-# of the standard and gcp compositions join them with their steps.
+# local/k8s/lite and local/k8s/standard, the compositions that task up applies
+# (T086, T145), and local/flux, the controllers of Flux with the digests that the
+# images transformer sets (ADR-010, condition 6; T143). The render
+# of the gcp composition joins them with its step.
 set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -36,7 +38,7 @@ fi
 
 work="$(mktemp -d)"
 trap 'rm -rf "${work:?}"' EXIT
-for render in k8s/overlays/local:common local/k8s/lite:lite; do
+for render in k8s/overlays/local:common local/k8s/lite:lite local/k8s/standard:standard local/flux:flux; do
   dir="${render%%:*}"
   name="${render##*:}"
   if ! kubectl kustomize "$dir" >"$work/$name.yaml" 2>"$work/$name.err"; then
@@ -48,4 +50,4 @@ done
 
 conftest verify --no-color --policy policy --namespace image_digests
 # shellcheck disable=SC2086 # $dockerfiles is a list of paths without spaces
-conftest test --no-color --combine --policy policy --namespace image_digests $dockerfiles "$work/common.yaml" "$work/lite.yaml"
+conftest test --no-color --combine --policy policy --namespace image_digests $dockerfiles "$work/common.yaml" "$work/lite.yaml" "$work/standard.yaml" "$work/flux.yaml"

@@ -71,6 +71,17 @@ envoy_names := {
 
 cache_names := {"valkey/valkey", "docker.io/valkey/valkey"}
 
+# The four controllers of Flux (ADR-010, condition 6), named by their registry.
+# Not among the watched names below: ghcr.io gives Renovate no release date, so the
+# entry of ADR-016 catches them on purpose, and each update waits for a person.
+# They move in one PR, and nothing else sets a group name for them.
+flux_names := {
+	"ghcr.io/fluxcd/source-controller",
+	"ghcr.io/fluxcd/kustomize-controller",
+	"ghcr.io/fluxcd/helm-controller",
+	"ghcr.io/fluxcd/notification-controller",
+}
+
 # kubectl, pinned in tests/tools/install.sh under the depName of the
 # Kubernetes releases (github-releases).
 kubectl_names := {"kubernetes/kubernetes"}
@@ -319,6 +330,18 @@ splits(rule) if {
 	not envoy_whole(rule)
 }
 
+flux_whole(rule) if {
+	every name in flux_names {
+		catches(rule, name)
+	}
+	for_docker(rule)
+}
+
+splits(rule) if {
+	catches_any(rule, flux_names)
+	not flux_whole(rule)
+}
+
 group_entry(rule) if {
 	group_rule(rule, kind_pair_names)
 	not splits(rule)
@@ -326,6 +349,11 @@ group_entry(rule) if {
 
 group_entry(rule) if {
 	group_rule(rule, envoy_names)
+	not splits(rule)
+}
+
+group_entry(rule) if {
+	group_rule(rule, flux_names)
 	not splits(rule)
 }
 
@@ -347,7 +375,7 @@ deny contains msg if {
 	count(path) > 0
 	path[count(path) - 1] in branch_keys
 	not group_name_path(path)
-	msg := sprintf("%s: %v sets a key that decides the branch, hence the PR, of an update; only the kind group and the Envoy group set one, groupName, and each catches all or none of both pairs, so that nothing splits kind from its node image or the charts of Envoy Gateway from its controller", [label_pairs, path])
+	msg := sprintf("%s: %v sets a key that decides the branch, hence the PR, of an update; only the kind group, the Envoy group and the Flux group set one, groupName, and each catches all or none of its names, so that nothing splits kind from its node image, the charts of Envoy Gateway from its controller, or the controllers of Flux from one another", [label_pairs, path])
 }
 
 # Postgres: no other major than the one of platform.yaml.
@@ -537,8 +565,14 @@ local_manager := {
 		sprintf("/^%slocal/tasks/.+\\.ya?ml$/", [escaped_prefix]),
 		sprintf("/^%slocal/data/.+\\.ya?ml$/", [escaped_prefix]),
 		sprintf("/^%slocal/platform/.+\\.ya?ml$/", [escaped_prefix]),
+		sprintf("/^%slocal/flux/kustomization\\.ya?ml$/", [escaped_prefix]),
 	],
-	"matchStrings": [`# renovate: datasource=(?<datasource>docker) depName=(?<depName>\S+)\s+(?:image|[A-Z0-9_]+_IMAGE)\s*:\s*\S+?:(?<currentValue>[^\s@]+)@(?<currentDigest>sha256:[a-f0-9]+)`],
+	"matchStrings": [
+		`# renovate: datasource=(?<datasource>docker) depName=(?<depName>\S+)\s+(?:image|[A-Z0-9_]+_IMAGE)\s*:\s*\S+?:(?<currentValue>[^\s@]+)@(?<currentDigest>sha256:[a-f0-9]+)`,
+		# The four controllers of Flux, in the images transformer of local/flux/
+		# (ADR-010, condition 6): name, tag and digest on three lines.
+		`# renovate: datasource=(?<datasource>docker) depName=(?<depName>\S+)\s+- name: \S+\s+newTag: (?<currentValue>\S+)\s+digest: (?<currentDigest>sha256:[a-f0-9]+)`,
+	],
 }
 
 local_manager_found if {
