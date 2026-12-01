@@ -56,10 +56,14 @@ pas sous D01.
 ## Mesures d'un démarrage
 
 Le script `tests/bench/demo-standard.sh` fait toutes les mesures d'un
-démarrage du profil standard et écrit les relevés bruts dans un dossier neuf :
+démarrage et écrit les relevés bruts dans un dossier neuf, hors du dépôt (E17-8 :
+`steps.log` et `meta.tsv` portent le poste, le SHA et l'interface réseau, et ne
+se versionnent pas). `DEMO_PROFILE` choisit le profil forcé, `standard` par
+défaut ; `auto` ne force rien et laisse le contrôle préalable choisir selon la
+mémoire que le moteur déclare (D03) :
 
 ```text
-tests/bench/demo-standard.sh cold|warm|resume DOSSIER
+[DEMO_PROFILE=standard|lite|auto] tests/bench/demo-standard.sh cold|warm|resume DOSSIER
 ```
 
 - `cold` : premier démarrage, poste propre au sens ci-dessus ;
@@ -77,7 +81,8 @@ Chaque essai produit :
 | `pinned.tsv` | l'image du nœud et celle de zot, nommées par condensat, que `docker image ls` ne liste pas sur OrbStack : octets, ou `absent`, lus par `docker image inspect` avant et après |
 | `memory.tsv` | un échantillon de `docker stats --no-stream` du nœud et du miroir, en continu pendant `task up` puis pendant 120 s de repos |
 | `net.tsv` | octets reçus par l'interface de la route par défaut, avant, après `task up`, après le repos |
-| `summary.tsv` | durée, pic et repos du nœud et du miroir, volume du miroir, nombre d'images nouvelles |
+| `net-samples.tsv` | le même compteur toutes les 5 s, pour le débit pendant le tirage (borne haute, comme `net.tsv`) |
+| `summary.tsv` | durée, pic et repos du nœud et du miroir, volume du miroir, nombre d'images nouvelles, profil retenu et ligne `Ready:` de `task up` |
 
 ### Durée
 
@@ -136,15 +141,110 @@ Le pic et le repos se lisent dans `summary.tsv`. Le plancher d'un profil est le
 plus grand du repos et du pic, multiplié par 1,5 et arrondi au demi-gibioctet
 supérieur ; le facteur 1,5 reste une hypothèse de BENCH-005.
 
+### D03 sur un moteur plafonné
+
+Faute d'un portable de 8 Gio, D03 se joue sur un moteur dont on baisse la mémoire
+déclarée : avec OrbStack, `orb config set memory_mib <n>`, puis `orb stop` et
+`orb start` (le réglage ne s'applique qu'après), `DEMO_PROFILE=auto
+tests/bench/demo-standard.sh warm DOSSIER`, et le réglage d'origine remis de la
+même façon. Le contrôle préalable choisit le profil de lui-même : le lite entre
+2 048 et 3 583 Mio, le standard au-delà. Le nombre choisi est un point de cette
+fenêtre, pas la mémoire d'un poste réel, et la mémoire de BuildKit pendant une
+construction à froid n'est pas dans les deux conteneurs mesurés.
+
+## Redémarrage du nœud (T160)
+
+`tests/bench/demo-node-restart.sh DOSSIER`, sur un cluster que `task up` a créé :
+écrit une ligne dans la base `app`, arrête puis redémarre le conteneur du nœud
+(`docker stop`, `docker start`, ce conteneur seul, après contrôle de son
+étiquette kind), compte les secondes jusqu'à ce que le conteneur de Postgres ait
+redémarré et soit prêt, relance `task up`, relit les lignes. Le compteur de
+redémarrages sert de repère parce que la condition `Ready` du pod reste vraie
+après le redémarrage du nœud, avant que le kubelet l'ait vu. `docker stop` laisse
+10 s au nœud avant de le tuer.
+
 ## Les cinq contrôles
 
 | Contrôle | Comment | Qui | État |
 | --- | --- | --- | --- |
-| D01 | une personne, une commande, API et front qui répondent, à chaque essai ; au moins trois essais à froid | Lucas, [BENCH] | à faire |
-| D02 | `cold` sur poste propre, rapporté aux 900 s et au débit nécessaire | Lucas, [BENCH] | une mesure de [OPS] au 2026-12-01 (voir `demo-report.md`) |
-| D03 | profil lite sur un portable de 8 Gio : le moteur y déclare la mémoire que le poste lui donne ; relever ce qu'il déclare, le profil que `task up` retient, le pic et le repos du nœud | [BENCH], [FINOPS] | à faire |
-| D04 | même parcours sur un poste arm64 ; le poste de mesure d'[OPS] l'est, et un essai de la personne de D01 sur un poste amd64 est ce qui ferait la différence : à trancher | [BENCH], [FINOPS] | à trancher |
-| D05 | T1 et T2 de l'ADR-011 sur un poste réellement coupé du réseau, construction comprise | Lucas | à faire |
+| D01 | une personne, une commande, API et front qui répondent, à chaque essai ; au moins trois essais à froid | Lucas, [BENCH] | `Ready:` relevé à chaque démarrage de la série d'[OPS], mais aucune personne qui ne connaît pas le dépôt : à faire |
+| D02 | `cold` sur poste propre, rapporté aux 900 s et au débit nécessaire | Lucas, [BENCH] | relevé par [OPS] le 2026-12-01 : deux essais à froid par profil (`demo-report.md`) ; poste de développement, pas un poste propre |
+| D03 | profil lite sur un portable de 8 Gio : le moteur y déclare la mémoire que le poste lui donne ; relever ce qu'il déclare, le profil que `task up` retient, le pic et le repos du nœud | [BENCH], [FINOPS] | relevé par [OPS] sur un moteur plafonné à 3 072 Mio (`DEMO_PROFILE=auto`) ; aucun portable de 8 Gio réel |
+| D04 | même parcours sur un poste arm64 ; le poste de mesure d'[OPS] l'est : les relevés de D02 et D03 sont des relevés arm64 | [BENCH], [FINOPS] | relevé le 2026-12-01 ; l'amd64 n'est couvert que par la CI |
+| D05 | T1 et T2 de l'ADR-011 sur un poste réellement coupé du réseau, construction comprise ; script `tests/bench/demo-offline.sh` et marche à suivre ci-dessous | Lucas | prêt, à lancer par Lucas |
+
+## D05 : marche à suivre pour Lucas
+
+D05 ne peut pas se jouer pendant qu'un agent travaille : il faut couper le
+poste entier du réseau, et une session d'agent a besoin du réseau. Lucas le
+lance lui-même, depuis un terminal, session fermée, puis rend le dossier de
+relevés au DSI.
+
+Ce que ça demande :
+
+- un poste qui a déjà fait un premier démarrage avec le réseau, le moteur en
+  marche, `task`, `kind`, `kubectl`, `docker` et `nc` sur le `PATH` ;
+- le dépôt au SHA à mesurer, sans modification locale (le script note `git_dirty`) ;
+- de la place disque pour le volume du miroir (820 MB) et le cache de construction ;
+- de la durée : la préparation tire 820 MB si le miroir est vide (de 13 à 16 min
+  sur ce poste, voir `demo-report.md`), le passage hors réseau lance cinq
+  `task up`, tous à chaud, soit de l'ordre de 10
+  minutes d'après les durées à chaud (calcul, non mesuré) ;
+- une coupure complète : Wi-Fi, Ethernet et VPN éteints, pas de partage de
+  connexion d'un téléphone. Le script refuse de démarrer si l'un des hôtes
+  suivants répond sur le port 443 : `registry-1.docker.io`, `auth.docker.io`,
+  `index.docker.io`, `ghcr.io`, `quay.io`, `mcr.microsoft.com`,
+  `registry.npmjs.org`, `api.nuget.org`, `dl-cdn.alpinelinux.org`. Les trois
+  derniers sont ceux de la construction (npm, NuGet, apk).
+
+Les commandes, dans l'ordre, depuis la racine du dépôt :
+
+```text
+tests/bench/demo-offline.sh prepare ~/demo-d05-prepare     # avec le réseau
+# lire builds.tsv et bases.tsv : toute base « present », chaque construction
+# avec autant d'étapes « cached » que d'étapes
+# couper le réseau (Wi-Fi, Ethernet, VPN)
+tests/bench/demo-offline.sh check                          # chaque hôte doit afficher « cut »
+tests/bench/demo-offline.sh run ~/demo-d05-run
+# rétablir le réseau, puis remettre les deux dossiers au DSI
+```
+
+Ce que fait `prepare` : un `task up` standard avec le réseau (le miroir se remplit,
+les images de l'API et du front se construisent), puis la lecture de chaque image de
+base des deux Dockerfiles (condensat) dans le moteur, puis une seconde construction
+de chaque image, avec les messages de BuildKit, pour compter les étapes en cache. Il
+laisse le cluster standard en marche, et refuse de commencer s'il en existe déjà un.
+
+Ce que fait `run`, après avoir vérifié la coupure :
+
+1. standard T1 : `task up` sur le cluster que `prepare` a laissé ;
+2. standard T2 : `task down` (le volume du miroir reste), puis `task up` crée un
+   cluster neuf ;
+3. lite : `task down`, `task up` (cluster neuf, premier démarrage hors réseau),
+   `task up` encore (T1), `task down` puis `task up` (T2) ;
+4. `task down` final, puis un second contrôle de la coupure.
+
+Chaque étape écrit `steps.log` et la sortie ; `results.tsv` donne par ligne le
+profil, l'étape, la sortie, les secondes et la ligne `Ready:`. Une étape qui
+échoue n'arrête pas les suivantes : le dossier dit laquelle a échoué.
+
+La construction hors réseau est le point fragile. `docker build` ne tire rien
+sans `--pull`, mais chaque étape qui a besoin du réseau doit se retrouver en cache de
+couches : `apk add --upgrade 'libssl3>=3.5.9-r2' 'libcrypto3>=3.5.9-r2'` dans
+l'étage final du front (E18-19), `npm ci` et `dotnet restore` dans les étages qui
+précèdent. Une étape en cache n'ouvre pas de connexion ; une étape hors cache
+échoue sans réseau, avec l'erreur d'`apk`, de npm ou de NuGet. Le cache disparaît
+après `docker builder prune` ou `docker system prune`, ou si un fichier d'une étape
+change : dans ces cas, T2 échoue sur `images`, et cet échec dit que le cache manquait, pas que le miroir est
+en défaut. Si `builds.tsv` montre moins d'étapes en cache que d'étapes, il faut
+relancer `prepare` d'abord. Que BuildKit résolve les bases par condensat sans le
+réseau quand elles sont dans le moteur, aucun essai ne l'a établi : D05 est le
+premier.
+
+Ce que D05 ne couvre pas : le profil standard hors réseau n'a pas d'autre essai
+sur poste (la CI joue E10 en lite, et #114 l'étend au standard) ; la coupure du
+script ne vérifie que ces neuf hôtes, un hôte oublié par le script serait vu
+joignable par la construction sans que le script le sache.
 
 ## Ce que le protocole laisse ouvert
 

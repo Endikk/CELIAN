@@ -505,7 +505,7 @@ Les questions ci-dessous sortent du tableau des points ouverts. Chacune garde sa
 | Signature cosign d'Envoy Gateway | emplacement non trouvé | [SECU] | Commande vérifiée sur la documentation de cosign ; un échec rouvre l'ADR-005 | S24 |
 | Débit visé du critère des 15 minutes | à fixer après le golden repo | [FINOPS] | Mesure D02 | 17 |
 | Méthode de mesure du volume en démo | à reprendre des scripts de BENCH | [BENCH] | Protocole de l'étape 17 | 17 |
-| Redémarrage du nœud et données de Postgres | non mesuré, mesure autorisée | [BENCH] | Série `NODE_RESTART=1` après BENCH-012 et BENCH-013 | aucune ; le README ne promet rien d'ici là |
+| Redémarrage du nœud et données de Postgres | mesuré le 2026-12-01 sur le golden repo (T160, E17-16) : données gardées trois fois sur trois ; poste, OrbStack, veille et lite non essayés | [BENCH] | `tests/bench/demo-node-restart.sh` ; série `NODE_RESTART=1` de BENCH-011 faite le 2026-11-24 | aucune ; le README ne promet que ce qui a été mesuré |
 | Essais sur GKE | hors phase 2 | Lucas, [FINOPS] | GATE 2, accord et budget | aucune en phase 2 |
 
 ## Risques suivis par ce plan
