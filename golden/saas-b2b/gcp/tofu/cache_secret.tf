@@ -16,7 +16,12 @@
 # the first apply (tasks.md, gap 225). No token is copied by hand, and no
 # gcloud call or script fills the secret (ADR-015, condition 18).
 
+#
+# Existing project path (T166): with var.existing_secrets the secret is read by
+# name, not created. count and the moved block keep the address of a state
+# written before the count existed.
 resource "google_secret_manager_secret" "cache_auth" {
+  count     = var.existing_secrets ? 0 : 1
   project   = var.project_id
   secret_id = "${var.name}-cache-auth-password"
   labels    = local.labels
@@ -35,11 +40,26 @@ resource "google_secret_manager_secret" "cache_auth" {
   depends_on = [google_project_service.apis]
 }
 
+moved {
+  from = google_secret_manager_secret.cache_auth
+  to   = google_secret_manager_secret.cache_auth[0]
+}
+
+data "google_secret_manager_secret" "cache_auth" {
+  count     = var.existing_secrets ? 1 : 0
+  project   = var.project_id
+  secret_id = "${var.name}-cache-auth-password"
+}
+
 # ADR-007, condition 2: read access to this secret only, for the Workload
 # Identity principal of the application, through the same account as db-auth.
 resource "google_secret_manager_secret_iam_member" "cache_auth" {
-  project   = var.project_id
-  secret_id = google_secret_manager_secret.cache_auth.secret_id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = "principal://iam.googleapis.com/projects/${data.google_project.main.number}/locations/global/workloadIdentityPools/${var.project_id}.svc.id.goog/subject/ns/${var.app_namespace}/sa/${var.app_service_account}"
+  project = var.project_id
+  # The secret of the stack, created or read.
+  secret_id = one(concat(
+    [for secret in google_secret_manager_secret.cache_auth : secret.secret_id],
+    [for secret in data.google_secret_manager_secret.cache_auth : secret.secret_id],
+  ))
+  role   = "roles/secretmanager.secretAccessor"
+  member = "principal://iam.googleapis.com/projects/${data.google_project.main.number}/locations/global/workloadIdentityPools/${var.project_id}.svc.id.goog/subject/ns/${var.app_namespace}/sa/${var.app_service_account}"
 }

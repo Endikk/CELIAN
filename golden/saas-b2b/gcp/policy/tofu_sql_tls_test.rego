@@ -65,6 +65,39 @@ test_s15_rejects_an_output_that_reads_something_else if {
 	denied_with(patched(ops), "no output database_private_ip that reads")
 }
 
+# The existing project path (T166): the outputs read a local that picks the
+# instance created or read. The local must read the instance of the root.
+reused := {
+	"locals": [{
+		"database_private_ip": "${one(concat([for i in google_sql_database_instance.main : i.private_ip_address], [for i in data.google_sql_database_instance.existing : i.private_ip_address]))}",
+		"database_server_ca_cert": "${one(concat([for i in google_sql_database_instance.main : i.server_ca_cert[0].cert], [for i in data.google_sql_database_instance.existing : i.server_ca_cert[0].cert]))}",
+	}],
+	"output": {
+		"database_private_ip": [{"value": "${local.database_private_ip}"}],
+		"database_server_ca_cert": [{"value": "${local.database_server_ca_cert}", "sensitive": true}],
+	},
+}
+
+test_s15_accepts_outputs_read_through_locals if {
+	accepted(files(json.patch(valid, [
+		{"op": "add", "path": "/locals", "value": reused.locals},
+		{"op": "replace", "path": "/output", "value": reused.output},
+	])))
+}
+
+test_s15_rejects_a_local_that_reads_something_else if {
+	ops := [
+		{"op": "add", "path": "/locals", "value": [{"database_private_ip": "10.0.0.1", "database_server_ca_cert": reused.locals[0].database_server_ca_cert}]},
+		{"op": "replace", "path": "/output", "value": reused.output},
+	]
+	denied_with(files(json.patch(valid, ops)), "no output database_private_ip that reads")
+}
+
+test_s15_rejects_an_output_that_reads_a_local_nobody_defines if {
+	ops := [{"op": "replace", "path": "/output", "value": reused.output}]
+	denied_with(files(json.patch(valid, ops)), "no output database_private_ip that reads")
+}
+
 test_s15_rejects_a_ca_output_without_the_sensitive_flag if {
 	denied_with(patched([{"op": "remove", "path": "/output/database_server_ca_cert/0/sensitive"}]), "not sensitive = true")
 }

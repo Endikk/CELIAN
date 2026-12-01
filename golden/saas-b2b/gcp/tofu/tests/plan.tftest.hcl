@@ -79,32 +79,32 @@ run "cloud_sql_is_encrypted_private_and_protected" {
   command = plan
 
   assert {
-    condition     = google_sql_database_instance.main.settings[0].ip_configuration[0].ssl_mode == "ENCRYPTED_ONLY"
+    condition     = google_sql_database_instance.main[0].settings[0].ip_configuration[0].ssl_mode == "ENCRYPTED_ONLY"
     error_message = "Cloud SQL must refuse unencrypted connections (ssl_mode ENCRYPTED_ONLY)."
   }
 
   assert {
-    condition     = google_sql_database_instance.main.settings[0].ip_configuration[0].server_ca_mode == "GOOGLE_MANAGED_INTERNAL_CA"
+    condition     = google_sql_database_instance.main[0].settings[0].ip_configuration[0].server_ca_mode == "GOOGLE_MANAGED_INTERNAL_CA"
     error_message = "Cloud SQL must use the CA of its own instance, the one VerifyCA checks."
   }
 
   assert {
-    condition     = google_sql_database_instance.main.settings[0].ip_configuration[0].ipv4_enabled == false
+    condition     = google_sql_database_instance.main[0].settings[0].ip_configuration[0].ipv4_enabled == false
     error_message = "Cloud SQL must have no public IPv4 address."
   }
 
   assert {
-    condition     = google_sql_database_instance.main.settings[0].ip_configuration[0].private_network == google_compute_network.main.id
+    condition     = google_sql_database_instance.main[0].settings[0].ip_configuration[0].private_network == google_compute_network.main[0].id
     error_message = "Cloud SQL must sit on the private network of the root."
   }
 
   assert {
-    condition     = google_sql_database_instance.main.deletion_protection == true && google_sql_database_instance.main.settings[0].deletion_protection_enabled == true
+    condition     = google_sql_database_instance.main[0].deletion_protection == true && google_sql_database_instance.main[0].settings[0].deletion_protection_enabled == true
     error_message = "Both deletion protections of Cloud SQL must be on by default."
   }
 
   assert {
-    condition     = startswith(google_sql_database_instance.main.database_version, "POSTGRES_")
+    condition     = startswith(google_sql_database_instance.main[0].database_version, "POSTGRES_")
     error_message = "Cloud SQL must be a PostgreSQL instance."
   }
 }
@@ -164,7 +164,7 @@ run "secrets_are_regional_and_read_one_by_one" {
   command = plan
 
   assert {
-    condition     = alltrue([for secret in google_secret_manager_secret.db_auth : secret.replication[0].user_managed[0].replicas[0].location == "europe-west9"]) && google_secret_manager_secret.cache_auth.replication[0].user_managed[0].replicas[0].location == "europe-west9"
+    condition     = alltrue([for secret in google_secret_manager_secret.db_auth : secret.replication[0].user_managed[0].replicas[0].location == "europe-west9"]) && google_secret_manager_secret.cache_auth[0].replication[0].user_managed[0].replicas[0].location == "europe-west9"
     error_message = "Each secret must have one replica, in the region of the cluster."
   }
 
@@ -186,12 +186,12 @@ run "network_is_private" {
   command = plan
 
   assert {
-    condition     = google_container_cluster.main.private_cluster_config[0].enable_private_nodes == true
+    condition     = google_container_cluster.main[0].private_cluster_config[0].enable_private_nodes == true
     error_message = "The nodes of the cluster must be private."
   }
 
   assert {
-    condition     = google_container_cluster.main.control_plane_endpoints_config[0].ip_endpoints_config[0].enabled == false
+    condition     = google_container_cluster.main[0].control_plane_endpoints_config[0].ip_endpoints_config[0].enabled == false
     error_message = "The control plane must have no IP endpoint."
   }
 
@@ -201,7 +201,7 @@ run "network_is_private" {
   }
 
   assert {
-    condition     = google_compute_network.main.auto_create_subnetworks == false
+    condition     = google_compute_network.main[0].auto_create_subnetworks == false
     error_message = "The network must not create a subnet in each region."
   }
 
@@ -215,7 +215,7 @@ run "quota_and_cost_bounds_hold" {
   command = plan
 
   assert {
-    condition     = google_sql_database_instance.main.settings[0].disk_autoresize == true && google_sql_database_instance.main.settings[0].disk_autoresize_limit == 20
+    condition     = google_sql_database_instance.main[0].settings[0].disk_autoresize == true && google_sql_database_instance.main[0].settings[0].disk_autoresize_limit == 20
     error_message = "The Cloud SQL disk must grow up to the limit of the variable, never without limit."
   }
 
@@ -240,7 +240,7 @@ run "quota_and_cost_bounds_hold" {
   }
 
   assert {
-    condition     = google_container_cluster.main.deletion_protection == true
+    condition     = google_container_cluster.main[0].deletion_protection == true
     error_message = "The cluster must have deletion protection on by default."
   }
 }

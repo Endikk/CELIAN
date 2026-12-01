@@ -45,7 +45,6 @@ mock_provider "google" {
 
   mock_data "google_sql_database_instance" {
     defaults = {
-      name               = "shared-db"
       private_ip_address = "10.1.2.3"
       server_ca_cert = [{
         cert             = "reused-certificate"
@@ -65,6 +64,7 @@ mock_provider "google" {
         pre_registered      = false
         membership_id       = "shared-cluster"
         membership_location = "europe-west9"
+        membership_type     = "LIGHTWEIGHT"
       }]
       secret_sync_config = [{
         enabled         = true
@@ -179,6 +179,23 @@ run "existing_cluster_without_secret_sync_is_refused" {
   expect_failures = [data.google_container_cluster.existing]
 }
 
+run "existing_cluster_outside_a_fleet_is_refused" {
+  command = plan
+
+  variables {
+    existing_cluster = "shared-cluster"
+  }
+
+  override_data {
+    target = data.google_container_cluster.existing[0]
+    values = {
+      fleet = []
+    }
+  }
+
+  expect_failures = [data.google_container_cluster.existing]
+}
+
 run "existing_database_instance_is_read_not_created" {
   command = plan
 
@@ -220,7 +237,7 @@ run "existing_secrets_are_read_not_created" {
   }
 
   assert {
-    condition     = length(google_secret_manager_secret_iam_member.db_auth) == 2 && length(google_secret_manager_secret_iam_member.cache_auth) == 1
+    condition     = length(google_secret_manager_secret_iam_member.db_auth) == 2 && google_secret_manager_secret_iam_member.cache_auth.role == "roles/secretmanager.secretAccessor"
     error_message = "The read access of the application must still be granted secret by secret."
   }
 }
