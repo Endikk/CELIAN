@@ -144,6 +144,35 @@ public sealed class AuthTokenTests
     }
 
     [Fact]
+    public async Task Keys_younger_than_twice_the_maximum_age_are_kept_when_the_issuer_cannot_be_read()
+    {
+        await using var api = new ApiFactory();
+        using var first = await GetNotesAsync(api, api.Keys.CreateToken());
+        api.KeyServer.Unreachable = true;
+        api.Time.Advance(TimeSpan.FromMinutes(90));
+
+        using var later = await GetNotesAsync(api, api.Keys.CreateToken());
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, later.StatusCode);
+    }
+
+    [Fact]
+    public async Task Keys_older_than_twice_the_maximum_age_are_dropped_when_the_issuer_cannot_be_read()
+    {
+        await using var api = new ApiFactory();
+        using var first = await GetNotesAsync(api, api.Keys.CreateToken());
+        api.KeyServer.Unreachable = true;
+        api.Time.Advance(TimeSpan.FromMinutes(121));
+
+        using var later = await GetNotesAsync(api, api.Keys.CreateToken());
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, later.StatusCode);
+        await AssertNoDetail(later);
+    }
+
+    [Fact]
     public async Task A_key_answer_that_is_not_a_key_set_gives_401()
     {
         await using var api = new ApiFactory();
