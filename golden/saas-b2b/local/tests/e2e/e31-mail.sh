@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# control: E29
+# control: E31
 # carries: FR-003, FR-006; ADR-006, condition 2; ADR-014, conditions 4 to 6, 12 and 14
 #
 # Mailpit runs in the standard profile as ADR-014 wants it, on the
@@ -36,10 +36,10 @@ set -uo pipefail
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib/e2e.sh"
 
 ns="$E2E_APP_NAMESPACE"
-probe="e29-probe"
-outsider="e29-outsider"
-twin="e29-twin"
-listener="e29-listener"
+probe="e31-probe"
+outsider="e31-outsider"
+twin="e31-twin"
+listener="e31-listener"
 listener_port=7000
 mail_user="$E2E_MAIL_USER"
 
@@ -52,20 +52,15 @@ kube_ns() {
   kube_e2e --namespace "$ns" "$@"
 }
 
-[ -n "${E2E_PROFILE:-}" ] || must_succeed up || e2e_finish
-profile="$(profile_of_output)"
-case "$profile" in
-  lite)
-    printf 'note: profile lite, no mail server in it: nothing to check (E14 checks its absence).\n'
-    e2e_finish
-    ;;
-  standard) ;;
-  *)
-    fail "the output of task up announces no profile (\"Profile: lite\" or \"Profile: standard\")"
-    show_output
-    e2e_finish
-    ;;
-esac
+must_succeed up || e2e_finish
+adopt_profile
+if [ "$E2E_PROFILE" = lite ]; then
+  printf 'note: profile lite, no mail server in it: nothing to check (E14 checks its absence).\n'
+  e2e_finish
+  # e2e_finish returns when nothing failed: stop here, the checks below are the
+  # standard profile's (E15-20).
+  exit 0
+fi
 
 # test_pod NAME LABELS COMMAND: the manifest of a pod of the test on the
 # standard output, under the restricted profile, with the image of the
@@ -136,10 +131,10 @@ fi
 for path in /mail/ /mail/api/v1/messages /mail/api/v1/info; do
   http_request GET "$path" || HTTP_STATUS="none"
   [ "$HTTP_STATUS" = 401 ] || fail "GET $path with no credential answers $HTTP_STATUS, 401 expected (ADR-014, conditions 5 and 6)"
-  E2E_REQUEST_HEADER="$wrong_header" http_request GET "$path" || HTTP_STATUS="none"
+  E2E_REQUEST_HEADERS="$wrong_header"$'\r\n' http_request GET "$path" || HTTP_STATUS="none"
   [ "$HTTP_STATUS" = 401 ] || fail "GET $path with a wrong credential answers $HTTP_STATUS, 401 expected (ADR-014, condition 6)"
 done
-E2E_REQUEST_HEADER="$good_header" http_request GET /mail/api/v1/messages || HTTP_STATUS="none"
+E2E_REQUEST_HEADERS="$good_header"$'\r\n' http_request GET /mail/api/v1/messages || HTTP_STATUS="none"
 [ "$HTTP_STATUS" = 200 ] || fail "GET /mail/api/v1/messages with the credential of $E2E_MAIL_SECRET answers $HTTP_STATUS, 200 expected (ADR-014, condition 6)"
 case "$HTTP_BODY" in
   *'"messages"'*) ;;
@@ -151,11 +146,11 @@ fi
 
 # --- A mail, from a pod the policy admits -------------------------------------------
 
-mark="e29-$(date +%s)"
+mark="e31-$(date +%s)"
 if ! { test_pod "$probe" "app.kubernetes.io/name: mail-probe" "$idle" | kube_ns create -f - >/dev/null &&
-  test_pod "$outsider" "app.kubernetes.io/name: e29-outsider" "$idle" | kube_ns create -f - >/dev/null &&
-  test_pod "$twin" "app.kubernetes.io/name: mailpit; app.kubernetes.io/component: e29-twin" "$idle" | kube_ns create -f - >/dev/null &&
-  test_pod "$listener" "app.kubernetes.io/name: e29-listener" "$listen" | kube_ns create -f - >/dev/null; }; then
+  test_pod "$outsider" "app.kubernetes.io/name: e31-outsider" "$idle" | kube_ns create -f - >/dev/null &&
+  test_pod "$twin" "app.kubernetes.io/name: mailpit; app.kubernetes.io/component: e31-twin" "$idle" | kube_ns create -f - >/dev/null &&
+  test_pod "$listener" "app.kubernetes.io/name: e31-listener" "$listen" | kube_ns create -f - >/dev/null; }; then
   fail "the pods of the test were not created; the messages of kubectl are above"
   e2e_finish
 fi
@@ -165,13 +160,13 @@ if ! kube_ns wait --for=condition=Ready "pod/$probe" "pod/$outsider" "pod/$twin"
 fi
 
 # shellcheck disable=SC2016 # expanded by the shell of the pod
-if ! kube_ns exec "$probe" -- sh -c 'printf "From: e29@sender.invalid\nTo: e29@user.invalid\nSubject: %s\n\nA mail of E29.\n" "$1" | /mailpit sendmail -S mailpit:1025 -f e29@sender.invalid e29@user.invalid' sh "$mark" >/dev/null 2>&1; then
+if ! kube_ns exec "$probe" -- sh -c 'printf "From: e31@sender.invalid\nTo: e31@user.invalid\nSubject: %s\n\nA mail of E31.\n" "$1" | /mailpit sendmail -S mailpit:1025 -f e31@sender.invalid e31@user.invalid' sh "$mark" >/dev/null 2>&1; then
   fail "the probe could not send a mail to mailpit:1025 (ADR-014, condition 4: the senders reach the SMTP)"
 fi
 arrived=no
 waited=0
 while [ "$waited" -lt 30 ]; do
-  E2E_REQUEST_HEADER="$good_header" http_request GET /mail/api/v1/messages || HTTP_STATUS="none"
+  E2E_REQUEST_HEADERS="$good_header"$'\r\n' http_request GET /mail/api/v1/messages || HTTP_STATUS="none"
   case "$HTTP_BODY" in
     *"$mark"*)
       arrived=yes
@@ -182,7 +177,7 @@ while [ "$waited" -lt 30 ]; do
   waited=$((waited + 2))
 done
 [ "$arrived" = yes ] || fail "the mail sent from the probe does not show in the API of Mailpit through the gateway within 30 s"
-E2E_REQUEST_HEADER="$good_header" http_request DELETE /mail/api/v1/messages >/dev/null 2>&1 || :
+E2E_REQUEST_HEADERS="$good_header"$'\r\n' http_request DELETE /mail/api/v1/messages >/dev/null 2>&1 || :
 
 # --- The WebSocket of the interface, through the gateway -------------------------
 
@@ -193,7 +188,7 @@ websocket_status() {
   local ws_key
   # Sixteen bytes, as RFC 6455 wants, drawn here: a literal key would be
   # flagged as a secret by gitleaks, which takes the key of the RFC for one.
-  ws_key="$(printf '%s' "e29-websocket-0123" | head -c 16 | base64)"
+  ws_key="$(printf '%s' "e31-websocket-0123" | head -c 16 | base64)"
   (
     exec 3<>"/dev/tcp/127.0.0.1/$E2E_GATEWAY_HTTP_PORT" || exit 1
     printf 'GET /mail/api/events HTTP/1.1\r\nHost: %s\r\nOrigin: http://%s\r\n%sUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n' \

@@ -123,7 +123,7 @@ done
 kube_e2e --namespace "$E2E_APP_NAMESPACE" get httproute keycloak >/dev/null 2>&1 || fail "the HTTPRoute keycloak of the identity layer is missing in the standard profile"
 
 # Mailpit is there too, from the layer of step 16 (ADR-014, conditions 1, 5 and
-# 15); how it behaves is E29's.
+# 15); how it behaves is E31's.
 available="$(kube_e2e --namespace "$E2E_APP_NAMESPACE" get deployment "$E2E_MAIL_DEPLOYMENT" --output 'jsonpath={.status.conditions[?(@.type=="Available")].status}' 2>/dev/null)"
 [ "$available" = True ] || fail "the Deployment $E2E_MAIL_DEPLOYMENT is not available in the standard profile (ADR-014, condition 15)"
 mail_image="$(kube_e2e --namespace "$E2E_APP_NAMESPACE" get pods --selector app.kubernetes.io/name=mailpit \

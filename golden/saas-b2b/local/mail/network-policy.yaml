@@ -5,7 +5,7 @@
 # the interface.
 #
 # In: on TCP 1025 (SMTP) the pods that send mail, Keycloak (step 15, the one
-# sender of the MVP) and the probe of the tests (mail-probe, E29), in this
+# sender of the MVP) and the probe of the tests (mail-probe, E31), in this
 # namespace alone; on TCP 8025 (interface and API) the pods of the proxy of
 # the Gateway, in the namespace of Envoy Gateway, and no other. The kubelet
 # still reaches the pod for its probes, since traffic from the node of a pod
@@ -13,11 +13,11 @@
 #
 # The proxy is selected by the labels that Envoy Gateway puts on the pods it
 # runs (app.kubernetes.io/name: envoy, managed-by: envoy-gateway), in the
-# namespace of the controller: E29 reaches the interface through the Gateway
+# namespace of the controller: E31 reaches the interface through the Gateway
 # and proves the selector.
 #
 # kind applies NetworkPolicy from v0.24.0 on (S72 of BENCH-013, ADR-015
-# S65), and E13 proves it on the cache; E29 proves it again on this layer.
+# S65), and E13 proves it on the cache; E31 proves it again on this layer.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
