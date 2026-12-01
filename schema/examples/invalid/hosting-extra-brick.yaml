@@ -1,0 +1,32 @@
+# Invalid example: a brick in hosting that components does not declare
+# expect: /hosting additionalProperties
+schema_version: 1
+project:
+  name: demo-extra-brick
+  description: Cas invalide minimal.
+  owners: ["@celian-owners"]
+targets: [gcp]
+gcp:
+  project_id: celian-invalid-case
+  region: europe-west9
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret
+hosting:
+  database:
+    mode: managed
+    reason: Seule option couverte.
+  cache:
+    mode: managed
+    reason: Seule option couverte.
+  gateway:
+    mode: managed
+    reason: Seule option couverte.
+  secrets:
+    mode: managed
+    reason: Seule option couverte.
+  identity:
+    mode: managed
+    reason: Brique deduite, jamais declaree.

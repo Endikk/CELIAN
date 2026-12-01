@@ -1,0 +1,29 @@
+# Invalid example: a hosting mode that does not exist
+# expect: /hosting/database/mode enum
+schema_version: 1
+project:
+  name: demo-bad-mode
+  description: Cas invalide minimal.
+  owners: ["@celian-owners"]
+targets: [gcp]
+gcp:
+  project_id: celian-invalid-case
+  region: europe-west9
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret
+hosting:
+  database:
+    mode: serverless
+    reason: Seule option couverte.
+  cache:
+    mode: managed
+    reason: Seule option couverte.
+  gateway:
+    mode: managed
+    reason: Seule option couverte.
+  secrets:
+    mode: managed
+    reason: Seule option couverte.

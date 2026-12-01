@@ -1,0 +1,30 @@
+# Valid example: the spec of the golden repo (specs/002-blueprint-spec-cli/contracts/spec-v1.md).
+# The project_id and the owners are fictional, no secret enters a spec (US-012).
+schema_version: 1
+project:
+  name: saas-b2b
+  description: Projet de référence du blueprint SaaS B2B de CELIAN.
+  owners: ["@celian-owners"]
+targets: [local, gcp]
+profile: standard
+gcp:
+  project_id: celian-golden-example
+  region: europe-west9
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret
+hosting:
+  database:
+    mode: managed
+    reason: Seule option couverte par la matrice, aucune équipe pour exploiter une base.
+  cache:
+    mode: managed
+    reason: Seule option couverte par la matrice, même moteur que sur le PC.
+  gateway:
+    mode: managed
+    reason: Seule option couverte par la matrice, le contrôleur du cluster.
+  secrets:
+    mode: managed
+    reason: Seule option couverte par la matrice, la synchronisation du cluster.

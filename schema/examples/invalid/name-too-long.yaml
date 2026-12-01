@@ -1,0 +1,15 @@
+# Invalid example: a project name of 41 characters
+# expect: /project/name maxLength
+# expect: /project/name pattern
+schema_version: 1
+project:
+  name: a2345678901234567890123456789012345678901
+  description: Cas invalide minimal.
+  owners: ["@celian-owners"]
+targets: [local]
+profile: lite
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret

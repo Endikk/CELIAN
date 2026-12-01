@@ -1,0 +1,13 @@
+# Invalid example: the schema_version key is missing
+# expect: / required
+project:
+  name: demo-no-version
+  description: Cas invalide minimal.
+  owners: ["@celian-owners"]
+targets: [local]
+profile: lite
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret

@@ -1,0 +1,14 @@
+# Invalid example: two dots in the project name
+# expect: /project/name pattern
+schema_version: 1
+project:
+  name: my..project
+  description: Cas invalide minimal.
+  owners: ["@celian-owners"]
+targets: [local]
+profile: lite
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret
