@@ -62,6 +62,14 @@ FROM nginx:1.30.7-alpine-slim@sha256:8c950211a641ec5b23f265450517001f6bcca533666
 # default site: nginx.conf below is the whole configuration.
 RUN rm -f /docker-entrypoint.d/* /etc/nginx/conf.d/default.conf \
     && rm -rf /usr/share/nginx/html/*
+# CVE-2026-124709 (HIGH, memory leak in the QUIC code of OpenSSL) is fixed in
+# 3.5.9-r2 of libcrypto3 and libssl3. No nginx 1.30 alpine-slim image carries
+# that release yet: 1.30.7 and 1.30.8 hold 3.5.9-r0 and 3.5.9-r1 (Trivy, read
+# on 2026-12-01). apk add, not apk upgrade: apk-tools 3.0.9 of the image
+# answers "not found" to a version pinned on apk upgrade. The versions are
+# pinned, so that the line fails the day the repository drops them. Remove it
+# once a pinned base holds 3.5.9-r2 or later (tasks.md, E18-10).
+RUN apk add --no-cache libssl3=3.5.9-r2 libcrypto3=3.5.9-r2
 COPY nginx.conf /etc/nginx/nginx.conf
 COPY --from=build /app/dist/ /usr/share/nginx/html/
 # The nginx user and group of the image, by number, so that the restricted
