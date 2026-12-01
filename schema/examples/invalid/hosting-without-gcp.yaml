@@ -1,5 +1,5 @@
 # Invalid example: hosting without the gcp target
-# expect: /hosting false
+# expect: /hosting not
 schema_version: 1
 project:
   name: demo-hosting-local

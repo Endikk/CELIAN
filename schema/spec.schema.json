@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://celian.invalid/schema/spec-1.json",
+  "title": "CELIAN project spec",
+  "description": "The abstract spec of a project: targets, profile, bricks and where each brick is hosted. No service name, no secret. The rules a schema cannot express (service names against the catalog, a reason ending in a newline, the size of the file) belong to the CLI. Contract: specs/002-blueprint-spec-cli/contracts/spec-v1.md. Decision: docs/adr/ADR-021-spec-projet-v1.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "project", "targets", "components"],
+  "properties": {
+    "schema_version": {
+      "description": "Version of this schema that the spec follows.",
+      "const": 1
+    },
+    "project": {
+      "description": "Who the project is. The name becomes the repository, namespace and prefix names.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "description", "owners"],
+      "properties": {
+        "name": {
+          "description": "3 to 40 characters, lowercase letters, digits and hyphens, starts with a letter, does not end with a hyphen.",
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$"
+        },
+        "description": {
+          "description": "What the project is, in one line.",
+          "$ref": "#/$defs/line200"
+        },
+        "owners": {
+          "description": "Code owners, for CODEOWNERS: @account or @organization/team. An e-mail address is refused. Rules read on 2026-12-01 in research.md, RS-15.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "^@(?=[^/]{1,39}(?:/|$))[A-Za-z0-9]+(-[A-Za-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*)?$"
+          }
+        }
+      }
+    },
+    "targets": {
+      "description": "Where the project runs. A value outside local and gcp is not covered by the MVP matrix.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": ["local", "gcp"]
+      }
+    },
+    "profile": {
+      "description": "Weight of the local environment. Required with the local target, forbidden without it.",
+      "type": "string",
+      "enum": ["lite", "standard"]
+    },
+    "gcp": {
+      "description": "The GCP project and region. Required with the gcp target, forbidden without it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["project_id", "region"],
+      "properties": {
+        "project_id": {
+          "description": "6 to 30 characters, lowercase letters, digits and hyphens, starts with a letter, does not end with a hyphen, contains neither google nor ssl. The list of restricted strings is open on Google's side. Rules read on 2026-12-01 in research.md, RS-15.",
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 30,
+          "pattern": "^[a-z][a-z0-9-]{4,28}[a-z0-9]$",
+          "not": { "pattern": "google|ssl" }
+        },
+        "region": {
+          "description": "A GCP region, such as europe-west9. The pattern comes from the table of regions, not from a rule that Google writes (RS-15). The schema does not say that the region exists.",
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30,
+          "pattern": "^[a-z]+-[a-z]+[0-9]{1,2}$"
+        }
+      }
+    },
+    "components": {
+      "description": "The bricks that the spec declares, by abstract name. The catalog turns each one into a service for each target.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["database", "cache", "gateway", "secrets"],
+      "properties": {
+        "database": {
+          "type": "string",
+          "enum": ["postgres"]
+        },
+        "cache": {
+          "type": "string",
+          "enum": ["redis"]
+        },
+        "gateway": {
+          "type": "string",
+          "enum": ["gateway-api"]
+        },
+        "secrets": {
+          "type": "string",
+          "enum": ["kubernetes-secret"]
+        }
+      }
+    },
+    "hosting": {
+      "description": "How each declared brick is hosted on gcp, with the reason. One entry per brick of components, no more, no less. Required with the gcp target, forbidden without it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["database", "cache", "gateway", "secrets"],
+      "properties": {
+        "database": { "$ref": "#/$defs/hostingEntry" },
+        "cache": { "$ref": "#/$defs/hostingEntry" },
+        "gateway": { "$ref": "#/$defs/hostingEntry" },
+        "secrets": { "$ref": "#/$defs/hostingEntry" }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": ["targets"],
+        "properties": { "targets": { "contains": { "const": "local" } } }
+      },
+      "then": { "required": ["profile"] },
+      "else": { "properties": { "profile": { "not": {} } } }
+    },
+    {
+      "if": {
+        "required": ["targets"],
+        "properties": { "targets": { "contains": { "const": "gcp" } } }
+      },
+      "then": { "required": ["gcp", "hosting"] },
+      "else": { "properties": { "gcp": { "not": {} }, "hosting": { "not": {} } } }
+    }
+  ],
+  "$defs": {
+    "line200": {
+      "description": "Single line of text, no leading or trailing blank.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^\\S(?:[^\\n\\r]*\\S)?$"
+    },
+    "hostingEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "reason"],
+      "properties": {
+        "mode": {
+          "description": "managed or self-hosted. Whether the catalog covers and offers the option is checked at the resolution, not here.",
+          "type": "string",
+          "enum": ["managed", "self-hosted"]
+        },
+        "reason": {
+          "description": "Why this mode, in one sentence.",
+          "$ref": "#/$defs/line200"
+        }
+      }
+    }
+  }
+}

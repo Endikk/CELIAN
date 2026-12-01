@@ -69,11 +69,10 @@ def _pointer(parts: Any) -> str:
 def findings_of(instance: Any) -> list[Finding]:
     """Every (JSON pointer, keyword) the schema raises, sorted, in one pass.
 
-    The root is "/". A `false` subschema carries no keyword in python-jsonschema,
-    it is named "false" here.
+    The root is "/".
     """
     validator = Draft202012Validator(load_schema(), format_checker=FormatChecker())
     return sorted(
-        (_pointer(error.absolute_path), error.validator or "false")
+        (_pointer(error.absolute_path), error.validator)
         for error in validator.iter_errors(instance)
     )
