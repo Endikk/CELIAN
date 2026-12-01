@@ -66,10 +66,12 @@ RUN rm -f /docker-entrypoint.d/* /etc/nginx/conf.d/default.conf \
 # 3.5.9-r2 of libcrypto3 and libssl3. No nginx 1.30 alpine-slim image carries
 # that release yet: 1.30.7 and 1.30.8 hold 3.5.9-r0 and 3.5.9-r1 (Trivy, read
 # on 2026-12-01). apk add, not apk upgrade: apk-tools 3.0.9 of the image
-# answers "not found" to a version pinned on apk upgrade. The versions are
-# pinned, so that the line fails the day the repository drops them. Remove it
-# once a pinned base holds 3.5.9-r2 or later (tasks.md, E18-10).
-RUN apk add --no-cache libssl3=3.5.9-r2 libcrypto3=3.5.9-r2
+# answers "not found" to a version pinned on apk upgrade. A floor, not an exact
+# pin: the Alpine repository keeps only the latest revision of a package, and
+# 3.5.9-r2 was gone within hours (an exact pin broke every build, E18-19). The
+# build still fails if no version at or above r2 exists. Remove the line once a
+# pinned base holds 3.5.9-r2 or later (tasks.md, E18-10).
+RUN apk add --no-cache --upgrade 'libssl3>=3.5.9-r2' 'libcrypto3>=3.5.9-r2'
 COPY nginx.conf /etc/nginx/nginx.conf
 COPY --from=build /app/dist/ /usr/share/nginx/html/
 # The nginx user and group of the image, by number, so that the restricted
