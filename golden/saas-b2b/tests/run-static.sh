@@ -20,6 +20,10 @@
 # - each control script starts with two header lines, read here:
 #     # control: S21
 #     # carries: FR-010, FR-017; ADR-012, condition 5
+#   A control that needs the network adds a third header line, "# network:
+#   yes". It is skipped, and listed as skipped, unless NETWORK_CONTROLS=1 is
+#   set: task check stays offline, and the CI job that has the network and the
+#   tools sets it (S24, job envoy-render).
 # - a Rego policy is policy/<name>.rego (or local/policy/, gcp/policy/), in
 #   package <name>, with its tests in <name>_test.rego, same package, rules
 #   named test_<control>_<case>. A control script runs it with conftest and
@@ -41,6 +45,7 @@ CDPATH='' cd -- "$root"
 control_dirs="tests/static local/tests/static gcp/tests/static local/tests/preflight"
 policy_dirs="policy local/policy gcp/policy"
 ran=0
+skipped=0
 failed=0
 
 # Value of the "# <key>: <value>" header line of file $2, in its first lines.
@@ -74,6 +79,11 @@ run_control() {
   carries="$(header_value carries "$script")"
   if [ -z "$id" ] || [ -z "$carries" ]; then
     fail_runner "$script has no '# control:' or '# carries:' header line."
+    return 0
+  fi
+  if [ "$(header_value network "$script")" = "yes" ] && [ "${NETWORK_CONTROLS:-}" != "1" ]; then
+    skipped=$((skipped + 1))
+    printf 'skip  %-4s %s (needs the network: NETWORK_CONTROLS=1)\n' "$id" "$script"
     return 0
   fi
   ran=$((ran + 1))
@@ -186,3 +196,6 @@ if [ "$failed" -gt 0 ]; then
   exit 1
 fi
 printf 'All %s control(s) passed.\n' "$ran"
+if [ "$skipped" -gt 0 ]; then
+  printf '%s control(s) skipped: they need the network (NETWORK_CONTROLS=1).\n' "$skipped"
+fi
