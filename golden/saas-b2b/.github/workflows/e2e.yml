@@ -39,15 +39,28 @@ jobs:
 
       # Before the kind and the kubectl of the runner on PATH: task up compares
       # them with KIND_VERSION and with the minor of platform.yaml.
-      - name: Install Task, kind and kubectl
+      - name: Install Task, kind, kubectl, Trivy and conftest
         run: |
-          bash tests/tools/install.sh "$RUNNER_TEMP/tools" task kind kubectl
+          bash tests/tools/install.sh "$RUNNER_TEMP/tools" task kind kubectl trivy conftest
           echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
 
+      # task test:e2e ends with task test:images (E25 to E27) on the complete
+      # environment, before the cluster goes: the images that run are in the
+      # inventory, the scan reads them, each built image has its SBOM.
       - name: Run the tests on kind (lite profile)
         env:
           PROFILE: lite
+          IMAGES_SBOM_DIR: ${{ runner.temp }}/sbom-running
         run: task test:e2e
+
+      - name: Keep the SBOM of the running images
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-running-lite
+          path: ${{ runner.temp }}/sbom-running
+          if-no-files-found: warn
+          retention-days: 90
 
   # The same tests on the standard profile (spec 001, step 12, T146): Flux with
   # its four controllers and its suspended binding, E14 and E15 on top. Same
@@ -62,15 +75,25 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install Task, kind and kubectl
+      - name: Install Task, kind, kubectl, Trivy and conftest
         run: |
-          bash tests/tools/install.sh "$RUNNER_TEMP/tools" task kind kubectl
+          bash tests/tools/install.sh "$RUNNER_TEMP/tools" task kind kubectl trivy conftest
           echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
 
       - name: Run the tests on kind (standard profile)
         env:
           PROFILE: standard
+          IMAGES_SBOM_DIR: ${{ runner.temp }}/sbom-running
         run: task test:e2e
+
+      - name: Keep the SBOM of the running images
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-running-standard
+          path: ${{ runner.temp }}/sbom-running
+          if-no-files-found: warn
+          retention-days: 90
 
   # The tests without a public registry on the standard profile (spec 001,
   # step 12, T146): E20, E23, E10 and E28. The runner starts with the network,

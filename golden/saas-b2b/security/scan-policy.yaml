@@ -74,3 +74,19 @@ scan_policy:
       # it on 2026-11-30, and does not report the advisories of Mailpit itself
       # (R-36; tasks.md, E16-8): [SECU] reads its advisories every month.
       - docker.io/axllent/mailpit
+      # The images that the node image of kind preloads (local/security/
+      # unlisted-images; research RS-24): Kubernetes control plane, DNS, network,
+      # volume provisioner, all tools of the cluster of the machine. gcp runs the
+      # managed control plane of GKE and none of them. Reported, like the node
+      # image that carries them: their findings are the ones of the Go toolchain
+      # of the Kubernetes release, which a new node image replaces.
+      - registry.k8s.io/kube-apiserver
+      - registry.k8s.io/kube-controller-manager
+      - registry.k8s.io/kube-scheduler
+      - registry.k8s.io/kube-proxy
+      - registry.k8s.io/etcd
+      - registry.k8s.io/coredns/coredns
+      - registry.k8s.io/pause
+      - docker.io/kindest/kindnetd
+      - docker.io/kindest/local-path-provisioner
+      - docker.io/kindest/local-path-helper
