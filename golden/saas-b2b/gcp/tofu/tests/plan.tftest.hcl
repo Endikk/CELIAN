@@ -239,6 +239,19 @@ run "quota_and_cost_bounds_hold" {
     condition     = google_container_cluster.main[0].deletion_protection == true
     error_message = "The cluster must have deletion protection on by default."
   }
+
+  # T161 (quota.tf): the regional vCPU quota is lowered, in the region of the
+  # layer, and the usage check of the API stays on. Never the exact value: the
+  # number is a proposal of [FINOPS] that S15 and the GATE 2 own.
+  assert {
+    condition     = google_cloud_quotas_quota_preference.cpus.dimensions["region"] == var.region && google_cloud_quotas_quota_preference.cpus.quota_config[0].preferred_value > 0
+    error_message = "The quota preference must target the region of the layer with a positive value."
+  }
+
+  assert {
+    condition     = google_cloud_quotas_quota_preference.cpus.ignore_safety_checks != "QUOTA_DECREASE_BELOW_USAGE"
+    error_message = "The quota preference must never ignore the usage check: a quota cannot fall under what already runs."
+  }
 }
 
 # Rejected inputs: each variable that guards a name or a limit must
