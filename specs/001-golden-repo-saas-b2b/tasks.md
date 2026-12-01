@@ -506,7 +506,7 @@ description: "Tâches de la fonctionnalité 001 : golden repo SaaS B2B"
 
 - PR : `feat(golden): add Mailpit to the standard profile`
 - Dépend de : étape 12, ADR-014 (après BENCH-013)
-- État : écrite, rebasée sur `main` après les étapes 12 et 15 ; contrôles statiques au vert en local, essais sur kind joués par la CI (écarts E16-1 à E16-19)
+- État : écrite, rebasée sur `main` après les étapes 12 et 15 ; contrôles statiques au vert en local, essais sur kind joués par la CI (écarts E16-1 à E16-20)
 - Contrôles mis au vert : E10 (standard), E14, E25 à E27 (standard), contrôles fixés par l'ADR-014
 
 - [X] T150 [US1] Relever dans l'ADR-014 l'image, la version, le registre, les Secrets, la mémoire et les contrôles à écrire, puis vérifier et dater ce qui dépend d'une source tierce ; consigner au point RS-15 de `specs/001-golden-repo-saas-b2b/research.md`. Trace : FR-006 ; débloque T151, T152.
@@ -534,6 +534,7 @@ description: "Tâches de la fonctionnalité 001 : golden repo SaaS B2B"
 - E16-17. Relevé [SECU] du 2026-12-01 pour R-36 : dix avis de Mailpit entre le 2026-05-14 et le 2026-11-17, invisibles pour Trivy ; la lecture mensuelle reste le seul contrôle des avis de l'application. Le DSI ajoute ce relevé à `docs/risques.md` ; prochain relevé en janvier 2027.
 - E16-18. Relevé [SECU] de l'étape 16, faible gravité : le README donne `http://localhost:18080/mail/` avec l'authentification de base en clair, acceptable en boucle locale. Indiquer aussi l'écouteur HTTPS (18443, certificat auto-signé) est une suite, hors de cette PR.
 - E16-19. Relevé au rebasage de l'étape 16 sur `main` (2026-12-01) : le contrôle E29 de Mailpit devient E31 (`e31-mail.sh`, partie b), E29 et E30 étant pris par l'étape 15 (E15-13) ; `adopt_profile` de `lib/e2e.sh` ajoute `mail-ui-auth` aux Secrets que E05 garde, E04 compte un mot de passe de plus en standard, et la requête de `http_request` passe par `E2E_REQUEST_HEADERS` (E31 l'emploie). Le pod de Keycloak porte `app.kubernetes.io/name: keycloak` (`local/identity/statefulset.yaml`), celle que la NetworkPolicy de Mailpit admet pour le SMTP.
+- E16-20. Relevé en CI à l'étape 16 (premier essai sur kind, 2026-12-01) : `create_mail` écrivait le saut de ligne de `cut` dans la chaîne entre guillemets du manifeste ; YAML le plie en espace, le Secret faisait 49 caractères au lieu de 48, et `verify_mail` arrêtait `task up` ("password ... is short"). Reproduit hors ligne avec `kustomize build` sur le même manifeste : longueur lue 51 avec le saut de ligne, 48 sans. Corrigé par `tr -d` du saut de ligne ; E04, E05 et E31 le couvrent. Les essais sur kind n'avaient jamais tourné (E16-12).
 
 **Checkpoint** : profil standard livré, FR-006 complet.
 

@@ -348,12 +348,14 @@ ensure_tls() {
 # kubectl create reads on its standard input, quoted so that the colon cannot
 # be read as YAML. The alphanumeric draw holds neither the space nor the colon,
 # which separate the entries of MP_UI_AUTH (S12 of BENCH-013). A creation,
-# never an apply, so that the value is not copied into an annotation.
+# never an apply, so that the value is not copied into an annotation. The new
+# line that cut writes is dropped: inside a double-quoted YAML scalar it would
+# fold into a space, and the password would end with it (E16-20).
 create_mail() {
   {
     printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: %s\n  namespace: %s\ntype: Opaque\nstringData:\n  %s: "%s:' \
       "$MAIL_SECRET" "$APP_NAMESPACE" "$MAIL_KEY" "$MAIL_USER"
-    head -c "$RANDOM_BYTES" /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9' | cut -c "1-$PASSWORD_LENGTH"
+    head -c "$RANDOM_BYTES" /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9' | cut -c "1-$PASSWORD_LENGTH" | tr -d '\n'
     printf '"\n'
   } | kube create -f - >/dev/null ||
     die "the Secret $MAIL_SECRET was not created; the messages of kubectl are above."
