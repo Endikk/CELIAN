@@ -174,7 +174,7 @@ valid_realm := {
 	"bruteForceProtected": true,
 	"accessTokenLifespan": 300,
 	"ssoSessionIdleTimeout": 1800,
-	"ssoSessionMaxLifespan": 36000,
+	"ssoSessionMaxLifespan": 28800,
 	"revokeRefreshToken": true,
 	"refreshTokenMaxReuse": 0,
 	"clients": [
@@ -532,6 +532,18 @@ test_au30_rejects_a_realm_that_lets_a_refresh_token_be_reused if {
 
 test_au30_rejects_an_access_token_that_lives_over_ten_minutes if {
 	denied_with(with_realm(object.union(valid_realm, {"accessTokenLifespan": 3600})), "accessTokenLifespan")
+}
+
+test_au30_accepts_a_session_of_exactly_eight_hours if {
+	accepted(with_realm(object.union(valid_realm, {"ssoSessionMaxLifespan": 28800})))
+}
+
+test_au30_rejects_a_session_that_lives_over_eight_hours if {
+	denied_with(with_realm(object.union(valid_realm, {"ssoSessionMaxLifespan": 36000})), "ssoSessionMaxLifespan")
+}
+
+test_au30_rejects_a_session_maximum_that_is_not_positive if {
+	denied_with(with_realm(object.union(valid_realm, {"ssoSessionMaxLifespan": 0})), "ssoSessionMaxLifespan")
 }
 
 test_au30_rejects_a_client_without_the_sign_out_addresses if {
