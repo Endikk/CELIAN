@@ -55,7 +55,7 @@ targets:
       sources:
         - url: https://docs.cloud.google.com/sql/docs/postgres/db-versions
           read_on: "2026-12-01"
-          establishes: PostgreSQL 18 par défaut, ligne 18.6 datée du 2025-09-25 ; PostgreSQL 19 absent de la page.
+          establishes: PostgreSQL 18 par défaut, mineure 18.6, début du support régulier le 2025-09-25 (la page ne date pas la mineure) ; PostgreSQL 19 absent de la page.
         - url: https://docs.cloud.google.com/sql/docs/postgres/release-notes
           read_on: "2026-12-01"
           establishes: PostgreSQL 18 disponible en GA le 2025-11-20 (preview le 2025-10-03) ; mise à niveau vers 18.6 le 2026-11-03.
@@ -71,7 +71,7 @@ targets:
       governance:
         model: foundation
         body: CNCF
-        detail: Projet accepté à la CNCF le 2025-01-21, niveau Incubating depuis le 2026-11-02, dirigé par une seule entreprise.
+        detail: Projet accepté à la CNCF le 2025-01-21, niveau Incubating depuis le 2026-11-02.
       status: active
       last_release_on: "2026-11-17"
       verified_on: "2026-12-01"
