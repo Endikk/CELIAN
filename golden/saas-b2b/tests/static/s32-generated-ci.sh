@@ -12,6 +12,8 @@
 #   same with PROFILE=standard (step 12), each in 45 minutes at most
 #   like the job of CELIAN, with kind and kubectl from tests/tools/install.sh
 #   (gap 26);
+# - jobs e2e-lite and e2e-standard also install Trivy and conftest, set IMAGES_SBOM_DIR for
+#   `task test:images`, which task test:e2e ends with (E25 to E27), and keep that SBOM 90 days;
 # - job scan-images runs the scan of the images (E27), with --sbom-dir, and keeps the SBOM 90 days;
 # - each of these jobs checks out with persist-credentials: false and sets no
 #   permissions of its own, so that it keeps the contents: read of the
@@ -194,6 +196,17 @@ check_workflows() {
   require_line e2e-standard '^[[:space:]]+run:[[:space:]]*task test:e2e[[:space:]]*$' "does not run 'task test:e2e'."
   require_line e2e-standard '^[[:space:]]+timeout-minutes:[[:space:]]*45[[:space:]]*$' \
     "has no 'timeout-minutes: 45', the delay of the job of CELIAN."
+
+  # task test:e2e ends with task test:images (E25 to E27, step 18 and T146): it
+  # needs Trivy and conftest on the runner, a directory for the SBOM of the
+  # images that run (IMAGES_SBOM_DIR), and the SBOM kept as an artifact of the
+  # run for 90 days (FR-020).
+  for job in e2e-lite e2e-standard; do
+    installs_with "$job" trivy
+    installs_with "$job" conftest
+    require_line "$job" '^[[:space:]]+IMAGES_SBOM_DIR:' "does not set IMAGES_SBOM_DIR: task test:images writes the SBOM of the running images there (FR-020)."
+    require_line "$job" '^[[:space:]]+retention-days:[[:space:]]*90[[:space:]]*$' "does not keep the SBOM of the running images 90 days (retention-days: 90)."
+  done
 
   # Scan of the pulled images.
   require_line scan-images 'tests/scan/e27-pulled-images\.sh' "does not run tests/scan/e27-pulled-images.sh (E27)."
