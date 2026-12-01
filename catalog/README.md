@@ -123,6 +123,24 @@ Le standard est ce que la cible `local` et la cible `gcp` ont en commun, donc ce
 | `openid-connect` | OpenID Connect Core 1.0 | Version « Final », « incorporating errata set 2 » du 2023-12-15 ; « a simple identity layer on top of the OAuth 2.0 protocol » | <https://openid.net/specs/openid-connect-core-1_0.html>, lue le 2026-12-01 |
 | `smtp` | Simple Mail Transfer Protocol (RFC 5321) | Standards Track, statut Draft Standard, octobre 2008 ; remplace la RFC 2821, mise à jour par la RFC 7504 | <https://www.rfc-editor.org/info/rfc5321>, lue le 2026-12-01 |
 
+## Briques du catalogue
+
+État au 2026-12-01, neuf entrées. Les champs ouverts bloquants de chaque cible se lisent dans la sortie du contrôle (`pre-commit run catalog-check --all-files`) ; ils décident si un blueprint peut s'en servir (ADR-022, proposé).
+
+| Brique | Déclarée par | Valeur abstraite | `local` | `gcp` |
+| --- | --- | --- | --- | --- |
+| [`cache`](cache.yaml) | `spec` | `redis` | Valkey, `oss` | Memorystore for Valkey, `managed`, ou chart Helm `valkey`, `oss` (non couvert, non proposé) |
+| [`database`](database.yaml) | `spec` | `postgres` | PostgreSQL, `oss` | Cloud SQL for PostgreSQL, `managed`, ou CloudNativePG, `oss` (non couvert, non proposé) |
+| [`gateway`](gateway.yaml) | `spec` | `gateway-api` | Envoy Gateway, `oss` | contrôleur Gateway de GKE, `managed` |
+| [`gitops`](gitops.yaml) | `target` | aucune | Flux, `oss` | Config Sync, `managed` |
+| [`identity`](identity.yaml) | `target` | aucune | Keycloak, `oss` | Identity Platform, `managed` (non couvert, non proposé) |
+| [`kubernetes-cluster`](kubernetes-cluster.yaml) | `target` | aucune | kind, `oss`, avec le composant zot | GKE Autopilot, `managed` |
+| [`secret-scanner`](secret-scanner.yaml) | `target` | aucune | Betterleaks, `oss` | Betterleaks, `oss` |
+| [`secrets`](secrets.yaml) | `spec` | `kubernetes-secret` | API Secret de Kubernetes, `oss` | Secret Manager, `managed` |
+| [`test-mail`](test-mail.yaml) | `target` | aucune | Mailpit, `oss` | `absent` (aucun service ne joue le rôle) |
+
+Types de cible : `oss`, `managed`, `absent`. Gouvernance : `foundation`, `community`, `single-vendor`, `individual`. Les champs de chaque cible sont décrits plus haut.
+
 ## Ce qui n'entre pas au catalogue
 
 - Les outils du générateur : Copier, python-jsonschema, la CLI. Ils sont tracés dans leurs BENCH et figés dans le verrou de la CLI (ADR-001, ADR-002, ADR-003).
