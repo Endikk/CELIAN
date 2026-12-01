@@ -31,6 +31,10 @@
   # images, saas-b2b.invalid (research RS-07, RS-13).
   readonly OWNER_LABEL_KEY="invalid.saas-b2b.role"
   readonly MIRROR_ROLE="registry-mirror"
+  # The label that holds the fingerprint of a launch of the mirror: its image,
+  # its options and its configuration. A second task up keeps a mirror that
+  # carries the fingerprint of its own launch (E17-2).
+  readonly LAUNCH_LABEL="invalid.saas-b2b.launch"
   # Repository of the zot image; its tag and digest live in
   # local/tasks/local.yml, where Renovate reads them (ADR-016).
   readonly MIRROR_REPOSITORY="ghcr.io/project-zot/zot"
@@ -48,6 +52,13 @@
   # ADR-012, condition 9), which the controller of Envoy Gateway watches
   # (ADR-005, complement of 2026-11-25).
   readonly APP_NAMESPACE="$CLUSTER_NAME"
+  # The node container of the cluster (kind names it <cluster>-control-plane
+  # for a cluster of one node): the pull waits read the bytes it receives, and
+  # task app:down reports its memory.
+  readonly NODE_CONTAINER="$CLUSTER_NAME-control-plane"
+  # The namespace of the proxy that the controller of Envoy Gateway starts for
+  # the Gateway: its image comes through the mirror too, once the Gateway exists.
+  readonly PROXY_NAMESPACE="envoy-gateway-system"
 }
 
 # kube ARG...: kubectl on the local cluster, and on it alone (FR-019).
