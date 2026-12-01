@@ -1,7 +1,7 @@
 # Catalog entry. Format and procedure: catalog/README.md.
 # Schema: schema/catalog-entry.schema.json. Decisions: docs/adr/ADR-004-cluster-local.md,
 # and docs/adr/ADR-008-modules-opentofu-gcp.md for the GKE mode.
-schema_version: 1
+schema_version: 2
 id: kubernetes-cluster
 summary: Cluster Kubernetes qui porte la stack du projet généré, sur le PC comme sur le cloud.
 declared_by: target
@@ -55,6 +55,45 @@ targets:
         sha256: "20022bee6cfcd5086cb7234d218e3454e6090022f2a8f55d1fa7fcf42c3867a2"
         source: https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-arm64.sha256sum
         read_on: "2026-11-19"
+    companions:
+      - service: zot
+        version: "2.1.23"
+        license: Apache-2.0
+        governance:
+          model: foundation
+          body: CNCF
+          detail: Projet Sandbox de la CNCF depuis le 2022-12-13, cinq mainteneurs de cinq organisations.
+        status: active
+        last_release_on: "2026-11-02"
+        verified_on: "2026-12-01"
+        sources:
+          - url: https://github.com/project-zot/zot
+            read_on: "2026-12-01"
+            establishes: Licence Apache-2.0 (API des dépôts de GitHub), dépôt non archivé.
+          - url: https://api.github.com/repos/project-zot/zot/releases/latest
+            read_on: "2026-12-01"
+            establishes: v2.1.23 publiée le 2026-11-02, release marquée Latest, non préliminaire.
+          - url: https://www.cncf.io/projects/zot/
+            read_on: "2026-12-01"
+            establishes: Accepté à la CNCF le 2022-12-13 au niveau Sandbox.
+          - url: https://github.com/project-zot/zot/blob/v2.1.23/MAINTAINERS.md
+            read_on: "2026-12-01"
+            establishes: Cinq mainteneurs, de Microsoft, Ciroos AI, Geico, Luxoft et AMD.
+        decisions:
+          adr: [ADR-011]
+          bench: [BENCH-010]
+        pending:
+          - topic: mirror-layout
+            owner: OPS
+            note: Montage à retenir, un zot pour tous les amonts ou un zot par amont, à valider par le test T2 ; sans ce choix, le profil standard ne sert pas ses deux amonts (ADR-011).
+            blocking: true
+          - topic: nonroot-uid
+            owner: OPS
+            note: Essai sous un UID non root (ADR-011, condition 6) ; SECU tranche si l'exécution en root reste acceptable en cas d'échec.
+            blocking: false
+            blocking_reason: Un échec ne change ni la version ni la licence, et l'option reste utilisable.
+        notes: >-
+          Image figée par condensat dans le blueprint, pas ici (ADR-011, condition 8). Les images de release ne sont pas signées. Réserve de BENCH-010, lue le 2026-11-20 et non relue : le projet tient à peu de mainteneurs actifs.
     notes: >-
       L'image de nœud et la mineure de Kubernetes suivent la règle de version
       de l'ADR-004. Elles vivent dans la couche local du blueprint, figées par
