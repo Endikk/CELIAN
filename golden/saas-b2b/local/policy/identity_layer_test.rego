@@ -164,6 +164,11 @@ valid_realm := {
 	"sslRequired": "external",
 	"registrationAllowed": true,
 	"bruteForceProtected": true,
+	"accessTokenLifespan": 300,
+	"ssoSessionIdleTimeout": 1800,
+	"ssoSessionMaxLifespan": 36000,
+	"revokeRefreshToken": true,
+	"refreshTokenMaxReuse": 0,
 	"clients": [
 		{
 			"clientId": "saas-b2b-front",
@@ -174,7 +179,7 @@ valid_realm := {
 			"serviceAccountsEnabled": false,
 			"redirectUris": ["http://localhost:18080/", "https://localhost:18443/"],
 			"webOrigins": ["http://localhost:18080", "https://localhost:18443"],
-			"attributes": {"pkce.code.challenge.method": "S256"},
+			"attributes": {"pkce.code.challenge.method": "S256", "post.logout.redirect.uris": "http://localhost:18080/##https://localhost:18443/"},
 			"protocolMappers": [{
 				"name": "api-audience",
 				"protocol": "openid-connect",
@@ -489,4 +494,49 @@ test_s33_rejects_a_password_argument_in_the_setup_job if {
 test_s33_rejects_a_cli_password_as_a_value if {
 	ops := [{"op": "replace", "path": "/spec/template/spec/containers/0/env/0", "value": {"name": "KC_CLI_PASSWORD", "value": "x"}}]
 	denied_with(with_patch(valid_job, ops), "KC_CLI_PASSWORD of the setup Job")
+}
+
+# --- Durations, rotation and sign-out (AU30; ADR-019, conditions 1 and 3) -----------
+
+test_au30_accepts_the_written_durations_and_rotation if {
+	accepted(with_realm(valid_realm))
+}
+
+test_au30_rejects_a_realm_without_the_access_token_lifespan if {
+	denied_with(with_realm(object.remove(valid_realm, ["accessTokenLifespan"])), "accessTokenLifespan")
+}
+
+test_au30_rejects_a_realm_without_the_idle_timeout if {
+	denied_with(with_realm(object.remove(valid_realm, ["ssoSessionIdleTimeout"])), "ssoSessionIdleTimeout")
+}
+
+test_au30_rejects_a_realm_without_the_session_maximum if {
+	denied_with(with_realm(object.remove(valid_realm, ["ssoSessionMaxLifespan"])), "ssoSessionMaxLifespan")
+}
+
+test_au30_rejects_a_realm_that_does_not_rotate_refresh_tokens if {
+	denied_with(with_realm(object.union(valid_realm, {"revokeRefreshToken": false})), "revokeRefreshToken")
+}
+
+test_au30_rejects_a_realm_that_lets_a_refresh_token_be_reused if {
+	denied_with(with_realm(object.union(valid_realm, {"refreshTokenMaxReuse": 1})), "refreshTokenMaxReuse")
+}
+
+test_au30_rejects_an_access_token_that_lives_over_ten_minutes if {
+	denied_with(with_realm(object.union(valid_realm, {"accessTokenLifespan": 3600})), "accessTokenLifespan")
+}
+
+test_au30_rejects_a_client_without_the_sign_out_addresses if {
+	realm := json.patch(valid_realm, [{"op": "remove", "path": "/clients/0/attributes/post.logout.redirect.uris"}])
+	denied_with(with_realm(realm), "post.logout.redirect.uris")
+}
+
+test_au30_rejects_a_wildcard_sign_out_address if {
+	realm := json.patch(valid_realm, [{"op": "replace", "path": "/clients/0/attributes/post.logout.redirect.uris", "value": "http://localhost:18080/*"}])
+	denied_with(with_realm(realm), "post.logout.redirect.uris")
+}
+
+test_au30_rejects_an_external_sign_out_address if {
+	realm := json.patch(valid_realm, [{"op": "replace", "path": "/clients/0/attributes/post.logout.redirect.uris", "value": "https://example.org/"}])
+	denied_with(with_realm(realm), "post.logout.redirect.uris")
 }
