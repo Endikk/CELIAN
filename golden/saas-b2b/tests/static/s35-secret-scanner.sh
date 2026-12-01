@@ -184,6 +184,16 @@ check_workflow() {
 
 check_install() {
   local file="$1" version
+  local defaults
+  # The tools that install.sh installs without a name: the ones of task check, as
+  # before ADR-017. Betterleaks and cosign come by name, in the jobs and hooks that
+  # scan for secrets, and every other job downloads nothing more.
+  defaults="$(sed -n -e 's/^  tools=" \(.*\) "$/\1/p' "$file" | head -n 1)"
+  if [ -z "$defaults" ]; then
+    report "$file" 0 "no default tool list (the indented tools=\" ... \" line): the default install cannot be checked"
+  elif printf '%s\n' "$defaults" | grep -q -E -e '(^| )(betterleaks|cosign)( |$)'; then
+    report "$file" 0 "the default install holds Betterleaks or cosign (${defaults}): they install by name only, so that no other job downloads them"
+  fi
   version="$(pinned_version "$file" BETTERLEAKS_VERSION)"
   if [ -z "$version" ]; then
     report "$file" 0 "no BETTERLEAKS_VERSION=\"x.y.z\" line (ADR-017, condition 5)"
