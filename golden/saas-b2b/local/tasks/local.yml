@@ -104,6 +104,15 @@ tasks:
     cmds:
       - bash local/scripts/steps.sh run secrets -- bash local/scripts/secrets.sh up "$({{.PROFILE_OF}})"
 
+  # The addresses of the started environment and its local credentials, read
+  # from the Secrets of the cluster and printed in the terminal, never written
+  # to a file (guided tour, spec 001, T154). Silent: Task would print the
+  # command. The port is the one the gateway publishes on the host.
+  access:
+    silent: true
+    cmds:
+      - bash local/scripts/access.sh '{{.GATEWAY_HTTP_PORT}}'
+
   # The mirror container first, so that nothing stays on the network kind
   # when the cluster goes (ADR-011), then the cluster; the mirror volume
   # stays. Then what is left on the machine (contracts/task-cli.md).

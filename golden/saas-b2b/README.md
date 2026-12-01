@@ -103,13 +103,17 @@ Le port est publié sur 127.0.0.1 seulement, et rien n'écoute ailleurs que sur 
 
 L'écouteur HTTPS (port 18443 de l'hôte, en 127.0.0.1) sert un certificat auto-signé : un navigateur le refuse et affiche un avertissement, ce qui est voulu. La section « Sécurité » dit quoi en faire.
 
-En profil standard, Mailpit capte les mails envoyés dans le cluster et les montre dans une interface web : `http://localhost:18080/mail/`, par la même gateway, donc sur 127.0.0.1 seulement. Son API est sous `/mail/api/v1/`, et `/api` reste celle de l'exemple. L'interface demande un identifiant : l'utilisateur `mailpit` et le mot de passe que `task up` a tiré. Pour les lire sans les écrire dans un fichier, la commande les affiche dans le terminal, sous la forme `mailpit:<mot de passe>` :
+En profil standard, Mailpit capte les mails envoyés dans le cluster et les montre dans une interface web : `http://localhost:18080/mail/`, par la même gateway, donc sur 127.0.0.1 seulement. Son API est sous `/mail/api/v1/`, et `/api` reste celle de l'exemple. L'interface demande un identifiant : l'utilisateur `mailpit` et le mot de passe que `task up` a tiré. Pour les lire sans les écrire dans un fichier, `task access` les affiche dans le terminal, avec toutes les adresses (front, API, Mailpit, console et page de compte de Keycloak) :
 
 ```text
-kubectl --kubeconfig "$HOME/.kube/kind-saas-b2b" --context kind-saas-b2b --namespace saas-b2b get secret mail-ui-auth --output 'go-template={{index .data "mp-ui-auth" | base64decode}}'
+task access
 ```
 
+La commande lit chaque identifiant dans son Secret, avec le kubeconfig et le contexte du projet, et ne crée, ne modifie ni ne supprime rien. Sans cluster, elle s'arrête en une phrase qui dit de lancer `task up`. En profil lite, elle n'imprime que le front et l'API : Mailpit et Keycloak n'y existent pas.
+
 Le SMTP est le Service `mailpit`, port 1025, sans authentification ni TLS, et il ne sort pas du cluster : une NetworkPolicy n'admet que Keycloak et le pod de test, et ne laisse au pod de Mailpit aucune connexion sortante. Rien ne quitte donc le poste, et la vérification des liens et la capture d'écran de l'interface échouent, ce qui est voulu. Les mails captés se perdent au redémarrage du pod : la base est un fichier temporaire, borné à 50 messages de 1 Mo. Le profil lite n'a pas de Mailpit.
+
+Le realm `app` de Keycloak envoie ses mails à ce Service : le Job `idp-setup` en pose le serveur SMTP à chaque `task up` (hôte `mailpit`, port 1025, sans authentification ni TLS, expéditeur `keycloak@saas-b2b.invalid`, sur un domaine réservé qui ne désigne aucune vraie adresse). Le fichier du realm n'en porte aucun, pour qu'aucun réglage de messagerie capable de contenir un identifiant ne soit livré avec lui.
 
 Le front affiche l'écran Notes : un formulaire d'ajout avec son état de chargement et ses erreurs par champ, la dernière note lue avec sa provenance (« Served from the cache » ou « Served from the database »), et la liste des notes les plus récentes. Les textes de l'écran sont en anglais, comme ceux des erreurs de l'API.
 
@@ -127,6 +131,34 @@ Le cluster a son propre kubeconfig, `$HOME/.kube/kind-saas-b2b`, contexte `kind-
 kubectl --kubeconfig "$HOME/.kube/kind-saas-b2b" --context kind-saas-b2b --namespace saas-b2b get pods
 ```
 
+## Visite guidée
+
+Un fil rouge de 10 à 15 minutes pour voir chaque pièce du profil standard tourner, sans rien savoir du dépôt. Il compte à partir d'un `task up` fini : le premier démarrage à froid est bien plus long (section « Démarrer »). Les adresses sont celles du port publié, 18080 ; `task access` imprime les vôtres. Aucun mot de passe n'est écrit ici, `task access` les affiche. En profil lite, seules les étapes 1 à 5 s'appliquent : Mailpit et Keycloak n'y existent pas.
+
+1. Démarrez l'environnement, depuis la racine du dépôt : `task up`. Vous devez voir `Ready: the API and the front answer through the gateway.`, puis les lignes `Front:`, `API:` et `Mail:`, puis `Total: <n> s.`.
+
+2. Affichez les adresses et les identifiants : `task access`. Vous obtenez l'adresse du front, celles de l'API et de `/api/readyz`, puis, pour Mailpit et pour la console Keycloak, une adresse suivie de deux lignes `user:` et `password:`, et enfin la page de compte du realm `app`. Gardez ce terminal sous les yeux : les étapes suivantes lui demandent ses valeurs.
+
+3. Écrivez une note. Ouvrez `http://localhost:18080/`, tapez un texte de 1 à 500 caractères dans « Text of the note » et cliquez « Add note ». Le bouton passe par « Adding… », puis la note apparaît sous « Latest notes ».
+
+4. Lisez-la deux fois. Cliquez « Read this note » sous la note : « Last read » montre le texte avec « Served from the database ». Cliquez une seconde fois : « Served from the cache ». C'est le comportement du code de l'API (`src/Api/Notes/NoteReader.cs`) : la lecture interroge d'abord le cache, et si la note n'y est pas, l'API la lit dans la base et la met en cache pour cinq minutes. L'écriture ne remplit pas le cache, donc la première lecture vient toujours de la base. Cinq minutes après, la lecture revient de la base.
+
+5. Interrogez l'API dans le navigateur, avec `localhost` (la gateway répond 404 à `127.0.0.1`). `http://localhost:18080/api/readyz` répond `{"status":"ready","database":"ok","cache":"ok"}` (503 si la base ou le cache ne répondent pas). `http://localhost:18080/api/notes?limit=5` répond `{"items":[...]}`, jusqu'à cinq notes, la plus récente d'abord, chacune avec `id`, `body` et `createdAt`.
+
+6. Ouvrez Mailpit : `http://localhost:18080/mail/`. Le navigateur demande un identifiant : saisissez l'utilisateur et le mot de passe de la ligne Mailpit de `task access`. L'interface s'ouvre sans message tant que rien n'a été envoyé.
+
+7. Ouvrez la console de Keycloak : `http://localhost:18080/admin/`. Connectez-vous avec l'utilisateur et le mot de passe de la ligne « Keycloak console » de `task access` : c'est le compte d'amorçage, sur le realm `master`. Une fois dans la console, cliquez sur le nom du realm dans le menu et choisissez `app`, le realm de l'application. Le menu « Users » est vide : aucun compte n'est créé à l'avance.
+
+8. Créez un compte : ouvrez `http://localhost:18080/realms/app/account`. La page de connexion du realm `app` propose le lien « Register » (l'inscription est ouverte). Renseignez les champs du profil que le formulaire demande. Pour l'adresse e-mail, `visiteur@demo.invalid` suffit : le mail ne quitte pas le cluster. Choisissez un mot de passe, puis cliquez « Register ». Ce compte n'existe que dans ce cluster.
+
+9. Faites envoyer un mail à ce compte depuis la console. Revenez dans la console de Keycloak, realm `app`, menu « Users », ouvrez le compte, onglet « Credentials », puis « Credential Reset » en haut à droite. Dans la fenêtre « Credentials Reset », ouvrez la liste « Reset action », choisissez « Verify Email », puis cliquez « Send Email ». Ces libellés sont ceux de la documentation de Keycloak 26.8.2, lue le 2026-12-01 (guide d'administration, vérification de l'adresse e-mail d'un utilisateur). Une erreur d'envoi apparaîtrait ici ; elle voudrait dire que le serveur SMTP du realm n'est pas posé, voir plus haut.
+
+10. Voyez-le arriver dans Mailpit. Revenez à l'interface de Mailpit (rechargez la page si elle ne bouge pas) : un message de `keycloak@saas-b2b.invalid` est adressé à l'adresse du compte. Son lien commence par `http://localhost:18080/realms/app/` et s'ouvre dans le navigateur ; le suivre confirme l'adresse, ce que fait l'action « Verify Email ».
+
+11. Éteignez : `task down` retire le conteneur du miroir et le cluster, et garde le volume du miroir, que le `task up` suivant réutilise.
+
+Si une étape ne donne pas ce qui est dit, la section « Dépannage » plus bas liste les pannes connues. Le test E32 (`local/tests/e2e/e32-guided-tour.sh`) joue sur kind ce qui se joue sans navigateur : `task access` (étape 2), puis l'envoi de la même action « Verify Email » par l'API d'administration et l'arrivée du mail dans Mailpit (étapes 9 et 10). Les clics dans le navigateur ne sont rejoués par aucun test.
+
 ## Commandes
 
 Une tâche qui manipule un secret n'affiche ni ses commandes ni ses valeurs. Une erreur tient en une phrase qui dit ce qui manque et quoi faire, avec un code de sortie non nul. Aucune commande ne contacte un cluster cloud ni un service payant.
@@ -134,6 +166,7 @@ Une tâche qui manipule un secret n'affiche ni ses commandes ni ses valeurs. Une
 | Commande | Effet |
 | --- | --- |
 | `task up` | démarre ou reprend l'environnement local |
+| `task access` | affiche dans le terminal les adresses de l'environnement démarré et, en profil standard, les identifiants de Mailpit et de la console Keycloak, lus dans leurs Secrets ; n'écrit aucun fichier, n'agit pas sur le cluster ; sans cluster, s'arrête en une phrase |
 | `task reload` | reconstruit et recharge l'API et le front dont les sources ont changé ; la base et ses données ne sont pas touchées |
 | `task down` | retire le conteneur du miroir, puis le cluster ; garde le volume du miroir et dit ce qui reste sur le poste |
 | `task app:down` | garde le cluster ; en profil standard, suspend d'abord la liaison de Flux si elle ne l'est pas ; retire le miroir, puis le namespace de l'application avec la base, son volume et ses Secrets |

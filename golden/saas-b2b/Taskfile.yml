@@ -46,6 +46,12 @@ tasks:
     cmds:
       - task: local:up
 
+  access:
+    desc: Print the addresses of the started environment and its local credentials (Mailpit, Keycloak console), read from the cluster; nothing is written to a file.
+    silent: true
+    cmds:
+      - task: local:access
+
   down:
     desc: Remove the local cluster and the mirror container; keep the mirror volume.
     cmds:

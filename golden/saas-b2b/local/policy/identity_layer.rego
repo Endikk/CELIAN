@@ -18,7 +18,10 @@
 #   credentials of the database come from idp-admin and idp-db by secretKeyRef,
 #   never as a value, and the layer holds no known default value;
 # - condition 7: the realm of the application turns brute-force detection on,
-#   and the setup Job turns it on for master;
+#   and the setup Job turns it on for master. The setup Job also points the
+#   realm app at Mailpit (host mailpit, port 1025, no authentication, no TLS,
+#   a sender on a reserved domain): the realm file holds no smtpServer, and
+#   the Job holds no credential for it;
 # - condition 8: the client of the front is public, asks for PKCE, takes no
 #   password flow, no implicit flow, no service account, exact redirect URIs;
 #   a mapper puts the audience of the API in the access token; the realm
@@ -55,6 +58,8 @@ label_c8 := "S33 (ADR-013, condition 8)"
 label_c9 := "S33 (ADR-013, condition 9)"
 
 label_c11 := "S33 (ADR-013, condition 11)"
+
+label_smtp := "S33 (ADR-013, ADR-014: SMTP of the realm app)"
 
 app_label := "app.kubernetes.io/name"
 
@@ -649,6 +654,78 @@ deny contains msg if {
 	count(jobs) == 1
 	not regex.match(`update realms/master`, concat("\n", job_commands))
 	msg := sprintf("%s: the setup Job does not update the realm master", [label_c7])
+}
+
+# The SMTP server of the realm app (ADR-014; guided tour, spec 001, T154). The
+# realm file holds none (see the keys refused in the realm above): the setup
+# Job sets it with kcadm.sh, on the line "update realms/app ... -s
+# 'smtpServer={...}'", and it may only point the realm at Mailpit: the Service
+# mailpit on 1025, no authentication, no TLS (Mailpit takes none, and its
+# NetworkPolicy admits Keycloak on 1025 alone), a sender on a reserved domain
+# so that no mail can mean a real address. No user, no password and no other key.
+smtp_keys := {"host", "port", "from", "fromDisplayName", "auth", "ssl", "starttls"}
+
+smtp_sender_pattern := `^[A-Za-z0-9._-]+@([A-Za-z0-9-]+\.)*(invalid|localhost)$`
+
+app_smtp_lines contains line if {
+	some line in split(concat("\n", job_commands), "\n")
+	regex.match(`update realms/app .*smtpServer=\{`, line)
+}
+
+smtp_configs contains cfg if {
+	some line in app_smtp_lines
+	some found in regex.find_all_string_submatch_n(`smtpServer=(\{[^}]*\})`, line, -1)
+	cfg := json.unmarshal(found[1])
+}
+
+deny contains msg if {
+	count(jobs) == 1
+	count(app_smtp_lines) == 0
+	msg := sprintf("%s: the setup Job does not set the smtpServer of the realm app (update realms/app ... -s 'smtpServer={...}'): the guided tour sends a mail from Keycloak to Mailpit", [label_smtp])
+}
+
+deny contains msg if {
+	count(app_smtp_lines) > 0
+	count(smtp_configs) == 0
+	msg := sprintf("%s: the smtpServer of the realm app is not a JSON object that the policy can read", [label_smtp])
+}
+
+deny contains msg if {
+	some cfg in smtp_configs
+	object.get(cfg, "host", "") != "mailpit"
+	msg := sprintf("%s: the SMTP host of the realm app is %v, the Service mailpit expected", [label_smtp, object.get(cfg, "host", null)])
+}
+
+deny contains msg if {
+	some cfg in smtp_configs
+	object.get(cfg, "port", "") != "1025"
+	msg := sprintf("%s: the SMTP port of the realm app is %v, 1025 expected", [label_smtp, object.get(cfg, "port", null)])
+}
+
+deny contains msg if {
+	some cfg in smtp_configs
+	object.get(cfg, "auth", "") != "false"
+	msg := sprintf("%s: SMTP authentication of the realm app is %v, \"false\" expected: Mailpit takes none, and no credential goes to the realm", [label_smtp, object.get(cfg, "auth", "unset")])
+}
+
+deny contains msg if {
+	some cfg in smtp_configs
+	some flag in ["ssl", "starttls"]
+	object.get(cfg, flag, "") != "false"
+	msg := sprintf("%s: SMTP TLS (%s) of the realm app is %v, \"false\" expected: the SMTP of Mailpit has no TLS", [label_smtp, flag, object.get(cfg, flag, "unset")])
+}
+
+deny contains msg if {
+	some cfg in smtp_configs
+	some key in object.keys(cfg)
+	not key in smtp_keys
+	msg := sprintf("%s: the realm app gets the SMTP key %v, which is not in %v: no user, no password, no token", [label_smtp, key, smtp_keys])
+}
+
+deny contains msg if {
+	some cfg in smtp_configs
+	not regex.match(smtp_sender_pattern, object.get(cfg, "from", ""))
+	msg := sprintf("%s: the SMTP sender of the realm app is %v, an address on a reserved domain (.invalid or localhost) expected", [label_smtp, object.get(cfg, "from", null)])
 }
 
 # The Job reads the password of the administrator by KC_CLI_PASSWORD from the
