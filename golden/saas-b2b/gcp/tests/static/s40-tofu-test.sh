@@ -85,26 +85,42 @@ test_file_findings() {
 }
 
 check_test_files() {
-  local out found=0 file
-  for file in "$tests"/*.tftest.hcl "$tests"/*.tftest.json; do
+  local root="$1" out found=0 file
+  for file in "$root/tests"/*.tftest.hcl "$root/tests"/*.tftest.json; do
     [ -f "$file" ] || continue
     found=$((found + 1))
   done
   if [ "$found" -eq 0 ]; then
-    echo "$tests holds no .tftest.hcl file: the plan tests of the gcp root are missing (T165)." >&2
+    echo "$root/tests holds no .tftest.hcl file: the plan tests of the gcp root are missing (T165)." >&2
     problems=$((problems + 1))
     return 0
   fi
-  out="$(test_file_findings "$tests"/*.tftest.hcl)"
+  out="$(test_file_findings "$root/tests"/*.tftest.hcl)"
   if [ -n "$out" ]; then
     printf '%s\n' "$out" >&2
     echo "S40: the tests of the gcp root only plan, against mocked providers (principle X)." >&2
     problems=$((problems + 1))
   fi
-  if ls "$tests"/*.tftest.json >/dev/null 2>&1; then
-    echo "S40: $tests holds a .tftest.json file, which this control does not read; write the tests in HCL." >&2
+  if ls "$root/tests"/*.tftest.json >/dev/null 2>&1; then
+    echo "S40: $root/tests holds a .tftest.json file, which this control does not read; write the tests in HCL." >&2
     problems=$((problems + 1))
   fi
+}
+
+# `tofu test` also reads the test files that sit in the root itself, next to
+# the .tf files. A test file there that applies must be refused as well: the
+# copy gets one, and the check must name it.
+check_root_level_case() {
+  local copy="$work/rootlevel" out
+  mkdir -p "$copy/tests"
+  cp "$tests"/*.tftest.hcl "$copy/tests/"
+  cp "$cases/apply-explicit.tftest.hcl" "$copy/apply-at-root.tftest.hcl"
+  out="$(check_test_files "$copy" 2>&1)"
+  if ! printf '%s\n' "$out" | grep -F -q -e "apply-at-root.tftest.hcl"; then
+    echo "S40: a test file that applies, at the root of the module, is not refused: tofu test would run it." >&2
+    problems=$((problems + 1))
+  fi
+  return 0
 }
 
 # Each failing case is refused, by a message that holds its "# expect:" text.
@@ -267,7 +283,8 @@ check_imports_example() {
   fi
 }
 
-check_test_files
+check_test_files "$dir"
+check_root_level_case
 check_cases
 
 if [ ! -f "$dir/.terraform.lock.hcl" ]; then
