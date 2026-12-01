@@ -1,0 +1,11 @@
+# BENCH-016: the two namespaces of the start-up measure.
+# bench-api holds the API under test, with the restricted profile of the Pod
+# Security Standards enforced, as in the namespace of the golden repo.
+# bench-fixtures holds what the API needs to answer /api/readyz (Postgres and
+# the cache), which the benchmark does not measure.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bench-api
+  labels:
+    pod-security.kubernetes.io/enforce: restricted

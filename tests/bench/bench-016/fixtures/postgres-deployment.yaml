@@ -1,0 +1,82 @@
+# BENCH-016: Postgres and the cache that the API needs to answer /api/readyz.
+# They are fixtures, not the subject of the benchmark: one replica each, no
+# persistence, the images and the UIDs of the golden repo (local/data/
+# statefulset.yaml and local/data/cache/deployment.yaml). The Secrets db-auth
+# and cache-auth are created by the script from /dev/urandom, never written
+# here. The cache password is read from its Secret by the shell of the Alpine
+# image, so it appears in the command line of the cache process inside its pod
+# only: acceptable for a throwaway fixture, and not the layout of the golden
+# repo, which writes a configuration file first.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: bench-fixtures
+  labels:
+    app.kubernetes.io/name: postgres
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgres
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: docker.io/library/postgres:18.7-trixie@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER_FILE
+              value: /run/secrets/db-auth/username
+            - name: POSTGRES_PASSWORD_FILE
+              value: /run/secrets/db-auth/password
+            - name: POSTGRES_DB
+              value: app
+            - name: POSTGRES_INITDB_ARGS
+              value: --auth-local=scram-sha-256 --auth-host=scram-sha-256
+          readinessProbe:
+            exec:
+              command:
+                - pg_isready
+                - --host=127.0.0.1
+                - --port=5432
+                - --dbname=app
+                - --quiet
+            periodSeconds: 2
+            timeoutSeconds: 4
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: db-auth
+              mountPath: /run/secrets/db-auth
+              readOnly: true
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: run
+          emptyDir: {}
+        - name: db-auth
+          secret:
+            secretName: db-auth
+            defaultMode: 0440

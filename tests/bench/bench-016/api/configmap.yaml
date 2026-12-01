@@ -1,0 +1,24 @@
+# BENCH-016: the API under test, as k8s/base/api.yaml of the golden repo writes
+# it (restricted profile, UID 1654, read-only root file system, emptyDir on
+# /tmp, same limits and same probes), with three differences:
+# - the image is the one under test, set by the script in place of
+#   IMAGE_PLACEHOLDER; it is loaded into the node, never pulled;
+# - the readiness probe runs every second instead of every 5, so that the
+#   start-up time is not quantized by the probe period;
+# - the Secrets db-auth and cache-auth are copies of the fixtures' ones, and
+#   there is no app-ca ConfigMap (optional in the golden repo, absent on the
+#   local target).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: bench-api
+data:
+  DATABASE_HOST: postgres.bench-fixtures.svc.cluster.local
+  DATABASE_PORT: "5432"
+  DATABASE_NAME: app
+  DATABASE_SSL_MODE: Disable
+  CACHE_HOST: cache.bench-fixtures.svc.cluster.local
+  CACHE_PORT: "6379"
+  CACHE_TLS_MODE: Disable
+  CACHE_TLS_CA_FILE: ""
