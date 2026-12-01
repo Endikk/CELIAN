@@ -14,3 +14,15 @@ resources:
   - ../lite
   - ../../identity
   - ../../mail
+# The standard profile has Keycloak, so the API checks every token (ADR-019). The lite
+# composition ships AUTH_MODE Disabled in the app-config of the local component; this
+# is the only place that sets Enforce for the local target, and AU31 reads both.
+patches:
+  - target:
+      version: v1
+      kind: ConfigMap
+      name: app-config
+    patch: |-
+      - op: replace
+        path: /data/AUTH_MODE
+        value: Enforce
