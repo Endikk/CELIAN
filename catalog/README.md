@@ -95,13 +95,16 @@ Une cible qui a des `pending` est une entrée valide du catalogue, mais aucun bl
 
 Le standard est ce que la cible `local` et la cible `gcp` ont en commun, donc ce qui tient le principe II. Les valeurs admises sont dans le schéma ; en ajouter une passe par une PR qui modifie le schéma et ce tableau, avec sa source.
 
-| Valeur | Standard | Ce qui est vérifié | Source, lue le 2026-11-19 |
+| Valeur | Standard | Ce qui est vérifié | Source, avec sa date de lecture |
 | --- | --- | --- | --- |
-| `kubernetes-api` | API de Kubernetes | Kubernetes est gradué à la CNCF depuis le 2018-03-06 | <https://www.cncf.io/projects/kubernetes/> |
-| `gateway-api` | Gateway API de Kubernetes | Fait partie de SIG Network, sous Apache-2.0 | <https://github.com/kubernetes-sigs/gateway-api> |
-| `postgresql-protocol` | Protocole frontend/backend de PostgreSQL | Version 3.2, introduite avec PostgreSQL 18, rétrocompatible avec la 3.0. Gouvernance à vérifier à l'entrée de la brique `postgres` | <https://www.postgresql.org/docs/current/protocol.html> |
-| `resp` | REdis Serialization Protocol | Protocole des clients de Valkey, conçu pour Redis | <https://valkey.io/topics/protocol/> |
-| `otlp` | OpenTelemetry Protocol | OpenTelemetry est gradué à la CNCF depuis le 2026-05-11 | <https://www.cncf.io/projects/opentelemetry/> |
+| `kubernetes-api` | API de Kubernetes | Kubernetes est gradué à la CNCF depuis le 2018-03-06 | <https://www.cncf.io/projects/kubernetes/>, lue le 2026-11-19 |
+| `gateway-api` | Gateway API de Kubernetes | Fait partie de SIG Network, sous Apache-2.0 | <https://github.com/kubernetes-sigs/gateway-api>, lue le 2026-11-19 |
+| `postgresql-protocol` | Protocole frontend/backend de PostgreSQL | Version 3.2, introduite avec PostgreSQL 18, rétrocompatible avec la 3.0. Gouvernance à vérifier à l'entrée de la brique `postgres` | <https://www.postgresql.org/docs/current/protocol.html>, lue le 2026-11-19 |
+| `resp` | REdis Serialization Protocol | Protocole des clients de Valkey, conçu pour Redis | <https://valkey.io/topics/protocol/>, lue le 2026-11-19 |
+| `otlp` | OpenTelemetry Protocol | OpenTelemetry est gradué à la CNCF depuis le 2026-05-11 | <https://www.cncf.io/projects/opentelemetry/>, lue le 2026-11-19 |
+| `jwt` | JSON Web Token (RFC 7519) | Standards Track, statut Proposed Standard, mai 2015 ; mise à jour par la RFC 7797 et la RFC 8725 | <https://www.rfc-editor.org/info/rfc7519>, lue le 2026-12-01 |
+| `openid-connect` | OpenID Connect Core 1.0 | Version « Final », « incorporating errata set 2 » du 2023-12-15 ; « a simple identity layer on top of the OAuth 2.0 protocol » | <https://openid.net/specs/openid-connect-core-1_0.html>, lue le 2026-12-01 |
+| `smtp` | Simple Mail Transfer Protocol (RFC 5321) | Standards Track, statut Draft Standard, octobre 2008 ; remplace la RFC 2821, mise à jour par la RFC 7504 | <https://www.rfc-editor.org/info/rfc5321>, lue le 2026-12-01 |
 
 ## Ce qui n'entre pas au catalogue
 
