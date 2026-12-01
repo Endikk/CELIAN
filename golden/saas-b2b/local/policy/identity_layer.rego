@@ -793,12 +793,15 @@ deny contains msg if {
 # --- Durations, rotation and sign-out (AU30; ADR-019, conditions 1 and 3) ----------
 # The realm writes its durations and its rotation: no implicit default. The names are
 # those of RealmRepresentation (Keycloak 26.8.2, read on 2026-12-01). The values are in
-# seconds; the access token lives ten minutes at most, and a refresh token is used once
+# seconds; the access token lives ten minutes at most, a session eight hours at most,
+# and a refresh token is used once
 # (revokeRefreshToken on, refreshTokenMaxReuse at 0).
 
 label_au30 := "AU30 (ADR-019, conditions 1 and 3)"
 
 max_access_token_seconds := 600
+
+max_session_seconds := 28800
 
 deny contains msg if {
 	some realm in realms
@@ -821,6 +824,22 @@ deny contains msg if {
 	is_number(lifespan)
 	lifespan > max_access_token_seconds
 	msg := sprintf("%s: accessTokenLifespan is %v seconds, %v at most (a token in the memory of the page is lost with it)", [label_au30, lifespan, max_access_token_seconds])
+}
+
+deny contains msg if {
+	some realm in realms
+	lifespan := object.get(realm, "ssoSessionMaxLifespan", null)
+	is_number(lifespan)
+	not lifespan > 0
+	msg := sprintf("%s: ssoSessionMaxLifespan is %v, a positive number of seconds is expected", [label_au30, lifespan])
+}
+
+deny contains msg if {
+	some realm in realms
+	lifespan := object.get(realm, "ssoSessionMaxLifespan", null)
+	is_number(lifespan)
+	lifespan > max_session_seconds
+	msg := sprintf("%s: ssoSessionMaxLifespan is %v seconds, %v at most (a working day, then a new sign-in)", [label_au30, lifespan, max_session_seconds])
 }
 
 deny contains msg if {
