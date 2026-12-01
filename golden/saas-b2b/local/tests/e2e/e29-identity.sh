@@ -59,6 +59,9 @@ if [ "$E2E_PROFILE" = lite ]; then
     fi
   done
   e2e_finish
+  # e2e_finish returns when nothing failed: stop here, the checks below are the
+  # standard profile's (the job e2e-lite of the CI, E15-20).
+  exit 0
 fi
 
 # The pod.

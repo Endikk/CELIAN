@@ -30,6 +30,8 @@ readonly PROBE_TABLE="e2e_probe_e30"
 if [ "${PROFILE:-}" != standard ]; then
   printf 'note: PROFILE is "%s", not standard: E30 runs in the series of the standard profile.\n' "${PROFILE:-}"
   e2e_finish
+  # e2e_finish returns when nothing failed: stop here (E15-20).
+  exit 0
 fi
 
 must_succeed down || e2e_finish
