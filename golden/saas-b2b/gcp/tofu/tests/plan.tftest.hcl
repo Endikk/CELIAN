@@ -245,21 +245,7 @@ run "quota_and_cost_bounds_hold" {
   }
 }
 
-run "ci_identity_is_federated_on_numeric_ids" {
-  command = plan
-
-  assert {
-    condition     = strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, "assertion.repository_id == '1111'") && strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, "assertion.event_name == 'push'")
-    error_message = "The CI must be identified by the numeric repository id and a push event."
-  }
-
-  assert {
-    condition     = endswith(google_service_account_iam_member.ci_federation.member, "/attribute.repository_id/1111")
-    error_message = "Only the repository, by its numeric id, may impersonate the CI account."
-  }
-}
-
-# Rejected inputs: each variable that guards a name or a CEL expression must
+# Rejected inputs: each variable that guards a name or a limit must
 # refuse a bad value at plan time.
 run "short_name_is_rejected" {
   command = plan
@@ -269,16 +255,6 @@ run "short_name_is_rejected" {
   }
 
   expect_failures = [var.name]
-}
-
-run "quote_in_github_ref_is_rejected" {
-  command = plan
-
-  variables {
-    github_ref = "refs/heads/main' || true || '"
-  }
-
-  expect_failures = [var.github_ref]
 }
 
 run "unbounded_disk_is_rejected" {

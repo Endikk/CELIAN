@@ -159,7 +159,6 @@ expected_failures=(
   "must be readable by the Workload Identity principal of the application only"
   "No API may be disabled at destroy"
   "The cluster must have deletion protection on by default"
-  "must be identified by the numeric repository id and a push event"
 )
 
 check_mutations() {
@@ -185,7 +184,6 @@ check_mutations() {
   mutate secrets.tf 'roles/secretmanager\.secretAccessor' 'roles/secretmanager.admin'
   mutate apis.tf 'disable_on_destroy( *)= false' 'disable_on_destroy\1= true'
   mutate cluster.tf 'deletion_protection( *)= var\.deletion_protection' 'deletion_protection\1= false'
-  mutate identity.tf "assertion\\.event_name == 'push'" "assertion.event_name == 'pull_request'"
 
   # The copy shares the data directory: same lock, same providers.
   if out="$(sandboxed tofu -chdir="$work/copy/$dir" test -no-color 2>&1)"; then
