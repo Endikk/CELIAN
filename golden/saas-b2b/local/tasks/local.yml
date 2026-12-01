@@ -80,7 +80,7 @@ tasks:
       - bash local/scripts/steps.sh run platform -- bash local/scripts/platform.sh up '{{.ENVOY_GATEWAY_IMAGE}}'
       - cmd: bash local/scripts/steps.sh run flux -- bash local/scripts/flux.sh up
         if: '[ "$({{.PROFILE_OF}})" = standard ]'
-      - bash local/scripts/steps.sh run images -- bash local/scripts/app.sh images
+      - bash local/scripts/steps.sh run images -- bash local/scripts/app.sh images "$({{.PROFILE_OF}})"
       - bash local/scripts/steps.sh run application -- bash local/scripts/app.sh apply "$({{.PROFILE_OF}})"
       - bash local/scripts/steps.sh run database -- bash local/scripts/app.sh database
       - cmd: bash local/scripts/steps.sh run identity-database -- bash local/scripts/identity.sh database

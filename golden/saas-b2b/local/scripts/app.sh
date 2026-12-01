@@ -3,7 +3,7 @@
 # task up", points 5, 7 and 8; contracts/task-cli.md).
 #
 # Usage: bash local/scripts/app.sh check [PROFILE]
-#        bash local/scripts/app.sh images | database | apply PROFILE
+#        bash local/scripts/app.sh images PROFILE | database | apply PROFILE
 #        bash local/scripts/app.sh ready PORT [PROFILE] | reload PORT PROFILE | down
 #   check     the files of the compositions are there, those of the profile
 #             given when there is one (lite or standard); calls no kubectl and
@@ -153,12 +153,25 @@ require_cluster() {
     die "the cluster $CLUSTER_NAME does not exist. Run task up first."
 }
 
-# build_image NAME CONTEXT DOCKERFILE: builds the stage runtime of the image
+# front_auth_impl PROFILE: the sign-in that the front of PROFILE carries (ADR-019). The
+# lite profile has no identity provider: its API runs with AUTH_MODE Disabled and its
+# front carries the none implementation. The standard profile signs in through Keycloak.
+front_auth_impl() {
+  case "${1:-}" in
+    lite) printf 'none' ;;
+    standard) printf 'oidc' ;;
+    *) die "\"${1:-}\" is not a profile: the front needs lite or standard to pick its sign-in." ;;
+  esac
+}
+
+# build_image NAME CONTEXT DOCKERFILE [BUILD_ARG]: builds the stage runtime of the image
 # NAME, tags it with the first characters of its ID, loads it into the
 # cluster. A build that fails prints its own messages, and stops here.
 build_image() {
   local name="$1" context="$2" dockerfile="$3" tag out
-  docker build --quiet --target "$IMAGE_STAGE" --tag "$BUILT_HOST/$name:$BUILT_TAG" \
+  local -a build_args=()
+  [ -z "${4:-}" ] || build_args=(--build-arg "$4")
+  docker build --quiet --target "$IMAGE_STAGE" --tag "$BUILT_HOST/$name:$BUILT_TAG" ${build_args[@]+"${build_args[@]}"} \
     --file "$root/$context/$dockerfile" "$root/$context" >/dev/null ||
     die "the image $name was not built; the messages of docker are above."
   tag="$(image_tag "$name")"
@@ -181,10 +194,12 @@ image_tag() {
 }
 
 images() {
+  local front_impl
+  front_impl="$(front_auth_impl "${1:-}")" || exit 1
   check
   require_cluster
   build_image "$API_IMAGE" "$API_CONTEXT" "$API_DOCKERFILE"
-  build_image "$FRONT_IMAGE" "$FRONT_CONTEXT" "$FRONT_DOCKERFILE"
+  build_image "$FRONT_IMAGE" "$FRONT_CONTEXT" "$FRONT_DOCKERFILE" "AUTH_IMPL=$front_impl"
 }
 
 # climb DIR: "../" once for each element of the physical path DIR, which
@@ -312,7 +327,7 @@ ready() {
 }
 
 reload() {
-  images
+  images "${2:-}"
   apply "${2:-}"
   ready "${1:-}" "${2:-}"
 }
@@ -335,11 +350,11 @@ down() {
 
 case "${1:-}" in
   check) check "${2:-}" ;;
-  images) images ;;
+  images) images "${2:-}" ;;
   apply) apply "${2:-}" ;;
   database) database ;;
   ready) ready "${2:-}" "${3:-}" ;;
   reload) reload "${2:-}" "${3:-}" ;;
   down) down ;;
-  *) die "usage: bash local/scripts/app.sh check [PROFILE] | images | apply PROFILE | database | ready PORT [PROFILE] | reload PORT PROFILE | down" ;;
+  *) die "usage: bash local/scripts/app.sh check [PROFILE] | images PROFILE | apply PROFILE | database | ready PORT [PROFILE] | reload PORT PROFILE | down" ;;
 esac
