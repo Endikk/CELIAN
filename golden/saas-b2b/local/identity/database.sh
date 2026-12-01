@@ -21,7 +21,9 @@ set -euo pipefail
 
 host="${1:?usage: identity-database HOST, with the password of the role on the standard input}"
 
-IFS= read -r pass || pass=""
+# The password comes without a final line feed (go-template, no newline): read then
+# returns a failure at the end of the input, with the password in pass all the same.
+IFS= read -r pass || :
 if [ -z "$pass" ]; then
   echo "identity-database: the standard input holds no password for the role keycloak." >&2
   exit 1

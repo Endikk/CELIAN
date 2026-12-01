@@ -16,7 +16,7 @@
 #   hostname-strict keeps its default, which hostname makes without effect
 #   (condition 4). No proxy header is trusted: the page of Keycloak on reverse
 #   proxies asks for them only from an address that is known, and the pods of
-#   the proxy of Envoy have none that holds (tasks.md, gap 400);
+#   the proxy of Envoy have none that holds (tasks.md, gap E15-1);
 #   KC_HOSTNAME_BACKCHANNEL_DYNAMIC lets a pod that reaches Keycloak by its
 #   Service read the endpoints under that address (condition 4);
 # - KC_HTTP_ENABLED: the gateway speaks HTTP to the pod, on the node of kind
@@ -31,7 +31,7 @@
 # password in PGPASSWORD by secretKeyRef.
 #
 # The memory is requested and limited (condition 11), and the limit was measured
-# on this layer (tasks.md, gap 401). The JVM may take up to 70 % of it as heap.
+# on this layer (tasks.md, gap E15-2). The JVM may take up to 70 % of it as heap.
 # S33 (local/tests/static/s33-identity-layer.sh) checks this file once rendered.
 # Renovate follows both images under the comments below, the Keycloak one on its
 # minor and its digest (ADR-013, condition 2).

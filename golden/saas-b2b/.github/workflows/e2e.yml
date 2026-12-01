@@ -51,7 +51,7 @@ jobs:
 
   # The same tests on the standard profile (spec 001, step 12, T146): Flux with
   # its four controllers and its suspended binding, E14 and E15 on top. Same
-  # tools, same delay. The runner declares more than the 2560 MiB that the
+  # tools, same delay. The runner declares more than the 3584 MiB that the
   # profile asks for (P03).
   e2e-standard:
     name: e2e-standard
