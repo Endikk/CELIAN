@@ -53,7 +53,11 @@ mock_provider "google" {
 
 mock_provider "random" {}
 
-# Obviously fake values: no real project, key or repository identifier.
+# Obviously fake values: no real project, key or repository identifier. The
+# three github_* values serve only while identity.tf is in the root, and no
+# assertion reads them: once the identity of the CI leaves for gcp/bootstrap/
+# with its variables, OpenTofu 1.13.9 accepts the undeclared values (tried on
+# 2026-12-01), and they can be deleted.
 # state_encryption_key sits in the encryption block, which `tofu test` wants
 # a value for (tofu test page, read on 2026-12-01); it passes the regular
 # expression of variables.tf and names no key.
