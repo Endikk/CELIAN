@@ -141,7 +141,7 @@ Les versions transitives du verrou sont celles que le résolveur retient avec `U
 
 **Le champ `abstract_value`.** Le fichier d'une brique porte le nom de la brique (`database`), la spec porte le type (`postgres`). Rien ne relie les deux aujourd'hui. Une entrée déclarée par la spec nomme donc la valeur qu'elle sert, et la résolution refuse une valeur que l'entrée ne sert pas. Une entrée déclarée par la cible n'en porte pas.
 
-**Standards à sourcer (principe VIII).** `jwt`, `openid-connect` et `smtp` entrent dans le tableau de `catalog/README.md` avec une source officielle lue le jour de la PR. Les ADR citent des pistes (RFC 5321 pour `smtp`, lue le 2026-11-24) ; la tâche T030 relit chaque source.
+**Standards à sourcer (principe VIII).** `jwt`, `openid-connect` et `smtp` entrent dans le tableau de `catalog/README.md` avec une source officielle lue le jour de la PR. Les ADR citent des pistes (RFC 5321 pour `smtp`, lue le 2026-11-24) ; la tâche T030 relit chaque source. Sources relues le 2026-12-01 et inscrites dans `catalog/README.md` : RFC 7519 (<https://www.rfc-editor.org/info/rfc7519>), RFC 5321 (<https://www.rfc-editor.org/info/rfc5321>), OpenID Connect Core 1.0 (<https://openid.net/specs/openid-connect-core-1_0.html>).
 
 **Écarté.** Garder la version 1 en ajoutant des champs facultatifs : `absent` change la règle « `gcp` est managé, ou libre avec raison », qui est une forme et non un champ. Faire porter la valeur abstraite par le nom du fichier : `postgres.yaml` contredit `declared_by` et l'exemple de l'ADR-009 (`<id>` est le nom de la brique).
 
