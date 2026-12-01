@@ -52,6 +52,8 @@ Affiche dans le terminal les adresses de l'environnement démarré et ses identi
 
 Exception à la règle commune « une tâche qui manipule un secret n'affiche ni ses commandes ni ses valeurs » : c'est la seule commande qui affiche une valeur, et seulement parce que la personne qui suit la visite la demande (demande de Lucas relayée par le DSI le 2026-12-01, à relire par [SECU]). Chaque identifiant est lu dans son Secret avec le kubeconfig et le contexte du projet, gardé en mémoire, écrit sur la sortie standard du terminal et nulle part ailleurs : aucun fichier, aucun argument de commande, aucune trace. La tâche est silencieuse, et le texte est construit en entier avant la première ligne écrite, si bien qu'un Secret illisible n'en imprime aucun. Elle ne crée, ne modifie ni ne supprime rien dans le cluster.
 
+Borne d'usage (relecture [SECU] du 2026-12-01) : `task access` sert à une personne devant un terminal, et à elle seule. Aucun autre script, aucune tâche, aucun workflow de CI ne l'appelle ni n'appelle `local/scripts/access.sh`, hors E32 (qui compare les valeurs en mémoire sans les montrer) et S41 (qui le joue sur un `kubectl` de remplacement) : S41 refuse tout autre appelant dans le Taskfile racine, `local/`, `gcp/`, `tests/` et `.github/`. On ne la lance pas pendant un partage d'écran ni un enregistrement. Un agent ne la lance pas non plus : la sortie d'une commande qu'il lance entre dans son contexte et dans ses transcripts (règle de refus à poser par le DSI dans `.claude/settings.json`).
+
 | Situation | Comportement |
 | --- | --- |
 | Pas de kubeconfig du projet | une phrase sur la sortie d'erreur qui nomme le fichier et dit de lancer `task up`, code non nul, aucun appel au cluster |
