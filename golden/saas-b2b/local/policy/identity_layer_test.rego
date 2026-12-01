@@ -68,6 +68,14 @@ valid_statefulset := {
 	},
 }
 
+# The SMTP server of the realm app, as the setup Job sets it: the Service
+# mailpit, port 1025, no authentication, no TLS, a sender on a reserved domain.
+smtp_json := `{"host":"mailpit","port":"1025","from":"keycloak@saas-b2b.invalid","fromDisplayName":"SaaS B2B local","auth":"false","ssl":"false","starttls":"false"}`
+
+job_script(smtp) := sprintf("kcadm.sh update realms/master -s bruteForceProtected=true\nkcadm.sh update realms/app -s 'smtpServer=%s'", [smtp])
+
+job_command(script) := [{"op": "replace", "path": "/spec/template/spec/containers/0/command", "value": ["bash", "-c", script]}]
+
 valid_job := {
 	"apiVersion": "batch/v1",
 	"kind": "Job",
@@ -80,7 +88,7 @@ valid_job := {
 			"containers": [{
 				"name": "setup",
 				"image": image,
-				"command": ["bash", "-c", "kcadm.sh update realms/master -s bruteForceProtected=true"],
+				"command": ["bash", "-c", job_script(smtp_json)],
 				"env": [secret_env("KC_CLI_PASSWORD", "idp-admin", "password")],
 				"securityContext": container_security,
 				"resources": {"requests": {"memory": "256Mi"}, "limits": {"memory": "512Mi"}},
@@ -489,4 +497,72 @@ test_s33_rejects_a_password_argument_in_the_setup_job if {
 test_s33_rejects_a_cli_password_as_a_value if {
 	ops := [{"op": "replace", "path": "/spec/template/spec/containers/0/env/0", "value": {"name": "KC_CLI_PASSWORD", "value": "x"}}]
 	denied_with(with_patch(valid_job, ops), "KC_CLI_PASSWORD of the setup Job")
+}
+
+# The SMTP server of the realm app, set by the setup Job: the realm file holds
+# none (the rule on smtpServer in the realm stays), and the Job may only point
+# the realm at Mailpit, with no authentication, no TLS and a reserved sender.
+smtp_denied_with(smtp, fragment) if {
+	denied_with(with_patch(valid_job, job_command(job_script(smtp))), fragment)
+}
+
+test_s33_accepts_the_smtp_server_of_mailpit if {
+	accepted(with_patch(valid_job, job_command(job_script(smtp_json))))
+}
+
+test_s33_rejects_a_setup_job_without_the_smtp_server if {
+	denied_with(with_patch(valid_job, job_command("kcadm.sh update realms/master -s bruteForceProtected=true")), "does not set the smtpServer of the realm app")
+}
+
+test_s33_rejects_a_setup_job_that_sets_the_smtp_server_of_master if {
+	script := "kcadm.sh update realms/master -s bruteForceProtected=true -s 'smtpServer={\"host\":\"mailpit\"}'"
+	denied_with(with_patch(valid_job, job_command(script)), "does not set the smtpServer of the realm app")
+}
+
+test_s33_rejects_another_smtp_host if {
+	smtp_denied_with(replace(smtp_json, `"host":"mailpit"`, `"host":"smtp.example.com"`), "the SMTP host of the realm app is")
+}
+
+test_s33_rejects_another_smtp_port if {
+	smtp_denied_with(replace(smtp_json, `"port":"1025"`, `"port":"587"`), "the SMTP port of the realm app is")
+}
+
+test_s33_rejects_smtp_authentication if {
+	smtp_denied_with(replace(smtp_json, `"auth":"false"`, `"auth":"true"`), "SMTP authentication")
+}
+
+test_s33_rejects_smtp_without_the_authentication_flag if {
+	smtp_denied_with(replace(smtp_json, `"auth":"false",`, ""), "SMTP authentication")
+}
+
+test_s33_rejects_smtp_tls if {
+	smtp_denied_with(replace(smtp_json, `"ssl":"false"`, `"ssl":"true"`), "SMTP TLS")
+}
+
+test_s33_rejects_smtp_starttls if {
+	smtp_denied_with(replace(smtp_json, `"starttls":"false"`, `"starttls":"true"`), "SMTP TLS")
+}
+
+test_s33_rejects_a_smtp_user if {
+	smtp_denied_with(replace(smtp_json, `"auth":"false"`, `"auth":"false","user":"someone"`), "SMTP key user")
+}
+
+test_s33_rejects_a_smtp_password if {
+	smtp_denied_with(replace(smtp_json, `"auth":"false"`, `"auth":"false","password":"x"`), "SMTP key password")
+}
+
+test_s33_rejects_a_smtp_sender_on_a_real_domain if {
+	smtp_denied_with(replace(smtp_json, "saas-b2b.invalid", "example.com"), "the SMTP sender of the realm app")
+}
+
+test_s33_rejects_a_smtp_sender_without_a_domain if {
+	smtp_denied_with(replace(smtp_json, "keycloak@saas-b2b.invalid", "keycloak"), "the SMTP sender of the realm app")
+}
+
+test_s33_accepts_a_smtp_sender_on_localhost if {
+	accepted(with_patch(valid_job, job_command(job_script(replace(smtp_json, "saas-b2b.invalid", "localhost")))))
+}
+
+test_s33_rejects_a_smtp_server_in_the_realm if {
+	denied_with(with_realm(object.union(valid_realm, {"smtpServer": {"host": "mailpit", "port": "1025"}})), "the realm holds smtpServer")
 }
