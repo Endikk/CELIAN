@@ -532,9 +532,13 @@ téléchargement des images compte dans les 15 minutes,
 parce qu'une personne extérieure ne les aura pas en cache.
 
 Décision de Lucas à la GATE 1 du 2026-11-20 (R-04) : le critère se juge à un
-débit visé, écrit ici. Débit visé : à fixer par [FINOPS] après le golden repo
-(GATE 1, 2026-11-20). À 10 Mbit/s utiles, une hypothèse, le seul
-téléchargement du premier `task up` dépasse déjà le budget (ENF-01).
+débit visé, écrit ici. Débit visé : 10 Mbit/s utiles, fixé le 2026-12-01 par
+le DSI sur délégation de Lucas, après D02. Le golden repo tire 820 MB au premier
+`task up` standard, et le rapport de démo calcule un besoin de 8,1 Mbit/s pour
+tenir 900 s (`specs/001-golden-repo-saas-b2b/demo-report.md`, #121) : 10 Mbit/s
+laisse une marge d'environ 20 %. Relevés du même jour sur le Wi-Fi du poste de
+développement : 326 s, 813 s et 940 s à froid. Sous ce débit, le critère ne se
+juge pas.
 
 ### Comment le tester en phase 6
 

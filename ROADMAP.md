@@ -497,12 +497,22 @@ Décisions du DSI à confirmer, marquées comme telles dans les écarts :
   FR-009 est amendé ou que Keycloak sort de 127.0.0.1 (#101) ;
 - portée de R-44 : NetworkPolicy de sortie limitée au pod de l'API et règle
   de sortie du VPC ;
-- quota régional de 8 vCPU (#116, E14-2 et E14-7) : proposition de [FINOPS],
-  ni déduite du code ni mesurée ; les quotas d'adresses externes et de GPU
-  de R-05 ne sont pas posés, faute d'identifiant lu sans `gcloud` ;
-- `offline-standard` en contrôle requis après dix runs verts sur `main`
-  (#114, même règle que `offline-lite`) ;
-- le débit visé du critère des 15 minutes, après D02 (#121).
+- les quotas d'adresses externes et de GPU de R-05, non posés faute
+  d'identifiant lu sans `gcloud`.
+
+Tranchées le 2026-12-01 par le DSI, sur délégation de Lucas (« je te le laisse
+choisir ») :
+
+- débit visé du critère des 15 minutes : 10 Mbit/s utiles (PRD, section 7).
+  Le calcul de D02 donne 8,1 Mbit/s ; 10 laisse environ 20 % de marge ;
+- quota régional de 8 vCPU gardé (#116, E14-2, E14-7) : il plafonne le coût
+  d'un emballement, et un petit projet sur Autopilot y tient. Il ne bouge que
+  par une modification relue de `tofu_quota.rego`, au premier `apply` réel
+  d'un utilisateur s'il bloque l'ajout d'un nœud ;
+- `offline-standard` devient un contrôle requis après dix runs verts
+  consécutifs sur `main`, même règle que `offline-lite` (#114) : un job de 17 à
+  22 minutes ne bloque pas la fusion tant qu'il n'a pas fait ses preuves.
+  Lucas applique le ruleset avec `scripts/github/apply-settings.sh`.
 
 ## Les six phases du MVP
 
