@@ -104,6 +104,11 @@ def _target_findings(
         *_license_findings(target, parts, shown, ctx.licenses),
         *_artifact_findings(target.get("artifacts", []), (*parts, "artifacts"), shown),
         *_pending_findings(target.get("pending", []), (*parts, "pending"), shown),
+        *(
+            finding
+            for index, companion in enumerate(target.get("companions", []))
+            for finding in _target_findings(companion, (*parts, "companions", index), shown, ctx)
+        ),
     ]
 
 
@@ -207,7 +212,7 @@ def _release_findings(
 
 
 def _status_findings(target: Mapping[str, Any], parts: PathParts, shown: str) -> list[Finding]:
-    status = target["status"]
+    status = target.get("status", "active")  # an absent target has no status (ADR-014)
     if status == "active":
         return []
     message = f"status is {status!r}: only 'active' may stay in the catalog (principle VI)"
@@ -272,15 +277,29 @@ def _pending_findings(
     if not pending:
         return []
     topics = ", ".join(f"{item['topic']} ({item['owner']})" for item in pending)
+    non_blocking = sum(item.get("blocking") is False for item in pending)
+    blocking = len(pending) - non_blocking
+    consequence = (
+        "no blueprint may use this target yet (principle IV)"
+        if blocking
+        else "none stops the use of this target"
+    )
     message = (
         f"{len(pending)} open item(s), {topics}: "
-        "no blueprint may use this target yet (principle IV)"
+        f"{blocking} blocking, {non_blocking} non-blocking, {consequence}"
     )
     return [warning(shown, json_path(parts), "pending", message)]
 
 
 def _standards_findings(targets: Mapping[str, Any], shown: str) -> list[Finding]:
-    """A target exposes the standards of all its options, so that one of them may share."""
+    """A target exposes the standards of all its options, so that one of them may share.
+
+    A target of type absent runs nothing and exposes no standard: the warning
+    does not apply to a brick that has one (ADR-014, rule 4).
+    """
+    options = [option for target in targets.values() for _, option in _options(target)]
+    if any(option["type"] == "absent" for option in options):
+        return []
     shared = set.intersection(
         *(
             {standard for _, option in _options(target) for standard in option["standards"]}

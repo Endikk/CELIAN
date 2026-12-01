@@ -14,7 +14,8 @@ Les clés sont en anglais, les textes libres (`summary`, `detail`, `establishes`
 
 | Clé | Obligatoire | Contenu |
 | --- | --- | --- |
-| `schema_version` | oui | `1`, la version du schéma suivie |
+| `schema_version` | oui | `1` ou `2`, la version du schéma suivie. La version 2 (ADR-022) ajoute `abstract_value`, le type `absent`, `companions`, `individual`, trois standards et `blocking`. Une entrée en version 1 reste valide |
+| `abstract_value` | version 2 : oui si `declared_by` vaut `spec`, refusé sinon | Valeur abstraite de la spec que l'entrée sert (`postgres`, `redis`, `gateway-api`, `kubernetes-secret`). Le fichier porte le nom de la brique, la spec porte la valeur : la résolution refuse une valeur que l'entrée ne sert pas |
 | `id` | oui | Nom abstrait, en minuscules et tirets, identique au nom du fichier |
 | `summary` | oui | Ce que la brique apporte, en une ligne |
 | `declared_by` | oui | `spec` si la spec déclare la brique, `target` si elle découle de la cible (le cluster Kubernetes, par exemple) |
@@ -22,7 +23,7 @@ Les clés sont en anglais, les textes libres (`summary`, `detail`, `establishes`
 
 ### Champs d'une cible
 
-Une cible est de type `oss` (composant libre que le projet généré fait tourner) ou `managed` (service managé du fournisseur cloud). La cible `local` n'accepte que `oss` (principe III). La cible `gcp` porte une option, ou deux : voir « Options d'hébergement sur une cible cloud » plus bas.
+Une cible est de type `oss` (composant libre que le projet généré fait tourner) ou `managed` (service managé du fournisseur cloud). Un troisième type, `absent`, dit qu'aucun service ne tourne sur une cible cloud (voir « Type `absent` » plus bas). La cible `local` n'accepte que `oss` (principe III). La cible `gcp` porte une option, ou deux : voir « Options d'hébergement sur une cible cloud » plus bas.
 
 | Clé | `oss` | `managed` | Contenu |
 | --- | --- | --- | --- |
@@ -31,7 +32,7 @@ Une cible est de type `oss` (composant libre que le projet généré fait tourne
 | `version` | oui | facultatif | Version exacte, jamais une plage ni `latest`. Pour un service managé, la version du moteur quand le fournisseur en propose plusieurs |
 | `license` | oui | interdit | Expression SPDX, `Apache-2.0` par exemple. Un service managé n'en a pas : il est propriétaire et tourne sous les conditions du fournisseur |
 | `provider` | interdit | oui | Fournisseur : `google` dans le MVP |
-| `governance.model` | oui | oui, `single-vendor` | `foundation`, `community` (organisation sans fondation) ou `single-vendor` |
+| `governance.model` | oui | oui, `single-vendor` | `foundation`, `community` (organisation sans fondation), `single-vendor` ou `individual` (une personne, sans organisation derrière le projet ; version 2) |
 | `governance.body` | oui | oui | La fondation, l'organisation ou l'entreprise : `CNCF`, `Google` |
 | `governance.detail` | facultatif | facultatif | Où le projet se situe dans cette structure |
 | `status` | oui | oui | `active`, `maintenance` ou `archived`. Le contrôle échoue sur tout sauf `active` |
@@ -42,7 +43,8 @@ Une cible est de type `oss` (composant libre que le projet généré fait tourne
 | `decisions.adr` | oui | oui | ADR qui a fait entrer le service, `ADR-004` par exemple |
 | `decisions.bench` | facultatif | facultatif | BENCH qui fonde l'ADR. Un service managé imposé par le principe III peut ne pas en avoir |
 | `artifacts` | facultatif | interdit | Condensat SHA-256 d'un binaire téléchargé, par plateforme (`darwin-arm64`, `darwin-amd64`, `linux-amd64`, `linux-arm64`), avec sa source et sa date |
-| `pending` | facultatif | facultatif | Champs encore ouverts : `topic`, `owner` (tag de rôle ou `Lucas`), `note` |
+| `companions` | facultatif | interdit | Version 2 : composants que la cible fait tourner avec son service, le miroir de registres de `local` par exemple (ADR-011). Chacun porte `service`, `version`, `license`, `governance`, `status`, `last_release_on`, `verified_on`, `sources`, `decisions`, et facultativement `pending` et `notes`. Il passe les mêmes contrôles que l'entrée, à son propre chemin |
+| `pending` | facultatif | facultatif | Champs encore ouverts : `topic`, `owner` (tag de rôle ou `Lucas`), `note`, et en version 2 `blocking` et `blocking_reason` (voir « Champ inconnu ») |
 | `notes` | facultatif | facultatif | Remarque libre, 500 caractères au plus |
 | `choose_when` | `gcp` seulement, alors obligatoire | `gcp` seulement, obligatoire en liste | Critères de choix de l'option, une ligne en français |
 | `validation` | `gcp` seulement, alors obligatoire | `gcp` seulement, obligatoire en liste | `covered` ou `not-covered` : la matrice de validation exerce ou non l'option |
@@ -89,7 +91,22 @@ Les dates s'écrivent `"AAAA-MM-JJ"`, entre guillemets. Sans guillemets, PyYAML 
 
 On n'invente jamais une valeur. Un champ obligatoire inconnu empêche l'entrée d'exister : on la crée quand on sait le remplir. Un choix encore ouvert qui n'est pas un champ du schéma (le mode du cluster GKE, un condensat pour une autre plateforme) va dans `pending`, avec le rôle qui le tranchera.
 
-Une cible qui a des `pending` est une entrée valide du catalogue, mais aucun blueprint ne peut encore s'en servir (principe IV). Le contrôle du catalogue les liste sans échouer.
+Une cible qui a des `pending` est une entrée valide du catalogue. Le contrôle du catalogue les liste sans échouer, en comptant les champs bloquants et les autres.
+
+Depuis la version 2 (décision du DSI sur H14, à confirmer par Lucas dans l'ADR-022), chaque champ ouvert dit s'il bloque l'usage de l'option :
+
+- `blocking: true`, valeur par défaut quand la clé manque : le champ empêche la résolution de l'option, et aucun blueprint ne peut encore s'en servir (principe IV) ;
+- `blocking: false` : l'option reste utilisable, et `blocking_reason` dit en une ligne pourquoi le champ n'y change rien. La clé est obligatoire avec `false` et refusée sinon ;
+- la résolution refuse un champ bloquant (`[pending]`) et avertit pour un champ non bloquant.
+
+### Type `absent` (version 2)
+
+Sur une cible cloud, quand rien ne tourne et qu'aucun service managé ne joue le rôle (ADR-014), l'entrée écrit `type: absent` au lieu de se taire. Quatre règles :
+
+1. permis sur `gcp` seulement, jamais sur `local` : le PC fait tourner toutes les briques de son profil ;
+2. permis pour une brique `declared_by: target` seulement : une brique déclarée par la spec existe sur les deux cibles ;
+3. obligatoires : `type`, `reason` (500 caractères au plus), `readme_gap` (la ligne d'écart du README, sur une ligne), `verified_on`, `sources` et `decisions`. Facultatifs : `pending`, `notes`. Tout le reste est refusé : `service`, `version`, `license`, `provider`, `governance`, `status`, `last_release_on`, `standards`, `artifacts`, `managed_gap` ;
+4. les échéances de six mois s'appliquent comme ailleurs, et l'avertissement « aucun standard en commun » ne s'applique pas à une brique qui a une cible `absent`.
 
 ### Standards exposés
 

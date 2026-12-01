@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://celian.invalid/schema/catalog-entry-1.json",
+  "$id": "https://celian.invalid/schema/catalog-entry-2.json",
   "title": "CELIAN catalog entry",
   "description": "One abstract brick and, for each target, the concrete service that implements it. One file per brick: catalog/<id>.yaml. Rules the schema cannot express (dates against today, file name, links to ADR and BENCH files, SPDX list) belong to the catalog check. Decision: docs/adr/ADR-009-catalogue.md.",
   "type": "object",
@@ -8,8 +8,12 @@
   "required": ["schema_version", "id", "summary", "declared_by", "targets"],
   "properties": {
     "schema_version": {
-      "description": "Version of this schema that the entry follows.",
-      "const": 1
+      "description": "Version of this schema that the entry follows. Version 2 (ADR-022) adds the target type absent, companions, abstract_value, the individual governance model, three standards and blocking on open items. An entry in version 1 stays valid.",
+      "enum": [1, 2]
+    },
+    "abstract_value": {
+      "description": "Version 2, entries declared by the spec only: the abstract value of the spec that this entry serves, such as postgres. The file name is the brick, the spec holds the value (RS-10).",
+      "$ref": "#/$defs/brickId"
     },
     "id": {
       "description": "Abstract brick name, also the file name without .yaml.",
@@ -34,6 +38,41 @@
       }
     }
   },
+  "allOf": [
+    {
+      "description": "Version 2: a brick declared by the spec names the abstract value it serves, and a brick declared by the target has none.",
+      "if": { "required": ["schema_version"], "properties": { "schema_version": { "const": 2 } } },
+      "then": {
+        "if": { "required": ["declared_by"], "properties": { "declared_by": { "const": "spec" } } },
+        "then": { "required": ["abstract_value"] },
+        "else": { "not": { "required": ["abstract_value"] } }
+      }
+    },
+    {
+      "description": "Version 1 has no abstract_value.",
+      "if": { "required": ["schema_version"], "properties": { "schema_version": { "const": 1 } } },
+      "then": { "not": { "required": ["abstract_value"] } }
+    },
+    {
+      "description": "ADR-014, rule 2: a brick declared by the spec exists on both targets, so its cloud target is never absent.",
+      "if": { "required": ["declared_by"], "properties": { "declared_by": { "const": "spec" } } },
+      "then": {
+        "properties": {
+          "targets": {
+            "properties": {
+              "gcp": {
+                "not": {
+                  "type": "object",
+                  "required": ["type"],
+                  "properties": { "type": { "const": "absent" } }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
   "$defs": {
     "brickId": {
       "type": "string",
@@ -105,8 +144,8 @@
       "required": ["model", "body"],
       "properties": {
         "model": {
-          "description": "foundation: carried by a foundation. community: community organisation without a foundation. single-vendor: one company.",
-          "enum": ["foundation", "community", "single-vendor"]
+          "description": "foundation: carried by a foundation. community: community organisation without a foundation. single-vendor: one company. individual: one person, no organisation behind the project.",
+          "enum": ["foundation", "community", "single-vendor", "individual"]
         },
         "body": {
           "description": "Name of the foundation, organisation or company.",
@@ -124,7 +163,10 @@
       "uniqueItems": true,
       "maxItems": 10,
       "items": {
-        "enum": ["kubernetes-api", "gateway-api", "postgresql-protocol", "resp", "otlp"]
+        "enum": [
+          "kubernetes-api", "gateway-api", "postgresql-protocol", "resp", "otlp",
+          "jwt", "openid-connect", "smtp"
+        ]
       }
     },
     "source": {
@@ -193,7 +235,76 @@
         "owner": {
           "enum": ["DSI", "PO", "ARCHI", "DATA", "DEV", "OPS", "SECU", "FINOPS", "QA", "BENCH", "DOC", "Lucas"]
         },
-        "note": { "$ref": "#/$defs/line200" }
+        "note": { "$ref": "#/$defs/line200" },
+        "blocking": {
+          "description": "Version 2 (H14). true, the default when absent: the open field stops the resolution of the option. false: the option stays usable, and blocking_reason says why in one line.",
+          "type": "boolean"
+        },
+        "blocking_reason": {
+          "description": "Why a non-blocking open field does not stop the use of the option. Required with blocking: false, refused otherwise.",
+          "$ref": "#/$defs/line200"
+        }
+      },
+      "if": { "required": ["blocking"], "properties": { "blocking": { "const": false } } },
+      "then": { "required": ["blocking_reason"] },
+      "else": { "not": { "required": ["blocking_reason"] } }
+    },
+    "companion": {
+      "description": "A component that a target runs along with its service, such as the registry mirror of the local cluster (ADR-011). Carries the fields of an oss target and passes the same checks.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "service", "version", "license", "governance", "status",
+        "last_release_on", "verified_on", "sources", "decisions"
+      ],
+      "properties": {
+        "service": { "$ref": "#/$defs/line80" },
+        "version": { "$ref": "#/$defs/version" },
+        "license": { "$ref": "#/$defs/spdxExpression" },
+        "governance": { "$ref": "#/$defs/governance" },
+        "status": { "$ref": "#/$defs/status" },
+        "last_release_on": { "$ref": "#/$defs/date" },
+        "verified_on": {
+          "description": "Date of the latest full verification. Equals the most recent read_on of the sources.",
+          "$ref": "#/$defs/date"
+        },
+        "sources": { "$ref": "#/$defs/sources" },
+        "decisions": { "$ref": "#/$defs/decisions" },
+        "pending": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/pendingItem" }
+        },
+        "notes": { "$ref": "#/$defs/text500" }
+      }
+    },
+    "absentTarget": {
+      "description": "ADR-014. Nothing runs on this cloud target and no managed service plays the role. Only on a cloud target (rule 1, local is oss), only for a brick declared by the target (rule 2, root rule). The catalog check expires it after six months like the other targets (rule 4).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "reason", "readme_gap", "verified_on", "sources", "decisions"],
+      "properties": {
+        "type": { "const": "absent" },
+        "reason": {
+          "description": "Why nothing runs on this target.",
+          "$ref": "#/$defs/text500"
+        },
+        "readme_gap": {
+          "description": "The gap line that the generated README lists, on one line.",
+          "$ref": "#/$defs/line300"
+        },
+        "verified_on": {
+          "description": "Date of the latest full verification. Equals the most recent read_on of the sources.",
+          "$ref": "#/$defs/date"
+        },
+        "sources": { "$ref": "#/$defs/sources" },
+        "decisions": { "$ref": "#/$defs/decisions" },
+        "pending": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/pendingItem" }
+        },
+        "notes": { "$ref": "#/$defs/text500" }
       }
     },
     "ossTarget": {
@@ -233,6 +344,13 @@
           "items": { "$ref": "#/$defs/pendingItem" }
         },
         "notes": { "$ref": "#/$defs/text500" },
+        "companions": {
+          "description": "Version 2 (ADR-011): components the target runs with its service.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/companion" }
+        },
         "choose_when": { "$ref": "#/$defs/chooseWhen" },
         "validation": { "$ref": "#/$defs/validation" },
         "offered": { "$ref": "#/$defs/offered" }
@@ -318,10 +436,17 @@
       "type": "object",
       "required": ["type"],
       "properties": {
-        "type": { "enum": ["managed", "oss"] }
+        "type": { "enum": ["managed", "oss", "absent"] }
       },
       "allOf": [
         { "$ref": "#/$defs/offerRules" },
+        {
+          "if": {
+            "required": ["type"],
+            "properties": { "type": { "const": "absent" } }
+          },
+          "then": { "$ref": "#/$defs/absentTarget" }
+        },
         {
           "if": {
             "required": ["type"],
