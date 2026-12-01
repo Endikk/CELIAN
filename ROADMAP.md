@@ -347,10 +347,10 @@ Autres arbitrages du 26/11/2026 :
    10 (hors réseau), l'étape 11 (README, avec le démontage `gcp` en deux
    temps) et l'étape 14 (manifests `gcp`), suivie de la seconde PR de l'étape
    20.
-4. Scanner de secrets : BENCH-015 rendu, ADR-017 accepté le 2026-12-01
-   (Betterleaks 1.10.1, Kingfisher 2.20.0 en repli). Reste la PR qui remplace
-   gitleaks dans CELIAN et dans le golden repo, sous les conditions de l'ADR,
-   au plus tard le 2027-03-21 (R-40).
+4. Scanner de secrets : fait. Betterleaks 1.10.1 remplace gitleaks dans CELIAN
+   et dans le golden repo (ADR-017, PR `ci: replace gitleaks with Betterleaks`,
+   R-40 fermé). Reste la relecture des avis au 2027-03-01, la migration vers
+   Betterleaks 2 après un nouveau benchmark et la levée de la dérogation V et VI.
 5. Image d'exécution de l'API : BENCH-016 rendu, ADR-018 accepté le 2026-12-01
    (`aspnet` chiseled, qui retire 89 des 97 paquets Ubuntu). Reste le passage
    du Dockerfile, de S01 et de Renovate (PR `feat/golden-api-chiseled`).

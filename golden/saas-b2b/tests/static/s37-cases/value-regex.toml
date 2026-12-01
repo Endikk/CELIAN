@@ -1,0 +1,9 @@
+# expect: global exception
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "a value"
+targetRules = ["generic-password"]
+paths = ['''^a\.cs$''']
+regexes = ['''changeme''']

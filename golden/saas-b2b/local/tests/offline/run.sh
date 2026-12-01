@@ -2,9 +2,9 @@
 # Runs the tests without a public registry of the current profile, in order,
 # then removes the cluster and the mirror container (contracts/task-cli.md,
 # `task test:offline`). Called by `task test:offline`, locally and in the job
-# offline-lite of CELIAN. PROFILE comes from the environment; the standard
-# profile is refused until step 12 of spec 001, so the tests pass PROFILE=lite
-# (tasks.md, gap 14).
+# offline-lite and offline-standard of CELIAN. PROFILE comes from the
+# environment, lite or standard (step 12 of spec 001 accepts the standard
+# profile; before it, tasks.md, gap 14, passed PROFILE=lite).
 #
 # Same rules as local/tests/e2e/run.sh, whose guard it sources: it refuses to
 # start when the cluster, the mirror container or the mirror volume of the

@@ -49,7 +49,9 @@ done
 # local/scripts/lib/preflight-checks.sh (kind), each under the comment that the
 # custom manager of renovate.json reads (package renovate_rules checks the
 # manager itself).
-bash tests/tools/check-renovate-comments.sh tests/tools/install.sh
+# Betterleaks and cosign are followed too: dropping either would leave the scanner
+# or the check of its signature on a version that nothing updates (ADR-017, condition 5).
+bash tests/tools/check-renovate-comments.sh tests/tools/install.sh betterleaks/betterleaks sigstore/cosign
 bash tests/tools/check-renovate-comments.sh local/scripts/lib/preflight-checks.sh
 
 # The "# renovate:" comments of the workflows, which the preset

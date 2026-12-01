@@ -1,0 +1,8 @@
+# expect: paths must be one file each
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "unanchored"
+targetRules = ["generic-password"]
+paths = ['''Tests\.cs''']

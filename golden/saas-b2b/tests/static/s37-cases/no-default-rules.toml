@@ -1,0 +1,5 @@
+# expect: no 'useDefault = true'
+[[allowlists]]
+description = "one"
+targetRules = ["generic-password"]
+paths = ['''^a\.cs$''']

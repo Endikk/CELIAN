@@ -44,7 +44,7 @@ kubectl s'installe par la page officielle (<https://kubernetes.io/docs/tasks/too
 
 ### Outils de `task check`
 
-`task check` demande Task, conftest, OpenTofu et Trivy. `tests/tools/install.sh <dossier>` les installe dans le dossier donné, après avoir vérifié le SHA-256 de chaque archive contre `tests/tools/SHA256SUMS`. Le dossier se met ensuite dans le `PATH`. `task test` demande Docker : les tests de l'API et du front tournent dans leurs images de construction, sans SDK .NET ni Node.js sur le poste.
+`task check` demande Task, conftest, OpenTofu et Trivy, et Betterleaks pour le contrôle S38, qui le lance sur un corpus de faux secrets (`install.sh <dossier> betterleaks`, hors de l'installation par défaut). `tests/tools/install.sh <dossier>` les installe dans le dossier donné, après avoir vérifié le SHA-256 de chaque archive contre `tests/tools/SHA256SUMS`. La signature de `checksums.txt` de Betterleaks se vérifie à l'épinglage (`tests/tools/verify-betterleaks-signature.sh`), sur les fichiers rangés à côté de `install.sh` ; `install.sh` vérifie la somme de l'archive à chaque run. Le dossier se met ensuite dans le `PATH`. `task test` demande Docker : les tests de l'API et du front tournent dans leurs images de construction, sans SDK .NET ni Node.js sur le poste.
 
 | Outil | Version | Licence | Lu le | Source |
 | --- | --- | --- | --- | --- |
@@ -258,7 +258,7 @@ Le Secret `gateway-tls` porte la clé et le certificat auto-signé de l'écouteu
 
 ### Recherche de secrets et scan
 
-gitleaks tourne en pre-commit et dans `secrets.yml` sur tout l'historique Git, avec `detect-private-key`. Trivy scanne le HCL (`task gcp:scan`). Le job `scan-images`, dans CELIAN et dans ce projet, scanne les images du profil lite au seuil HIGH. Les images construites par le projet et celles de `gcp` bloquent ; les images tierces du cluster local sont signalées dans le résumé du job sans le faire échouer. La classe de chaque image est dans `security/scan-policy.yaml`, les exceptions datées dans `security/scan-exceptions.yaml`.
+Betterleaks 1.10.1 tourne en pre-commit (`tests/tools/betterleaks-hook.sh`) et dans `secrets.yml` sur tout l'historique Git, avec `detect-private-key`. Il ne valide jamais un secret en ligne. Ses exceptions, une par fichier et par règle, sont dans `.betterleaks.toml` ; une version inférieure à 1.10.0 ou une version 2 est refusée (ADR-017 de CELIAN, contrôles S37 et S38). Trivy scanne le HCL (`task gcp:scan`). Le job `scan-images`, dans CELIAN et dans ce projet, scanne les images du profil lite au seuil HIGH. Les images construites par le projet et celles de `gcp` bloquent ; les images tierces du cluster local sont signalées dans le résumé du job sans le faire échouer. La classe de chaque image est dans `security/scan-policy.yaml`, les exceptions datées dans `security/scan-exceptions.yaml`.
 
 Le même job écrit le SBOM CycloneDX de chaque image construite et le garde comme artefact de l'exécution (`sbom-amd64`, `sbom-arm64`).
 
@@ -275,7 +275,7 @@ Les workflows du projet généré sont dans `.github/workflows/`.
 | `checks.yml` | les jobs `check` (`task check`) et `unit` (`task test`), sur chaque PR et sur `main` |
 | `e2e.yml` | les jobs `e2e-lite` (`PROFILE=lite task test:e2e` sur kind, 45 minutes au plus), `e2e-standard` (de même avec `PROFILE=standard`, Flux compris) et `scan-images` (E27 sur les images du profil standard, qui contient celles du lite), sur chaque PR et sur `main` |
 | `ci.yml` | tous les hooks pre-commit sur tous les fichiers, le validateur de configuration de Renovate, commitlint sur le titre de la PR |
-| `secrets.yml` | gitleaks sur tout l'historique |
+| `secrets.yml` | Betterleaks sur tout l'historique |
 | `release-please.yml` | versions et `CHANGELOG.md`, sur `main` |
 
 Le dépôt porte ses propres conventions Git : Conventional Commits vérifiés par commitlint, hooks pre-commit, Renovate, release-please. Dans une copie autonome du dossier, `pre-commit install` pose les hooks ; dans CELIAN, ce sont ceux de CELIAN qui s'appliquent, et le contrôle X01 exerce ceux-ci dans une copie.

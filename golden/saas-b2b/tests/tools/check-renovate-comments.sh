@@ -11,11 +11,15 @@
 # scripts/renovate/check-renovate.sh. One awk program shared by both, so the
 # two checks cannot drift apart.
 #
-# Usage: tests/tools/check-renovate-comments.sh <script>
+# Names after the script are depNames that Renovate must follow in it (<owner>/<repo>):
+# a missing one fails, so that dropping a pinned tool, Betterleaks for instance
+# (ADR-017, condition 5), does not go unseen.
+#
+# Usage: tests/tools/check-renovate-comments.sh <script> [<owner>/<repo> ...]
 set -euo pipefail
 
-if [ "$#" -ne 1 ]; then
-  echo "usage: tests/tools/check-renovate-comments.sh <script>" >&2
+if [ "$#" -lt 1 ]; then
+  echo "usage: tests/tools/check-renovate-comments.sh <script> [<owner>/<repo> ...]" >&2
   exit 1
 fi
 if [ ! -f "$1" ]; then
@@ -23,7 +27,15 @@ if [ ! -f "$1" ]; then
   exit 1
 fi
 
-awk '
+script="$1"
+shift
+
+awk -v required="$*" '
+  /^# renovate: datasource=github-releases depName=/ {
+    name = $0
+    sub(/^# renovate: datasource=github-releases depName=/, "", name)
+    followed[name] = 1
+  }
   /^[A-Z0-9_]+_VERSION=/ {
     found++
     if (prev !~ /^# renovate: datasource=github-releases depName=[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/ ||
@@ -42,5 +54,13 @@ awk '
       print "Each <NAME>_VERSION=\"<version>\" line sits right below \"# renovate: datasource=github-releases depName=<owner>/<repo>\", or Renovate does not see it."
       exit 1
     }
+    n = split(required, names, " ")
+    for (i = 1; i <= n; i++) {
+      if (!(names[i] in followed)) {
+        printf "%s: Renovate does not follow %s: no \"# renovate: datasource=github-releases depName=%s\" comment.\n", FILENAME, names[i], names[i]
+        missing++
+      }
+    }
+    if (missing > 0) exit 1
   }
-' "$1" >&2
+' "$script" >&2

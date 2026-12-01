@@ -57,10 +57,11 @@ jobs:
           persist-credentials: false
 
       # Release archives checked against tests/tools/SHA256SUMS before use,
-      # without any third-party action.
+      # without any third-party action. Betterleaks by name, for S38 of task
+      # check (ADR-017): the other jobs do not install it.
       - name: Install the tools of task check
         run: |
-          bash tests/tools/install.sh "$RUNNER_TEMP/golden-tools"
+          bash tests/tools/install.sh "$RUNNER_TEMP/golden-tools" task conftest kubeconform tofu trivy kustomize betterleaks
           echo "$RUNNER_TEMP/golden-tools" >> "$GITHUB_PATH"
 
       # S06 renders the common layer with kubectl kustomize: the kubectl of
@@ -206,7 +207,7 @@ jobs:
           retention-days: 90
 
   # X01: the golden repo as a project of its own, copied into a new Git
-  # repository where its hooks, commitlint, actionlint and gitleaks run
+  # repository where its hooks, commitlint, actionlint and Betterleaks run
   # (research RS-17). Outside the required checks until the DSI decides.
   export:
     name: export
@@ -238,6 +239,14 @@ jobs:
         run: |
           uv tool install "pre-commit==${PRE_COMMIT_VERSION}"
           echo "$UV_TOOL_BIN_DIR" >> "$GITHUB_PATH"
+
+      # The hook of the copy and its scan of the history run Betterleaks
+      # (ADR-017), from the installer of the golden repo: archive checked
+      # against SHA256SUMS, signature of its checksum file checked by cosign.
+      - name: Install Betterleaks
+        run: |
+          bash golden/saas-b2b/tests/tools/install.sh "$RUNNER_TEMP/tools" betterleaks
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
 
       - name: Check a standalone copy of the golden repo (X01)
         run: bash golden/saas-b2b/tests/export/x01-standalone-copy.sh
@@ -467,6 +476,40 @@ jobs:
         working-directory: golden/saas-b2b
         env:
           PROFILE: lite
+        run: task test:offline
+
+  # The same tests on the standard profile (spec 001, step 12, T146): E10 also
+  # asks for the four controllers of Flux, which the node pulls from ghcr.io
+  # through the mirror (tasks.md, gap E12-10). One cluster, one runner, as
+  # offline-lite. Outside the required checks of the ruleset of main until the
+  # DSI decides (tasks.md, notes). Skipped when documentation alone changed
+  # (job changes), like the parts of e2e-standard.
+  offline-standard:
+    name: offline-standard
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Task and conftest
+        working-directory: golden/saas-b2b
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/golden-tools"
+          echo "$RUNNER_TEMP/golden-tools" >> "$GITHUB_PATH"
+
+      - name: Install kind and kubectl
+        run: |
+          bash scripts/ci/install-kind-kubectl.sh "$RUNNER_TEMP/kind-tools"
+          echo "$RUNNER_TEMP/kind-tools" >> "$GITHUB_PATH"
+
+      - name: Run the tests without a public registry (standard profile)
+        working-directory: golden/saas-b2b
+        env:
+          PROFILE: standard
         run: task test:offline
 
   # Gap 44 of spec 001 (tasks.md): the render of Envoy Gateway in

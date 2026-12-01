@@ -16,12 +16,12 @@ repos:
       # SHA256SUMS (S08), one of them above 500 kB.
       - id: trailing-whitespace
         args: [--markdown-linebreak-ext=md]
-        exclude: ^(local/vendor|tests/schemas)/
+        exclude: ^((local/vendor|tests/schemas)/|tests/tools/betterleaks-v)
       - id: end-of-file-fixer
-        exclude: ^(local/vendor|tests/schemas)/
+        exclude: ^((local/vendor|tests/schemas)/|tests/tools/betterleaks-v)
       - id: mixed-line-ending
         args: [--fix=lf]
-        exclude: ^(local/vendor|tests/schemas)/
+        exclude: ^((local/vendor|tests/schemas)/|tests/tools/betterleaks-v)
       # Kubernetes manifests keep several documents per file (research RS-17).
       - id: check-yaml
         args: [--allow-multiple-documents]
@@ -31,14 +31,24 @@ repos:
       # The CRDs of Envoy Gateway, rendered from their chart, weigh 2.8 MB.
       - id: check-added-large-files
         args: [--maxkb=500]
-        exclude: ^(local/vendor|tests/schemas)/
+        exclude: ^((local/vendor|tests/schemas)/|tests/tools/betterleaks-v)
       - id: detect-private-key
 
   # Secret detection on staged changes. CI also scans the full history.
-  - repo: https://github.com/gitleaks/gitleaks
-    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e  # frozen: v8.30.1
+  # Betterleaks 1.10.1 (ADR-017 of CELIAN). A local hook, not the one that
+  # Betterleaks publishes: that one compiles the module on the machine, while
+  # this runs the binary that tests/tools/install.sh installed after checking
+  # its sum and its signature. Install it first:
+  #   bash tests/tools/install.sh <directory> betterleaks
+  # then put <directory> on the PATH. The script refuses a version below
+  # 1.10.0, a version 2 and the variables that turn online validation on.
+  - repo: local
     hooks:
-      - id: gitleaks
+      - id: betterleaks
+        name: Detect hardcoded secrets (Betterleaks)
+        language: system
+        entry: bash tests/tools/betterleaks-hook.sh .betterleaks.toml
+        pass_filenames: false
 
   - repo: https://github.com/DavidAnson/markdownlint-cli2
     rev: c01a1853c19b175aee6a09f24e2ad9b748c485ad  # frozen: v0.24.1
@@ -90,4 +100,4 @@ repos:
         types: [text]
         # Third-party bytes, pinned by SHA256SUMS: a CRD description of Envoy
         # Gateway 1.10.0 holds the character.
-        exclude: ^(local/vendor|tests/schemas)/
+        exclude: ^((local/vendor|tests/schemas)/|tests/tools/betterleaks-v)

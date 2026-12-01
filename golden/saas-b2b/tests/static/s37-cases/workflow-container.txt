@@ -1,0 +1,6 @@
+# expect: a container image of the scanner
+name: secrets (full history)
+fetch-depth: 0
+run: bash tests/tools/install.sh "$RUNNER_TEMP/tools" betterleaks
+run: betterleaks git . --config .betterleaks.toml --redact --verbose
+run: docker run --rm ghcr.io/betterleaks/betterleaks:v1 git /repo
