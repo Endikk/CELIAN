@@ -1,0 +1,73 @@
+# Import blocks for a project that already holds objects with the names this
+# root would create (spec 001, T166). Not read by OpenTofu: the file ends in
+# .example, because an active import block tries an import at every plan, the
+# default path included (S15, tofu_existing refuses it in the root).
+#
+# To take objects under management, copy this file to imports.tf, keep only the
+# blocks of the objects that exist, plan, read the plan (gcp/README.md,
+# "Projet existant", "Lire le plan avant d'appliquer"), apply, then delete
+# imports.tf. An import block is inert once its object is in the state
+# (OpenTofu, import page, v1.13.9, read on 2026-12-01).
+#
+# This is for objects named as the root names them. For an object that keeps
+# its own name and that the root must only use, set var.existing_network,
+# var.existing_cluster, var.existing_database_instance or var.existing_secrets
+# instead. An import does not copy the settings of the object into the code:
+# the plan shows each difference between the object and these files, and the
+# next apply changes the object to match them, or replaces it when the
+# setting cannot change in place. That is the risk the README tells how to see.
+#
+# Identifiers: provider google 8.12.0, import section of each resource page,
+# read on 2026-12-01. S40 checks that every address below exists in the root.
+# A secret is imported by its identifier only: no value is read or copied.
+
+# The network named var.name.
+import {
+  to = google_compute_network.main[0]
+  id = "projects/${var.project_id}/global/networks/${var.name}"
+}
+
+# The regional cluster named var.name.
+import {
+  to = google_container_cluster.main[0]
+  id = "projects/${var.project_id}/locations/${var.region}/clusters/${var.name}"
+}
+
+# The Cloud SQL instance named var.name, and its database app.
+import {
+  to = google_sql_database_instance.main[0]
+  id = "projects/${var.project_id}/instances/${var.name}"
+}
+
+import {
+  to = google_sql_database.app
+  id = "projects/${var.project_id}/instances/${var.name}/databases/app"
+}
+
+# The secrets of db-auth, one block for the two keys, and the one of cache-auth.
+# for_each needs OpenTofu 1.7 or later, and rules out -generate-config-out.
+import {
+  for_each = local.db_auth_secrets
+  to       = google_secret_manager_secret.db_auth[each.key]
+  id       = "projects/${var.project_id}/secrets/${each.value}"
+}
+
+import {
+  to = google_secret_manager_secret.cache_auth[0]
+  id = "projects/${var.project_id}/secrets/${var.name}-cache-auth-password"
+}
+
+# The APIs that the project has already enabled: the import brings them into
+# the state. disable_on_destroy stays false: a destroy never disables them.
+import {
+  for_each = toset(local.services)
+  to       = google_project_service.apis[each.key]
+  id       = "${var.project_id}/${each.value}"
+}
+
+# The fleet feature of Config Sync: a project that already uses Config Sync
+# holds it, and the root declares it by this name.
+import {
+  to = google_gke_hub_feature.configmanagement
+  id = "projects/${var.project_id}/locations/global/features/configmanagement"
+}

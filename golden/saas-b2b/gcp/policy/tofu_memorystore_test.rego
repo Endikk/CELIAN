@@ -459,6 +459,31 @@ test_s15_rejects_a_cache_secret_with_for_each if {
 	denied_with(patched(set(concat("/", [secret_path, "for_each"]), "${toset([\"a\"])}")), "for_each multiplies the secret")
 }
 
+# The existing project path (T166): the secret takes the 0 or 1 count of
+# var.existing_secrets, and nothing else; the grant reads the secret created or
+# read.
+test_s15_accepts_the_count_of_the_existing_secrets_switch if {
+	accepted(patched(set(concat("/", [secret_path, "count"]), "${var.existing_secrets ? 0 : 1}")))
+}
+
+test_s15_rejects_a_cache_secret_with_another_count if {
+	denied_with(patched(set(concat("/", [secret_path, "count"]), 2)), "count multiplies the secret")
+}
+
+test_s15_rejects_a_cache_secret_counted_by_another_switch if {
+	denied_with(patched(set(concat("/", [secret_path, "count"]), "${var.existing_network == null ? 1 : 0}")), "count multiplies the secret")
+}
+
+test_s15_accepts_access_read_through_the_created_or_read_secret if {
+	read := "${one(concat([for s in google_secret_manager_secret.cache_auth : s.secret_id], [for s in data.google_secret_manager_secret.cache_auth : s.secret_id]))}"
+	accepted(patched(swap("/resource/google_secret_manager_secret_iam_member/cache_auth/0/secret_id", read)))
+}
+
+test_s15_rejects_access_to_another_secret if {
+	other := swap("/resource/google_secret_manager_secret_iam_member/cache_auth/0/secret_id", "${google_secret_manager_secret.db_auth.secret_id}")
+	denied_with(patched(other), "no read access to cache_auth")
+}
+
 test_s15_rejects_a_root_without_access_to_the_cache_secret if {
 	denied_with(patched(drop("/resource/google_secret_manager_secret_iam_member")), "no read access to cache_auth")
 }

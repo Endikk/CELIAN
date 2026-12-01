@@ -17,6 +17,11 @@ tasks:
     cmds:
       - bash gcp/tests/static/s14-tofu-validate.sh
 
+  test:
+    desc: Run the plan tests of gcp/tofu/ against mocked providers, without any Google Cloud account, and check that they fail when a guarded value is turned over (S40).
+    cmds:
+      - bash gcp/tests/static/s40-tofu-test.sh
+
   policy:
     desc: Run the conftest policies of the gcp layer, their failing cases, then the policies on the three OpenTofu roots (S15).
     cmds:

@@ -13,7 +13,7 @@
 
 output "database_private_ip" {
   description = "Private IP address of the Cloud SQL instance: DATABASE_HOST of gcp/k8s/values/app-config.yaml."
-  value       = google_sql_database_instance.main.private_ip_address
+  value       = local.database_private_ip
 }
 
 # The provider marks server_ca_cert sensitive (schema at v8.12.0), and a plan
@@ -21,7 +21,7 @@ output "database_private_ip" {
 # `tofu output -raw database_server_ca_cert` prints it.
 output "database_server_ca_cert" {
   description = "PEM of the CA of the Cloud SQL instance: database-ca.pem of gcp/k8s/values/app-ca.yaml."
-  value       = google_sql_database_instance.main.server_ca_cert[0].cert
+  value       = local.database_server_ca_cert
   sensitive   = true
 }
 

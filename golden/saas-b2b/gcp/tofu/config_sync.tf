@@ -15,8 +15,8 @@ resource "google_gke_hub_feature_membership" "configmanagement" {
   project             = var.project_id
   location            = "global"
   feature             = google_gke_hub_feature.configmanagement.name
-  membership          = google_container_cluster.main.fleet[0].membership_id
-  membership_location = google_container_cluster.main.fleet[0].membership_location
+  membership          = local.cluster_fleet.membership_id
+  membership_location = local.cluster_fleet.membership_location
 
   configmanagement {
     # Pinned, and upgraded by hand in a PR that passes the matrix, together

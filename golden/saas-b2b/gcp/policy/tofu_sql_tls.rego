@@ -86,3 +86,24 @@ output_reads(name, expression) if {
 	out.name == name
 	contains(out.value, expression)
 }
+
+# The existing project path (spec 001, T166): the output reads a local of the
+# same name that picks the instance created or the instance read. The local
+# must itself read the instance of the root, through the attribute that the
+# expression names.
+local_definitions contains {"name": name, "value": sprintf("%v", [value])} if {
+	some file in tf_files
+	some block in object.get(file.contents, "locals", [])
+	some name, value in block
+}
+
+output_reads(name, expression) if {
+	some out in outputs
+	out.name == name
+	contains(out.value, sprintf("local.%s", [name]))
+	attribute := trim_prefix(expression, "google_sql_database_instance.main.")
+	some definition in local_definitions
+	definition.name == name
+	contains(definition.value, "google_sql_database_instance.main")
+	contains(definition.value, attribute)
+}

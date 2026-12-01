@@ -143,3 +143,50 @@ variable "deletion_protection" {
   default     = true
   nullable    = false
 }
+
+# Existing project path (spec 001, T166). By default each input is empty or
+# false and the root creates everything, as before. Each one makes the root
+# read an object that the project already holds, with a data source, and stop
+# creating it. gcp/README.md, "Projet existant", says what each one needs from
+# the object and how to take it under management instead. The names only keep a
+# path or a project out of the lookup; Google decides what a name may be.
+
+variable "existing_network" {
+  description = "Name of an existing VPC network, in the project, that the root reuses instead of creating one. The subnet, the peering range and the Private Service Connect policy of the stack are still created in it."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.existing_network == null || can(regex("^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$", var.existing_network))
+    error_message = "existing_network: the name of a network of the project, lower-case letters, digits and hyphens, starting with a letter; not a path."
+  }
+}
+
+variable "existing_cluster" {
+  description = "Name of an existing regional GKE cluster, in var.region, that the root reuses instead of creating one. It must have the secret sync on and be in a fleet; the plan fails otherwise."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.existing_cluster == null || can(regex("^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$", var.existing_cluster))
+    error_message = "existing_cluster: the name of a cluster of var.region, lower-case letters, digits and hyphens, starting with a letter; not a path."
+  }
+}
+
+variable "existing_database_instance" {
+  description = "Name of an existing Cloud SQL for PostgreSQL instance, in the project, that the root reuses instead of creating one. The database app and its user are still created on it."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.existing_database_instance == null || can(regex("^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$", var.existing_database_instance))
+    error_message = "existing_database_instance: the name of an instance of the project, lower-case letters, digits and hyphens, starting with a letter; not project:name."
+  }
+}
+
+variable "existing_secrets" {
+  description = "True when the three Secret Manager secrets of the stack (<name>-db-auth-username, <name>-db-auth-password, <name>-cache-auth-password) already exist in the project: the root reads them instead of creating them. Their access and their versions stay managed here."
+  type        = bool
+  default     = false
+  nullable    = false
+}

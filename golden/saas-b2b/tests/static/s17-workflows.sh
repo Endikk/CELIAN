@@ -22,7 +22,8 @@
 #
 # The gcp layer gets a stricter rule, an allowlist, until GATE 2: in its
 # Taskfile and scripts, OpenTofu runs only fmt, init (with -backend=false),
-# validate, version and providers; gcloud does not appear, and kubectl only as
+# validate, version and providers, and test in the one script S40 (plan tests
+# against mocked providers, T165); gcloud does not appear, and kubectl only as
 # `kubectl kustomize`, a render that calls no cluster (step 14). A list of
 # what is refused would miss import, state, console or taint. The failing
 # cases are in gcp/tests/static/s17-cases/, run through this script alone.
@@ -113,7 +114,15 @@ separator='[^[:alnum:]_-]'
 # (command -v tofu, a path) passes. A word in a message counts too: write
 # "OpenTofu" there, which is not matched.
 gcp_tofu_findings() {
-  code_lines "$1" | awk '
+  # `tofu test` runs in one file only, the control S40 of the plan tests: it
+  # refuses there any run that applies and any real provider, and runs OpenTofu
+  # with no credential (spec 001, T165). A test of the gcp layer that runs
+  # anywhere else, or by any other script, is outside the allowlist.
+  local allow_test=0
+  case "$1" in
+    */gcp/tests/static/s40-tofu-test.sh) allow_test=1 ;;
+  esac
+  code_lines "$1" | awk -v allow_test="$allow_test" '
     {
       split_at = index($0, ":")
       number = substr($0, 1, split_at - 1)
@@ -136,8 +145,8 @@ gcp_tofu_findings() {
           break
         }
         if (sub_cmd == "") { continue }
-        if (sub_cmd !~ /^(fmt|init|validate|version|providers)$/) {
-          print number "|OpenTofu command outside the allowlist of the gcp layer (fmt, init, validate, version, providers)|" text
+        if (sub_cmd !~ /^(fmt|init|validate|version|providers)$/ && !(allow_test == 1 && sub_cmd == "test")) {
+          print number "|OpenTofu command outside the allowlist of the gcp layer (fmt, init, validate, version, providers; test in S40 only)|" text
         } else if (sub_cmd == "init" && text !~ /(^|[ \t])-backend=false([ \t]|$)/) {
           print number "|OpenTofu init without -backend=false|" text
         }
