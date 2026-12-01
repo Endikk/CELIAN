@@ -2,8 +2,9 @@
 # control: S14
 # carries: FR-011; ADR-008, condition 7; constitution, principle X
 #
-# The two OpenTofu roots of the gcp layer, gcp/tofu/ and the budget root
-# gcp/budget/ (T110), are formatted, initialize against their versioned lock
+# The three OpenTofu roots of the gcp layer, gcp/tofu/, the budget root
+# gcp/budget/ (T110) and the bootstrap root gcp/bootstrap/ (T162), are
+# formatted, initialize against their versioned lock
 # without changing it, and validate, without any backend or credential (spec
 # 001, plan, S14). `task gcp:validate` runs this script; `task check` runs it
 # through tests/run-static.sh.
@@ -19,7 +20,7 @@ set -euo pipefail
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CDPATH='' cd -- "$root"
 
-roots="gcp/tofu gcp/budget"
+roots="gcp/tofu gcp/budget gcp/bootstrap"
 
 if ! command -v tofu >/dev/null 2>&1; then
   echo "OpenTofu is not installed: run tests/tools/install.sh <dir>, then put <dir> on PATH." >&2

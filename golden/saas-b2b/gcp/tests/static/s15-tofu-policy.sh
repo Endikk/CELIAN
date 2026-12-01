@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # control: S15
-# carries: FR-011, FR-012; ADR-008, conditions 1 to 6, 8 and 10, question 1; ADR-007, condition 2; ADR-010; ADR-015, conditions 7, 13, 15, 16 and 18; R-32; R-05, R-17, R-18; research RS-16 (registry of the providers)
+# carries: FR-011, FR-012; spec 001, T166; ADR-008, conditions 1 to 6, 8 and 10, question 1; ADR-007, condition 2; ADR-010; ADR-015, conditions 7, 13, 15, 16 and 18; R-32; R-05, R-17, R-18; research RS-16 (registry of the providers)
 #
-# Two parts, both on the HCL of the two roots, gcp/tofu/ and the budget root
-# gcp/budget/ (T110), without any credential:
+# Two parts, both on the HCL of the three roots, gcp/tofu/, the budget root
+# gcp/budget/ (T110) and the bootstrap root gcp/bootstrap/ (T162), without any
+# credential:
 # - policy: the tests of the conftest packages of gcp/policy/, then each
 #   failing case of gcp/policy/testdata/, which must be refused with the
 #   message its "# expect:" line gives (a "# with:" line names a file of the
@@ -33,13 +34,23 @@ CDPATH='' cd -- "$root"
 part="${1:-both}"
 dir="gcp/tofu"
 budget_dir="gcp/budget"
+bootstrap_dir="gcp/bootstrap"
 policies="gcp/policy"
-packages="tofu_adr008 tofu_secret_sync tofu_config_sync tofu_finops tofu_memorystore tofu_quota tofu_sql_tls tofu_teardown"
+packages="tofu_adr008 tofu_secret_sync tofu_config_sync tofu_finops tofu_memorystore tofu_quota tofu_sql_tls tofu_teardown tofu_existing"
 # Run on the two roots together, so it is not in the list above.
 budget_package="tofu_budget"
-# Run on each root alone, the budget root included: the registry of the
-# providers is written in both (research RS-16).
+# Run on each root alone, the budget and bootstrap roots included: the
+# registry of the providers is written in all three (research RS-16).
 registry_package="tofu_registry"
+# T162: the bootstrap root alone (state bucket, key, federation of the plan
+# account, closed list of read roles, local state), and the main root alone,
+# which must not declare again what the bootstrap creates.
+bootstrap_package="tofu_bootstrap"
+main_split_package="tofu_main_no_bootstrap"
+# EG-6: the code that a plan runs with the credentials of the plan account.
+# Run on each of the three roots alone: closed list of providers, no external
+# or http data source, no remote state, no provisioner.
+untrusted_package="tofu_untrusted_code"
 problems=0
 
 # The closed list of Trivy ignore comments: "<comment line>|<resource>". A
@@ -48,6 +59,7 @@ problems=0
 # above the comment (research RS-22).
 allowed_ignores=(
   "#trivy:ignore:AVD-GCP-0061|google_container_cluster.main"
+  "#trivy:ignore:AVD-GCP-0066|google_storage_bucket.state"
 )
 
 case "$part" in
@@ -194,12 +206,12 @@ check_protection_cases() {
 }
 
 run_policy() {
-  local package main_present budget_present
+  local package main_present budget_present bootstrap_present
   need conftest
   # One package per run: conftest says nothing about a package it does not
   # find (research RS-18), and tests/run-static.sh refuses a policy that no
   # control script names.
-  for package in $packages $budget_package $registry_package; do
+  for package in $packages $budget_package $registry_package $bootstrap_package $main_split_package $untrusted_package; do
     conftest verify --no-color --policy "$policies" --namespace "$package" || problems=$((problems + 1))
   done
   check_cases
@@ -222,6 +234,28 @@ run_policy() {
   if [ "$budget_present" -eq 1 ]; then
     conftest test --no-color --combine --policy "$policies" --namespace "$registry_package" \
       "$budget_dir"/*.tf || problems=$((problems + 1))
+  fi
+  bootstrap_present=0
+  if root_present "$bootstrap_dir"; then bootstrap_present=1; fi
+  if [ "$bootstrap_present" -eq 1 ]; then
+    conftest test --no-color --combine --policy "$policies" --namespace "$registry_package" \
+      "$bootstrap_dir"/*.tf || problems=$((problems + 1))
+    conftest test --no-color --combine --policy "$policies" --namespace "$bootstrap_package" \
+      "$bootstrap_dir"/*.tf || problems=$((problems + 1))
+  fi
+  if [ "$main_present" -eq 1 ]; then
+    conftest test --no-color --combine --policy "$policies" --namespace "$main_split_package" \
+      "$dir"/*.tf || problems=$((problems + 1))
+    conftest test --no-color --combine --policy "$policies" --namespace "$untrusted_package" \
+      "$dir"/*.tf || problems=$((problems + 1))
+  fi
+  if [ "$budget_present" -eq 1 ]; then
+    conftest test --no-color --combine --policy "$policies" --namespace "$untrusted_package" \
+      "$budget_dir"/*.tf || problems=$((problems + 1))
+  fi
+  if [ "$bootstrap_present" -eq 1 ]; then
+    conftest test --no-color --combine --policy "$policies" --namespace "$untrusted_package" \
+      "$bootstrap_dir"/*.tf || problems=$((problems + 1))
   fi
   # The budget policy reads both roots: the alert, and the identity of the
   # main root, which must not hold a role that writes budgets.
@@ -366,6 +400,9 @@ run_scan() {
   fi
   if root_present "$budget_dir"; then
     scanned+=("$budget_dir")
+  fi
+  if root_present "$bootstrap_dir"; then
+    scanned+=("$bootstrap_dir")
   fi
   if [ "${#scanned[@]}" -eq 0 ]; then
     return 0

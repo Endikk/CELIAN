@@ -4,7 +4,12 @@
 
 # ADR-008, condition 4: a dedicated account for the nodes, never the default
 # account of Compute Engine, which may hold more permissions than GKE needs.
+# Existing project path (T166): with var.existing_cluster the cluster is read,
+# not created, so the account of its nodes and the role of that account are not
+# created either. count and the moved blocks keep the addresses of a state
+# written before the count existed.
 resource "google_service_account" "nodes" {
+  count        = var.existing_cluster == null ? 1 : 0
   project      = var.project_id
   account_id   = "${var.name}-nodes"
   display_name = "GKE Autopilot nodes of ${var.name}"
@@ -12,10 +17,53 @@ resource "google_service_account" "nodes" {
   depends_on = [google_project_service.apis]
 }
 
+moved {
+  from = google_service_account.nodes
+  to   = google_service_account.nodes[0]
+}
+
 resource "google_project_iam_member" "nodes" {
+  count   = var.existing_cluster == null ? 1 : 0
   project = var.project_id
   role    = "roles/container.defaultNodeServiceAccount"
-  member  = "serviceAccount:${google_service_account.nodes.email}"
+  member  = "serviceAccount:${google_service_account.nodes[0].email}"
+}
+
+moved {
+  from = google_project_iam_member.nodes
+  to   = google_project_iam_member.nodes[0]
+}
+
+# The cluster that the stack reuses. The checks below stand for what the
+# resource below sets and the manifests of gcp/k8s/ need: the plan stops, with
+# a sentence, before an apply that would deploy onto a cluster that cannot
+# serve them. They read the real cluster, so only a plan against the project
+# shows them (gcp/README.md, "Projet existant").
+data "google_container_cluster" "existing" {
+  count    = var.existing_cluster == null ? 0 : 1
+  project  = var.project_id
+  name     = var.existing_cluster
+  location = var.region
+
+  lifecycle {
+    postcondition {
+      condition     = length(self.secret_sync_config) > 0 && try(self.secret_sync_config[0].enabled, false)
+      error_message = "The cluster ${var.existing_cluster} has no secret sync: the Secrets of the application would never be created (ADR-007). Turn it on, or let the root create the cluster."
+    }
+
+    postcondition {
+      condition     = length(self.fleet) > 0
+      error_message = "The cluster ${var.existing_cluster} is in no fleet: Config Sync needs one (ADR-010). Register it, or let the root create the cluster."
+    }
+  }
+}
+
+locals {
+  # The fleet membership of the cluster of the stack, created or read.
+  cluster_fleet = one(concat(
+    [for cluster in google_container_cluster.main : cluster.fleet[0]],
+    [for cluster in data.google_container_cluster.existing : cluster.fleet[0]],
+  ))
 }
 
 # Trivy finding justified (T109): AVD-GCP-0061 asks for master authorized
@@ -28,6 +76,7 @@ resource "google_project_iam_member" "nodes" {
 # where Trivy reads it.
 #trivy:ignore:AVD-GCP-0061
 resource "google_container_cluster" "main" {
+  count            = var.existing_cluster == null ? 1 : 0
   project          = var.project_id
   name             = var.name
   location         = var.region
@@ -43,7 +92,7 @@ resource "google_container_cluster" "main" {
   # destroys. The user runs both, never an agent.
   deletion_protection = var.deletion_protection
 
-  network         = google_compute_network.main.id
+  network         = local.network_id
   subnetwork      = google_compute_subnetwork.main.id
   resource_labels = local.labels
 
@@ -85,7 +134,7 @@ resource "google_container_cluster" "main" {
   # ADR-008, condition 4: Autopilot creates the nodes under this account.
   cluster_autoscaling {
     auto_provisioning_defaults {
-      service_account = google_service_account.nodes.email
+      service_account = google_service_account.nodes[0].email
     }
   }
 
@@ -112,4 +161,9 @@ resource "google_container_cluster" "main" {
     google_project_service.apis,
     google_project_iam_member.nodes,
   ]
+}
+
+moved {
+  from = google_container_cluster.main
+  to   = google_container_cluster.main[0]
 }
