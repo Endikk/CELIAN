@@ -28,7 +28,8 @@ good_facts := {
 
 facts_file(facts) := {"path": "/tmp/s20.abc/s20-front-facts.yaml", "contents": facts}
 
-react := {"react": "19.3.1", "react-dom": "19.3.1"}
+# React and the one library of the sign-in (ADR-019); the name stays react for the cases below.
+react := {"react": "19.3.1", "react-dom": "19.3.1", "oidc-client-ts": "3.5.0"}
 
 files(facts, dependencies) := [contract_file, package_file(dependencies), facts_file(facts)]
 
@@ -94,7 +95,7 @@ test_s20_reports_each_forbidden_line if {
 
 test_s20_rejects_a_router_dependency if {
 	dependencies := object.union(react, {"react-router": "7.0.0"})
-	denied_with(files(good_facts, dependencies), "depends at run time on [\"react\", \"react-dom\", \"react-router\"]")
+	denied_with(files(good_facts, dependencies), "depends at run time on [\"oidc-client-ts\", \"react\", \"react-dom\", \"react-router\"]")
 }
 
 test_s20_rejects_a_front_without_react_dom if {
@@ -133,4 +134,25 @@ test_s20_names_its_requirement_in_each_message if {
 	every msg in msgs {
 		startswith(msg, "S20 (FR-009): ")
 	}
+}
+
+# --- The library of the sign-in (ADR-019) ---------------------------------------------
+
+test_s20_accepts_the_sign_in_library_in_the_oidc_implementation if {
+	facts := object.union(good_facts, {"imports": array.concat(good_facts.imports, ["oidc-client-ts src/auth/oidc.ts:6"])})
+	accepted(files(facts, react))
+}
+
+test_s20_rejects_the_sign_in_library_outside_the_oidc_implementation if {
+	facts := object.union(good_facts, {"imports": array.concat(good_facts.imports, ["oidc-client-ts src/screens/NotesScreen.tsx:2"])})
+	denied_with(files(facts, react), "imports oidc-client-ts outside src/auth/oidc.ts")
+}
+
+test_s20_rejects_the_sign_in_library_in_the_common_gate if {
+	facts := object.union(good_facts, {"imports": array.concat(good_facts.imports, ["oidc-client-ts src/auth/AuthGate.tsx:2"])})
+	denied_with(files(facts, react), "imports oidc-client-ts outside src/auth/oidc.ts")
+}
+
+test_s20_rejects_a_front_without_the_sign_in_library_in_its_dependencies if {
+	denied_with(files(good_facts, {"react": "19.3.1", "react-dom": "19.3.1"}), "depends at run time on")
 }
