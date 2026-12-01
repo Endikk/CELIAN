@@ -11,9 +11,11 @@
 #   "# expect:" line gives;
 # - `tofu test` on the root, in an emptied environment, as S14 does: PATH and
 #   a temporary HOME only, backend off, lock read-only;
-# - a copy of the root where each value that a key assertion guards is turned
-#   over: `tofu test` must fail, and name every assertion by its message. A
-#   test that cannot fail proves nothing.
+# - a copy of the root where each value that a key assertion of plan.tftest.hcl
+#   guards is turned over: `tofu test` must fail, and name every assertion by
+#   its message. A test that cannot fail proves nothing;
+# - the import blocks of imports.tf.example (T166): the root validates with
+#   them active, and fails when one address is wrong.
 #
 # What the tests prove and what they do not: gcp/README.md, "Ce que les tests
 # prouvent". Principle X: nothing here plans or applies against a project.
@@ -203,6 +205,68 @@ check_mutations() {
   fi
 }
 
+# The import blocks of gcp/tofu/imports.tf.example (T166) are not read by the
+# root. Two checks, each shown to bite on a copy that breaks it:
+# - `tofu validate` on a copy where the file is renamed imports.tf: the blocks
+#   parse and every reference in an id or a for_each exists. Validate does not
+#   look at the address of `to`: OpenTofu raises that error at plan time;
+# - every address after `to =` names a resource block of the root, read here.
+# `tofu test` cannot play the blocks: with an import block active, OpenTofu
+# 1.13.9 crashes under mock_provider ("Importing is not supported in testing
+# context"), so only a plan against the project shows an import at work.
+
+# One line per address after `to =` in file $1 that is not a resource of the
+# root: "<address> is not a resource of gcp/tofu".
+import_address_findings() {
+  local address type rest name
+  while IFS= read -r address; do
+    [ -n "$address" ] || continue
+    type="${address%%.*}"
+    rest="${address#*.}"
+    name="${rest%%\[*}"
+    if ! grep -q -E -e "^resource[[:space:]]+\"$type\"[[:space:]]+\"$name\"" "$dir"/*.tf; then
+      printf '%s is not a resource of %s\n' "$address" "$dir"
+    fi
+  done < <(sed -n -E -e 's/^[[:space:]]*to[[:space:]]*=[[:space:]]*([a-z0-9_]+\.[a-z0-9_]+[^[:space:]]*).*$/\1/p' "$1")
+}
+
+check_imports_example() {
+  local example="$dir/imports.tf.example" copy="$work/imports" out
+  if [ ! -f "$example" ]; then
+    echo "$example is missing: the import blocks of the existing project path are documented there (T166)." >&2
+    problems=$((problems + 1))
+    return 0
+  fi
+
+  out="$(import_address_findings "$example")"
+  if [ -n "$out" ]; then
+    printf '%s\n' "$out" >&2
+    problems=$((problems + 1))
+  fi
+  sed -E -e 's@google_compute_network\.main\[0\]@google_compute_network.gone[0]@' "$example" >"$work/imports-bad-address.txt"
+  if [ -z "$(import_address_findings "$work/imports-bad-address.txt")" ]; then
+    echo "S40: an import block aimed at a resource that does not exist is accepted: the address check proves nothing." >&2
+    problems=$((problems + 1))
+  fi
+
+  mkdir -p "$copy/gcp"
+  cp -R "$dir" "$copy/gcp/tofu"
+  cp platform.yaml "$copy/platform.yaml"
+  mv "$copy/$dir/imports.tf.example" "$copy/$dir/imports.tf"
+  if ! out="$(sandboxed tofu -chdir="$copy/$dir" validate -no-color 2>&1)"; then
+    printf '%s\n' "$out" >&2
+    echo "S40: the root does not validate with imports.tf.example renamed imports.tf." >&2
+    problems=$((problems + 1))
+    return 0
+  fi
+  sed -E -i.bak -e 's@var\.project_id@var.not_declared@' "$copy/$dir/imports.tf"
+  rm -f "$copy/$dir/imports.tf.bak"
+  if sandboxed tofu -chdir="$copy/$dir" validate -no-color >/dev/null 2>&1; then
+    echo "S40: the root validates with an import id that reads an undeclared variable: the validate check proves nothing." >&2
+    problems=$((problems + 1))
+  fi
+}
+
 check_test_files
 check_cases
 
@@ -225,6 +289,7 @@ if ! sandboxed tofu -chdir="$dir" test -no-color >"$work/test.log" 2>&1; then
 fi
 
 check_mutations
+check_imports_example
 
 if [ "$problems" -gt 0 ]; then
   exit 1
