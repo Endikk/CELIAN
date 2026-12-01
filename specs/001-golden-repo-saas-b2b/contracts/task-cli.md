@@ -46,6 +46,20 @@ Comportements attendus :
 | Volume de la base présent sans ses Secrets | arrêt ; le message propose de supprimer les deux. En profil standard, le rôle de Keycloak, qui vit dans le volume, compte : `idp-db` absent alors que le rôle existe arrête `task up` de la même façon |
 | Redémarrage sans réseau après un premier démarrage | succès par le miroir (FR-016) |
 
+## `task access`
+
+Affiche dans le terminal les adresses de l'environnement démarré et ses identifiants locaux (visite guidée du README, T154). Sortie, une valeur par ligne : `Front:`, `API:`, `API readiness:` ; si le cluster fait tourner Mailpit, `Mailpit:` puis `user:` et `password:` lus dans `mail-ui-auth` ; si le cluster fait tourner Keycloak, `Keycloak console:` puis `user:` et `password:` lus dans `idp-admin`, et `Account page of the realm app:`. En profil lite, rien de Mailpit ni de Keycloak. Le port est celui que la gateway publie sur l'hôte.
+
+Exception à la règle commune « une tâche qui manipule un secret n'affiche ni ses commandes ni ses valeurs » : c'est la seule commande qui affiche une valeur, et seulement parce que la personne qui suit la visite la demande (demande de Lucas relayée par le DSI le 2026-12-01, à relire par [SECU]). Chaque identifiant est lu dans son Secret avec le kubeconfig et le contexte du projet, gardé en mémoire, écrit sur la sortie standard du terminal et nulle part ailleurs : aucun fichier, aucun argument de commande, aucune trace. La tâche est silencieuse, et le texte est construit en entier avant la première ligne écrite, si bien qu'un Secret illisible n'en imprime aucun. Elle ne crée, ne modifie ni ne supprime rien dans le cluster.
+
+Borne d'usage (relecture [SECU] du 2026-12-01) : `task access` sert à une personne devant un terminal, et à elle seule. Aucun autre script, aucune tâche, aucun workflow de CI ne l'appelle ni n'appelle `local/scripts/access.sh`, hors E32 (qui compare les valeurs en mémoire sans les montrer) et S41 (qui le joue sur un `kubectl` de remplacement) : S41 refuse tout autre appelant dans le Taskfile racine, `local/`, `gcp/`, `tests/` et `.github/`. On ne la lance pas pendant un partage d'écran ni un enregistrement. Un agent ne la lance pas non plus : la sortie d'une commande qu'il lance entre dans son contexte et dans ses transcripts (règle de refus à poser par le DSI dans `.claude/settings.json`).
+
+| Situation | Comportement |
+| --- | --- |
+| Pas de kubeconfig du projet | une phrase sur la sortie d'erreur qui nomme le fichier et dit de lancer `task up`, code non nul, aucun appel au cluster |
+| Cluster qui ne répond pas, ou namespace absent | une phrase qui dit de lancer `task up`, code non nul, rien sur la sortie standard |
+| Secret d'un composant présent illisible ou vide | une phrase qui nomme le Secret, code non nul, aucun identifiant imprimé |
+
 ## `task reload`
 
 Reconstruit les images de l'API et du front dont les sources ont changé, les charge et réapplique les manifests. Mêmes étapes que `task up`, définies une seule fois. Ne redémarre pas la base et ne touche pas ses données. Sans modification, laisse les mêmes objets, étiquettes d'image mises à part.

@@ -307,6 +307,7 @@ Préfixes : S statique, sans cluster, en pre-commit ou en CI ; P contrôle préa
 | S38 | Détection de Betterleaks (ADR-017) : le binaire du `PATH` est la version épinglée, les 14 secrets du corpus de BENCH-015 sont trouvés avec la liste d'exceptions active, le hook bloque un secret indexé, le pilote `textconv` d'un dépôt scanné ne s'exécute pas |
 | S39 | E25 et E26 jouées sans cluster (T120, T122) : l'inventaire réel de chaque profil contre un cluster simulé qui tourne ses images, puis onze cas d'échec pour E25 et quatre pour E26, chacun nommant l'image ; câblage de `task test:images` et de sa place en fin de partie `a` |
 | S40 | Tests de plan de `gcp/tofu/tests/` contre des providers simulés, sans compte Google Cloud (T165, T166) : aucun `run` qui applique, aucun `run` sans `command`, aucun provider réel ; chaque assertion de `plan.tftest.hcl` échoue sur une copie où la valeur qu'elle garde est retournée ; les blocs de `imports.tf.example` valident et visent des ressources de la racine |
+| S41 | `task access` (`local/scripts/access.sh`) joué sans cluster, sur un `kubectl` de remplacement : adresses et identifiants de Mailpit et de la console Keycloak en standard, rien de Mailpit ni de Keycloak en lite, une phrase et un code non nul sans cluster ou sans kubeconfig, aucun identifiant imprimé quand un Secret manque, chaque appel au kubeconfig et au contexte du projet, aucun fichier écrit ni trace ; câblage de la tâche (silencieuse, port de la gateway) et mention au README ; politique S33 sur le serveur SMTP du realm `app` posé par le Job `idp-setup` (hôte `mailpit`, port 1025, sans authentification ni TLS, expéditeur sur domaine réservé, douze cas d'échec) |
 | P01 | kind d'une autre version, kubectl hors de la plage, Docker Engine sous 28.0.0 sur Linux : refus avec la version attendue |
 | P02 | Moteur absent ou arrêté : message clair, rien de créé ; contexte Docker hors d'un socket unix local, et moteur muet au-delà de 10 s, refusés (écart 18 de tasks.md) |
 | P03 | Mémoire déclarée : profil choisi et annoncé ; sous le lite, refus avec la mémoire qui manque |
@@ -347,6 +348,7 @@ Préfixes : S statique, sans cluster, en pre-commit ou en CI ; P contrôle préa
 | E26 | Un SBOM CycloneDX JSON par image construite, non vide, gardé en artefact de l'exécution ; échec qui nomme l'image sans SBOM |
 | E27 | Scan de l'inventaire du profil, base téléchargée dans l'exécution : échec qui nomme l'image et la vulnérabilité au seuil sans exception valide ; avec une source de base qui ne résout pas, échec qui le dit, jamais de passage au vert |
 | E28 | Premier démarrage sans registre joignable, miroir vide : `task up` échoue dans un délai borné, nomme le registre et dit que le premier démarrage demande le réseau ; registre lent ou qui limite : échec borné qui le nomme (cas limite de la spec, contrat task-cli ; écart 4 de tasks.md, T126 et T127) |
+| E32 | Visite guidée du README, sans navigateur : `task access` réussit et imprime les adresses, et en standard les identifiants égaux à ceux de `mail-ui-auth` et `idp-admin` (comparés en mémoire, jamais affichés), rien de Mailpit ni de Keycloak en lite ; en standard, le realm `app` pointe sur `mailpit:1025`, et un mail que Keycloak envoie (action `VERIFY_EMAIL` par l'API d'administration, à un utilisateur du test) arrive dans Mailpit par la gateway, de `keycloak@saas-b2b.invalid`, avec un lien qui commence à l'adresse de la gateway ; l'utilisateur et les mails sont retirés |
 | X01 | Copie du golden repo dans un dépôt Git neuf : ses hooks passent, son commitlint refuse un message non conforme, actionlint passe sur ses workflows, ses actions sont figées par SHA, Betterleaks passe sur son historique |
 | D01 | Poste propre, personne qui ne connaît pas le dépôt : API et front qui répondent après une commande, à chaque essai |
 | D02 | Premier démarrage du profil standard : durée et volume mesurés, rapportés aux 900 s et au débit nécessaire |
@@ -358,7 +360,7 @@ Préfixes : S statique, sans cluster, en pre-commit ou en CI ; P contrôle préa
 
 | Exigence | Contrôles |
 | --- | --- |
-| FR-001 Démarrage en une commande | E01, P02, P04, E28 |
+| FR-001 Démarrage en une commande | E01, P02, P04, E28, S41, E32 |
 | FR-002 Adresses par la gateway, en boucle locale | E01, E03 |
 | FR-003 Écoute en boucle locale, testée à chaque démarrage | E03 |
 | FR-004 Secrets aléatoires, jamais écrits, gardés | E04, E05, E06, S03, S04 |

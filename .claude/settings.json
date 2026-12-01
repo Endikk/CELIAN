@@ -69,7 +69,16 @@
       "Bash(gh issue * edit*)",
       "Bash(gh api *PATCH*)",
       "Bash(gh api *PATCH)",
-      "Bash(gh api graphql *mutation*)"
+      "Bash(gh api graphql *mutation*)",
+      "Bash(task access*)",
+      "Bash(task local:access*)",
+      "Bash(task -d * access*)",
+      "Bash(task --dir * access*)",
+      "Bash(task -d * local:access*)",
+      "Bash(task --dir * local:access*)",
+      "Bash(bash local/scripts/access.sh*)",
+      "Bash(bash golden/saas-b2b/local/scripts/access.sh*)",
+      "Bash(*local/scripts/access.sh*)"
     ]
   }
 }
