@@ -53,6 +53,29 @@ export function createOidcAuthenticator(options: OidcOptions): Authenticator {
   const manager = new UserManager(settings);
   const client = new OidcClient(settings);
 
+  // The renewal in flight, shared by every caller that needs a token meanwhile.
+  let renewal: Promise<string | undefined> | undefined;
+
+  // Reads the user again first: a caller that saw an expired token just before
+  // another renewal ended finds the renewed one, and sends nothing.
+  async function renewAccessToken(): Promise<string | undefined> {
+    const user = await manager.getUser();
+    if (user === null) {
+      return undefined;
+    }
+    if (!user.expired) {
+      return user.access_token;
+    }
+    if (user.refresh_token === undefined) {
+      return undefined;
+    }
+    try {
+      return (await manager.signinSilent())?.access_token;
+    } catch {
+      return undefined;
+    }
+  }
+
   async function signIn(): Promise<void> {
     window.sessionStorage.removeItem(SIGNED_OUT_KEY);
     const request = await client.createSigninRequest({});
@@ -114,11 +137,12 @@ export function createOidcAuthenticator(options: OidcOptions): Authenticator {
       if (user.refresh_token === undefined) {
         return undefined;
       }
-      try {
-        return (await manager.signinSilent())?.access_token;
-      } catch {
-        return undefined;
-      }
+      // One renewal at a time: with refresh token rotation, a second renewal sent with
+      // the same refresh token would be refused and could end the session.
+      renewal ??= renewAccessToken().finally(() => {
+        renewal = undefined;
+      });
+      return renewal;
     },
 
     async reauthenticate() {
