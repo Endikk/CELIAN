@@ -190,6 +190,8 @@ refused_added import-css extra.css "${imp}tailwindcss" '@import "tailwindcss";'
 refused_added import-react-subpath-not-listed extra.ts "${imp}react-dom/server" 'import { renderToString } from "react-dom/server";'
 refused_added import-dynamic-computed extra.ts "dynamic import" 'export const load = (name: string) => import(name);'
 accepted_added import-closed-list extra.tsx 'import { jsx } from "react/jsx-runtime"; import { useState } from "react"; import { createRoot } from "react-dom/client"; import { x } from "./other"; import "../src/styles.css";'
+refused_added import-sign-in-library-outside-oidc extra.ts "imports oidc-client-ts outside" 'import { UserManager } from "oidc-client-ts";'
+
 
 if [ "$failures" -gt 0 ]; then
   printf '%s of %s S20 front case(s) failed.\n' "$failures" "$cases" >&2

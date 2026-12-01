@@ -99,7 +99,7 @@ test_s20_rejects_a_router_dependency if {
 }
 
 test_s20_rejects_a_front_without_react_dom if {
-	denied_with(files(good_facts, {"react": "19.3.1"}), "the front needs [\"react\", \"react-dom\"] only")
+	denied_with(files(good_facts, {"react": "19.3.1"}), "the front needs [\"oidc-client-ts\", \"react\", \"react-dom\"] only")
 }
 
 test_s20_rejects_an_import_of_a_dev_dependency if {
