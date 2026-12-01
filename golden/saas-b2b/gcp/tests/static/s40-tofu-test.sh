@@ -134,7 +134,8 @@ check_cases() {
 mutate() {
   local file="$work/copy/$dir/$1" before
   before="$(cat "$file")"
-  sed -E -i.bak -e "s|$2|$3|" "$file"
+  # "@" delimits the expression: the patterns hold "|" and "#".
+  sed -E -i.bak -e "s@$2@$3@" "$file"
   rm -f "$file.bak"
   if [ "$before" = "$(cat "$file")" ]; then
     echo "S40: the pattern '$2' no longer matches in $dir/$1; update the case, the test it guards is no longer proven." >&2
@@ -171,7 +172,11 @@ check_mutations() {
   mutate database.tf 'disk_autoresize_limit( *)= var\.database_disk_autoresize_limit_gb' 'disk_autoresize_limit\1= 0'
   mutate cache.tf 'authorization_mode( *)= "TOKEN_AUTH"' 'authorization_mode\1= "AUTH_DISABLED"'
   mutate cache.tf 'transit_encryption_mode( *)= "SERVER_AUTHENTICATION"' 'transit_encryption_mode\1= "TRANSIT_ENCRYPTION_DISABLED"'
-  mutate secrets.tf 'secret_data_wo( *)= google_sql_user\.app\.name' 'secret_data\1= google_sql_user.app.name'
+  # Plain secret_data in place of the write-only attribute: the value would be
+  # stored in the state. The provider refuses both together, so the version
+  # lines go too.
+  mutate secrets.tf 'secret_data_wo( *)= (google_sql_user\.app\.name|ephemeral\.random_password\.db_auth\.result)' 'secret_data\1= "plain"'
+  mutate secrets.tf 'secret_data_wo_version = 1' '# version removed'
   mutate cluster.tf 'enable_private_nodes( *)= true' 'enable_private_nodes\1= false'
   mutate secrets.tf 'location( *)= var\.region' 'location\1= "us-central1"'
   mutate cache_secret.tf 'roles/secretmanager\.secretAccessor' 'roles/secretmanager.admin'
@@ -213,7 +218,8 @@ if ! sandboxed tofu -chdir="$dir" init -backend=false -lockfile=readonly -input=
   exit 1
 fi
 
-if ! sandboxed tofu -chdir="$dir" test -no-color; then
+if ! sandboxed tofu -chdir="$dir" test -no-color >"$work/test.log" 2>&1; then
+  cat "$work/test.log" >&2
   echo "S40: tofu test fails on $dir." >&2
   problems=$((problems + 1))
 fi
