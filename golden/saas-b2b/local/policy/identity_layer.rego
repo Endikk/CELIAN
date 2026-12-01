@@ -672,6 +672,40 @@ app_smtp_lines contains line if {
 	regex.match(`update realms/app .*smtpServer=\{`, line)
 }
 
+# The one conforming line is the only mention of smtpServer in the Job and the
+# only update of the realm app: any other way to set it (a dotted key, a file or
+# a body with -f or -b, a variable, a line cut by a backslash, a second update)
+# would escape the checks of the object below.
+job_lines := split(concat("\n", job_commands), "\n")
+
+app_update_lines := [line | some line in job_lines; regex.match(`update realms/app( |$)`, line)]
+
+smtp_mention_lines := [line | some line in job_lines; regex.match(`(?i)smtpserver`, line)]
+
+deny contains msg if {
+	count(jobs) == 1
+	count(app_update_lines) != 1
+	msg := sprintf("%s: expected exactly one update realms/app line in the setup Job, found %v", [label_smtp, count(app_update_lines)])
+}
+
+deny contains msg if {
+	some line in smtp_mention_lines
+	not line in app_smtp_lines
+	msg := sprintf("%s: the setup Job mentions smtpServer outside its one update realms/app line: %v", [label_smtp, line])
+}
+
+deny contains msg if {
+	some line in app_smtp_lines
+	count(regex.find_all_string_submatch_n(`(?i)smtpserver`, line, -1)) > 1
+	msg := sprintf("%s: the update realms/app line mentions smtpServer more than once: %v", [label_smtp, line])
+}
+
+deny contains msg if {
+	some line in app_update_lines
+	regex.match(` (-f|-b|--file|--body)( |=|$)`, line)
+	msg := sprintf("%s: the update realms/app line takes a file or a body, which the policy cannot read: %v", [label_smtp, line])
+}
+
 smtp_configs contains cfg if {
 	some line in app_smtp_lines
 	some found in regex.find_all_string_submatch_n(`smtpServer=(\{[^}]*\})`, line, -1)

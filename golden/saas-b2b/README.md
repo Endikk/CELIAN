@@ -111,9 +111,9 @@ task access
 
 La commande lit chaque identifiant dans son Secret, avec le kubeconfig et le contexte du projet, et ne crée, ne modifie ni ne supprime rien. Sans cluster, elle s'arrête en une phrase qui dit de lancer `task up`. En profil lite, elle n'imprime que le front et l'API : Mailpit et Keycloak n'y existent pas.
 
-Le SMTP est le Service `mailpit`, port 1025, sans authentification ni TLS, et il ne sort pas du cluster : une NetworkPolicy n'admet que Keycloak et le pod de test, et ne laisse au pod de Mailpit aucune connexion sortante. Rien ne quitte donc le poste, et la vérification des liens et la capture d'écran de l'interface échouent, ce qui est voulu. Les mails captés se perdent au redémarrage du pod : la base est un fichier temporaire, borné à 50 messages de 1 Mo. Le profil lite n'a pas de Mailpit.
+Le SMTP est le Service `mailpit`, port 1025, sans authentification ni TLS, et Mailpit ne sort pas du cluster : une NetworkPolicy n'admet que Keycloak et le pod de test, et ne laisse au pod de Mailpit aucune connexion sortante. Rien ne sort donc de Mailpit, et la vérification des liens et la capture d'écran de l'interface échouent, ce qui est voulu. Les mails captés se perdent au redémarrage du pod : la base est un fichier temporaire, borné à 50 messages de 1 Mo. Le profil lite n'a pas de Mailpit.
 
-Le realm `app` de Keycloak envoie ses mails à ce Service : le Job `idp-setup` en pose le serveur SMTP à chaque `task up` (hôte `mailpit`, port 1025, sans authentification ni TLS, expéditeur `keycloak@saas-b2b.invalid`, sur un domaine réservé qui ne désigne aucune vraie adresse). Le fichier du realm n'en porte aucun, pour qu'aucun réglage de messagerie capable de contenir un identifiant ne soit livré avec lui.
+Le realm `app` de Keycloak envoie ses mails à ce Service : le Job `idp-setup` en pose le serveur SMTP à chaque `task up` (hôte `mailpit`, port 1025, sans authentification ni TLS, expéditeur `keycloak@saas-b2b.invalid`, sur un domaine réservé qui ne désigne aucune vraie adresse). Le fichier du realm n'en porte aucun, pour qu'aucun réglage de messagerie capable de contenir un identifiant ne soit livré avec lui. La NetworkPolicy de Keycloak ne couvre que l'entrée : Keycloak lui-même peut sortir vers Internet, et un hôte SMTP changé dans la console enverrait ses mails dehors. L'absence de règle de sortie pour Keycloak est un risque ouvert, laissé à la GATE 2 (écart E17-28).
 
 Le front affiche l'écran Notes : un formulaire d'ajout avec son état de chargement et ses erreurs par champ, la dernière note lue avec sa provenance (« Served from the cache » ou « Served from the database »), et la liste des notes les plus récentes. Les textes de l'écran sont en anglais, comme ceux des erreurs de l'API.
 
@@ -149,7 +149,7 @@ Un fil rouge de 10 à 15 minutes pour voir chaque pièce du profil standard tour
 
 7. Ouvrez la console de Keycloak : `http://localhost:18080/admin/`. Connectez-vous avec l'utilisateur et le mot de passe de la ligne « Keycloak console » de `task access` : c'est le compte d'amorçage, sur le realm `master`. Une fois dans la console, cliquez sur le nom du realm dans le menu et choisissez `app`, le realm de l'application. Le menu « Users » est vide : aucun compte n'est créé à l'avance.
 
-8. Créez un compte : ouvrez `http://localhost:18080/realms/app/account`. La page de connexion du realm `app` propose le lien « Register » (l'inscription est ouverte). Renseignez les champs du profil que le formulaire demande. Pour l'adresse e-mail, `visiteur@demo.invalid` suffit : le mail ne quitte pas le cluster. Choisissez un mot de passe, puis cliquez « Register ». Ce compte n'existe que dans ce cluster.
+8. Créez un compte : ouvrez `http://localhost:18080/realms/app/account`. La page de connexion du realm `app` propose le lien « Register » (l'inscription est ouverte). Renseignez les champs du profil que le formulaire demande. Pour l'adresse e-mail, `visiteur@demo.invalid` suffit : avec le serveur SMTP livré, le mail ne quitte pas le cluster. Choisissez un mot de passe, puis cliquez « Register ». Ce compte n'existe que dans ce cluster.
 
 9. Faites envoyer un mail à ce compte depuis la console. Revenez dans la console de Keycloak, realm `app`, menu « Users », ouvrez le compte, onglet « Credentials », puis « Credential Reset » en haut à droite. Dans la fenêtre « Credentials Reset », ouvrez la liste « Reset action », choisissez « Verify Email », puis cliquez « Send Email ». Ces libellés sont ceux de la documentation de Keycloak 26.8.2, lue le 2026-12-01 (guide d'administration, vérification de l'adresse e-mail d'un utilisateur). Une erreur d'envoi apparaîtrait ici ; elle voudrait dire que le serveur SMTP du realm n'est pas posé, voir plus haut.
 
@@ -161,12 +161,12 @@ Si une étape ne donne pas ce qui est dit, la section « Dépannage » plus bas 
 
 ## Commandes
 
-Une tâche qui manipule un secret n'affiche ni ses commandes ni ses valeurs. Une erreur tient en une phrase qui dit ce qui manque et quoi faire, avec un code de sortie non nul. Aucune commande ne contacte un cluster cloud ni un service payant.
+Une tâche qui manipule un secret n'affiche ni ses commandes ni ses valeurs, sauf `task access`, voir le contrat (`specs/001-golden-repo-saas-b2b/contracts/task-cli.md`). Une erreur tient en une phrase qui dit ce qui manque et quoi faire, avec un code de sortie non nul. Aucune commande ne contacte un cluster cloud ni un service payant.
 
 | Commande | Effet |
 | --- | --- |
 | `task up` | démarre ou reprend l'environnement local |
-| `task access` | affiche dans le terminal les adresses de l'environnement démarré et, en profil standard, les identifiants de Mailpit et de la console Keycloak, lus dans leurs Secrets ; n'écrit aucun fichier, n'agit pas sur le cluster ; sans cluster, s'arrête en une phrase |
+| `task access` | affiche dans le terminal les adresses de l'environnement démarré et, en profil standard, les identifiants de Mailpit et de la console Keycloak, lus dans leurs Secrets ; n'écrit aucun fichier, n'agit pas sur le cluster ; sans cluster, s'arrête en une phrase ; à lancer à la main dans un terminal, jamais depuis un script, une tâche ou la CI, ni pendant un partage d'écran, puisqu'elle imprime des identifiants |
 | `task reload` | reconstruit et recharge l'API et le front dont les sources ont changé ; la base et ses données ne sont pas touchées |
 | `task down` | retire le conteneur du miroir, puis le cluster ; garde le volume du miroir et dit ce qui reste sur le poste |
 | `task app:down` | garde le cluster ; en profil standard, suspend d'abord la liaison de Flux si elle ne l'est pas ; retire le miroir, puis le namespace de l'application avec la base, son volume et ses Secrets |
