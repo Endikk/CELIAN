@@ -101,7 +101,7 @@ public sealed class AuthSettingsTests
     public void A_keys_address_in_http_stops_the_start_without_the_local_setting()
     {
         var error = Assert.Throws<AuthSettingsException>(() =>
-            AuthSettings.Load(Config(Enforce((AppConfigKeys.AuthKeysUri, "http://keycloak.test/keys")))));
+            AuthSettings.Load(Config(Enforce((AppConfigKeys.AuthKeysUri, "http://idp.test/keys")))));
 
         Assert.Contains(AppConfigKeys.AuthKeysAllowHttp, error.Message, StringComparison.Ordinal);
     }
@@ -110,7 +110,7 @@ public sealed class AuthSettingsTests
     public void A_keys_address_in_http_is_accepted_when_the_local_setting_says_true()
     {
         var settings = AuthSettings.Load(Config(Enforce(
-            (AppConfigKeys.AuthKeysUri, "http://keycloak.test/keys"),
+            (AppConfigKeys.AuthKeysUri, "http://idp.test/keys"),
             (AppConfigKeys.AuthKeysAllowHttp, "true"))));
 
         Assert.True(settings.KeysAllowHttp);

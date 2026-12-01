@@ -1,5 +1,5 @@
 // Sign-in on the local target: the authorization code flow with PKCE S256 against
-// Keycloak, by oidc-client-ts (ADR-019). The token stays in the memory of the page:
+// the identity provider of the realm app, by oidc-client-ts (ADR-019). The token stays in the memory of the page:
 // userStore is InMemoryWebStorage. The interaction state, the PKCE verifier among
 // it, goes to sessionStorage for the length of the redirect. This file never
 // turns PKCE off, and the library asks for the code flow only.
@@ -14,7 +14,7 @@ import {
 import type { Authenticator, SessionState } from "./types";
 
 export const CLIENT_ID = "saas-b2b-front";
-// Keycloak and the front share an origin behind the gateway: the realm sits under /realms/app.
+// The provider and the front share an origin behind the gateway: the realm sits under /realms/app.
 export const REALM_PATH = "/realms/app";
 const SIGNED_OUT_KEY = "saas-b2b.signed-out";
 const REAUTH_KEY = "saas-b2b.reauth";

@@ -1,5 +1,5 @@
 // The sign-in interface of the front (ADR-019). The common code knows this
-// interface and nothing else: no Keycloak address, no SDK of a target. Each
+// interface and nothing else: no provider address, no SDK of a target. Each
 // implementation lives in its own file and a build carries one of them.
 
 export type SessionState =

@@ -41,6 +41,6 @@ public static class AppConfigKeys
     /// <summary>jwks (a JSON key set) or x509 (a JSON object of kid to PEM certificate).</summary>
     public const string AuthKeysFormat = "AUTH_KEYS_FORMAT";
 
-    /// <summary>true admits an http:// address of keys. Only the local layer sets it, because Keycloak speaks HTTP inside the cluster.</summary>
+    /// <summary>true admits an http:// address of keys. Only the local layer sets it, because the identity provider of the local layer speaks HTTP inside the cluster.</summary>
     public const string AuthKeysAllowHttp = "AUTH_KEYS_ALLOW_HTTP";
 }
