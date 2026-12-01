@@ -47,6 +47,10 @@ registry_package="tofu_registry"
 # which must not declare again what the bootstrap creates.
 bootstrap_package="tofu_bootstrap"
 main_split_package="tofu_main_no_bootstrap"
+# EG-6: the code that a plan runs with the credentials of the plan account.
+# Run on each of the three roots alone: closed list of providers, no external
+# or http data source, no remote state, no provisioner.
+untrusted_package="tofu_untrusted_code"
 problems=0
 
 # The closed list of Trivy ignore comments: "<comment line>|<resource>". A
@@ -207,7 +211,7 @@ run_policy() {
   # One package per run: conftest says nothing about a package it does not
   # find (research RS-18), and tests/run-static.sh refuses a policy that no
   # control script names.
-  for package in $packages $budget_package $registry_package $bootstrap_package $main_split_package; do
+  for package in $packages $budget_package $registry_package $bootstrap_package $main_split_package $untrusted_package; do
     conftest verify --no-color --policy "$policies" --namespace "$package" || problems=$((problems + 1))
   done
   check_cases
@@ -242,6 +246,16 @@ run_policy() {
   if [ "$main_present" -eq 1 ]; then
     conftest test --no-color --combine --policy "$policies" --namespace "$main_split_package" \
       "$dir"/*.tf || problems=$((problems + 1))
+    conftest test --no-color --combine --policy "$policies" --namespace "$untrusted_package" \
+      "$dir"/*.tf || problems=$((problems + 1))
+  fi
+  if [ "$budget_present" -eq 1 ]; then
+    conftest test --no-color --combine --policy "$policies" --namespace "$untrusted_package" \
+      "$budget_dir"/*.tf || problems=$((problems + 1))
+  fi
+  if [ "$bootstrap_present" -eq 1 ]; then
+    conftest test --no-color --combine --policy "$policies" --namespace "$untrusted_package" \
+      "$bootstrap_dir"/*.tf || problems=$((problems + 1))
   fi
   # The budget policy reads both roots: the alert, and the identity of the
   # main root, which must not hold a role that writes budgets.

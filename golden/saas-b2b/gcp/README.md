@@ -71,6 +71,8 @@ Si l'apply échoue sur une API ou sur un droit juste après leur création, rela
 
 ### 5. L'environnement GitHub et les variables de la CI (manuel)
 
+**Sur un dépôt privé en GitHub Free, les environnements n'existent pas : n'activez pas `gcp-plan.yml`.** Sans environnement, aucun relecteur n'approuve le plan, et la fédération refuse de toute façon un jeton sans l'environnement `gcp-plan`. À la place : supprimez `.github/workflows/gcp-plan.yml` du dépôt, sautez cette étape 5, et lancez le plan depuis votre terminal avec vos droits (`tofu plan -var-file=plan.tfvars`, étape 6) avant chaque fusion d'une PR qui touche `gcp/tofu/`. Ou passez le dépôt en public, ou choisissez une offre GitHub qui permet les environnements sur un dépôt privé : la page lue ne nomme pas les offres, vérifiez la vôtre. Le reste du guide ne change pas.
+
 Le workflow `gcp-plan.yml` lance un `tofu plan` sur chaque PR qui touche `gcp/tofu/`. Un plan lit l'état, qui contient des secrets : un relecteur doit donc approuver chaque exécution après avoir lu le diff de la PR.
 
 1. Dans GitHub : Settings, Environments, New environment, puis le nom `gcp-plan` (la valeur de `TF_VAR_github_environment` ci-dessus).
@@ -145,7 +147,7 @@ Si vous voulez quand même un apply automatisé, la forme la plus sûre est un w
 
 ### Risque restant du plan sur PR
 
-Un plan exécute le code de la PR avec les droits du compte de plan. Quelqu'un qui peut pousser une branche pourrait y ajouter une source de données `external` ou modifier le workflow, pour lire l'état avec ce compte. Deux barrières : l'environnement, dont un relecteur lit le diff avant d'approuver, et la lecture seule du compte. Elles ne valent que si le relecteur lit vraiment le diff. Les logs du plan montrent les noms des ressources : sur un dépôt public, ils sont publics. OpenTofu n'affiche pas les valeurs que le provider marque sensibles, et affiche les autres.
+Un plan exécute le code de la PR avec les droits du compte de plan. Quelqu'un qui peut pousser une branche pourrait y ajouter une source de données `external` ou modifier le workflow, pour lire l'état avec ce compte. Trois barrières : la politique S15 `tofu_untrusted_code`, qui refuse dans chaque racine tout provider hors de la liste du verrou (`google`, `random`), les sources de données `external` et `http`, `terraform_remote_state` (vers n'importe quel backend) et tout bloc `provisioner` ou `local-exec` ; l'environnement, dont un relecteur lit le diff avant d'approuver ; et la lecture seule du compte. La politique ne tourne que dans `task check`, donc une PR qui modifierait aussi le workflow ou le contrôle ne la franchit pas seule : seul le relecteur le voit. Les deux autres ne valent que si le relecteur lit vraiment le diff. Les logs du plan montrent les noms des ressources : sur un dépôt public, ils sont publics. OpenTofu n'affiche pas les valeurs que le provider marque sensibles, et affiche les autres.
 
 ## Le verrou de l'état
 
