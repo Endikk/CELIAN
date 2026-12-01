@@ -138,6 +138,24 @@ repos:
           - pluggy==1.7.0
           - pygments==2.21.0
 
+  # CLI of CELIAN (spec 002, T006). Same rule as the catalog hook: exact
+  # versions, transitive ones included, taken from cli/requirements.lock.
+  - repo: local
+    hooks:
+      - id: cli-tests
+        name: test the celian CLI and the project spec
+        language: python
+        entry: pytest -p no:cacheprovider -q tests/cli tests/spec
+        files: ^(cli/|schema/|catalog/|tests/(cli|spec)/|tests/conftest\.py$|\.pre-commit-config\.yaml$)
+        pass_filenames: false
+        additional_dependencies:
+          - pytest==9.2.0
+          - iniconfig==2.3.1
+          - packaging==26.4
+          - pluggy==1.7.0
+          - pygments==2.21.0
+          - pyyaml==6.0.4
+
   - repo: local
     hooks:
       - id: no-em-dash
