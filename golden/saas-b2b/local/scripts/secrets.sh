@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# The Secrets of the database and of the cache on the local cluster (spec
-# 001, plan, "Ce que fait task up", point 6; contracts/secrets.md; ADR-007,
-# condition 1; ADR-012, conditions 3, 8 and 10; ADR-015, conditions 5, 18
-# and 19).
+# The Secrets of the database, of the cache and, in the standard profile, of
+# Mailpit on the local cluster (spec 001, plan, "Ce que fait task up", point
+# 6; contracts/secrets.md; ADR-007, condition 1; ADR-012, conditions 3, 8 and
+# 10; ADR-014, condition 6; ADR-015, conditions 5, 18 and 19).
 #
 # Usage: bash local/scripts/secrets.sh up [PROFILE]
 #   PROFILE  lite or standard; the standard profile adds the two Secrets of the
@@ -11,6 +11,8 @@
 #       (ADR-013, condition 6). The role of Keycloak lives in the volume of the
 #       database, so a volume that holds that role and no idp-db stops task up
 #       like a missing db-auth (condition 15).
+#       It adds mail-ui-auth too, the Secret of Mailpit, drawn like the others
+#       and created from a pipe (ADR-014, condition 6).
 #   up  checks first, and creates nothing when the check fails: the volume
 #       of the database never lives without both its Secrets. Then applies
 #       the namespace of the application from k8s/base/namespace.yaml, and
@@ -20,7 +22,10 @@
 #       a volume. The cache keeps nothing, so cache-auth needs no check of
 #       a volume; but its init container writes the hash of the password
 #       once per start, so a cache-auth created while the Deployment cache
-#       runs restarts that Deployment. Last, gateway-tls (type
+#       runs restarts that Deployment. With the profile standard, mail-ui-auth
+#       (type Opaque, the key mp-ui-auth alone, "mailpit:<password>") is made
+#       the same way, and restarts the Deployment mailpit when it is there;
+#       the lite profile has no mail server, so no such Secret. Last, gateway-tls (type
 #       kubernetes.io/tls, tls.crt and tls.key), likewise only when it is
 #       missing, from the command of research RS-10 below. A gateway-tls
 #       that exists is kept, and a warning, without stopping, says when its
@@ -85,6 +90,14 @@ readonly API_DEPLOYMENT="api"
 readonly PASSWORD_LENGTH=40
 readonly RANDOM_BYTES=4096
 readonly PASSWORD_BASE64_LENGTH=56
+# The Secret of Mailpit, profile standard (ADR-014, condition 6): one key,
+# mp-ui-auth, "mailpit:" and a password. That is 8 and 40 characters, 48 in
+# all, so 64 in base64.
+readonly MAIL_SECRET="mail-ui-auth"
+readonly MAIL_KEY="mp-ui-auth"
+readonly MAIL_USER="mailpit"
+readonly MAIL_DEPLOYMENT="mailpit"
+readonly MAIL_BASE64_LENGTH=64
 # The Secret of the Gateway (contracts/secrets.md; research RS-10). Its
 # certificate is self-signed, valid TLS_DAYS days, and task up warns when less
 # than TLS_WARNING_DAYS days are left (decision of the DSI of 2026-11-26).
@@ -328,6 +341,66 @@ ensure_tls() {
   printf 'Secrets: %s created, a self-signed certificate for %s days.\n' "$TLS_SECRET" "$TLS_DAYS"
 }
 
+# create_mail: the Secret mail-ui-auth from a pipe (ADR-014, condition 6), of
+# type Opaque with the key mp-ui-auth alone, which holds "mailpit:<password>":
+# the user name, fixed, a colon, and a password drawn as the others are. The
+# value goes from /dev/urandom through tr and cut into the manifest that
+# kubectl create reads on its standard input, quoted so that the colon cannot
+# be read as YAML. The alphanumeric draw holds neither the space nor the colon,
+# which separate the entries of MP_UI_AUTH (S12 of BENCH-013). A creation,
+# never an apply, so that the value is not copied into an annotation. The new
+# line that cut writes is dropped: inside a double-quoted YAML scalar it would
+# fold into a space, and the password would end with it (E16-20).
+create_mail() {
+  {
+    printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: %s\n  namespace: %s\ntype: Opaque\nstringData:\n  %s: "%s:' \
+      "$MAIL_SECRET" "$APP_NAMESPACE" "$MAIL_KEY" "$MAIL_USER"
+    head -c "$RANDOM_BYTES" /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9' | cut -c "1-$PASSWORD_LENGTH" | tr -d '\n'
+    printf '"\n'
+  } | kube create -f - >/dev/null ||
+    die "the Secret $MAIL_SECRET was not created; the messages of kubectl are above."
+}
+
+# verify_mail: the new mail-ui-auth holds the user name, the colon and a
+# password of full length; otherwise the Secret goes, and task up stops. Only
+# the length of its base64 form is read, through a pipe.
+verify_mail() {
+  local length
+  length="$(kube --namespace "$APP_NAMESPACE" get secret "$MAIL_SECRET" --output "jsonpath={.data['$MAIL_KEY']}" | wc -c | tr -d ' ')" ||
+    die "cannot read back the Secret $MAIL_SECRET; the messages of kubectl are above."
+  [ "$length" = "$MAIL_BASE64_LENGTH" ] && return 0
+  kube --namespace "$APP_NAMESPACE" delete secret "$MAIL_SECRET" --ignore-not-found >/dev/null || :
+  die "the password drawn for the Secret $MAIL_SECRET is short; the Secret was removed. Run task up again."
+}
+
+# restart_mail: Mailpit reads MP_UI_AUTH when it starts, so a new mail-ui-auth
+# only counts once the pod restarts. When the Deployment is there, it does; on
+# a new cluster it does not exist yet, and its first start reads the Secret.
+restart_mail() {
+  local state
+  state="$(present deployment "$MAIL_DEPLOYMENT")"
+  [ "$state" = yes ] || return 0
+  kube --namespace "$APP_NAMESPACE" rollout restart "deployment/$MAIL_DEPLOYMENT" >/dev/null ||
+    die "the Deployment $MAIL_DEPLOYMENT was not restarted after the new Secret $MAIL_SECRET; the messages of kubectl are above. Run task down, then task up."
+  printf 'Secrets: the Deployment %s restarts to read the new %s.\n' "$MAIL_DEPLOYMENT" "$MAIL_SECRET"
+}
+
+# ensure_mail: mail-ui-auth kept when it exists, created and checked when it
+# does not. Standard profile only: the lite profile has no mail server
+# (ADR-014, condition 15), so no Secret for it either.
+ensure_mail() {
+  local state
+  state="$(present secret "$MAIL_SECRET")"
+  if [ "$state" = yes ]; then
+    printf 'Secrets: %s kept.\n' "$MAIL_SECRET"
+    return 0
+  fi
+  create_mail
+  verify_mail
+  printf 'Secrets: %s created, %s random characters after the user name.\n' "$MAIL_SECRET" "$PASSWORD_LENGTH"
+  restart_mail
+}
+
 up() {
   local profile="${1:-lite}"
   case "$profile" in
@@ -343,6 +416,7 @@ up() {
   if [ "$profile" = standard ]; then
     ensure "$IDP_ADMIN_SECRET" "$IDP_ADMIN_USER"
     ensure "$IDP_DB_SECRET" "$IDP_DB_ROLE"
+    ensure_mail
   fi
   ensure_tls
 }

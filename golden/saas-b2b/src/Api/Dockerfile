@@ -1,6 +1,7 @@
 # API of the SaaS B2B golden repo (spec 001, step 3). Build context: src/.
-# Base images pinned by digest (S01): the builds of 2026-11-18 of SDK 10.0.404
-# and ASP.NET Core 10.0.15. Dates and sources: research RS-18 of spec 001.
+# Base images pinned by digest (S01): the SDK 10.0.404 built on 2026-11-18, and
+# for the runtime the chiseled ASP.NET Core 10.0.15 (ADR-018). Dates and sources:
+# research RS-18 of spec 001.
 # Renovate has no publication date for mcr.microsoft.com, so these digests
 # move by hand, after their 7 days (research RS-17 and RS-18).
 #
@@ -49,7 +50,14 @@ COPY --from=openapi /out/openapi.json /
 FROM build AS publish
 RUN dotnet publish Api/Api.csproj --configuration Release --no-restore --output /app
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15@sha256:12b1135f5f8b3c0a214f2a680ff2033dff4f684f445d6c697d9524ceeb303586 AS runtime
+# Runtime: ASP.NET Core 10.0.15 on Ubuntu 24.04 chiseled (ADR-018, BENCH-016): no
+# shell, no package manager, no ICU, no tzdata. The digest entered
+# dotnet/versions on 2026-11-24 at 19:43:27 UTC (commit 482691fd of
+# build-info/docker/image-info.dotnet-dotnet-docker-main.json), 7 days on
+# 2026-12-01 at 19:43 UTC. Nothing in this stage may need a shell: no RUN, and
+# ENTRYPOINT and CMD in exec form (S36). The API stays invariant and uses no
+# time zone (S36). The -extra variant takes an ADR.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled@sha256:bcdfe6b8e923ad3d05f01dfa805ab97c99d742823ce030856002a6db38122712 AS runtime
 WORKDIR /app
 COPY --from=publish /app .
 # Non-root user of the image, UID 1654, as the restricted profile wants;

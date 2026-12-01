@@ -123,7 +123,7 @@ Brique : `secret-scanner`, déclarée par la cible (`declared_by: target`) : la 
 
 ## Complément du 2026-12-01
 
-Condition 4, précisée par le DSI : la signature de `checksums.txt` se vérifie à l'épinglage, sur les fichiers rangés dans le dépôt, et la somme de l'archive se vérifie à l'usage, à chaque run (`install.sh`, `verify-betterleaks-signature.sh`, S35 ; écarts ESC-3 de `specs/001-golden-repo-saas-b2b/tasks.md`).
+Condition 4, précisée par le DSI : la signature de `checksums.txt` se vérifie à l'épinglage, sur les fichiers rangés dans le dépôt, et la somme de l'archive se vérifie à l'usage, à chaque run (`install.sh`, `verify-betterleaks-signature.sh`, S37 ; écarts ESC-3 de `specs/001-golden-repo-saas-b2b/tasks.md`).
 
 ## Sources
 

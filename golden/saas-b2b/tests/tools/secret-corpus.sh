@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Corpus of fake secrets of BENCH-015 (docs/benchmarks/BENCH-015-scanners-secrets.md),
-# for S36: a throw-away Git repository with 12 negatives that must stay silent,
+# for S38: a throw-away Git repository with 12 negatives that must stay silent,
 # 14 positives that a scanner must find (the "pos" files of the manifest), two
 # values that their providers publish themselves ("info"), and one secret that
 # exists in the history only ("hist").

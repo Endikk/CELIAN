@@ -37,7 +37,7 @@ bundle="$kept.sigstore.json"
 [ -f "$kept" ] || die "$kept is missing."
 [ -f "$bundle" ] || die "$bundle is missing."
 
-# The kept files are the ones that SHA256SUMS pins (S35 checks it too).
+# The kept files are the ones that SHA256SUMS pins (S37 checks it too).
 for name in checksums.txt checksums.txt.sigstore.json; do
   file="$here/betterleaks-v$version-$name"
   want="$(awk -v key="betterleaks/betterleaks/v$version/$name" '$2 == key { print $1 }' "$here/SHA256SUMS")"

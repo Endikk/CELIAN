@@ -88,18 +88,19 @@ tasks:
       - bash local/scripts/steps.sh run cache -- bash local/scripts/cache.sh wait
       - cmd: bash local/scripts/steps.sh run identity -- bash local/scripts/identity.sh ready '{{.GATEWAY_HTTP_PORT}}'
         if: '[ "$({{.PROFILE_OF}})" = standard ]'
-      - bash local/scripts/steps.sh run ready -- bash local/scripts/app.sh ready '{{.GATEWAY_HTTP_PORT}}'
+      - bash local/scripts/steps.sh run ready -- bash local/scripts/app.sh ready '{{.GATEWAY_HTTP_PORT}}' "$({{.PROFILE_OF}})"
       - bash local/scripts/mirror.sh size
       - bash local/scripts/steps.sh total '{{.UP_START}}'
 
-  # The namespace of the application, then the Secrets of the database, each
+  # The namespace of the application, then the Secrets of the database, the cache
+  # and, in the standard profile, Mailpit, each
   # only when it is missing (contracts/secrets.md; ADR-007, condition 1).
   # Silent, as every task that handles a secret (S04): Task would print the
   # command before it runs it.
   secrets:
-    silent: true
     env:
       PROFILE: '{{.PROFILE}}'
+    silent: true
     cmds:
       - bash local/scripts/steps.sh run secrets -- bash local/scripts/secrets.sh up "$({{.PROFILE_OF}})"
 

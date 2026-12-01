@@ -1,6 +1,6 @@
 # Exceptions of the Betterleaks scan (ADR-017, condition 6). The default rules
 # stay on. Each exception names one file and one rule, never a folder, a value
-# or a rule alone: S35 refuses the others, S36 checks that the corpus of
+# or a rule alone: S37 refuses the others, S38 checks that the corpus of
 # BENCH-015 is still found with this list active. Passed by --config, by the
 # hook (tests/tools/betterleaks-hook.sh) and by the workflow secrets.yml:
 # Betterleaks does not read this file on its own.

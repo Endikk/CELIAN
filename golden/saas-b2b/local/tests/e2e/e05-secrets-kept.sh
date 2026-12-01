@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # control: E05
-# carries: FR-004; ADR-006, condition 1; ADR-007, conditions 1 and 5; ADR-012, condition 3; ADR-015, condition 5; research RS-10
+# carries: FR-004; ADR-006, condition 1; ADR-007, conditions 1 and 5; ADR-012, condition 3; ADR-014, condition 6; ADR-015, condition 5; research RS-10
 #
 # A second task up on an environment that exists keeps the Secrets and the
 # data (récit 2, scénario 3; ADR-012, condition 3):
@@ -14,7 +14,9 @@
 #   key password alone (contracts/secrets.md; ADR-007, condition 5;
 #   ADR-015, condition 5), and the username of db-auth is app; in the
 #   standard profile idp-admin and idp-db are kept and typed like db-auth
-#   (ADR-013, condition 6), the profile being the one that task up announces;
+#   (ADR-013, condition 6), and mail-ui-auth is Opaque with the key mp-ui-auth
+#   alone (ADR-014, condition 6), the profile being the one that task up
+#   announces;
 # - gateway-tls is kept like the others: the SHA-256 of its tls.crt and of
 #   its tls.key is the same after the second task up, so the certificate
 #   served by the gateway does not change from one start to the next
@@ -37,6 +39,7 @@ readonly PROBE_TABLE="e2e_probe_e05"
 expected_keys() {
   case "$1" in
     "$E2E_CACHE_SECRET") printf '%s' "$E2E_CACHE_SECRET_KEYS" ;;
+    "$E2E_MAIL_SECRET") printf '%s' "$E2E_MAIL_SECRET_KEYS" ;;
     "$E2E_TLS_SECRET") printf '%s' "$E2E_TLS_SECRET_KEYS" ;;
     *) printf '%s' "$E2E_SECRET_KEYS" ;;
   esac
@@ -44,6 +47,7 @@ expected_keys() {
 expected_type() {
   case "$1" in
     "$E2E_CACHE_SECRET") printf '%s' "$E2E_CACHE_SECRET_TYPE" ;;
+    "$E2E_MAIL_SECRET") printf '%s' "$E2E_MAIL_SECRET_TYPE" ;;
     "$E2E_TLS_SECRET") printf '%s' "$E2E_TLS_SECRET_TYPE" ;;
     *) printf '%s' "$E2E_SECRET_TYPE" ;;
   esac

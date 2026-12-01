@@ -44,7 +44,7 @@ kubectl s'installe par la page officielle (<https://kubernetes.io/docs/tasks/too
 
 ### Outils de `task check`
 
-`task check` demande Task, conftest, OpenTofu et Trivy, et Betterleaks pour le contrôle S36, qui le lance sur un corpus de faux secrets (`install.sh <dossier> betterleaks`, hors de l'installation par défaut). `tests/tools/install.sh <dossier>` les installe dans le dossier donné, après avoir vérifié le SHA-256 de chaque archive contre `tests/tools/SHA256SUMS`. La signature de `checksums.txt` de Betterleaks se vérifie à l'épinglage (`tests/tools/verify-betterleaks-signature.sh`), sur les fichiers rangés à côté de `install.sh` ; `install.sh` vérifie la somme de l'archive à chaque run. Le dossier se met ensuite dans le `PATH`. `task test` demande Docker : les tests de l'API et du front tournent dans leurs images de construction, sans SDK .NET ni Node.js sur le poste.
+`task check` demande Task, conftest, OpenTofu et Trivy, et Betterleaks pour le contrôle S38, qui le lance sur un corpus de faux secrets (`install.sh <dossier> betterleaks`, hors de l'installation par défaut). `tests/tools/install.sh <dossier>` les installe dans le dossier donné, après avoir vérifié le SHA-256 de chaque archive contre `tests/tools/SHA256SUMS`. La signature de `checksums.txt` de Betterleaks se vérifie à l'épinglage (`tests/tools/verify-betterleaks-signature.sh`), sur les fichiers rangés à côté de `install.sh` ; `install.sh` vérifie la somme de l'archive à chaque run. Le dossier se met ensuite dans le `PATH`. `task test` demande Docker : les tests de l'API et du front tournent dans leurs images de construction, sans SDK .NET ni Node.js sur le poste.
 
 | Outil | Version | Licence | Lu le | Source |
 | --- | --- | --- | --- | --- |
@@ -98,6 +98,14 @@ API: http://localhost:18080/api/
 Le port est publié sur 127.0.0.1 seulement, et rien n'écoute ailleurs que sur la boucle locale. Les routes de la gateway nomment l'hôte `localhost`, parce que Gateway API refuse une adresse IP dans `hostnames`. Une requête qui porte un autre `Host` reçoit 404, ce qui ferme la voie du rebinding DNS. Le port n'est pas publié en IPv6 : le navigateur doit résoudre `localhost` vers 127.0.0.1, ou y retomber. Cela a été essayé en bash, pas dans un navigateur.
 
 L'écouteur HTTPS (port 18443 de l'hôte, en 127.0.0.1) sert un certificat auto-signé : un navigateur le refuse et affiche un avertissement, ce qui est voulu. La section « Sécurité » dit quoi en faire.
+
+En profil standard, Mailpit capte les mails envoyés dans le cluster et les montre dans une interface web : `http://localhost:18080/mail/`, par la même gateway, donc sur 127.0.0.1 seulement. Son API est sous `/mail/api/v1/`, et `/api` reste celle de l'exemple. L'interface demande un identifiant : l'utilisateur `mailpit` et le mot de passe que `task up` a tiré. Pour les lire sans les écrire dans un fichier, la commande les affiche dans le terminal, sous la forme `mailpit:<mot de passe>` :
+
+```text
+kubectl --kubeconfig "$HOME/.kube/kind-saas-b2b" --context kind-saas-b2b --namespace saas-b2b get secret mail-ui-auth --output 'go-template={{index .data "mp-ui-auth" | base64decode}}'
+```
+
+Le SMTP est le Service `mailpit`, port 1025, sans authentification ni TLS, et il ne sort pas du cluster : une NetworkPolicy n'admet que Keycloak et le pod de test, et ne laisse au pod de Mailpit aucune connexion sortante. Rien ne quitte donc le poste, et la vérification des liens et la capture d'écran de l'interface échouent, ce qui est voulu. Les mails captés se perdent au redémarrage du pod : la base est un fichier temporaire, borné à 50 messages de 1 Mo. Le profil lite n'a pas de Mailpit.
 
 Le front affiche l'écran Notes : un formulaire d'ajout avec son état de chargement et ses erreurs par champ, la dernière note lue avec sa provenance (« Served from the cache » ou « Served from the database »), et la liste des notes les plus récentes. Les textes de l'écran sont en anglais, comme ceux des erreurs de l'API.
 
@@ -192,6 +200,9 @@ Liste tenue au fil des étapes (ENF-02). Seule la couche de cible change entre l
 | Transport de Keycloak | HTTP du proxy au pod, HTTP vers Postgres sans TLS mesuré, aucun en-tête de proxy accepté | HTTPS de Google | écart voulu (ADR-013, conditions 4, 9 et 16) |
 | Compte d'amorçage et Secrets de l'identité | `idp-admin`, `idp-db`, créés par `task up` ; compte `temp-admin` temporaire | aucun | Secrets de couche, hors de la comparaison de parité (ADR-013, condition 6) |
 | Signature de l'image de Keycloak | image de `quay.io/keycloak/keycloak` sans signature, figée par condensat | sans objet | dérogation datée à ENF-03, relue au plus tard le 2027-05-23 (ADR-013) |
+| Serveur de mails de test | Mailpit 1.34.0, profil standard seulement ; interface et API sous `/mail/` de la gateway | Aucun serveur de mails de test sur GCP ; l'hôte SMTP est un réglage du projet | ADR-014 ; Identity Platform envoie lui-même les mails des parcours de connexion (méthode `DEFAULT`), vers de vraies adresses |
+| Secret `mail-ui-auth` | existe en profil standard, lu par Mailpit seulement | aucun : rien de Mailpit sur GCP | ADR-014 ; Secret de couche, hors de la comparaison de parité |
+| Route `/mail` | HTTPRoute `mail` de la couche `local`, sur la Gateway commune | aucune | écart voulu que la condition 5 de l'ADR-005 admet, par l'ADR-014 et cette ligne |
 
 Le cache ne persiste rien sur les deux cibles : ses données se perdent au redémarrage du pod sur le poste, et Memorystore n'a ni persistance ni sauvegarde. L'API n'a pas d'authentification : elle arrive avec l'ADR-013, et aucun déploiement réel sur GCP ne se fait sans elle.
 
@@ -234,6 +245,7 @@ Ce qui limite le risque : `task up` tire chaque mot de passe au hasard, 40 carac
 | `db-superuser` | `username`, `password` | le conteneur Postgres seulement |
 | `idp-admin` | `username` (`temp-admin`), `password` | Keycloak et le Job `idp-setup`, en profil standard ; jamais l'application |
 | `idp-db` | `username` (`keycloak`), `password` | Keycloak et son conteneur d'attente de la base, en profil standard ; jamais l'application |
+| `mail-ui-auth` | `mp-ui-auth` : `mailpit:<mot de passe>` | Mailpit seulement, profil standard, par `secretKeyRef` ; jamais l'application |
 
 `idp-admin` est le compte d'amorçage de Keycloak, temporaire par conception : Keycloak ne le crée qu'au premier démarrage de sa base. Pour un compte durable, créez un utilisateur administrateur dans la console, puis retirez celui-là. `task app:down` emporte la base de Keycloak avec le volume de Postgres : le `task up` suivant recrée les deux Secrets, le rôle, la base et le compte.
 
@@ -241,7 +253,7 @@ Le Secret `gateway-tls` porte la clé et le certificat auto-signé de l'écouteu
 
 ### Recherche de secrets et scan
 
-Betterleaks 1.10.1 tourne en pre-commit (`tests/tools/betterleaks-hook.sh`) et dans `secrets.yml` sur tout l'historique Git, avec `detect-private-key`. Il ne valide jamais un secret en ligne. Ses exceptions, une par fichier et par règle, sont dans `.betterleaks.toml` ; une version inférieure à 1.10.0 ou une version 2 est refusée (ADR-017 de CELIAN, contrôles S35 et S36). Trivy scanne le HCL (`task gcp:scan`). Le job `scan-images`, dans CELIAN et dans ce projet, scanne les images du profil lite au seuil HIGH. Les images construites par le projet et celles de `gcp` bloquent ; les images tierces du cluster local sont signalées dans le résumé du job sans le faire échouer. La classe de chaque image est dans `security/scan-policy.yaml`, les exceptions datées dans `security/scan-exceptions.yaml`.
+Betterleaks 1.10.1 tourne en pre-commit (`tests/tools/betterleaks-hook.sh`) et dans `secrets.yml` sur tout l'historique Git, avec `detect-private-key`. Il ne valide jamais un secret en ligne. Ses exceptions, une par fichier et par règle, sont dans `.betterleaks.toml` ; une version inférieure à 1.10.0 ou une version 2 est refusée (ADR-017 de CELIAN, contrôles S37 et S38). Trivy scanne le HCL (`task gcp:scan`). Le job `scan-images`, dans CELIAN et dans ce projet, scanne les images du profil lite au seuil HIGH. Les images construites par le projet et celles de `gcp` bloquent ; les images tierces du cluster local sont signalées dans le résumé du job sans le faire échouer. La classe de chaque image est dans `security/scan-policy.yaml`, les exceptions datées dans `security/scan-exceptions.yaml`.
 
 À venir (étape 18) : le SBOM de chaque image construite, lisible par machine, gardé comme artefact de la CI.
 
@@ -294,6 +306,19 @@ Chaque refus de `task up` dit ce qu'il a trouvé et rien n'est créé avant lui.
 | `the container saas-b2b-mirror is not the mirror of this project` | un conteneur de ce nom existe sans l'étiquette du projet | il est laissé en place : le retirer ou le renommer soi-même |
 
 Un refus d'un autre ordre, un déploiement qui n'est pas prêt dans son délai par exemple, nomme la commande `kubectl` à lancer, avec le kubeconfig du projet, pour lire les pods ou le journal.
+
+### Déboguer l'API, qui n'a pas de shell
+
+L'image d'exécution de l'API est une image chiseled (ADR-018) : ni shell, ni gestionnaire de paquets, ni ICU, ni fuseaux horaires. `kubectl exec` y échoue. On attache au pod un conteneur éphémère. Il garde le profil `restricted` du namespace (`--profile=restricted`) et partage les processus de l'API (`--target=api`). Son image est celle du cache, que le cluster a déjà tirée par condensat et qui a un shell : aucune image de plus à servir au miroir.
+
+```text
+export KUBECONFIG="$HOME/.kube/kind-saas-b2b"
+POD="$(kubectl --context kind-saas-b2b --namespace saas-b2b get pod -l app.kubernetes.io/name=api -o name)"
+IMAGE="$(kubectl --context kind-saas-b2b --namespace saas-b2b get deployment cache -o jsonpath='{.spec.template.spec.containers[0].image}')"
+kubectl --context kind-saas-b2b --namespace saas-b2b debug -it "$POD" --target=api --profile=restricted --image="$IMAGE" -- sh
+```
+
+Dans ce shell, `ps` montre l'API en PID 1 et `ls /proc/1/root/app` ses fichiers, sous l'UID 1654 du pod. Essayé le 2026-12-01 sur kind 0.33.0 avec kubectl 1.37.1 : le conteneur éphémère a pris les champs du profil `restricted` (`runAsNonRoot`, capacités retirées, pas d'élévation de privilège, `seccompProfile` `RuntimeDefault`). Sur GKE, le cache est Memorystore : aucun Deployment `cache` ne fournit l'image, et le droit `update` sur `pods/ephemeralcontainers` n'est pas vérifié. L'image de débogage et le droit se tranchent à la GATE 2 (écart E18-2 de `tasks.md`).
 
 ## Pour aller plus loin
 

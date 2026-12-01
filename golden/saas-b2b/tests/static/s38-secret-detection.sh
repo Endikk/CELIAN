@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# control: S36
+# control: S38
 # carries: FR-013; constitution, principle IX; ADR-017, conditions 2, 4 and 6
 #
 # The real Betterleaks, the one of tests/tools/install.sh, still finds every
@@ -31,7 +31,7 @@ failed=0
 
 fail() {
   failed=$((failed + 1))
-  printf 'S36: %s\n' "$1" >&2
+  printf 'S38: %s\n' "$1" >&2
 }
 
 if ! command -v betterleaks >/dev/null 2>&1; then
@@ -41,12 +41,12 @@ fi
 
 pinned="$(sed -n -e 's/^BETTERLEAKS_VERSION="\([0-9][0-9.]*\)"$/\1/p' tests/tools/install.sh | head -n 1)"
 if [ -z "$pinned" ]; then
-  echo "S36: no BETTERLEAKS_VERSION in tests/tools/install.sh." >&2
+  echo "S38: no BETTERLEAKS_VERSION in tests/tools/install.sh." >&2
   exit 1
 fi
 found_version="$(betterleaks version 2>/dev/null | head -n 1 | tr -d '[:space:]')"
 if [ "$found_version" != "$pinned" ]; then
-  echo "S36: betterleaks on the PATH is '$found_version', the installer pins $pinned. Run tests/tools/install.sh <dir> betterleaks and put <dir> first on the PATH." >&2
+  echo "S38: betterleaks on the PATH is '$found_version', the installer pins $pinned. Run tests/tools/install.sh <dir> betterleaks and put <dir> first on the PATH." >&2
   exit 1
 fi
 
@@ -98,7 +98,7 @@ for config in $configs; do
       fail "$config hides or misses $path, a secret of the corpus."
     fi
   done < <(printf '%s\n' "$positives")
-  printf 'S36: %s of %s secrets found with %s\n' "$hits" "$expected" "${config#"$root"/}"
+  printf 'S38: %s of %s secrets found with %s\n' "$hits" "$expected" "${config#"$root"/}"
   if ! printf '%s\n' "$files" | grep -q -x -F -e old-config.env; then
     fail "$config hides or misses the secret that exists in the history only (old-config.env)."
   fi
@@ -110,8 +110,8 @@ config="${configs%% *}"
 staged_repo() { # staged_repo DIR CONTENT
   mkdir -p "$1"
   git -C "$1" init -q
-  git -C "$1" config user.email "s36@saas-b2b.invalid"
-  git -C "$1" config user.name "S36"
+  git -C "$1" config user.email "s38@saas-b2b.invalid"
+  git -C "$1" config user.name "S38"
   git -C "$1" config commit.gpgsign false
   printf '%s\n' "# staged" > "$1/README.md"
   git -C "$1" add README.md
@@ -119,7 +119,7 @@ staged_repo() { # staged_repo DIR CONTENT
   printf '%s\n' "$2" > "$1/app.env"
   git -C "$1" add app.env
 }
-staged_repo "$scratch/staged-secret" "GITHUB_TOKEN=$(fake_github_pat s36-staged)"
+staged_repo "$scratch/staged-secret" "GITHUB_TOKEN=$(fake_github_pat s38-staged)"
 staged_repo "$scratch/staged-clean" "LOG_LEVEL=info"
 rc=0
 (CDPATH='' cd -- "$scratch/staged-secret" && bash "$hook" "$config") >/dev/null 2>&1 || rc=$?
@@ -134,8 +134,8 @@ marker="$scratch/textconv.marker"
 probe="$scratch/textconv"
 mkdir -p "$probe"
 git -C "$probe" init -q
-git -C "$probe" config user.email "s36@saas-b2b.invalid"
-git -C "$probe" config user.name "S36"
+git -C "$probe" config user.email "s38@saas-b2b.invalid"
+git -C "$probe" config user.name "S38"
 git -C "$probe" config commit.gpgsign false
 git -C "$probe" config diff.probe.textconv "sh -c 'echo ran >> $marker; cat \"\$1\"' sh"
 printf '%s\n' "*.txt diff=probe" > "$probe/.gitattributes"

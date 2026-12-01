@@ -10,7 +10,7 @@
 # configuration of the repository it scans on its own, and this script never
 # turns that on (GHSA-93cv-92xc-php5).
 #
-# What it refuses, before the scanner runs (S35 runs this script against a
+# What it refuses, before the scanner runs (S37 runs this script against a
 # fake betterleaks):
 # - no betterleaks on the PATH: install it with tests/tools/install.sh <dir>
 #   betterleaks, then put <dir> on the PATH;

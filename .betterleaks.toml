@@ -1,7 +1,7 @@
 # Exceptions of the Betterleaks scan of CELIAN (ADR-017, condition 6). The default
 # rules stay on. Each exception names one file and one rule, never a folder, a
-# value or a rule alone: S35 refuses the others (golden/saas-b2b/tests/static/
-# s35-secret-scanner.sh), and S36 checks that the corpus of BENCH-015 is still
+# value or a rule alone: S37 refuses the others (golden/saas-b2b/tests/static/
+# s37-secret-scanner.sh), and S38 checks that the corpus of BENCH-015 is still
 # found with this list active. Passed by --config, by the pre-commit hook
 # (golden/saas-b2b/tests/tools/betterleaks-hook.sh) and by the job
 # "secrets (full history)": Betterleaks does not read this file on its own.

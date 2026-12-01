@@ -1065,6 +1065,24 @@ Essais sur kind, 2026-12-01, poste de mesure (arm64, OrbStack, machine virtuelle
 - Un appel d'administration avec un jeton de `admin-cli` et l'en-tête `Origin` de la gateway répond 403 `Invalid origin`, avec ou sans origine étrangère : c'est la liste d'origines web du client `admin-cli`, vide, pas le proxy. L'essai ne départage donc pas l'avertissement de la page de Keycloak (403 sans `proxy-headers`) : la connexion à la console par un navigateur n'a pas été essayée, ce que l'écart E15-1 rapporte.
 - `readOnlyRootFilesystem` n'a pas été essayé pour Keycloak : le démarrage sans `--optimized` reconstruit l'application (« Updating the server image » dans le journal) et écrit dans l'image (écart E15-4).
 
+### Relevé du 2026-11-30 : Mailpit (étape 16, T150)
+
+Fait par [OPS]. Sources : l'API GitHub du dépôt `axllent/mailpit` (releases, avis de sécurité, source au tag `v1.34.0`), lue par `gh api` ; l'API publique de Docker Hub ; la documentation de Mailpit (pages des options d'exécution et de l'authentification HTTP) ; Trivy 0.76.2 sur l'image, base téléchargée le jour même. Aucune lecture n'a repris un chiffre de l'ADR-014 sans le relire.
+
+| Point | Valeur relevée | Source, date de lecture |
+| --- | --- | --- |
+| Image et registre | `docker.io/axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e`, condensat d'index égal à celui de l'ADR-014 ; manifest amd64 `sha256:5040a9c5...`, arm64 `sha256:fbcdc3ae...`, 386 `sha256:f73f9f65...` ; tag poussé le 2026-11-17 à 07:07:21 UTC ; 15,1 Mo en amd64, 14,5 Mo en arm64 | <https://hub.docker.com/v2/repositories/axllent/mailpit/tags/v1.34.0>, 2026-11-30 |
+| Version | v1.34.0 publiée le 2026-11-17 à 06:57:50 UTC, hors brouillon et hors pré-version. La v1.34.1 est sortie le 2026-11-30 à 21:10:33 UTC : elle n'a pas 7 jours, elle les aura le 2026-12-07 à 21:10 UTC, et Renovate la proposera alors. Ses notes portent deux lignes « Security » (la boucle de feuilles de style distantes, l'iframe de la capture d'écran) sans avis publié : le dernier avis est GHSA-v887-64wg-qqc9, corrigé en 1.34.0. L'exception de sécurité du principe VI ne joue pas | `gh api repos/axllent/mailpit/releases` et `.../security-advisories`, 2026-11-30 |
+| Registre et Renovate | docker.io : Docker Hub date les tags (`tag_last_pushed`), donc Renovate compte les 7 jours ; la règle d'approbation sur le tableau de bord de l'ADR-016 ne vise que ghcr.io, quay.io et mcr.microsoft.com, et ne touche pas cette image. docker.io est déjà dans `local/mirror/registries` : aucun amont ne s'ajoute | ADR-016, fait 1 ; `renovate.json` ; S13 et S23 verts |
+| Image de base et utilisateur | Dockerfile du tag : `FROM alpine:latest` (donc un shell et busybox), `ENTRYPOINT ["/mailpit"]`, aucun `USER`, `HEALTHCHECK ["/mailpit", "readyz"]` | `Dockerfile` au tag `v1.34.0`, 2026-11-30 |
+| Préfixe | `MP_WEBROOT` est normalisé en `/mail/` ; `livez`, `readyz`, l'API et l'interface sont servis sous lui (`server/server.go`, lignes 68 à 99, 237 à 278 : `"GET "+config.Webroot+"readyz"`) ; l'événement WebSocket est `api/events` sous le préfixe | `server/server.go` et `config/config.go` au tag, 2026-11-30 |
+| Identifiants | `MP_UI_AUTH` : liste séparée par des espaces de `utilisateur:mot de passe` ; « For security reasons, this option is not available as a CLI flag » | <https://mailpit.axllent.org/docs/configuration/http/>, 2026-11-30 |
+| Réglages | `MP_MAX_MESSAGES` (500 par défaut), `MP_MAX_MESSAGE_SIZE` (50 Mo par défaut, depuis la v1.30.0), `MP_DISABLE_VERSION_CHECK` (depuis la v1.26.2), `MP_ALLOW_INTERNAL_HTTP_REQUESTS` (faux par défaut), base temporaire par défaut, POP3 coupé sans fichier d'identifiants | <https://mailpit.axllent.org/docs/configuration/runtime-options/>, 2026-11-30 |
+| Trivy sur l'image figée (amd64) | Alpine 3.24.4, 10 failles de gravité inférieure à HIGH, aucune HIGH ni CRITICAL ; le binaire Go est lu : `pkg:golang/github.com/axllent/mailpit@v1.34.0%2Bdirty`, 72 composants au SBOM CycloneDX | Trivy 0.76.2, 2026-11-30 |
+| Trivy sur une version plus ancienne | Sur `v1.31.1`, que corrige la 1.31.2 (GHSA-2vgv-6hcp-mf43), Trivy signale des failles de `golang.org/x/net` et de la bibliothèque standard, et aucune du paquet `github.com/axllent/mailpit` lui-même : le scan ne couvre pas les avis de Mailpit (R-36, condition 2 de l'ADR-014) | Trivy 0.76.2, 2026-11-30 |
+
+Secrets : un seul, `mail-ui-auth`, clé `mp-ui-auth`, `mailpit:<40 caractères alphanumériques>`, créé par `task up` en profil standard, par un tube, jamais en profil lite. Contrôles écrits à l'étape 16 : S35 (couche rendue, compositions, gcp, README), S06 étendu (nom et ports de Mailpit hors de la couche commune), E04 et E05 étendus au Secret, E14 étendu, E31 (accès par la gateway, 401 et 200, WebSocket, courrier reçu, NetworkPolicy, mot de passe hors des lignes de commande). Registre : aucun ajout, docker.io y est. Images : l'inventaire du scan les lit du rendu de `local/k8s/standard`, classe `reported`.
+
 ## RS-16. Couche GCP
 
 Décision : racine OpenTofu unique dans `gcp/tofu/`, ressources du socle de l'ADR-008, Memorystore mis à part jusqu'à l'ADR-015 (étape 20, RS-11), provider `google` 8.12.0 et provider `random` dans un verrou versionné. Validation en CI par `tofu init -lockfile=readonly` puis `tofu validate`, sans backend distant ni identifiant.
@@ -1590,6 +1608,15 @@ Faits relevés sur les images : `runtime-deps` 10.0 `noble` pose `APP_UID=1654` 
 | <https://docs.docker.com/reference/cli/docker/buildx/build/> | 2026-11-24 | Alias `docker build`, `--file`, `--target`, `--output`, `--progress` |
 | <https://docs.docker.com/build/exporters/> | 2026-11-24 | Exporteurs `local` et `cacheonly` |
 | <https://docs.docker.com/build/exporters/local-tar/> | 2026-11-24 | `type=local,dest=`, étape `FROM scratch` qui n'exporte que ce qu'elle copie |
+
+### Complément du 2026-12-01 : image chiseled de l'API (ADR-018)
+
+Fait par [DEV] le 2026-12-01. Le runtime de `src/Api/Dockerfile` passe à `aspnet:10.0.15-noble-chiseled` (ADR-018, BENCH-016). Condensat d'index lu par `docker buildx imagetools inspect` : `sha256:bcdfe6b8e923ad3d05f01dfa805ab97c99d742823ce030856002a6db38122712`. Il est absent du commit `dada162e` de `dotnet/versions` et présent à `482691fd`, du 2026-11-24 à 19:43:27 UTC (API GitHub, contenu de `build-info/docker/image-info.dotnet-dotnet-docker-main.json`) ; il atteint 7 jours le 2026-12-01 à 19:43 UTC. L'image de construction (`sdk:10.0.404`) ne change pas.
+
+| Source | Lue le | Ce qu'on y prend |
+| --- | --- | --- |
+| API GitHub, `repos/dotnet/versions`, historique et contenu du fichier `image-info.dotnet-dotnet-docker-main.json` | 2026-12-01 | Commit d'entrée du condensat chiseled, `482691fd`, 2026-11-24 19:43:27 UTC |
+| Registre `mcr.microsoft.com/dotnet/aspnet`, `docker buildx imagetools inspect` | 2026-12-01 | Le tag `10.0.15-noble-chiseled` désigne ce condensat |
 
 ### Relevé du 2026-11-24 : paquets npm et images du front (T027)
 

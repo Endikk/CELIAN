@@ -10,7 +10,7 @@
 # names them, so that it downloads and runs nothing else. kind and kubectl are
 # for the CI only (spec 001, tasks.md, gaps 26 and 40): they install on request,
 # on Linux amd64, the runner, and never by default. Betterleaks and cosign
-# install on request too, never by default (S35): only the jobs and hooks that
+# install on request too, never by default (S37): only the jobs and hooks that
 # scan for secrets name them, and Betterleaks takes a private copy of cosign
 # when cosign is not asked for.
 #

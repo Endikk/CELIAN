@@ -104,8 +104,8 @@ pre-commit run actionlint --files "$@" || fail "actionlint fails on the workflow
 step "every action of the copy is pinned by a full commit SHA (S17 on the copy)"
 bash tests/static/s17-workflows.sh || fail "S17 fails on the workflows of the copy."
 
-step "the secret scanner of the copy is Betterleaks, pinned, offline and scoped (S35 on the copy)"
-bash tests/static/s35-secret-scanner.sh || fail "S35 fails on the copy (ADR-017)."
+step "the secret scanner of the copy is Betterleaks, pinned, offline and scoped (S37 on the copy)"
+bash tests/static/s37-secret-scanner.sh || fail "S37 fails on the copy (ADR-017)."
 
 step "Betterleaks passes on the history of the copy, with its exception list"
 betterleaks git . --config .betterleaks.toml --redact --verbose --no-banner ||

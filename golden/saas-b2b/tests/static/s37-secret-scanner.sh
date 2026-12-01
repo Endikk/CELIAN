@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# control: S35
+# control: S37
 # carries: FR-013; constitution, principle IX; ADR-017, conditions 2, 3, 4, 5 and 6
 #
 # The secret scanner is Betterleaks, pinned, verified, offline and scoped.
@@ -16,12 +16,12 @@
 #   (GHSA-93cv-92xc-php5), a version 2 and a missing binary, and it blocks a
 #   commit when the scan finds something.
 # Arguments, if given, replace the default list: each file is checked by its
-# name, as the failing cases of tests/static/s35-cases/ are: *.toml is an
+# name, as the failing cases of tests/static/s37-cases/ are: *.toml is an
 # exception list, precommit-*.txt a pre-commit configuration, workflow-*.txt
 # the secrets workflow, install-*.txt the installer, verify-*.txt the script that
 # checks the signature, hook-*.txt the hook
 # script, any other file the rules that hold everywhere.
-# S36 runs the real binary on the corpus of BENCH-015.
+# S38 runs the real binary on the corpus of BENCH-015.
 set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -425,7 +425,7 @@ if [ "$default_run" -eq 1 ]; then
   fi
   # Each failing case is run through this script alone: it must fail, and its
   # output must hold the text of the case's "# expect:" line.
-  cases="$root/tests/static/s35-cases"
+  cases="$root/tests/static/s37-cases"
   found=0
   for case_file in "$cases"/*.txt "$cases"/*.toml; do
     [ -f "$case_file" ] || continue

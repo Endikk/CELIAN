@@ -1160,8 +1160,8 @@ Fermé le 01/12/2026 par la PR `ci: replace gitleaks with Betterleaks`.
 gitleaks est retiré du hook et de la CI de CELIAN et du golden repo ; Betterleaks
 1.10.1 les tient, en binaire vérifié par somme et par signature (cosign 3.1.4),
 sans validation en ligne et avec 6 exceptions par fichier et par règle dans CELIAN
-(5 dans le golden repo). Les contrôles S35 (version, signature, validation,
-exceptions) et S36 (14 secrets sur 14 avec la liste active, test `textconv`)
+(5 dans le golden repo). Les contrôles S37 (version, signature, validation,
+exceptions) et S38 (14 secrets sur 14 avec la liste active, test `textconv`)
 gardent ces points. Restent suivis hors de ce risque, par l'ADR-017 : la
 relecture des avis au 01/03/2027, la migration vers Betterleaks 2 après un
 nouveau benchmark (condition 9) et la levée de la dérogation aux principes V et VI.
