@@ -179,6 +179,23 @@ repos:
           - typing-inspection==0.4.5
           - wcwidth==0.9.5
 
+  # Blueprint and generation matrix (spec 002, T006): the trials of step 2 and
+  # the tests of steps 6 to 13. Same pins as cli-tests, Copier included.
+  - repo: local
+    hooks:
+      - id: blueprint-tests
+        name: test the blueprint and the generation matrix
+        language: python
+        entry: pytest -p no:cacheprovider -q tests/blueprint tests/matrix
+        files: ^(copier\.yml$|blueprints/|golden/|cli/|schema/|catalog/|tests/)
+        pass_filenames: false
+        additional_dependencies:
+          - pytest==9.2.0
+          - iniconfig==2.3.1
+          - packaging==26.4
+          - pluggy==1.7.0
+          - pygments==2.21.0
+
   - repo: local
     hooks:
       - id: no-em-dash
