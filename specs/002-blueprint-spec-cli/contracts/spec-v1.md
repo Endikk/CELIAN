@@ -45,11 +45,11 @@ Les valeurs ci-dessus sont des exemples. Les identifiants `project_id` et les pr
 | `schema_version` | oui | `1` | constante ; une version inconnue est refusée avec un message qui la nomme |
 | `project.name` | oui | nom du projet, devient le nom du dépôt, des espaces de noms et des préfixes | `^[a-z][a-z0-9-]{1,38}[a-z0-9]$`, 3 à 40 caractères ; aucun `..`, aucune barre |
 | `project.description` | oui | une ligne | 1 à 200 caractères, sans saut de ligne |
-| `project.owners` | oui | propriétaires du code, pour `CODEOWNERS` | 1 à 10 éléments uniques ; motif d'un compte ou d'une équipe GitHub, à relever sur la documentation de GitHub (T013) |
+| `project.owners` | oui | propriétaires du code, pour `CODEOWNERS` | 1 à 10 éléments uniques, de 100 caractères au plus ; `@compte` ou `@organisation/equipe` : `^@(?=[^/]{1,39}(?:/\|$))[A-Za-z0-9]+(-[A-Za-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*)?$`, avec 39 caractères au plus pour le nom du compte ou de l'organisation ; l'adresse e-mail est refusée (RS-15) |
 | `targets` | oui | cibles du projet | sous-ensemble non vide et sans doublon de `local`, `gcp` ; toute autre valeur est refusée avec la raison « hors matrice du MVP » |
 | `profile` | si `local` ∈ `targets` | `lite` ou `standard` | interdit sinon (H8) |
-| `gcp.project_id` | si `gcp` ∈ `targets` | identifiant du projet GCP | motif à relever sur la documentation de Google Cloud (T013), jamais de mémoire ; interdit sans `gcp` |
-| `gcp.region` | si `gcp` ∈ `targets` | région | motif strict (lettres, chiffres, tiret), borné ; interdit sans `gcp` |
+| `gcp.project_id` | si `gcp` ∈ `targets` | identifiant du projet GCP | `^[a-z][a-z0-9-]{4,28}[a-z0-9]$` (6 à 30 caractères), sans `google` ni `ssl` (RS-15) ; interdit sans `gcp` |
+| `gcp.region` | si `gcp` ∈ `targets` | région | `^[a-z]+-[a-z]+[0-9]{1,2}$`, 30 caractères au plus, déduit du tableau des régions et non écrit par la source (RS-15) ; interdit sans `gcp` |
 | `components.database` | oui | `postgres` | énumération fermée ; le catalogue en tire l'entrée `database` |
 | `components.cache` | oui | `redis` | énumération fermée (condition 2 de l'ADR-001) ; l'entrée `cache` la sert par Valkey |
 | `components.gateway` | oui | `gateway-api` | énumération fermée |
