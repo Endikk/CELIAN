@@ -88,8 +88,9 @@ resource "google_memorystore_instance" "cache" {
     project_id = var.project_id
   }
 
-  # ADR-008, condition 10: lifted by an apply before the documented teardown.
-  deletion_protection_enabled = true
+  # ADR-008, condition 10: var.deletion_protection (true by default, S15) is
+  # set to false for an apply before the documented teardown.
+  deletion_protection_enabled = var.deletion_protection
 
   depends_on = [
     google_network_connectivity_service_connection_policy.cache,

@@ -1,0 +1,8 @@
+# Failing case of S15 (protection inputs): a task that passes the value on the
+# command line.
+# expect: a -var sets deletion_protection
+
+tasks:
+  lift:
+    cmds:
+      - tofu apply -var deletion_protection=false

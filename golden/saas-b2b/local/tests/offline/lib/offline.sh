@@ -137,8 +137,18 @@ offline_task() {
 }
 
 # up_within LIMIT: task up, bounded; fails the test if it does not succeed.
+# One refusal is retried: the preflight of task up gave up on "docker info"
+# after 10 s, which creates nothing (README, section "Prérequis de task up").
+# A hosted runner did that once, on the first call of the job (run
+# 46639058555, tasks.md, E10-17). The retry waits 5 s and says so; a second
+# refusal fails the test.
 up_within() {
   offline_task "$1" up
+  if [ "$STATUS" -ne 0 ] && printf '%s\n' "$OUTPUT" | grep -q -F 'gave no answer to "docker info"'; then
+    printf 'note: the engine gave no answer to "docker info" within 10 s; task up created nothing, so it runs once more.\n'
+    sleep 5
+    offline_task "$1" up
+  fi
   if [ "$STATUS" -ne 0 ]; then
     fail "task up failed (status $STATUS) after $ELAPSED s"
     show_output
