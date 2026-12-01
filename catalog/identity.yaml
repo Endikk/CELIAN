@@ -1,0 +1,105 @@
+# Catalog entry. Format and procedure: catalog/README.md.
+# Schema: schema/catalog-entry.schema.json. Decisions: docs/adr/ADR-013-fournisseur-identite.md (BENCH-012), docs/adr/ADR-009-catalogue.md.
+schema_version: 2
+id: identity
+summary: Connexion des utilisateurs et jetons d'identité de l'API, Keycloak sur local et Identity Platform sur gcp.
+declared_by: target
+targets:
+  local:
+    type: oss
+    service: Keycloak, image officielle quay.io/keycloak/keycloak en StatefulSet
+    version: "26.8.2"
+    license: Apache-2.0
+    governance:
+      model: foundation
+      body: CNCF
+      detail: Projet incubé à la CNCF depuis le 2023-04-10 (niveau Incubating).
+    status: active
+    last_release_on: "2026-11-05"
+    verified_on: "2026-12-01"
+    standards: [jwt, openid-connect]
+    decisions:
+      adr: [ADR-013]
+      bench: [BENCH-012]
+    sources:
+      - url: https://github.com/keycloak/keycloak
+        read_on: "2026-12-01"
+        establishes: Licence Apache-2.0 (API GitHub, champ license.spdx_id), dépôt non archivé, dernier push le 2026-12-01.
+      - url: https://api.github.com/repos/keycloak/keycloak/releases/latest
+        read_on: "2026-12-01"
+        establishes: Dernière release 26.8.2, publiée le 2026-11-05, non marquée prerelease.
+      - url: https://www.cncf.io/projects/keycloak/
+        read_on: "2026-12-01"
+        establishes: « Keycloak was accepted to CNCF on April 10, 2023 at the Incubating maturity level. »
+    pending:
+      - topic: memoire-limite
+        owner: FINOPS
+        note: Pic de mémoire au démarrage de la JVM non mesuré ; la limite du profil standard reste celle de BENCH-012.
+        blocking: false
+        blocking_reason: La limite mesurée tient le profil standard sur un portable de 8 Gio, l'écart porte sur la marge.
+      - topic: quay-via-zot
+        owner: OPS
+        note: Tirage de quay.io à travers le miroir zot, à vérifier (ADR-011, condition 10).
+        blocking: true
+      - topic: chemin-interne-api
+        owner: OPS
+        note: Chemin interne de l'API vers Keycloak, hostname-backchannel-dynamic, non essayé (ADR-013).
+        blocking: true
+      - topic: networkpolicy-kind
+        owner: OPS
+        note: NetworkPolicy des ports de cache de Keycloak, non vérifiée sous kind.
+        blocking: true
+      - topic: root-fs-lecture
+        owner: OPS
+        note: readOnlyRootFilesystem à essayer avec un emptyDir (condition 3 de ADR-013).
+        blocking: false
+        blocking_reason: Le pod tourne sans ce durcissement, qui reste à essayer.
+    notes: Une réplique sur local. Les réglages propres au PC (HTTP en clair, en-têtes de proxy) restent listés au README.
+  gcp:
+    type: managed
+    service: Identity Platform
+    provider: google
+    governance:
+      model: single-vendor
+      body: Google
+      detail: Service géré de Google, fourni sur Google Cloud.
+    status: active
+    verified_on: "2026-12-01"
+    standards: [jwt]
+    choose_when: Service géré quand la démo reste dans la franchise, uniquement après le premier déploiement réel qui valide le parcours.
+    validation: not-covered
+    offered: false
+    decisions:
+      adr: [ADR-013]
+      bench: [BENCH-012]
+    sources:
+      - url: https://docs.cloud.google.com/identity-platform/docs/concepts-authentication
+        read_on: "2026-12-01"
+        establishes: « Identity Platform provides secure, easy-to-use authentication if you're building a service on Google Cloud ». La page ne parle ni de service géré ni de gratuité.
+      - url: https://firebase.google.com/pricing
+        read_on: "2026-12-01"
+        establishes: Identity Platform sans frais jusqu'à 50 000 MAU, au-delà selon les tarifs de Google Cloud ; SAML et OIDC sans frais jusqu'à 50 MAU. Aucune date de mise à jour sur la page.
+    pending:
+      - topic: parcours-reel
+        owner: OPS
+        note: Parcours réel, connexion puis appel accepté par l'API et refus d'un autre projet, à passer au premier déploiement (ADR-013).
+        blocking: true
+      - topic: ressources-opentofu
+        owner: OPS
+        note: Ressources google_identity_platform_* et restriction de la clé d'API, à écrire dans la couche OpenTofu (ADR-008).
+        blocking: true
+      - topic: acces-noeuds-prives
+        owner: OPS
+        note: Accès des nœuds privés GKE à l'adresse des clés publiques, non vérifié (ADR-013).
+        blocking: true
+      - topic: prix-hors-franchise
+        owner: FINOPS
+        note: Prix au-delà de la franchise non lu (R-05).
+        blocking: false
+        blocking_reason: La franchise couvre la démo ; tout dépassement relève du principe X et d'un accord de Lucas.
+      - topic: fournisseur-connexion
+        owner: PO
+        note: Fournisseur de connexion de l'exemple sur gcp, à choisir parmi ceux qu'Identity Platform documente.
+        blocking: false
+        blocking_reason: Le choix touche l'exemple applicatif, pas l'usage de l'option par le blueprint.
+    notes: Pas de managed_gap, le service couvre le besoin de l'exemple (ADR-013). Aucun Keycloak ne tourne sur GKE.
