@@ -21,7 +21,7 @@ PYPROJECT = REPO / "cli" / "pyproject.toml"
 LOCK = REPO / "cli" / "requirements.lock"
 SOURCES = REPO / "cli" / "src"
 PRE_COMMIT = REPO / ".pre-commit-config.yaml"
-HOOKS_WITH_THE_LOCK = ("cli-tests", "blueprint-tests")
+HOOKS_WITH_THE_LOCK = ("cli-tests", "blueprint-tests", "spec-check")
 
 PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==(\S+?)(?: \\)?$")
 
@@ -104,7 +104,7 @@ def test_only_validate_and_generate_commands() -> None:
     assert excinfo.value.code == 2
 
 
-@pytest.mark.parametrize("command", ["validate", "generate"])
+@pytest.mark.parametrize("command", ["generate"])
 def test_commands_say_not_delivered_and_exit_2(
     command: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
