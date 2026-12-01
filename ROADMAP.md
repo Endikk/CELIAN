@@ -3,7 +3,39 @@
 Mise à jour le 01/12/2026, fin de session 7. Le DSI tient ce fichier à jour à
 la fin de chaque session.
 
-## Phase en cours : 2, golden repo SaaS B2B
+## Phase en cours : 3, template Copier et spec v1
+
+GATE 2 passée le 01/12/2026. Lucas a joué la démo avec le fil rouge du DSI (D01,
+mail de Keycloak reçu dans Mailpit), délégué au DSI les trois décisions
+ouvertes (« je te le laisse choisir »), puis demandé la suite (« fais la suite,
+perds pas de temps »). D05 manuel est abandonné (T156). Les décisions du DSI
+listées plus bas sous « Confirmations demandées à la GATE 2 » sont tenues pour
+confirmées.
+
+### Plan de la phase 3
+
+Le plan court du DSI, questions tranchées par délégation le 01/12/2026 :
+
+1. Spec Kit : spec 002 (template, schéma de la spec v1, CLI `validate` et
+   `generate`, schéma C4), plan et tâches.
+2. Schéma de la spec v1 (JSON Schema 2020-12, ADR-001) et exemples ; `cli
+   validate`.
+3. Catalogue complété (base, cache, identité, mail de test, miroir) et
+   résolution de la spec vers le catalogue.
+4. Blueprint Copier tiré du golden : un seul modèle, `copier.yml` à la racine
+   du dépôt avec `_subdirectory`, `local/` et `gcp/` en dossiers conditionnels.
+5. `cli generate`, génération croisée (cibles et profils) et CI.
+6. Schéma C4 de l'architecture du projet, en Mermaid, généré depuis la spec
+   (ajout de Lucas du 01/12/2026).
+
+Réponses aux questions du plan : le golden devient le rendu du blueprint,
+régénéré et comparé par la CI, et ne s'édite plus à la main ; l'option
+auto-hébergée sur `gcp` se décrit au catalogue en phase 3 et se teste en phase
+4 ; le blueprint reste dans le dépôt de CELIAN (`_subdirectory`), un second
+dépôt seulement si l'essai échoue ; « passe sa CI » veut dire les jobs sans
+cloud du golden lancés sur le dépôt rendu, dans la CI de CELIAN.
+
+## Phase 2, terminée le 01/12/2026
 
 La phase 1 est terminée : la GATE 1 est passée le 20/11/2026. Lucas a validé
 le même jour le plan court de la phase 2 : un golden repo SaaS B2B construit à
@@ -497,12 +529,22 @@ Décisions du DSI à confirmer, marquées comme telles dans les écarts :
   FR-009 est amendé ou que Keycloak sort de 127.0.0.1 (#101) ;
 - portée de R-44 : NetworkPolicy de sortie limitée au pod de l'API et règle
   de sortie du VPC ;
-- quota régional de 8 vCPU (#116, E14-2 et E14-7) : proposition de [FINOPS],
-  ni déduite du code ni mesurée ; les quotas d'adresses externes et de GPU
-  de R-05 ne sont pas posés, faute d'identifiant lu sans `gcloud` ;
-- `offline-standard` en contrôle requis après dix runs verts sur `main`
-  (#114, même règle que `offline-lite`) ;
-- le débit visé du critère des 15 minutes, après D02 (#121).
+- les quotas d'adresses externes et de GPU de R-05, non posés faute
+  d'identifiant lu sans `gcloud`.
+
+Tranchées le 2026-12-01 par le DSI, sur délégation de Lucas (« je te le laisse
+choisir ») :
+
+- débit visé du critère des 15 minutes : 10 Mbit/s utiles (PRD, section 7).
+  Le calcul de D02 donne 8,1 Mbit/s ; 10 laisse environ 20 % de marge ;
+- quota régional de 8 vCPU gardé (#116, E14-2, E14-7) : il plafonne le coût
+  d'un emballement, et un petit projet sur Autopilot y tient. Il ne bouge que
+  par une modification relue de `tofu_quota.rego`, au premier `apply` réel
+  d'un utilisateur s'il bloque l'ajout d'un nœud ;
+- `offline-standard` devient un contrôle requis après dix runs verts
+  consécutifs sur `main`, même règle que `offline-lite` (#114) : un job de 17 à
+  22 minutes ne bloque pas la fusion tant qu'il n'a pas fait ses preuves.
+  Lucas applique le ruleset avec `scripts/github/apply-settings.sh`.
 
 ## Les six phases du MVP
 
@@ -510,8 +552,8 @@ Décisions du DSI à confirmer, marquées comme telles dans les écarts :
 | --- | --- | --- | --- | --- |
 | 0 | Installation et cadrage | DSI, PO | Vision, PRD, constitution validés | Terminée le 15/11/2026 |
 | 1 | Benchmarks BENCH-001 à 009, ADR, catalogue daté | BENCH, ARCHI | ADR validés | Terminée le 20/11/2026 (GATE 1) |
-| 2 | Golden repo SaaS B2B construit à la main | DEV, OPS, SECU | Démo du golden repo | En cours depuis le 20/11/2026 |
-| 3 | Template Copier, JSON Schema de la spec v1 | ARCHI, DEV | Génération depuis un exemple de spec | À venir |
+| 2 | Golden repo SaaS B2B construit à la main | DEV, OPS, SECU | Démo du golden repo | Terminée le 01/12/2026 (GATE 2) |
+| 3 | Template Copier, JSON Schema de la spec v1, schéma C4 | ARCHI, DEV | Génération depuis un exemple de spec | En cours depuis le 01/12/2026 |
 | 4 | Pipeline de validation blueprint et cible | QA, OPS | Matrice verte | À venir |
 | 5 | Plugin Claude Code : entretien, génération, validation | ARCHI, DEV, PO | Projet généré de bout en bout | À venir |
 | 6 | Acceptation avec une personne extérieure, démo | QA, DOC, DSI | MVP livré | À venir |

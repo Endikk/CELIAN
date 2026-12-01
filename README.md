@@ -43,8 +43,9 @@ flowchart LR
   V -- vert --> L[Livraison]
 ```
 
-Le critère du MVP : une personne qui ne connaît pas le projet lance la commande, répond aux questions, et obtient en
-moins de 15 minutes un dépôt qui démarre sur son PC, prêt à se déployer sur son GCP, avec une CI verte.
+Le critère du MVP : une personne qui découvre CELIAN, mais qui connaît son propre projet, lance la commande, répond aux
+questions, et obtient en moins de 15 minutes l'architecture de son projet sous forme de code : un dépôt qui démarre sur
+son PC, prêt à se déployer sur son GCP, avec une CI verte et le schéma C4 de son architecture.
 
 ## Où en est le projet
 
@@ -56,8 +57,8 @@ blueprint reprendra.
 | :--- | :--- | :--- |
 | 0 | Cadrage : vision, PRD, constitution | terminée le 2026-11-15 |
 | 1 | Benchmarks, ADR, catalogue daté | terminée le 2026-11-20 |
-| 2 | Golden repo SaaS B2B, construit à la main | démo de fin de phase en cours |
-| 3 | Template Copier, JSON Schema de la spec | à venir |
+| 2 | Golden repo SaaS B2B, construit à la main | terminée le 2026-12-01 |
+| 3 | Template Copier, JSON Schema de la spec, schéma C4 | en cours |
 | 4 | Validation croisée de chaque blueprint sur chaque cible | à venir |
 | 5 | Plugin Claude Code : entretien, génération, validation | à venir |
 | 6 | Essai avec une personne extérieure | à venir |
