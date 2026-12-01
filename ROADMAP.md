@@ -194,7 +194,8 @@ standard, avec le temps et le volume mesurés (R-04).
     blocs `import`), liste blanche des providers, des sources de données et
     des arguments du provider ;
   - T159 cochée (#113), déjà faite par #58.
-- Restent ouvertes : #121 (démo de la GATE 2) et #22 (release-please).
+- Démo de la GATE 2 mesurée (#121) : T155 et T160 cochées. Reste ouverte :
+  #22 (release-please).
 
 ### Décisions de Lucas
 
@@ -400,9 +401,8 @@ Autres arbitrages du 26/11/2026 :
 
 ### Où en est le golden repo
 
-Sur `main` au soir du 01/12/2026 : 160 tâches sur 166 de la spec 001, toutes
-les étapes du golden repo fusionnées. #121 (démo de la GATE 2) coche T155 et
-T160. Restent :
+Sur `main` au soir du 01/12/2026 : 162 tâches sur 166 de la spec 001, toutes
+les étapes du golden repo fusionnées, démo comprise (#121). Restent :
 
 - T154, D01 : la démo jouée par une personne qui découvre le projet ;
 - T156, D05 : le redémarrage sur un poste réellement coupé du réseau, lancé
