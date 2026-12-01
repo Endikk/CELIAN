@@ -85,3 +85,9 @@ Clés fixées à l'étape 3 (T021) et à l'étape 19 (T080), gardées par U01 :
 | `CACHE_PORT` | port du cache | à l'étape 19 |
 | `CACHE_TLS_MODE` | `Disable`, `VerifyCA` ou `VerifyFull`, sans égard à la casse : `Disable` sur `local` ; sur `gcp`, l'un des deux autres, choisi à l'étape 20 (research RS-11) | à l'étape 19 |
 | `CACHE_TLS_CA_FILE` | chemin du paquet PEM de la CA du cache, monté par le Deployment commun depuis le ConfigMap `app-ca`, que la couche de cible fournit (volume optionnel sur `/run/config/ca`, `/run/config/ca/cache-ca.pem` sur `gcp`, écart 197) ; lu sous `VerifyCA` et `VerifyFull` seulement, vide sur `local` (ADR-015, condition 17 ; research RS-11) | à l'étape 19 |
+| `AUTH_MODE` | `Enforce` ou `Disabled`, exactement ; `Disabled` ne se trouve que dans le rendu lite de `local` (AU31), le défaut du code est le refus ; absent ou inconnu empêche l'API de démarrer (ADR-019) | dès l'étape 21 |
+| `AUTH_ISSUER` | valeur de `iss` que l'API exige : `http://localhost:18080/realms/app` sur `local`, `https://securetoken.google.com/<projet>` sur `gcp` | dès l'étape 21 |
+| `AUTH_AUDIENCE` | valeur que `aud` doit contenir : `saas-b2b-api` sur `local`, le projet sur `gcp` | dès l'étape 21 |
+| `AUTH_KEYS_URI` | où l'API lit les clés publiques ; HTTPS, sauf `AUTH_KEYS_ALLOW_HTTP` | dès l'étape 21 |
+| `AUTH_KEYS_FORMAT` | `jwks` ou `x509` | dès l'étape 21 |
+| `AUTH_KEYS_ALLOW_HTTP` | `true` ou `false` ; réglage de la couche `local` seule, que S31 refuse sur `gcp` (Keycloak parle HTTP dans le cluster) | dès l'étape 21 |

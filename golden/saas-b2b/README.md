@@ -113,11 +113,13 @@ Le SMTP est le Service `mailpit`, port 1025, sans authentification ni TLS, et il
 
 Le front affiche l'écran Notes : un formulaire d'ajout avec son état de chargement et ses erreurs par champ, la dernière note lue avec sa provenance (« Served from the cache » ou « Served from the database »), et la liste des notes les plus récentes. Les textes de l'écran sont en anglais, comme ceux des erreurs de l'API.
 
+La connexion dépend du profil. En profil standard, le front envoie vers Keycloak (code d'autorisation avec PKCE S256, client public `saas-b2b-front`, retour sur `/`) : la page de connexion est celle de Keycloak, et le royaume `app` laisse n'importe qui s'inscrire, sans mail à confirmer. Une fois connecté, un bouton `Sign out` apparaît en haut de l'écran Notes, et chaque appel de `/api` porte le jeton. Le jeton n'est écrit dans aucun stockage du navigateur : il vit dans la mémoire de la page, et recharger la page relance une connexion par redirection, que la session de Keycloak rend sans saisie. Une note appartient à celui qui l'a écrite : un autre compte reçoit 404 pour son identifiant. En profil lite, il n'y a aucune connexion : l'écran Notes s'ouvre tout de suite sous une bannière rouge qui dit que l'authentification est coupée, et l'API traite chaque appel comme venant d'un seul utilisateur. Ces deux comportements viennent de `AUTH_MODE` (`Enforce` en standard, `Disabled` en lite), qui ne se règle pas à la main : `task up` le pose avec le profil. Le parcours dans un vrai navigateur n'est pas automatisé : il se vérifie à la main (D06), et la connexion réelle de l'API est jouée sur kind par E32.
+
 | Route | Rôle |
 | --- | --- |
 | `GET /api/healthz` | processus vivant ; ne touche ni la base ni le cache |
 | `GET /api/readyz` | 200 si la base et le cache répondent, 503 sinon, sans détail de l'erreur |
-| `POST /api/notes` | écrit une note de 1 à 500 caractères ; 201, 400, 413 au-delà de 16 Kio, 415 hors JSON |
+| `POST /api/notes` | écrit une note de 1 à 500 caractères pour l'utilisateur du jeton ; 201, 400, 401 sans jeton valide, 413 au-delà de 16 Kio, 415 hors JSON |
 | `GET /api/notes/{id}` | lit une note par le cache d'abord ; `servedFrom` vaut `cache` ou `database` |
 | `GET /api/notes?limit=<n>` | liste de 1 à 50 notes, de la plus récente à la plus ancienne, depuis la base |
 
@@ -202,7 +204,7 @@ Liste tenue au fil des étapes (ENF-02). Seule la couche de cible change entre l
 | GitOps : droits de la réconciliation | le compte de service de la liaison écrit dans le namespace de l'application seulement ; `kustomize-controller` et `helm-controller` gardent `cluster-admin` par leur manifeste | `roleRefs` de chaque `RootSync` vers un rôle limité à son namespace | ADR-010, condition 3 ; E15 interroge les droits du compte sans réveiller la liaison |
 | GitOps : interrogation de Git, dérive, montée de version | sans objet : aucune source n'est livrée ; Flux se met à jour par Renovate, après un relevé à la main du manifeste | Config Sync interroge Git toutes les 15 s, offre une prévention de dérive par webhook sans équivalent vérifié côté Flux, et se monte de version à la main, même sur GKE | ADR-010, R-32 |
 | GitOps : images signées | les images de Flux sont désignées par condensat ; la signature cosign n'est pas vérifiée | aucune signature des images de Config Sync trouvée : `verifyImages` devra exclure ses namespaces | ADR-010, condition 8, à reprendre quand les politiques Kyverno entrent |
-| Fournisseur d'identité | Keycloak 26.8.2 (CNCF), une réplique en profil standard, dans le Postgres partagé avec sa base et son rôle | Identity Platform, service de Google | ADR-013 ; le profil lite n'en a pas ; l'API ne vérifie encore aucun jeton (amendement de FR-009 à venir) |
+| Fournisseur d'identité | Keycloak 26.8.2 (CNCF), une réplique en profil standard, dans le Postgres partagé avec sa base et son rôle | Identity Platform, service de Google | ADR-013 et ADR-019 ; le profil lite n'en a pas : l'API y tourne avec `AUTH_MODE: Disabled`, sans vérifier aucun jeton, sous un sujet fixe, et le front affiche une bannière ; en standard l'API refuse tout appel sans jeton valide, sauf la santé ; l'adresse des clés de Keycloak est en HTTP à l'intérieur du cluster (`AUTH_KEYS_ALLOW_HTTP`, réglage de la couche `local` seule) ; le jeton du front reste en mémoire du navigateur, donc un rechargement de la page relance une connexion par redirection ; le royaume modifié n'atteint pas un cluster existant sans recréer la base |
 | Chemins d'identité | `/realms`, `/resources` et `/admin` de Keycloak par la Gateway, sur 127.0.0.1 | aucune route d'identité | écart voulu (ADR-005, condition 5 ; ADR-013, question 2) ; la page de Keycloak sur les proxys inverses déconseille d'exposer `/admin/` et `/realms/master/` |
 | Transport de Keycloak | HTTP du proxy au pod, HTTP vers Postgres sans TLS mesuré, aucun en-tête de proxy accepté | HTTPS de Google | écart voulu (ADR-013, conditions 4, 9 et 16) |
 | Compte d'amorçage et Secrets de l'identité | `idp-admin`, `idp-db`, créés par `task up` ; compte `temp-admin` temporaire | aucun | Secrets de couche, hors de la comparaison de parité (ADR-013, condition 6) |
@@ -211,7 +213,7 @@ Liste tenue au fil des étapes (ENF-02). Seule la couche de cible change entre l
 | Secret `mail-ui-auth` | existe en profil standard, lu par Mailpit seulement | aucun : rien de Mailpit sur GCP | ADR-014 ; Secret de couche, hors de la comparaison de parité |
 | Route `/mail` | HTTPRoute `mail` de la couche `local`, sur la Gateway commune | aucune | écart voulu que la condition 5 de l'ADR-005 admet, par l'ADR-014 et cette ligne |
 
-Le cache ne persiste rien sur les deux cibles : ses données se perdent au redémarrage du pod sur le poste, et Memorystore n'a ni persistance ni sauvegarde. L'API n'a pas d'authentification : elle arrive avec l'ADR-013, et aucun déploiement réel sur GCP ne se fait sans elle.
+Le cache ne persiste rien sur les deux cibles : ses données se perdent au redémarrage du pod sur le poste, et Memorystore n'a ni persistance ni sauvegarde. En standard et sur GCP, l'API vérifie chaque jeton (ADR-019) ; le fournisseur de connexion du front sur GCP n'est pas livré (T180), donc aucun déploiement réel sur GCP ne se fait avant lui.
 
 ## Couche GCP
 
