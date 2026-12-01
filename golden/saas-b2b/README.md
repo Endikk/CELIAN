@@ -39,7 +39,7 @@ kubectl s'installe par la page officielle (<https://kubernetes.io/docs/tasks/too
 | kubectl | 1.35 à 1.37, une mineure autour de celle du cluster, 1.36 dans `platform.yaml` (ADR-006) |
 | `openssl` et `awk` | sur le `PATH`, seulement cherchés, jamais lancés par ces contrôles : `task up` fabrique avec eux la clé et le certificat du Secret `gateway-tls`, sans fichier. macOS fournit les deux ; sous Linux, `openssl` est le paquet de la distribution |
 | Docker Engine, sous Linux seulement | 28.0.0 ou plus (ADR-011) |
-| Mémoire déclarée par le moteur | 2048 Mio pour le profil lite, 2560 Mio pour le standard. Sous macOS, elle désigne la mémoire de la machine virtuelle du moteur (ADR-004) |
+| Mémoire déclarée par le moteur | 2048 Mio pour le profil lite, 3584 Mio pour le standard. Sous macOS, elle désigne la mémoire de la machine virtuelle du moteur (ADR-004) |
 | Ports de l'hôte | libres en 127.0.0.1 : 18080 pour HTTP, 18443 pour HTTPS |
 
 ### Outils de `task check`
@@ -142,7 +142,7 @@ Une tâche qui manipule un secret n'affiche ni ses commandes ni ses valeurs. Une
 | Profil | Mémoire déclarée par le moteur | Contenu |
 | --- | --- | --- |
 | lite | 2048 Mio | kind, miroir de registres, Envoy Gateway, Postgres, cache, API, front |
-| standard | 2560 Mio | le lite, plus Flux (quatre contrôleurs, liaison suspendue) ; Keycloak et Mailpit s'y ajoutent aux étapes 15 et 16 |
+| standard | 3584 Mio | le lite, plus Flux (quatre contrôleurs, liaison suspendue) et Keycloak (étape 15) ; Mailpit s'y ajoute à l'étape 16 |
 
 Le profil standard installe Flux 2.10.1 (CNCF, Apache-2.0) depuis un manifeste versionné dans `local/vendor/flux/`, vérifié contre son SHA-256 avant toute application, avec quatre contrôleurs : source, kustomize, helm et notification. Ses images sont désignées par condensat, tirées de `ghcr.io` par le miroir. Les options de verrouillage de l'ADR-010 sont posées : aucune référence entre namespaces, aucune base distante, un compte de service par défaut sans droit. La liaison de l'environnement local (`local/gitops/`) est livrée suspendue et sans objet source : Flux ne réconcilie rien, et `task up` et `task reload` restent seuls maîtres des objets de l'application, tant que ce que lit Flux sur le poste n'est pas tranché (ADR-010, question 1). Le compte de service de la liaison n'écrit que dans le namespace de l'application ; les deux contrôleurs qui réconcilient, `kustomize-controller` et `helm-controller`, gardent pourtant le droit `cluster-admin` que leur manifeste leur donne, et tous lisent les Secrets du cluster : écrire sur la branche suivie reviendrait à administrer le cluster (R-33).
 
@@ -187,6 +187,11 @@ Liste tenue au fil des étapes (ENF-02). Seule la couche de cible change entre l
 | GitOps : droits de la réconciliation | le compte de service de la liaison écrit dans le namespace de l'application seulement ; `kustomize-controller` et `helm-controller` gardent `cluster-admin` par leur manifeste | `roleRefs` de chaque `RootSync` vers un rôle limité à son namespace | ADR-010, condition 3 ; E15 interroge les droits du compte sans réveiller la liaison |
 | GitOps : interrogation de Git, dérive, montée de version | sans objet : aucune source n'est livrée ; Flux se met à jour par Renovate, après un relevé à la main du manifeste | Config Sync interroge Git toutes les 15 s, offre une prévention de dérive par webhook sans équivalent vérifié côté Flux, et se monte de version à la main, même sur GKE | ADR-010, R-32 |
 | GitOps : images signées | les images de Flux sont désignées par condensat ; la signature cosign n'est pas vérifiée | aucune signature des images de Config Sync trouvée : `verifyImages` devra exclure ses namespaces | ADR-010, condition 8, à reprendre quand les politiques Kyverno entrent |
+| Fournisseur d'identité | Keycloak 26.8.2 (CNCF), une réplique en profil standard, dans le Postgres partagé avec sa base et son rôle | Identity Platform, service de Google | ADR-013 ; le profil lite n'en a pas ; l'API ne vérifie encore aucun jeton (amendement de FR-009 à venir) |
+| Chemins d'identité | `/realms`, `/resources` et `/admin` de Keycloak par la Gateway, sur 127.0.0.1 | aucune route d'identité | écart voulu (ADR-005, condition 5 ; ADR-013, question 2) ; la page de Keycloak sur les proxys inverses déconseille d'exposer `/admin/` et `/realms/master/` |
+| Transport de Keycloak | HTTP du proxy au pod, HTTP vers Postgres sans TLS mesuré, aucun en-tête de proxy accepté | HTTPS de Google | écart voulu (ADR-013, conditions 4, 9 et 16) |
+| Compte d'amorçage et Secrets de l'identité | `idp-admin`, `idp-db`, créés par `task up` ; compte `temp-admin` temporaire | aucun | Secrets de couche, hors de la comparaison de parité (ADR-013, condition 6) |
+| Signature de l'image de Keycloak | image de `quay.io/keycloak/keycloak` sans signature, figée par condensat | sans objet | dérogation datée à ENF-03, relue au plus tard le 2027-05-23 (ADR-013) |
 
 Le cache ne persiste rien sur les deux cibles : ses données se perdent au redémarrage du pod sur le poste, et Memorystore n'a ni persistance ni sauvegarde. L'API n'a pas d'authentification : elle arrive avec l'ADR-013, et aucun déploiement réel sur GCP ne se fait sans elle.
 
@@ -227,6 +232,10 @@ Ce qui limite le risque : `task up` tire chaque mot de passe au hasard, 40 carac
 | `db-auth` | `username` (`app`), `password` | l'API, par fichiers montés sous `/run/secrets/db-auth` |
 | `cache-auth` | `password` | l'API, sous `/run/secrets/cache-auth` ; le conteneur d'initialisation du cache |
 | `db-superuser` | `username`, `password` | le conteneur Postgres seulement |
+| `idp-admin` | `username` (`temp-admin`), `password` | Keycloak et le Job `idp-setup`, en profil standard ; jamais l'application |
+| `idp-db` | `username` (`keycloak`), `password` | Keycloak et son conteneur d'attente de la base, en profil standard ; jamais l'application |
+
+`idp-admin` est le compte d'amorçage de Keycloak, temporaire par conception : Keycloak ne le crée qu'au premier démarrage de sa base. Pour un compte durable, créez un utilisateur administrateur dans la console, puis retirez celui-là. `task app:down` emporte la base de Keycloak avec le volume de Postgres : le `task up` suivant recrée les deux Secrets, le rôle, la base et le compte.
 
 Le Secret `gateway-tls` porte la clé et le certificat auto-signé de l'écouteur HTTPS. `task up` ne le recrée que s'il manque, et prévient, sans s'arrêter, quand le certificat expire dans moins de 30 jours. Pour le changer, supprimez-le dans le namespace `saas-b2b`, avec le kubeconfig et le contexte du projet, puis lancez `task up` : l'HTTPS est coupé le temps de l'opération. Ne l'installez jamais comme autorité de confiance dans le magasin du poste ou du navigateur : un navigateur qui ferait confiance à cette autorité la ferait pour tout le poste.
 

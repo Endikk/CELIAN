@@ -2,9 +2,9 @@
 # control: P03
 # carries: FR-006; ADR-004, condition 6; research RS-08
 #
-# The memory that the engine declares picks the profile: from 2560 MiB the
+# The memory that the engine declares picks the profile: from 3584 MiB the
 # standard, from 2048 MiB the lite, announced, and below that a refusal
-# that gives the memory missing (VM of 2.5 and 2.0 GiB, research RS-08).
+# that gives the memory missing (VM of 3.5 and 2.0 GiB, research RS-08 and step 15).
 # PROFILE forces a profile under the same checks, and an invalid PROFILE is
 # shown without control characters. The standard profile is delivered since
 # step 12 of spec 001, with Flux: it is announced and accepted. Simulated binaries only
@@ -20,7 +20,7 @@ expect_output "the engine declares 4096 MiB"
 expect_no_output "not delivered"
 expect_no_output "step 12"
 
-run_case "2560 MiB exactly: standard" FAKE_DOCKER_MEM_TOTAL=$((2560 * MIB))
+run_case "3584 MiB exactly: standard" FAKE_DOCKER_MEM_TOTAL=$((3584 * MIB))
 expect_ok
 expect_output "Profile: standard"
 expect_no_output "not delivered"
@@ -29,7 +29,7 @@ run_case "2304 MiB: lite, announced" FAKE_DOCKER_MEM_TOTAL=$((2304 * MIB))
 expect_ok
 expect_output "Profile: lite"
 expect_output "the engine declares 2304 MiB"
-expect_output "the standard profile needs 2560 MiB"
+expect_output "the standard profile needs 3584 MiB"
 
 run_case "2048 MiB exactly: lite" FAKE_DOCKER_MEM_TOTAL=$((2048 * MIB))
 expect_ok
@@ -55,11 +55,11 @@ expect_refused
 expect_output "the lite profile needs 2048 MiB"
 expect_output "148 MiB more"
 
-run_case "PROFILE=standard with 2304 MiB: refused, 256 MiB missing" \
+run_case "PROFILE=standard with 2304 MiB: refused, 1280 MiB missing" \
   PROFILE=standard FAKE_DOCKER_MEM_TOTAL=$((2304 * MIB))
 expect_refused
-expect_output "the standard profile needs 2560 MiB"
-expect_output "256 MiB more"
+expect_output "the standard profile needs 3584 MiB"
+expect_output "1280 MiB more"
 
 run_case "PROFILE=standard with 4 GiB: standard, forced" \
   PROFILE=standard FAKE_DOCKER_MEM_TOTAL=$((4 * GIB))

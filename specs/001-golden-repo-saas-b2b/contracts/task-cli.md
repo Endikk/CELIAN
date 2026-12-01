@@ -31,7 +31,7 @@ Sortie en cas de succès :
 
 - le profil retenu ;
 - l'adresse du front et celle de l'API, en `http://localhost:<port>/` et `http://localhost:<port>/api/`, une par ligne (`Front: ...`, `API: ...`). Le port est publié sur 127.0.0.1 seulement ; les HTTPRoute locales nomment l'hôte `localhost`, parce que Gateway API refuse une IP dans `hostnames` (écart 141) ;
-- la durée de chaque étape, une ligne `Step <nom>: <n> s.` dans l'ordre du plan (preflight, cluster, mirror, secrets, platform, flux en profil standard seulement, images, application, database, cache, ready), puis `Total: <n> s.` en dernière ligne de durée (FR-015) ;
+- la durée de chaque étape, une ligne `Step <nom>: <n> s.` dans l'ordre du plan (preflight, cluster, mirror, secrets, platform, flux en profil standard seulement, images, application, database, identity-database en profil standard seulement, cache, identity en profil standard seulement, ready), puis `Total: <n> s.` en dernière ligne de durée (FR-015) ;
 - la taille du volume du miroir, `Mirror volume <nom>: <taille>.`.
 
 Comportements attendus :
@@ -39,10 +39,10 @@ Comportements attendus :
 | Situation | Comportement |
 | --- | --- |
 | Environnement existant | repris : rien de recréé, Secrets et données gardés |
-| Volume de la base présent sans ses Secrets | arrêt ; le message propose de supprimer les deux |
 | Registre public lent ou qui limite | échec dans un délai borné, qui nomme le registre : une erreur de tirage qui dure 60 s, ou la limite de l'étape (P08) |
 | Premier démarrage sans réseau | échec qui nomme le registre et l'image, et dit que le premier démarrage demande le réseau (E28 : 98 s sur le poste d'essai) |
 | Volume du miroir fait pour un autre utilisateur | arrêt qui nomme le volume et propose `task down`, `task mirror:purge`, puis `task up` (P06) |
+| Volume de la base présent sans ses Secrets | arrêt ; le message propose de supprimer les deux. En profil standard, le rôle de Keycloak, qui vit dans le volume, compte : `idp-db` absent alors que le rôle existe arrête `task up` de la même façon |
 | Redémarrage sans réseau après un premier démarrage | succès par le miroir (FR-016) |
 
 ## `task reload`

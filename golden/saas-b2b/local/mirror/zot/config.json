@@ -43,6 +43,19 @@
                 },
                 {
                     "urls": [
+                        "https://quay.io"
+                    ],
+                    "onDemand": true,
+                    "tlsVerify": true,
+                    "content": [
+                        {
+                            "prefix": "**",
+                            "destination": "/quay.io"
+                        }
+                    ]
+                },
+                {
+                    "urls": [
                         "https://index.docker.io"
                     ],
                     "onDemand": true,

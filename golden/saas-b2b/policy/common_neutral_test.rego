@@ -116,3 +116,15 @@ test_s06_rejects_the_managed_cache if {
 	configmap := {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "app-config"}, "data": {"note": "Memorystore endpoint"}}
 	denied_with(rendered([configmap]), "names a tool or a provider")
 }
+
+# ADR-013, condition 14: the common layer names neither Keycloak, the identity
+# provider of the local layer, nor the registry that serves its image.
+test_s06_rejects_the_identity_provider if {
+	configmap := {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "app-config"}, "data": {"OIDC_ISSUER": "http://keycloak:8080/realms/app"}}
+	denied_with(rendered([configmap]), "names a tool or a provider")
+}
+
+test_s06_rejects_the_identity_registry if {
+	configmap := {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "app-config"}, "data": {"note": "quay.io/keycloak"}}
+	denied_with(rendered([configmap]), "names a tool or a provider")
+}

@@ -61,7 +61,10 @@ readonly DOCKER_ENGINE_LINUX_MIN="28.0.0"
 # what the engine declares for a VM of 2.0 GiB is not measured (tasks.md,
 # gap 15).
 readonly LITE_MIN_MIB=2048
-readonly STANDARD_MIN_MIB=2560
+# Recomputed at the entry of Keycloak (step 15): ADR-013, condition 11, puts the
+# standard profile at a VM of 3.5 GiB before Mailpit. The node measured 2.09 GiB
+# in use at rest with Flux and Keycloak (tasks.md, gap E15-2).
+readonly STANDARD_MIN_MIB=3584
 # Seconds that each docker call gets to answer. docker info answers in
 # 0.03 s on the measurement machine; the docker CLI bounds only its first
 # ping, at 2 s, then waits on the engine with no limit (research RS-08).

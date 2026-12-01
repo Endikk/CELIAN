@@ -79,7 +79,7 @@ replace 0.33.0 0.32.0 >"$case_file"
 expect_fail kind-version "$case_file" "KIND_VERSION"
 replace 2048 1024 >"$case_file"
 expect_fail lite-memory "$case_file" "LITE_MIN_MIB"
-replace 2560 3072 >"$case_file"
+replace 3584 3072 >"$case_file"
 expect_fail standard-memory "$case_file" "STANDARD_MIN_MIB"
 {
   printf 'Docker Desktop est cité ici avant le reste.\n\n'

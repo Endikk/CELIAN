@@ -11,6 +11,9 @@
 #   notification), each Deployment available, no other controller, the
 #   binding of the local environment there and suspended (research RS-14,
 #   decision of Lucas of 2026-11-21).
+# Step 15 adds the identity layer: the lite profile has no StatefulSet keycloak
+# and no Secret idp-admin nor idp-db; the standard profile has Keycloak Ready, by
+# digest from quay.io, its Secrets and its route (ADR-013).
 # The profile is the one that task up announces ("Profile: <name>: ..."), so
 # the test holds for PROFILE=lite, PROFILE=standard, and the choice by memory.
 set -uo pipefail
@@ -43,6 +46,15 @@ if [ "$profile" = lite ]; then
   fi
   [ "${flux_crds:-0}" -eq 0 ] || fail "the lite profile installed $flux_crds CRD(s) of Flux"
   [ "${flux_images:-0}" -eq 0 ] || fail "the lite profile runs $flux_images container(s) from an image of Flux"
+  # Nor does it carry an identity provider (step 15; ADR-013, question 1).
+  if kube_e2e --namespace "$E2E_APP_NAMESPACE" get statefulset keycloak >/dev/null 2>&1; then
+    fail "the lite profile runs a StatefulSet keycloak: it carries no identity provider (ADR-013, question 1)"
+  fi
+  for secret in $E2E_IDP_SECRETS; do
+    if kube_e2e --namespace "$E2E_APP_NAMESPACE" get secret "$secret" >/dev/null 2>&1; then
+      fail "the lite profile holds the Secret $secret of the identity layer"
+    fi
+  done
   e2e_finish
   # e2e_finish returns when nothing failed: stop here, the checks below are the
   # standard profile's.
@@ -81,5 +93,20 @@ for deployment in "$E2E_API_DEPLOYMENT" "$E2E_FRONT_DEPLOYMENT"; do
   available="$(kube_e2e --namespace "$E2E_APP_NAMESPACE" get deployment "$deployment" --output 'jsonpath={.status.conditions[?(@.type=="Available")].status}' 2>/dev/null)"
   [ "$available" = True ] || fail "the Deployment $deployment of the application is not available in the standard profile"
 done
+
+# The identity layer (step 15; ADR-013, conditions 1, 3 and 6): Keycloak, one
+# replica Ready, from quay.io by digest, with its two Secrets and its route. E29
+# reads what it does; this part only says that the layer is there.
+keycloak_ready="$(kube_e2e --namespace "$E2E_APP_NAMESPACE" get statefulset keycloak --output 'jsonpath={.status.readyReplicas}/{.spec.replicas}' 2>/dev/null)"
+[ "$keycloak_ready" = 1/1 ] || fail "the StatefulSet keycloak of the standard profile is not ready (readyReplicas/replicas=\"$keycloak_ready\")"
+keycloak_images="$(kube_e2e --namespace "$E2E_APP_NAMESPACE" get pod keycloak-0 --output 'jsonpath={range .spec.containers[*]}{.image}{"\n"}{end}' 2>/dev/null)"
+case "$keycloak_images" in
+  quay.io/keycloak/keycloak:*@sha256:*) ;;
+  *) fail "the container of keycloak-0 runs \"$keycloak_images\", quay.io/keycloak/keycloak by tag and digest expected (ADR-013, condition 1)" ;;
+esac
+for secret in $E2E_IDP_SECRETS; do
+  kube_e2e --namespace "$E2E_APP_NAMESPACE" get secret "$secret" >/dev/null 2>&1 || fail "the Secret $secret of the identity layer is missing in the standard profile"
+done
+kube_e2e --namespace "$E2E_APP_NAMESPACE" get httproute keycloak >/dev/null 2>&1 || fail "the HTTPRoute keycloak of the identity layer is missing in the standard profile"
 
 e2e_finish

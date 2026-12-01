@@ -20,7 +20,8 @@
 #   and the mirror answers by itself, with the capability pull alone;
 # - the cut is real: two witness pods, on a docker.io image and on a quay.io
 #   image that no cache holds, fail their pull. The quay.io one names the dead
-#   end 127.0.0.1:9. The docker.io one asks the mirror first, which cannot reach
+#   end 127.0.0.1:9, or, once quay.io has its entry in the mirror (step 15),
+#   the not found of that entry (tasks.md, gap E15-21). The docker.io one asks the mirror first, which cannot reach
 #   its own upstream and answers 503: containerd keeps that answer, so the
 #   error names the mirror and the 503 (tasks.md, gap E10-3); once the entry of
 #   ghcr.io stands before it, the error may be the not found of that entry
@@ -114,7 +115,11 @@ esac
 message="$(witness_pull w-quay-io "$OFFLINE_WITNESS_QUAY")"
 case "$message" in
   *127.0.0.1:9*) printf 'note: w-quay-io fails its pull at the dead end, as expected.\n' ;;
-  *) fail "the witness pod w-quay-io did not fail at the dead end 127.0.0.1:9: the cut leaks (got: $message)" ;;
+  # Since step 15, quay.io has its own entry in the mirror (ADR-011, condition
+  # 10): the pull asks the mirror, which holds no such image and cannot reach
+  # its upstream, so it answers not found (tasks.md, gap E15-21).
+  *"failed to resolve reference"*": not found"*) printf 'note: w-quay-io fails its pull: the mirror, cut from its upstreams, answers not found.\n' ;;
+  *) fail "the witness pod w-quay-io did not fail at the dead end 127.0.0.1:9 or with the not found of the mirror: the cut leaks (got: $message)" ;;
 esac
 kube_e2e delete namespace "$OFFLINE_WITNESS_NAMESPACE" --ignore-not-found --wait=false >/dev/null 2>&1 || :
 

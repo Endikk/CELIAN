@@ -58,7 +58,19 @@ E2E_DATA_VOLUME="data-postgres-0"
 # ADR-015, condition 19 (foobared, password123); the empty value is
 # refused by the length.
 E2E_MIN_PASSWORD_LENGTH=32
-E2E_KNOWN_VALUES="root admin postgres password changeme mysecretpassword foobared password123"
+# Three values more from ADR-013, condition 6, which ADR-007 takes in: keycloak,
+# the password of the quickstart manifest of Keycloak; change_me, the example
+# of its container page; Password1!, the default of ZITADEL.
+E2E_KNOWN_VALUES="root admin postgres password changeme mysecretpassword foobared password123 keycloak change_me Password1!"
+# The two Secrets of the identity layer, in the standard profile alone
+# (ADR-013, condition 6; contracts/secrets.md): the bootstrap administrator of
+# Keycloak and the role of its database, both kubernetes.io/basic-auth with the
+# keys password and username. Layer Secrets: the application reads neither.
+E2E_IDP_ADMIN_SECRET="idp-admin"
+E2E_IDP_DB_SECRET="idp-db"
+E2E_IDP_SECRETS="$E2E_IDP_ADMIN_SECRET $E2E_IDP_DB_SECRET"
+E2E_IDP_DB_USER="keycloak"
+E2E_PROFILE=""
 
 E2E_FAILURES=0
 OUTPUT=""
@@ -284,7 +296,9 @@ decode_chunked() {
 
 # http_request METHOD PATH [BODY]: one request to the gateway, on
 # 127.0.0.1 and the HTTP port, with the Host header of the HTTPRoutes, read
-# by bash itself through /dev/tcp (no curl). A BODY is sent as JSON; the Host
+# by bash itself through /dev/tcp (no curl). A BODY is sent as JSON, or as
+# E2E_REQUEST_CONTENT_TYPE when set; E2E_REQUEST_HEADERS, when set, holds
+# more header lines, each ended by \r\n; the Host
 # header is E2E_REQUEST_HOST when set. Sets
 # HTTP_STATUS and HTTP_BODY; fails without an HTTP answer. Written for
 # bash 3.2: the answer is read line by line, each read bounded.
@@ -295,10 +309,10 @@ http_request() {
   response="$(
     exec 3<>"/dev/tcp/127.0.0.1/$E2E_GATEWAY_HTTP_PORT" || exit 1
     if [ -n "$body" ]; then
-      printf '%s %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: %s\r\n\r\n%s' \
-        "$method" "$path" "${E2E_REQUEST_HOST:-$E2E_HOST}" "${#body}" "$body" >&3
+      printf '%s %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n%sContent-Type: %s\r\nContent-Length: %s\r\n\r\n%s' \
+        "$method" "$path" "${E2E_REQUEST_HOST:-$E2E_HOST}" "${E2E_REQUEST_HEADERS:-}" "${E2E_REQUEST_CONTENT_TYPE:-application/json}" "${#body}" "$body" >&3
     else
-      printf '%s %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n' "$method" "$path" "${E2E_REQUEST_HOST:-$E2E_HOST}" >&3
+      printf '%s %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n%s\r\n' "$method" "$path" "${E2E_REQUEST_HOST:-$E2E_HOST}" "${E2E_REQUEST_HEADERS:-}" >&3
     fi
     while :; do
       rc=0
@@ -343,6 +357,30 @@ wait_http() {
 # when the field is absent. The API writes compact JSON in camelCase.
 json_field() {
   printf '%s' "$HTTP_BODY" | sed -n 's/.*"'"$1"'":"\([^"]*\)".*/\1/p'
+}
+
+# adopt_profile: reads the profile that the last task up announced ("Profile:
+# lite" or "Profile: standard") in OUTPUT, sets E2E_PROFILE, and, in the standard
+# profile, adds the two Secrets of the identity layer to the lists of the
+# Secrets that hold a password and that a second task up keeps (ADR-013,
+# condition 6). Safe to call after each task up: the lists start over from
+# the Secrets of the lite profile.
+adopt_profile() {
+  E2E_PROFILE="$(printf '%s\n' "$OUTPUT" | sed -n 's/^Profile: \([a-z]*\)[,:].*$/\1/p' | head -n 1)"
+  E2E_PASSWORD_SECRETS="$E2E_SECRETS $E2E_CACHE_SECRET"
+  if [ "$E2E_PROFILE" = standard ]; then
+    E2E_PASSWORD_SECRETS="$E2E_PASSWORD_SECRETS $E2E_IDP_SECRETS"
+  fi
+  E2E_KEPT_SECRETS="$E2E_PASSWORD_SECRETS $E2E_TLS_SECRET"
+  case "$E2E_PROFILE" in
+    lite | standard) ;;
+    *) fail "the output of task up announces no profile (\"Profile: lite\" or \"Profile: standard\")" ;;
+  esac
+}
+
+# count_words WORD...: the number of words.
+count_words() {
+  printf '%s' "$#"
 }
 
 e2e_finish() {

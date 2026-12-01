@@ -72,6 +72,8 @@ tasks:
       - cmd: bash local/scripts/flux.sh check
         if: '[ "$({{.PROFILE_OF}})" = standard ]'
       - bash local/scripts/app.sh check "$({{.PROFILE_OF}})"
+      - cmd: bash local/scripts/identity.sh check
+        if: '[ "$({{.PROFILE_OF}})" = standard ]'
       - bash local/scripts/steps.sh run cluster -- bash local/scripts/cluster.sh up
       - bash local/scripts/steps.sh run mirror -- bash local/scripts/mirror.sh up '{{.MIRROR_IMAGE}}'
       - task: secrets
@@ -81,7 +83,11 @@ tasks:
       - bash local/scripts/steps.sh run images -- bash local/scripts/app.sh images
       - bash local/scripts/steps.sh run application -- bash local/scripts/app.sh apply "$({{.PROFILE_OF}})"
       - bash local/scripts/steps.sh run database -- bash local/scripts/app.sh database
+      - cmd: bash local/scripts/steps.sh run identity-database -- bash local/scripts/identity.sh database
+        if: '[ "$({{.PROFILE_OF}})" = standard ]'
       - bash local/scripts/steps.sh run cache -- bash local/scripts/cache.sh wait
+      - cmd: bash local/scripts/steps.sh run identity -- bash local/scripts/identity.sh ready '{{.GATEWAY_HTTP_PORT}}'
+        if: '[ "$({{.PROFILE_OF}})" = standard ]'
       - bash local/scripts/steps.sh run ready -- bash local/scripts/app.sh ready '{{.GATEWAY_HTTP_PORT}}'
       - bash local/scripts/mirror.sh size
       - bash local/scripts/steps.sh total '{{.UP_START}}'
@@ -92,8 +98,10 @@ tasks:
   # command before it runs it.
   secrets:
     silent: true
+    env:
+      PROFILE: '{{.PROFILE}}'
     cmds:
-      - bash local/scripts/steps.sh run secrets -- bash local/scripts/secrets.sh up
+      - bash local/scripts/steps.sh run secrets -- bash local/scripts/secrets.sh up "$({{.PROFILE_OF}})"
 
   # The mirror container first, so that nothing stays on the network kind
   # when the cluster goes (ADR-011), then the cluster; the mirror volume

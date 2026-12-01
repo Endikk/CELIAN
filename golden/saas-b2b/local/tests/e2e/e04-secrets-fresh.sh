@@ -13,6 +13,12 @@
 # message prints one. The mirror volume is kept between both, so the second
 # start reads the images from it.
 #
+# In the standard profile, the two Secrets of the identity layer, idp-admin
+# and idp-db, follow the same rules, with the three known values that
+# ADR-013, condition 6 adds (keycloak, change_me, Password1!): five passwords
+# per environment, all distinct, none shared between the two environments. The
+# profile is the one that task up announces.
+#
 # gateway-tls holds a key and a certificate, no password (research RS-10;
 # contracts/secrets.md): the 32-character rule does not apply to it. In each
 # environment its tls.key is a PEM private key, its tls.crt a PEM
@@ -72,22 +78,26 @@ distinct_count() {
 
 must_succeed down || e2e_finish
 must_succeed up || e2e_finish
+adopt_profile
+# shellcheck disable=SC2086 # the Secrets are a list of words
+expected="$(count_words $E2E_PASSWORD_SECRETS)"
 read_passwords
 read_tls
 first_tls="$TLS_SUMS"
 first="$PASSWORDS"
-if [ "$(distinct_count "$first")" -ne 3 ]; then
-  fail "the three passwords of the first environment are not three distinct values"
+if [ "$(distinct_count "$first")" -ne "$expected" ]; then
+  fail "the $expected passwords of the first environment ($E2E_PASSWORD_SECRETS) are not $expected distinct values"
 fi
 
 must_succeed down || e2e_finish
 must_succeed up || e2e_finish
+adopt_profile
 read_passwords
 read_tls
 second_tls="$TLS_SUMS"
 second="$PASSWORDS"
-if [ "$(distinct_count "$second")" -ne 3 ]; then
-  fail "the three passwords of the second environment are not three distinct values"
+if [ "$(distinct_count "$second")" -ne "$expected" ]; then
+  fail "the $expected passwords of the second environment ($E2E_PASSWORD_SECRETS) are not $expected distinct values"
 fi
 
 common="$(LC_ALL=C comm -12 <(printf '%s' "$first" | LC_ALL=C sort -u) <(printf '%s' "$second" | LC_ALL=C sort -u) | grep -c . || true)"
