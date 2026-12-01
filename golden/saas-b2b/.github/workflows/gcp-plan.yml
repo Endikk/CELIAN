@@ -37,9 +37,13 @@ concurrency:
 jobs:
   plan:
     name: plan
-    # A pull request from a fork gets neither the variables nor a token with
-    # rights; the guard says so in the log instead of failing at the login.
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    # Two conditions, both read by S17. A pull request from a fork gets neither
+    # the variables nor a token with rights: the numeric ids are compared, which
+    # a rename or a transfer of the repository does not change. And the job
+    # stays inert (skipped, no reviewer asked) until the bootstrap has printed
+    # the plan account and the repository variable is set. `vars` is available
+    # in a job-level if (docs.github.com, contexts, read on 2026-12-01).
+    if: github.event.pull_request.head.repo.id == github.repository_id && vars.GCP_PLAN_SERVICE_ACCOUNT != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # The name that github_environment of gcp/bootstrap/ expects. The token
