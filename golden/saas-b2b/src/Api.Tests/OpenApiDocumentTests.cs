@@ -21,7 +21,7 @@ public sealed class OpenApiDocumentTests
 
     private static async Task<string> GenerateAsync()
     {
-        await using var api = new ApiFactory { ExtraServices = services => services.AddOpenApi() };
+        await using var api = new ApiFactory { ExtraServices = services => services.AddOpenApi(options => options.AddBearerSecurity()) };
         var provider = api.Services.GetRequiredKeyedService<IOpenApiDocumentProvider>("v1");
         var document = await provider.GetOpenApiDocumentAsync(TestContext.Current.CancellationToken);
         using var text = new StringWriter(CultureInfo.InvariantCulture);
