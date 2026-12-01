@@ -108,3 +108,75 @@ test_s15_untrusted_rejects_a_local_exec_anywhere if {
 		"a local-exec block runs a command",
 	)
 }
+
+# The data sources and ephemeral resources are a closed list: the types the
+# three roots use. A new one is a reviewed change of this file.
+test_s15_untrusted_accepts_the_data_types_of_the_layer if {
+	accepted(patched(add("/data/google_container_cluster", {"c": [{"name": "x"}]})))
+}
+
+test_s15_untrusted_rejects_a_data_source_outside_the_list if {
+	denied_with(
+		patched(add("/data/google_compute_zones", {"z": [{}]})),
+		"data google_compute_zones.z is outside the list of data sources",
+	)
+}
+
+test_s15_untrusted_rejects_an_ephemeral_resource_outside_the_list if {
+	denied_with(
+		patched(add("/ephemeral/google_service_account_access_token", {"t": [{}]})),
+		"ephemeral google_service_account_access_token.t is outside the list of ephemeral resources",
+	)
+}
+
+test_s15_untrusted_rejects_google_client_config if {
+	denied_with(
+		patched(add("/data/google_client_config", {"me": [{}]})),
+		"data google_client_config.me",
+	)
+}
+
+test_s15_untrusted_rejects_google_kms_secret if {
+	denied_with(
+		patched(add("/data/google_kms_secret", {"s": [{}]})),
+		"data google_kms_secret.s",
+	)
+}
+
+test_s15_untrusted_rejects_a_bucket_object_content_read if {
+	denied_with(
+		patched(add("/data/google_storage_bucket_object_content", {"o": [{}]})),
+		"data google_storage_bucket_object_content.o",
+	)
+}
+
+# The provider block of google: no custom endpoint, which would send the
+# token of the plan account to another host.
+test_s15_untrusted_accepts_project_region_and_billing_settings if {
+	accepted(patched(add("/provider/google/0", {
+		"project": "${var.project_id}", "region": "${var.region}",
+		"billing_project": "${var.project_id}", "user_project_override": true,
+	})))
+}
+
+test_s15_untrusted_rejects_a_custom_endpoint if {
+	denied_with(
+		patched(add("/provider/google/0/compute_custom_endpoint", "https://example.invalid/compute/v1/")),
+		"provider \"google\": the argument compute_custom_endpoint is not allowed",
+	)
+}
+
+test_s15_untrusted_rejects_a_token_argument if {
+	denied_with(
+		patched(add("/provider/google/0/access_token", "token")),
+		"provider \"google\": the argument access_token is not allowed",
+	)
+}
+
+# nonsensitive() would turn a sensitive value into a readable plan output.
+test_s15_untrusted_rejects_nonsensitive if {
+	denied_with(
+		patched(add("/output", {"leak": [{"value": "${nonsensitive(var.state_encryption_key)}"}]})),
+		"nonsensitive() strips the sensitive mark",
+	)
+}
