@@ -72,7 +72,7 @@ mkdir -p "$dest"
 fetch() {
   local url="$1" expected="$2" name="$3" actual
   curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-    --retry 3 --output "$workdir/$name" "$url"
+    --retry 5 --retry-all-errors --output "$workdir/$name" "$url"
   actual="$(sha256sum "$workdir/$name" | awk '{ print $1 }')"
   [ "$actual" = "$expected" ] ||
     die "SHA-256 mismatch for $name from $url: expected $expected, got $actual. Nothing installed."
