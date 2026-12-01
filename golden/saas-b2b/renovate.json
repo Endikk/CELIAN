@@ -54,14 +54,15 @@
     },
     {
       "customType": "regex",
-      "description": "Images of the local layer, by tag and digest under a # renovate: comment: the node image of local/kind/cluster.yaml, under the key image; in local/tasks/local.yml the zot mirror, under MIRROR_IMAGE, and the controller of Envoy Gateway and the OCI artifacts of its two charts, under ENVOY_GATEWAY_*_IMAGE; the images of the manifests of local/data/ (Postgres and the cache) and the proxy of Envoy Gateway of local/platform/envoy-proxy.yaml, under the key image; Renovate follows the digest of the proxy tag, which docker versioning cannot order, and the tag moves by hand with Envoy Gateway; the four controllers of Flux, in the images transformer of local/flux/kustomization.yaml, each entry under a # renovate: comment on three lines, name, tag and digest, the vendored manifest moving by hand in the same PR (ADR-004, version rule; ADR-005, updates; ADR-010, condition 6; ADR-011, condition 8; ADR-012, condition 5; ADR-015, condition 2; ADR-016).",
+      "description": "Images of the local layer, by tag and digest under a # renovate: comment: the node image of local/kind/cluster.yaml, under the key image; in local/tasks/local.yml the zot mirror, under MIRROR_IMAGE, and the controller of Envoy Gateway and the OCI artifacts of its two charts, under ENVOY_GATEWAY_*_IMAGE; the images of the manifests of local/data/ (Postgres and the cache) and local/mail/ (Mailpit) and the proxy of Envoy Gateway of local/platform/envoy-proxy.yaml, under the key image; Renovate follows the digest of the proxy tag, which docker versioning cannot order, and the tag moves by hand with Envoy Gateway; the four controllers of Flux, in the images transformer of local/flux/kustomization.yaml, each entry under a # renovate: comment on three lines, name, tag and digest, the vendored manifest moving by hand in the same PR (ADR-004, version rule; ADR-005, updates; ADR-010, condition 6; ADR-011, condition 8; ADR-012, condition 5; ADR-015, condition 2; ADR-016).",
       "managerFilePatterns": [
         "/^local/kind/cluster\\.yaml$/",
         "/^local/tasks/.+\\.ya?ml$/",
         "/^local/data/.+\\.ya?ml$/",
         "/^local/identity/.+\\.ya?ml$/",
         "/^local/platform/.+\\.ya?ml$/",
-        "/^local/flux/kustomization\\.ya?ml$/"
+        "/^local/flux/kustomization\\.ya?ml$/",
+        "/^local/mail/.+\\.ya?ml$/"
       ],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>docker) depName=(?<depName>\\S+)\\s+(?:image|[A-Z0-9_]+_IMAGE)\\s*:\\s*\\S+?:(?<currentValue>[^\\s@]+)@(?<currentDigest>sha256:[a-f0-9]+)",

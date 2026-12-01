@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 # control: E04
-# carries: FR-004, FR-005; SC-004; ADR-007, condition 1; ADR-012, condition 10; ADR-015, condition 19; research RS-10
+# carries: FR-004, FR-005; SC-004; ADR-007, condition 1; ADR-012, condition 10; ADR-014, condition 6; ADR-015, condition 19; research RS-10
 #
 # Two new environments share no password: task down, task up, read the
 # passwords of db-auth, db-superuser and cache-auth; task down, task up, read them
 # again. Each password is 32 characters at least and none of the known
 # values (root, admin, postgres, password, changeme, mysecretpassword,
-# foobared, password123, the empty value); the three passwords of one
-# environment differ; no password of the first environment comes back in the
-# second. username is fixed by construction and stays out of the comparison
-# (ADR-012, condition 10). The values stay in the memory of the test: no
-# message prints one. The mirror volume is kept between both, so the second
-# start reads the images from it.
+# foobared, password123, password1, password2, the empty value); the
+# passwords of one environment differ (three in lite, and in standard a
+# fourth, that of mail-ui-auth: the part of mp-ui-auth after the first colon,
+# without space or colon, the user name mailpit staying out of the
+# comparison, ADR-014, condition 6); no password of the first environment
+# comes back in the second. username is fixed by construction and stays out
+# of the comparison (ADR-012, condition 10). The values stay in the memory of
+# the test: no message prints one. The mirror volume is kept between both, so
+# the second start reads the images from it.
 #
 # In the standard profile, the two Secrets of the identity layer, idp-admin
 # and idp-db, follow the same rules, with the three known values that
@@ -29,8 +32,38 @@ set -uo pipefail
 # shellcheck disable=SC1091 # lib/e2e.sh is checked on its own
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib/e2e.sh"
 
+# read_mail_password: appends to PASSWORDS the password of mail-ui-auth, the
+# part of the key mp-ui-auth that follows the first colon (ADR-014, condition
+# 6), and checks it against the rules of a password, plus the two that its
+# format adds: no space and no colon, which separate the entries of MP_UI_AUTH
+# (S12 of BENCH-013). The user name before the colon is fixed by construction
+# and stays out of the comparison, as username does for db-auth.
+read_mail_password() {
+  local value password known
+  if ! value="$(mail_credential)"; then
+    fail "the Secret $E2E_MAIL_SECRET has no readable key $E2E_MAIL_KEY after task up"
+    return 0
+  fi
+  if [ "${value%%:*}" != "$E2E_MAIL_USER" ] || [ "$value" = "${value#*:}" ]; then
+    fail "the key $E2E_MAIL_KEY of $E2E_MAIL_SECRET is not \"$E2E_MAIL_USER:<password>\""
+    return 0
+  fi
+  password="${value#*:}"
+  if [ "${#password}" -lt "$E2E_MIN_PASSWORD_LENGTH" ]; then
+    fail "the password of $E2E_MAIL_SECRET is ${#password} characters long, $E2E_MIN_PASSWORD_LENGTH at least expected"
+  fi
+  case "$password" in
+    *[[:space:]:]*) fail "the password of $E2E_MAIL_SECRET holds a space or a colon, which separate the entries of MP_UI_AUTH" ;;
+  esac
+  for known in $E2E_KNOWN_VALUES; do
+    [ "$password" = "$known" ] && fail "the password of $E2E_MAIL_SECRET is a known value"
+  done
+  PASSWORDS="$PASSWORDS$password"$'\n'
+}
+
 # read_passwords: sets PASSWORDS to the passwords of the Secrets of
-# E2E_PASSWORD_SECRETS, one per line, in that order; checks each against the rules,
+# E2E_PASSWORD_SECRETS, one per line, in that order, then that of
+# mail-ui-auth in the standard profile; checks each against the rules,
 # and fails the test on a break, in this shell.
 read_passwords() {
   local secret value known
@@ -48,6 +81,7 @@ read_passwords() {
     done
     PASSWORDS="$PASSWORDS$value"$'\n'
   done
+  [ "$E2E_PROFILE" != standard ] || read_mail_password
 }
 
 # read_tls: sets TLS_SUMS to the SHA-256 fingerprints of tls.crt and tls.key
@@ -81,6 +115,8 @@ must_succeed up || e2e_finish
 adopt_profile
 # shellcheck disable=SC2086 # the Secrets are a list of words
 expected="$(count_words $E2E_PASSWORD_SECRETS)"
+# One more in standard: the password of mail-ui-auth.
+[ "$E2E_PROFILE" != standard ] || expected=$((expected + 1))
 read_passwords
 read_tls
 first_tls="$TLS_SUMS"

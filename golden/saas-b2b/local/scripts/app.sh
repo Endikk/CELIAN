@@ -4,7 +4,7 @@
 #
 # Usage: bash local/scripts/app.sh check [PROFILE]
 #        bash local/scripts/app.sh images | database | apply PROFILE
-#        bash local/scripts/app.sh ready PORT | reload PORT PROFILE | down
+#        bash local/scripts/app.sh ready PORT [PROFILE] | reload PORT PROFILE | down
 #   check     the files of the compositions are there, those of the profile
 #             given when there is one (lite or standard); calls no kubectl and
 #             creates nothing: task up runs it before it creates the cluster
@@ -18,7 +18,8 @@
 #   database  waits for the StatefulSet postgres, then until the database
 #             answers an authenticated SELECT 1, with the user of db-auth,
 #             through its Service (ADR-012, condition 6)
-#   ready     waits for the Deployments of the API and the front, then until
+#   ready     waits for the Deployments of the API and the front (and, in the
+#             standard profile, of Mailpit), then until
 #             the gateway, on 127.0.0.1 and the port PORT, answers /api/healthz
 #             and the page of the front; prints their addresses
 #   reload    task reload: images, apply and ready, defined once for task up
@@ -99,6 +100,11 @@ readonly APP_ROLLOUT_WAIT_SECONDS=240
 # The namespace of the proxy that the controller of Envoy Gateway starts for the
 # Gateway, whose image the node pulls through the mirror too.
 readonly PROXY_NAMESPACE="envoy-gateway-system"
+# Mailpit, in the standard profile (ADR-014): its Deployment, and the prefix of
+# its interface, which answers /readyz under it with no credential.
+readonly MAIL_DEPLOYMENT="mailpit"
+readonly MAIL_READY_PATH="/mail/readyz"
+readonly MAIL_PATH="/mail/"
 readonly GATEWAY_SECONDS=120
 readonly GATEWAY_PAUSE_SECONDS=2
 readonly GATEWAY_READ_SECONDS=5
@@ -126,6 +132,13 @@ check() {
   if [ -n "${1:-}" ]; then
     [ -f "$root/$(profile_composition "$1")/kustomization.yaml" ] ||
       die "$(profile_composition "$1")/kustomization.yaml is missing. Restore it from the repository. Nothing was applied."
+  fi
+  # The layers that the standard profile enters (step 16: Mailpit).
+  if [ "${1:-}" = standard ]; then
+    for file in local/mail/kustomization.yaml local/mail/deployment.yaml local/mail/service.yaml \
+      local/mail/network-policy.yaml local/mail/httproute.yaml; do
+      [ -f "$root/$file" ] || die "$file is missing. Restore it from the repository. Nothing was applied."
+    done
   fi
   for file in local/k8s/lite/kustomization.yaml local/k8s/component/kustomization.yaml \
     local/k8s/component/app-config.yaml k8s/base/api.yaml k8s/base/front.yaml \
@@ -270,9 +283,11 @@ wait_status() {
 }
 
 ready() {
-  local port="${1:-}" deployment
-  [[ $port =~ ^[0-9]+$ ]] || die "usage: bash local/scripts/app.sh ready PORT"
-  for deployment in "$API_DEPLOYMENT" "$FRONT_DEPLOYMENT"; do
+  local port="${1:-}" profile="${2:-}" deployment deployments
+  [[ $port =~ ^[0-9]+$ ]] || die "usage: bash local/scripts/app.sh ready PORT [PROFILE]"
+  deployments="$API_DEPLOYMENT $FRONT_DEPLOYMENT"
+  [ "$profile" != standard ] || deployments="$deployments $MAIL_DEPLOYMENT"
+  for deployment in $deployments; do
     wait_rollout "$APP_NAMESPACE" "deployment/$deployment" "$APP_ROLLOUT_WAIT_SECONDS" ||
       die "the Deployment $deployment is not available within $APP_ROLLOUT_WAIT_SECONDS s. Look at its pods: kubectl --kubeconfig $KUBECONFIG_FILE --context $KUBE_CONTEXT --namespace $APP_NAMESPACE describe pods --selector app.kubernetes.io/name=$deployment."
   done
@@ -281,12 +296,16 @@ ready() {
   printf 'Ready: the API and the front answer through the gateway.\n'
   printf 'Front: http://%s:%s/\n' "$GATEWAY_HOST" "$port"
   printf 'API: http://%s:%s/api/\n' "$GATEWAY_HOST" "$port"
+  if [ "$profile" = standard ]; then
+    wait_status "$port" "$MAIL_READY_PATH"
+    printf 'Mail: http://%s:%s%s\n' "$GATEWAY_HOST" "$port" "$MAIL_PATH"
+  fi
 }
 
 reload() {
   images
   apply "${2:-}"
-  ready "${1:-}"
+  ready "${1:-}" "${2:-}"
 }
 
 # kept_memory: the memory that the node container uses, as docker stats
@@ -310,8 +329,8 @@ case "${1:-}" in
   images) images ;;
   apply) apply "${2:-}" ;;
   database) database ;;
-  ready) ready "${2:-}" ;;
+  ready) ready "${2:-}" "${3:-}" ;;
   reload) reload "${2:-}" "${3:-}" ;;
   down) down ;;
-  *) die "usage: bash local/scripts/app.sh check [PROFILE] | images | apply PROFILE | database | ready PORT | reload PORT PROFILE | down" ;;
+  *) die "usage: bash local/scripts/app.sh check [PROFILE] | images | apply PROFILE | database | ready PORT [PROFILE] | reload PORT PROFILE | down" ;;
 esac

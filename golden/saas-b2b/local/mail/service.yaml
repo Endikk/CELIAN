@@ -1,0 +1,25 @@
+# The Service of Mailpit on the local layer (ADR-014, condition 5): type
+# ClusterIP alone, no NodePort, no LoadBalancer, no TCP route of the gateway.
+# The SMTP never leaves the cluster: the mail senders reach it as mailpit on
+# port 1025, with no authentication and no TLS (condition 12). The web
+# interface and the API, port 8025, go out through the HTTPRoute mail of this
+# layer, under /mail/. POP3 (1110) is not exposed: it starts only with a
+# password file, and the layer sets none.
+apiVersion: v1
+kind: Service
+metadata:
+  name: mailpit
+  labels:
+    app.kubernetes.io/name: mailpit
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: mailpit
+    app.kubernetes.io/component: server
+  ports:
+    - name: smtp
+      port: 1025
+      targetPort: smtp
+    - name: http
+      port: 8025
+      targetPort: http

@@ -128,3 +128,20 @@ test_s06_rejects_the_identity_registry if {
 	configmap := {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "app-config"}, "data": {"note": "quay.io/keycloak"}}
 	denied_with(rendered([configmap]), "names a tool or a provider")
 }
+
+# ADR-014, condition 12: the common layer names neither Mailpit, nor its
+# Service, nor its ports.
+test_s06_rejects_the_mail_server if {
+	configmap := {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "app-config"}, "data": {"SMTP_HOST": "mailpit.saas-b2b.svc"}}
+	denied_with(rendered([configmap]), "names a tool or a provider")
+}
+
+test_s06_rejects_the_smtp_port_of_the_mail_server if {
+	service := {"apiVersion": "v1", "kind": "Service", "metadata": {"name": "relay"}, "spec": {"ports": [{"port": 1025}]}}
+	denied_with(rendered([service]), "of the mail server of the local layer")
+}
+
+test_s06_rejects_the_http_port_of_the_mail_server if {
+	deployment_with_port := {"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "api"}, "spec": {"ports": [{"containerPort": 8025}]}}
+	denied_with(rendered([deployment_with_port]), "of the mail server of the local layer")
+}

@@ -8,7 +8,8 @@
 # - no label nor annotation of an engine or a provider: a key with a
 #   prefix keeps it under kubernetes.io or k8s.io;
 # - no "${" anywhere, the substitution of a GitOps engine;
-# - no value that names a tool of a target layer or a provider.
+# - no value that names a tool of a target layer or a provider, nor the ports of
+#   the test mail server of the local layer.
 #
 # Input: the rendered files given to `conftest test --combine`, one entry per
 # YAML document with its `path` and parsed `contents` (research RS-18):
@@ -29,8 +30,9 @@ upstream_groups := {"", "apps", "batch", "policy", "autoscaling"}
 # Words that name a tool of a target layer, a GitOps engine or a provider,
 # the cache engine of each target among them (ADR-015, condition 17), and the
 # identity provider of the local layer with the registry of its image (ADR-013,
-# condition 14), matched in any value, case aside.
-tool_words := `(?i)(envoy|zot|flux|argocd|argoproj|configsync|config-sync|kindest|gke|google|googleapis|valkey|memorystore|keycloak|quay\.io)`
+# condition 14) and the test mail server of the local layer (ADR-014, condition
+# 12), matched in any value, case aside.
+tool_words := `(?i)(envoy|zot|flux|argocd|argoproj|configsync|config-sync|kindest|gke|google|googleapis|valkey|memorystore|keycloak|quay\.io|mailpit)`
 
 objects contains [file.path, obj] if {
 	some file in input
@@ -118,4 +120,16 @@ deny contains msg if {
 	is_string(value)
 	regex.match(tool_words, value)
 	msg := sprintf("%s: %s names a tool or a provider in %s at %v: %v", [label, path, describe(obj), at, value])
+}
+
+# The ports of the test mail server of the local layer, SMTP and HTTP
+# (ADR-014, condition 12): a number that the common layer has no reason to hold.
+mail_ports := {1025, 8025}
+
+deny contains msg if {
+	some [path, obj] in objects
+	walk(obj, [at, value])
+	is_number(value)
+	value in mail_ports
+	msg := sprintf("%s: %s holds the port %v of the mail server of the local layer in %s at %v", [label, path, value, describe(obj), at])
 }

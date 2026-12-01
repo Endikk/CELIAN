@@ -109,11 +109,11 @@ flux_expression := `# renovate: datasource=(?<datasource>docker) depName=(?<depN
 golden_local_manager := {
 	"customType": "regex",
 	"description": "Images of the local layer.",
-	"managerFilePatterns": ["/^local/kind/cluster\\.yaml$/", "/^local/tasks/.+\\.ya?ml$/", "/^local/data/.+\\.ya?ml$/", "/^local/identity/.+\\.ya?ml$/", "/^local/platform/.+\\.ya?ml$/", "/^local/flux/kustomization\\.ya?ml$/"],
+	"managerFilePatterns": ["/^local/kind/cluster\\.yaml$/", "/^local/tasks/.+\\.ya?ml$/", "/^local/data/.+\\.ya?ml$/", "/^local/identity/.+\\.ya?ml$/", "/^local/platform/.+\\.ya?ml$/", "/^local/flux/kustomization\\.ya?ml$/", "/^local/mail/.+\\.ya?ml$/"],
 	"matchStrings": [local_expression, flux_expression],
 }
 
-celian_local_manager := with_value(golden_local_manager, "managerFilePatterns", ["/^golden/saas-b2b/local/kind/cluster\\.yaml$/", "/^golden/saas-b2b/local/tasks/.+\\.ya?ml$/", "/^golden/saas-b2b/local/data/.+\\.ya?ml$/", "/^golden/saas-b2b/local/identity/.+\\.ya?ml$/", "/^golden/saas-b2b/local/platform/.+\\.ya?ml$/", "/^golden/saas-b2b/local/flux/kustomization\\.ya?ml$/"])
+celian_local_manager := with_value(golden_local_manager, "managerFilePatterns", ["/^golden/saas-b2b/local/kind/cluster\\.yaml$/", "/^golden/saas-b2b/local/tasks/.+\\.ya?ml$/", "/^golden/saas-b2b/local/data/.+\\.ya?ml$/", "/^golden/saas-b2b/local/identity/.+\\.ya?ml$/", "/^golden/saas-b2b/local/platform/.+\\.ya?ml$/", "/^golden/saas-b2b/local/flux/kustomization\\.ya?ml$/", "/^golden/saas-b2b/local/mail/.+\\.ya?ml$/"])
 
 config_for(package_rules, managers) := {
 	"extends": celian_presets,
@@ -600,7 +600,7 @@ test_s23_rejects_a_tools_manager_with_a_datasource_template if {
 test_s23_names_the_three_known_managers_in_the_message if {
 	manager := with_value(image_manager, "datasourceTemplate", "github-tags")
 	renovate := config_for(valid_rules, [manager, golden_tools_manager])
-	denied_with(checked(renovate, valid_platform), "the _IMAGE variables of the workflows, tests/tools/install.sh with local/scripts/lib/preflight-checks.sh, and the images of local/kind/cluster.yaml, local/tasks/, local/data/ and local/platform/")
+	denied_with(checked(renovate, valid_platform), "the _IMAGE variables of the workflows, tests/tools/install.sh with local/scripts/lib/preflight-checks.sh, and the images of local/kind/cluster.yaml, local/tasks/, local/data/, local/platform/ and local/mail/")
 }
 
 test_s23_rejects_custom_managers_that_is_not_a_list if {
@@ -623,7 +623,7 @@ test_s23_names_its_requirements_in_each_message if {
 
 test_s23_rejects_a_config_without_the_local_manager if {
 	renovate := config_for(valid_rules, [image_manager, golden_tools_manager])
-	denied_with(checked(renovate, valid_platform), "no customManagers entry is the manager of the images of local/kind/cluster.yaml, local/tasks/, local/data/ and local/platform/")
+	denied_with(checked(renovate, valid_platform), "no customManagers entry is the manager of the images of local/kind/cluster.yaml, local/tasks/, local/data/, local/platform/ and local/mail/")
 }
 
 test_s23_rejects_the_local_manager_of_celian_in_the_golden_repo if {

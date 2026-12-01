@@ -61,7 +61,19 @@ E2E_MIN_PASSWORD_LENGTH=32
 # Three values more from ADR-013, condition 6, which ADR-007 takes in: keycloak,
 # the password of the quickstart manifest of Keycloak; change_me, the example
 # of its container page; Password1!, the default of ZITADEL.
-E2E_KNOWN_VALUES="root admin postgres password changeme mysecretpassword foobared password123 keycloak change_me Password1!"
+E2E_KNOWN_VALUES="root admin postgres password changeme mysecretpassword foobared password123 keycloak change_me Password1! password1 password2"
+# mail-ui-auth (ADR-014, condition 6; contracts/secrets.md): Opaque, the key
+# mp-ui-auth alone, which holds "user:password" for the interface and the API
+# of Mailpit. The user name is fixed, and stays out of the rules of a password;
+# the password is what follows the first colon. Profile standard only: the lite
+# profile has no mail server. password1 and password2, the example of the
+# documentation of Mailpit (S12 of BENCH-013), are known values (R-20).
+E2E_MAIL_SECRET="mail-ui-auth"
+E2E_MAIL_SECRET_KEYS="mp-ui-auth"
+E2E_MAIL_SECRET_TYPE="Opaque"
+E2E_MAIL_KEY="mp-ui-auth"
+E2E_MAIL_USER="mailpit"
+E2E_MAIL_DEPLOYMENT="mailpit"
 # The two Secrets of the identity layer, in the standard profile alone
 # (ADR-013, condition 6; contracts/secrets.md): the bootstrap administrator of
 # Keycloak and the role of its database, both kubernetes.io/basic-auth with the
@@ -372,6 +384,10 @@ adopt_profile() {
     E2E_PASSWORD_SECRETS="$E2E_PASSWORD_SECRETS $E2E_IDP_SECRETS"
   fi
   E2E_KEPT_SECRETS="$E2E_PASSWORD_SECRETS $E2E_TLS_SECRET"
+  # mail-ui-auth holds no key password: it is read apart (mail_credential).
+  if [ "$E2E_PROFILE" = standard ]; then
+    E2E_KEPT_SECRETS="$E2E_KEPT_SECRETS $E2E_MAIL_SECRET"
+  fi
   case "$E2E_PROFILE" in
     lite | standard) ;;
     *) fail "the output of task up announces no profile (\"Profile: lite\" or \"Profile: standard\")" ;;
@@ -381,6 +397,13 @@ adopt_profile() {
 # count_words WORD...: the number of words.
 count_words() {
   printf '%s' "$#"
+}
+
+# mail_credential: the content of mail-ui-auth, "user:password", for the
+# tests that read the interface of Mailpit. It stays in the memory of the
+# test, goes through pipes and bash builtins only, and is never printed.
+mail_credential() {
+  secret_value "$E2E_MAIL_SECRET" "$E2E_MAIL_KEY"
 }
 
 e2e_finish() {

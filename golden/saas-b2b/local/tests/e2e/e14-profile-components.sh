@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # control: E14
-# carries: FR-006; ADR-010, question 3; research RS-14
+# carries: FR-006; ADR-010, question 3; ADR-014, conditions 5 and 15; research RS-14
 #
 # The components of each profile, on the environment that task up left
-# (spec 001, T142; the layers that steps 15 and 16 enter extend it):
+# (spec 001, T142 and T151; the layers that steps 15 and 16 enter extend it):
 # - lite: no Flux. No namespace flux-system, no CRD of a toolkit.fluxcd.io
 #   group, no pod that runs an image of Flux: the lite profile carries no GitOps
 #   tool (answer of Lucas at GATE 1, ADR-010);
@@ -14,6 +14,10 @@
 # Step 15 adds the identity layer: the lite profile has no StatefulSet keycloak
 # and no Secret idp-admin nor idp-db; the standard profile has Keycloak Ready, by
 # digest from quay.io, its Secrets and its route (ADR-013).
+# Step 16 adds Mailpit (ADR-014, condition 15): none of its objects in lite, no Secret
+#   mail-ui-auth, no pod that runs its image; in standard its Deployment is
+#   available, by digest, with its Secret, its Service of type ClusterIP and
+#   its route.
 # The profile is the one that task up announces ("Profile: <name>: ..."), so
 # the test holds for PROFILE=lite, PROFILE=standard, and the choice by memory.
 set -uo pipefail
@@ -55,6 +59,15 @@ if [ "$profile" = lite ]; then
       fail "the lite profile holds the Secret $secret of the identity layer"
     fi
   done
+  # Mailpit has no place in lite: no sender, so no server (ADR-014, condition 15).
+  for object in deployment/mailpit service/mailpit networkpolicy/mailpit httproute/mail secret/mail-ui-auth; do
+    if kube_e2e --namespace "$E2E_APP_NAMESPACE" get "$object" >/dev/null 2>&1; then
+      fail "the lite profile left $object: it has no mail server (ADR-014, condition 15)"
+    fi
+  done
+  mail_images="$(kube_e2e get pods --all-namespaces \
+    --output 'jsonpath={range .items[*]}{range .spec.containers[*]}{.image}{"\n"}{end}{end}' 2>/dev/null | grep -c '/axllent/mailpit' || true)"
+  [ "${mail_images:-0}" -eq 0 ] || fail "the lite profile runs $mail_images container(s) from the image of Mailpit"
   e2e_finish
   # e2e_finish returns when nothing failed: stop here, the checks below are the
   # standard profile's.
@@ -108,5 +121,22 @@ for secret in $E2E_IDP_SECRETS; do
   kube_e2e --namespace "$E2E_APP_NAMESPACE" get secret "$secret" >/dev/null 2>&1 || fail "the Secret $secret of the identity layer is missing in the standard profile"
 done
 kube_e2e --namespace "$E2E_APP_NAMESPACE" get httproute keycloak >/dev/null 2>&1 || fail "the HTTPRoute keycloak of the identity layer is missing in the standard profile"
+
+# Mailpit is there too, from the layer of step 16 (ADR-014, conditions 1, 5 and
+# 15); how it behaves is E31's.
+available="$(kube_e2e --namespace "$E2E_APP_NAMESPACE" get deployment "$E2E_MAIL_DEPLOYMENT" --output 'jsonpath={.status.conditions[?(@.type=="Available")].status}' 2>/dev/null)"
+[ "$available" = True ] || fail "the Deployment $E2E_MAIL_DEPLOYMENT is not available in the standard profile (ADR-014, condition 15)"
+mail_image="$(kube_e2e --namespace "$E2E_APP_NAMESPACE" get pods --selector app.kubernetes.io/name=mailpit \
+  --output 'jsonpath={range .items[*]}{range .spec.containers[*]}{.image}{"\n"}{end}{end}' 2>/dev/null | grep . || true)"
+case "$mail_image" in
+  docker.io/axllent/mailpit:v*@sha256:????????????????????????????????????????????????????????????????) ;;
+  *) fail "the pod of Mailpit runs \"$mail_image\"; ADR-014 wants docker.io/axllent/mailpit by tag and digest (condition 1)" ;;
+esac
+kube_e2e --namespace "$E2E_APP_NAMESPACE" get secret "$E2E_MAIL_SECRET" >/dev/null 2>&1 ||
+  fail "the Secret $E2E_MAIL_SECRET is missing in the standard profile (ADR-014, condition 6)"
+service_type="$(kube_e2e --namespace "$E2E_APP_NAMESPACE" get service mailpit --output 'jsonpath={.spec.type}' 2>/dev/null)"
+[ "$service_type" = ClusterIP ] || fail "the Service mailpit is of type '$service_type', ClusterIP expected (ADR-014, condition 5)"
+kube_e2e --namespace "$E2E_APP_NAMESPACE" get httproute mail >/dev/null 2>&1 ||
+  fail "the HTTPRoute mail is missing in the standard profile (ADR-014, condition 14)"
 
 e2e_finish
