@@ -215,7 +215,7 @@ Racine OpenTofu dans `gcp/tofu/`, périmètre du socle de l'ADR-008 : API activ�
 
 ### CI dans CELIAN
 
-Un workflow racine, `golden-saas-b2b.yml`, appelle les tâches du golden repo : un job statique (S01 à S23, S25 à S33 et S35), un job de tests unitaires (U01 à U03), un job d'export (X01), puis les jobs sur kind amd64 : `e2e-lite`, `offline-lite`, et plus tard `e2e-standard` et `gcp-on-kind`. `e2e-lite` et `e2e-standard` finissent par le relevé des images, le SBOM et le scan (E25 à E27). Les workflows du golden repo appellent les mêmes tâches, pour que la logique n'existe qu'une fois. Les runners standard sont gratuits pour le dépôt public de CELIAN (R-16, ADR-010).
+Un workflow racine, `golden-saas-b2b.yml`, appelle les tâches du golden repo : un job statique (S01 à S23, S25 à S33 et S35 à S37), un job de tests unitaires (U01 à U03), un job d'export (X01), puis les jobs sur kind amd64 : `e2e-lite`, `offline-lite`, et plus tard `e2e-standard` et `gcp-on-kind`. `e2e-lite` et `e2e-standard` finissent par le relevé des images, le SBOM et le scan (E25 à E27). Les workflows du golden repo appellent les mêmes tâches, pour que la logique n'existe qu'une fois. Les runners standard sont gratuits pour le dépôt public de CELIAN (R-16, ADR-010).
 
 La CI du golden repo tourne dans CELIAN seulement, comme le dit la spec (décision du DSI du 2026-11-21). Un dépôt miroir viendra avec le générateur, hors de ce plan. Les jobs bloquants entrent dans les contrôles requis du ruleset de `main`, que Lucas applique avec les droits admin (research RS-17).
 
@@ -303,6 +303,7 @@ Préfixes : S statique, sans cluster, en pre-commit ou en CI ; P contrôle préa
 | S33 | Manifeste de Config Sync vendoré dans `gcp/vendor/` : SHA-256 de chaque fichier tiers, aucun lien, la liste des images nomme exactement celles du manifeste, chacune avec un condensat |
 | S35 | Couche Mailpit de `local` (ADR-014) : rendu de `local/mail/` et des compositions, politique `mail_layer`, aucun Mailpit en lite ni sur `gcp`, écart de `gcp` au README |
 | S36 | Image d'exécution de l'API (ADR-018) : étape `runtime` en `noble-chiseled` par tag et condensat, ni `-extra` ni tag nu ; aucun `RUN`, `SHELL` ni `HEALTHCHECK` et `ENTRYPOINT` en forme `exec` ; `InvariantGlobalization` à `true` partout où il est posé ; aucun `TimeZoneInfo` sous `src/` ; treize cas d'échec joués dans des copies temporaires |
+| S37 | E25 et E26 jouées sans cluster (T120, T122) : l'inventaire réel de chaque profil contre un cluster simulé qui tourne ses images, puis onze cas d'échec pour E25 et quatre pour E26, chacun nommant l'image ; câblage de `task test:images` et de sa place en fin de partie `a` |
 | P01 | kind d'une autre version, kubectl hors de la plage, Docker Engine sous 28.0.0 sur Linux : refus avec la version attendue |
 | P02 | Moteur absent ou arrêté : message clair, rien de créé ; contexte Docker hors d'un socket unix local, et moteur muet au-delà de 10 s, refusés (écart 18 de tasks.md) |
 | P03 | Mémoire déclarée : profil choisi et annoncé ; sous le lite, refus avec la mémoire qui manque |
