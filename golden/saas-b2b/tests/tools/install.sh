@@ -207,14 +207,16 @@ install_plain() {
 # line of the archive in the signed file is the one pinned in SHA256SUMS, key
 # $3. TUF_ROOT keeps the trust root that cosign fetches out of the home
 # directory. Nothing is opened before this passes (ADR-017, condition 4).
+# --retry-all-errors: GitHub answered the download of checksums.txt with HTTP 618 in
+# the CI of 2026-12-01, a code that --retry alone does not retry.
 verify_betterleaks_signature() {
   local cosign_bin="$1" file="$2" key="$3" tag base signed pinned
   tag="v$BETTERLEAKS_VERSION"
   base="https://github.com/betterleaks/betterleaks/releases/download/$tag"
   curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-    --retry 3 --output "$workdir/betterleaks-checksums.txt" "$base/checksums.txt"
+    --retry 3 --retry-all-errors --retry-delay 3 --output "$workdir/betterleaks-checksums.txt" "$base/checksums.txt"
   curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-    --retry 3 --output "$workdir/betterleaks-checksums.txt.sigstore.json" "$base/checksums.txt.sigstore.json"
+    --retry 3 --retry-all-errors --retry-delay 3 --output "$workdir/betterleaks-checksums.txt.sigstore.json" "$base/checksums.txt.sigstore.json"
   TUF_ROOT="$workdir/tuf" "$cosign_bin" verify-blob "$workdir/betterleaks-checksums.txt" \
     --bundle "$workdir/betterleaks-checksums.txt.sigstore.json" \
     --certificate-identity "https://github.com/betterleaks/betterleaks/.github/workflows/release.yml@refs/tags/$tag" \
