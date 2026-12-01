@@ -1,4 +1,4 @@
-// U02, AU22 to AU24 (ADR-019, conditions 1 and 2): the real oidc-client-ts
+// U02, AU22 to AU25 (ADR-019, conditions 1 and 2): the real oidc-client-ts
 // with made-up metadata. The authorization address is the one the library
 // builds; the token never reaches a Storage; the address is cleaned at return.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -45,6 +45,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("the authorization address (AU23)", () => {
@@ -75,7 +76,11 @@ describe("the authorization address (AU23)", () => {
   });
 });
 
-async function completeSignIn(navigated: string[], authenticator = make(navigated)) {
+async function completeSignIn(
+  navigated: string[],
+  authenticator = make(navigated),
+  tokenFields: Record<string, unknown> = {},
+) {
   await authenticator.signIn();
   const url = new URL(navigated[0] ?? "");
   const state = url.searchParams.get("state");
@@ -90,6 +95,7 @@ async function completeSignIn(navigated: string[], authenticator = make(navigate
           token_type: "Bearer",
           expires_in: 300,
           scope: "openid",
+          ...tokenFields,
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       ),
@@ -196,5 +202,77 @@ describe("signing out and signing in again after a 401", () => {
     expect(first).toBe(true);
     expect(second).toBe(false);
     expect(navigated).toHaveLength(1);
+  });
+});
+
+const RENEWED_TOKEN = "renewed-access-token";
+
+function tokenAnswer(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+// A signed-in user whose access token has expired, with a refresh token. The clock moves
+// by Date only: the library reads Date.now, and the promises keep their own pace.
+async function expiredSession() {
+  const navigated: string[] = [];
+  const authenticator = await completeSignIn(navigated, make(navigated), { expires_in: 1, refresh_token: "refresh-1" });
+  await authenticator.start();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.now() + 10_000);
+  return authenticator;
+}
+
+describe("renewing the access token (AU25, review of 2026-12-01)", () => {
+  it("shares one renewal between callers that arrive together, never two in parallel", async () => {
+    const authenticator = await expiredSession();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const renewal = vi.fn(async () => {
+      await gate;
+      return tokenAnswer(200, { access_token: RENEWED_TOKEN, token_type: "Bearer", expires_in: 300, scope: "openid" });
+    });
+    vi.stubGlobal("fetch", renewal);
+
+    const calls = [authenticator.getAccessToken(), authenticator.getAccessToken(), authenticator.getAccessToken()];
+    await vi.waitFor(() => expect(renewal).toHaveBeenCalled());
+    release();
+
+    expect(await Promise.all(calls)).toEqual([RENEWED_TOKEN, RENEWED_TOKEN, RENEWED_TOKEN]);
+    expect(renewal).toHaveBeenCalledTimes(1);
+  });
+
+  it("serves the renewed token afterwards without renewing again", async () => {
+    const authenticator = await expiredSession();
+    const renewal = vi.fn(async () =>
+      tokenAnswer(200, { access_token: RENEWED_TOKEN, token_type: "Bearer", expires_in: 300, scope: "openid" }),
+    );
+    vi.stubGlobal("fetch", renewal);
+
+    const first = await authenticator.getAccessToken();
+    const second = await authenticator.getAccessToken();
+
+    expect([first, second]).toEqual([RENEWED_TOKEN, RENEWED_TOKEN]);
+    expect(renewal).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives no token to every waiting caller when the renewal fails, and tries again on the next call", async () => {
+    const authenticator = await expiredSession();
+    const failing = vi.fn(async () => tokenAnswer(400, { error: "invalid_grant" }));
+    vi.stubGlobal("fetch", failing);
+
+    const failed = await Promise.all([authenticator.getAccessToken(), authenticator.getAccessToken()]);
+
+    expect(failed).toEqual([undefined, undefined]);
+    expect(failing).toHaveBeenCalledTimes(1);
+
+    const working = vi.fn(async () =>
+      tokenAnswer(200, { access_token: RENEWED_TOKEN, token_type: "Bearer", expires_in: 300, scope: "openid" }),
+    );
+    vi.stubGlobal("fetch", working);
+
+    expect(await authenticator.getAccessToken()).toBe(RENEWED_TOKEN);
+    expect(working).toHaveBeenCalledTimes(1);
   });
 });
