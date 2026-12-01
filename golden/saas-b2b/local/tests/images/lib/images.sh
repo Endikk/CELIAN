@@ -58,7 +58,7 @@ images_profile() {
 
 # images_inventory PROFILE: the inventory of the profile, one reference per
 # line (research RS-24). IMAGES_INVENTORY_FILE replaces the computation: the
-# static control S37 plays the checks on inventories that it writes.
+# static control S39 plays the checks on inventories that it writes.
 images_inventory() {
   if [ -n "${IMAGES_INVENTORY_FILE:-}" ]; then
     cat -- "$IMAGES_INVENTORY_FILE"

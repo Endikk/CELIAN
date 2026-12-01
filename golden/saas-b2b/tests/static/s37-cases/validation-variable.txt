@@ -1,0 +1,3 @@
+# expect: variable that turns online validation on
+        env:
+          BETTERLEAKS_VALIDATE: "true"

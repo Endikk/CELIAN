@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# control: S37
+# control: S39
 # carries: FR-020, FR-021; research RS-24; spec 001, T120 to T122
 #
 # E25 and E26 (local/tests/images/), played without a cluster and without an
@@ -46,7 +46,7 @@ for file in "$e25" "$e26" "$images_dir/lib/images.sh" "$fixture_pods" local/scri
   fi
 done
 if ! command -v kubectl >/dev/null 2>&1; then
-  echo "kubectl is not on PATH: S37 renders the inventory with kubectl kustomize." >&2
+  echo "kubectl is not on PATH: S39 renders the inventory with kubectl kustomize." >&2
   exit 1
 fi
 real_kubectl="$(command -v kubectl)"

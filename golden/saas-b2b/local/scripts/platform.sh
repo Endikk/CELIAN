@@ -58,7 +58,9 @@ readonly CONTROLLER_REPOSITORY="docker.io/envoyproxy/gateway"
 # and the GatewayClass to be accepted. The controller waits for its image,
 # pulled through the mirror, then for the certificates of certgen; the
 # platform answered in 75.9 s with the gateway images missing from the node
-# in BENCH-004 (ADR-005).
+# in BENCH-004 (ADR-005). The controller wait is a limit without progress,
+# not a total: while its image is pulled, wait_rollout follows the pull
+# (lib/pull-wait.sh, E17-1).
 readonly CRD_WAIT="60s"
 readonly CONTROLLER_WAIT_SECONDS=300
 readonly CLASS_WAIT="60s"
@@ -184,9 +186,10 @@ up() {
   watched_namespaces_exist
   apply "$PLATFORM/namespace.yaml" "$ENVOY_GATEWAY_RENDER" ||
     die "the controller of Envoy Gateway was not applied; the messages of kubectl are above."
-  # A pull that fails stops the wait at once, naming the registry (T127).
-  if ! wait_rollout "$CONTROLLER_NAMESPACE" "deployment/$CONTROLLER_DEPLOYMENT" "$CONTROLLER_WAIT_SECONDS"; then
-    die "the controller of Envoy Gateway is not available within $CONTROLLER_WAIT_SECONDS s. Look at its pods: kubectl --kubeconfig $KUBECONFIG_FILE --context $KUBE_CONTEXT --namespace $CONTROLLER_NAMESPACE get pods."
+  # A pull that fails stops the wait at once, naming the registry (T127); a
+  # pull that goes on, however slowly, does not stop it (E17-1).
+  if ! wait_rollout "$CONTROLLER_NAMESPACE" "deployment/$CONTROLLER_DEPLOYMENT" "$CONTROLLER_WAIT_SECONDS" platform; then
+    die "the controller of Envoy Gateway is not available: no progress for $CONTROLLER_WAIT_SECONDS s, or the pull messages above. Look at its pods: kubectl --kubeconfig $KUBECONFIG_FILE --context $KUBE_CONTEXT --namespace $CONTROLLER_NAMESPACE get pods."
   fi
   apply "$PLATFORM/envoy-proxy.yaml" "$PLATFORM/gateway-class.yaml" ||
     die "the EnvoyProxy and the GatewayClass were not applied; the messages of kubectl are above."

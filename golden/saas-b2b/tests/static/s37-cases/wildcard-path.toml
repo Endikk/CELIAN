@@ -1,0 +1,8 @@
+# expect: paths must be one file each
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "a folder"
+targetRules = ["generic-password"]
+paths = ['''^src/.*\.cs$''']

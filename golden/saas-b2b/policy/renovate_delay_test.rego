@@ -445,7 +445,7 @@ undated_pattern_catches(name) if {
 
 test_s23_the_pattern_of_adr_016_catches_the_images_of_the_three_registries if {
 	every name in [
-		"ghcr.io/gitleaks/gitleaks",
+		"ghcr.io/betterleaks/betterleaks",
 		"ghcr.io/project-zot/zot",
 		"quay.io/keycloak/keycloak",
 		"mcr.microsoft.com/dotnet/sdk",
@@ -460,12 +460,12 @@ test_s23_the_pattern_of_adr_016_leaves_other_images_to_the_delay if {
 		"postgres",
 		"docker.io/library/postgres",
 		"kindest/node",
-		"zricethezav/gitleaks",
-		"docker.io/zricethezav/gitleaks",
+		"redis",
+		"docker.io/library/redis",
 		"ghcr.io",
 		"ghcr.io/",
-		"ghcr.io.example.com/gitleaks/gitleaks",
-		"example.com/ghcr.io/gitleaks/gitleaks",
+		"ghcr.io.example.com/betterleaks/betterleaks",
+		"example.com/ghcr.io/betterleaks/betterleaks",
 	] {
 		not undated_pattern_catches(name)
 	}

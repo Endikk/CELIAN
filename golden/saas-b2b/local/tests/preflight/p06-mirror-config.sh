@@ -62,6 +62,67 @@ expect_called "docker container rm --force saas-b2b-mirror"
 if ! awk '/^docker container rm /{r=NR} /^docker run /{s=NR} END{exit !(r && s && r < s)}' "$CALLS"; then
   fail_case "the old container must be removed before the new one starts"
 fi
+expect_output "recreated"
+expect_output "image changed"
+
+# E17-2: a second task up keeps a mirror that runs with the image and the
+# configuration of this launch, and recreates it, saying why, when either one
+# changed or when it does not run on the network kind. A mirror cut in the
+# middle of a synchronization loses what it received, which costs a slow
+# connection its start.
+run_mirror_case "first start of a mirror" -- up "$MIRROR_TEST_IMAGE"
+expect_ok
+expect_run_has "--label invalid.saas-b2b.role=registry-mirror"
+if [ "$(run_line | grep -o -- 'invalid.saas-b2b.launch=[0-9a-f]\{64\}' | wc -l | tr -d ' ')" != 1 ]; then
+  fail_case "the mirror carries one label invalid.saas-b2b.launch with a SHA-256: $(run_line)"
+fi
+
+rerun_mirror_case "second start, nothing changed: the mirror is kept" -- up "$MIRROR_TEST_IMAGE"
+expect_ok
+expect_output "Mirror: container saas-b2b-mirror kept"
+expect_no_output "recreated"
+if [ "$(runs_of_docker)" != 1 ] || [ "$(removals_of_container)" != 0 ]; then
+  fail_case "a second start with nothing changed must not remove or start the container: $(runs_of_docker) run(s), $(removals_of_container) removal(s)"
+fi
+
+rerun_mirror_case "second start, configuration changed: recreated, and said" \
+  --append local/mirror/zot/config.json " " -- up "$MIRROR_TEST_IMAGE"
+expect_ok
+expect_output "recreated"
+expect_output "configuration changed"
+if [ "$(runs_of_docker)" != 2 ] || [ "$(removals_of_container)" != 1 ]; then
+  fail_case "a changed configuration recreates the container once: $(runs_of_docker) run(s), $(removals_of_container) removal(s)"
+fi
+
+run_mirror_case "first start, for an image that changes" -- up "$MIRROR_TEST_IMAGE"
+expect_ok
+rerun_mirror_case "second start, image changed: recreated, and said" \
+  -- up "ghcr.io/project-zot/zot:v2.1.24@sha256:3333333333333333333333333333333333333333333333333333333333333333"
+expect_ok
+expect_output "recreated"
+expect_output "image changed"
+if [ "$(runs_of_docker)" != 2 ] || [ "$(removals_of_container)" != 1 ]; then
+  fail_case "a changed image recreates the container once: $(runs_of_docker) run(s), $(removals_of_container) removal(s)"
+fi
+
+run_mirror_case "first start, for a mirror that stops" -- up "$MIRROR_TEST_IMAGE"
+expect_ok
+rerun_mirror_case "second start, mirror stopped: recreated, and said" FAKE_MIRROR_STALE=exited \
+  -- up "$MIRROR_TEST_IMAGE"
+expect_ok
+expect_output "recreated"
+expect_output "not running"
+if [ "$(runs_of_docker)" != 2 ] || [ "$(removals_of_container)" != 1 ]; then
+  fail_case "a stopped mirror is recreated once: $(runs_of_docker) run(s), $(removals_of_container) removal(s)"
+fi
+
+run_mirror_case "first start, for a mirror on another network" -- up "$MIRROR_TEST_IMAGE"
+expect_ok
+rerun_mirror_case "second start, mirror off the network kind: recreated, and said" FAKE_MIRROR_STALE=other-network \
+  -- up "$MIRROR_TEST_IMAGE"
+expect_ok
+expect_output "recreated"
+expect_output "network kind"
 
 run_mirror_case "container of the same name with another label: refused, left alone" \
   FAKE_MIRROR_CONTAINER=foreign-label -- up "$MIRROR_TEST_IMAGE"

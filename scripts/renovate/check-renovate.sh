@@ -58,7 +58,8 @@ done
 # The versions of the installer of the golden repo and of its preflight
 # checks (kind), each under the comment that the custom manager of
 # renovate.json reads.
-bash golden/saas-b2b/tests/tools/check-renovate-comments.sh golden/saas-b2b/tests/tools/install.sh
+# Betterleaks and cosign are followed too (ADR-017, condition 5).
+bash golden/saas-b2b/tests/tools/check-renovate-comments.sh golden/saas-b2b/tests/tools/install.sh betterleaks/betterleaks sigstore/cosign
 bash golden/saas-b2b/tests/tools/check-renovate-comments.sh golden/saas-b2b/local/scripts/lib/preflight-checks.sh
 
 # The "# renovate:" comments of the workflows of CELIAN and of the golden

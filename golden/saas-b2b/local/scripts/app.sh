@@ -92,14 +92,13 @@ readonly FRONT_DOCKERFILE="Dockerfile"
 readonly IMAGE_STAGE="runtime"
 readonly BUILT_TAG="built"
 readonly TAG_LENGTH=12
-# The Deployments, how long they get to roll out, and how long the gateway
-# gets to answer after that.
+# The Deployments, how long a rollout may go without progress, and how long the
+# gateway gets to answer before the wait looks at the pull of its proxy (the
+# namespace PROXY_NAMESPACE of lib/local-env.sh). Both waits follow a pull that
+# progresses (lib/pull-wait.sh, E17-1).
 readonly API_DEPLOYMENT="api"
 readonly FRONT_DEPLOYMENT="front"
 readonly APP_ROLLOUT_WAIT_SECONDS=240
-# The namespace of the proxy that the controller of Envoy Gateway starts for the
-# Gateway, whose image the node pulls through the mirror too.
-readonly PROXY_NAMESPACE="envoy-gateway-system"
 # Mailpit, in the standard profile (ADR-014): its Deployment, and the prefix of
 # its interface, which answers /readyz under it with no credential.
 readonly MAIL_DEPLOYMENT="mailpit"
@@ -111,8 +110,6 @@ readonly GATEWAY_READ_SECONDS=5
 # The host that the HTTPRoutes of the local layer name, and that the user
 # types (tasks.md, gap 141; local/k8s/component/kustomization.yaml).
 readonly GATEWAY_HOST="localhost"
-# The node container of the cluster, whose memory task app:down reports.
-readonly NODE_CONTAINER="$CLUSTER_NAME-control-plane"
 
 die() {
   printf 'app: %s\n' "$1" >&2
@@ -236,8 +233,8 @@ select_one() {
 
 database() {
   local answer waited=0
-  if ! wait_rollout "$APP_NAMESPACE" "statefulset/$DATABASE_STATEFULSET" "$ROLLOUT_WAIT_SECONDS"; then
-    die "the database is not ready within $ROLLOUT_WAIT_SECONDS s. Look at its pod: kubectl --kubeconfig $KUBECONFIG_FILE --context $KUBE_CONTEXT --namespace $APP_NAMESPACE describe pod $DATABASE_POD."
+  if ! wait_rollout "$APP_NAMESPACE" "statefulset/$DATABASE_STATEFULSET" "$ROLLOUT_WAIT_SECONDS" database; then
+    die "the database is not ready: no progress for $ROLLOUT_WAIT_SECONDS s, or the pull messages above. Run task up again. Look at its pod: kubectl --kubeconfig $KUBECONFIG_FILE --context $KUBE_CONTEXT --namespace $APP_NAMESPACE describe pod $DATABASE_POD."
   fi
   while :; do
     answer="$(select_one)" || answer=""
@@ -267,14 +264,26 @@ http_status() {
 
 # wait_status PORT PATH: until the gateway answers 200 for PATH.
 wait_status() {
-  local waited=0 code="" proxy_pull
+  local waited=0 code="" proxy_pull patient=no
   while :; do
     code="$(http_status "$1" "$2")" || code=""
     [ "$code" = 200 ] && return 0
     if [ "$waited" -ge "$GATEWAY_SECONDS" ]; then
-      # The proxy of the Gateway may be waiting for its image (T127).
+      # The proxy of the Gateway may still be pulling its image (T127): the
+      # wait goes on while that pull progresses, and ends with its message
+      # when it stalls (E17-1).
+      if [ "$patient" = no ]; then
+        pull_watch_reset
+        patient=yes
+      fi
+      if pull_extends "$PROXY_NAMESPACE"; then
+        sleep "$GATEWAY_PAUSE_SECONDS"
+        waited=$((waited + GATEWAY_PAUSE_SECONDS))
+        continue
+      fi
       proxy_pull="$(pull_errors "$PROXY_NAMESPACE" | head -n 1)"
-      [ -z "$proxy_pull" ] || pull_failure "$GATEWAY_SECONDS" "$proxy_pull"
+      [ -z "$proxy_pull" ] || pull_failure "$waited" "$proxy_pull" ready
+      pull_stalled "$PROXY_NAMESPACE" ready || :
       die "the gateway does not answer 200 for $2 on 127.0.0.1:$1 within $GATEWAY_SECONDS s (last answer: ${code:-none}). Look at the pods: kubectl --kubeconfig $KUBECONFIG_FILE --context $KUBE_CONTEXT --namespace $APP_NAMESPACE get pods."
     fi
     sleep "$GATEWAY_PAUSE_SECONDS"
@@ -288,8 +297,8 @@ ready() {
   deployments="$API_DEPLOYMENT $FRONT_DEPLOYMENT"
   [ "$profile" != standard ] || deployments="$deployments $MAIL_DEPLOYMENT"
   for deployment in $deployments; do
-    wait_rollout "$APP_NAMESPACE" "deployment/$deployment" "$APP_ROLLOUT_WAIT_SECONDS" ||
-      die "the Deployment $deployment is not available within $APP_ROLLOUT_WAIT_SECONDS s. Look at its pods: kubectl --kubeconfig $KUBECONFIG_FILE --context $KUBE_CONTEXT --namespace $APP_NAMESPACE describe pods --selector app.kubernetes.io/name=$deployment."
+    wait_rollout "$APP_NAMESPACE" "deployment/$deployment" "$APP_ROLLOUT_WAIT_SECONDS" ready ||
+      die "the Deployment $deployment is not available: no progress for $APP_ROLLOUT_WAIT_SECONDS s, or the pull messages above. Look at its pods: kubectl --kubeconfig $KUBECONFIG_FILE --context $KUBE_CONTEXT --namespace $APP_NAMESPACE describe pods --selector app.kubernetes.io/name=$deployment."
   done
   wait_status "$port" /api/healthz
   wait_status "$port" /
