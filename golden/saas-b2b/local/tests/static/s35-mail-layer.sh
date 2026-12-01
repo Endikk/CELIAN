@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# control: S33
+# control: S35
 # carries: FR-004, FR-006; ADR-006, condition 2; ADR-014, conditions 1, 3 to 6, 10 and 13 to 15
 #
 # The mail layer of the local target keeps the conditions of ADR-014, once
@@ -30,7 +30,7 @@ gap_line="Aucun serveur de mails de test sur GCP"
 
 for tool in conftest kubectl; do
   if ! command -v "$tool" >/dev/null 2>&1; then
-    echo "$tool is not on PATH: S33 renders the mail layer with kubectl kustomize and reads it with conftest." >&2
+    echo "$tool is not on PATH: S35 renders the mail layer with kubectl kustomize and reads it with conftest." >&2
     exit 1
   fi
 done
@@ -65,7 +65,7 @@ conftest test --no-color --combine --policy local/policy --namespace mail_layer 
 
 # Condition 15: no Mailpit in the lite render, by name, by image or by port.
 if grep -q -i -e mailpit -e axllent "$work/lite.yaml"; then
-  echo "S33 (ADR-014, condition 15): the render of $lite names Mailpit; the lite profile has no sender, so no server." >&2
+  echo "S35 (ADR-014, condition 15): the render of $lite names Mailpit; the lite profile has no sender, so no server." >&2
   exit 1
 fi
 
@@ -78,7 +78,7 @@ for want in "Deployment mailpit" "Service mailpit" "NetworkPolicy mailpit" "HTTP
     $1 == "name:" && $0 ~ /^  name:/ && (kind " " $2) == want { print; exit }
   ' "$work/standard.yaml")"
   if [ -z "$found" ]; then
-    echo "S33 (ADR-014, condition 15): the render of $standard holds no $want; the standard profile runs Mailpit, so task up must apply local/mail there." >&2
+    echo "S35 (ADR-014, condition 15): the render of $standard holds no $want; the standard profile runs Mailpit, so task up must apply local/mail there." >&2
     exit 1
   fi
 done
@@ -92,13 +92,13 @@ if [ -n "$gcp_dirs" ]; then
   # shellcheck disable=SC2086 # the folders split into words on purpose
   found="$(grep -r -I -n -i -e mailpit -e axllent -e CUSTOM_SMTP $gcp_dirs 2>/dev/null || true)"
   if [ -n "$found" ]; then
-    echo "S33 (ADR-014, condition 13): the gcp target holds nothing of Mailpit and no CUSTOM_SMTP relay; Identity Platform keeps its method DEFAULT:" >&2
+    echo "S35 (ADR-014, condition 13): the gcp target holds nothing of Mailpit and no CUSTOM_SMTP relay; Identity Platform keeps its method DEFAULT:" >&2
     printf '%s\n' "$found" >&2
     exit 1
   fi
 fi
 if ! grep -q -F -e "$gap_line" "$readme"; then
-  echo "S33 (ADR-014, condition 13): $readme does not list the gap of the gcp target, the line \"$gap_line\"." >&2
+  echo "S35 (ADR-014, condition 13): $readme does not list the gap of the gcp target, the line \"$gap_line\"." >&2
   exit 1
 fi
 

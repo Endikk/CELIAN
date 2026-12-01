@@ -1,4 +1,4 @@
-# S33: the mail layer of the local target, as ADR-014 wants it (spec 001,
+# S35: the mail layer of the local target, as ADR-014 wants it (spec 001,
 # step 16; ADR-014, conditions 1, 3 to 6, 10 and 14; ADR-006, condition 2):
 # - condition 1: one image, docker.io/axllent/mailpit, by tag and digest;
 # - condition 3: the pod runs as a numeric non-root user, seccomp
@@ -21,26 +21,26 @@
 # and nothing else: a Secret is created by task up, never versioned.
 #
 # Input: the file given to `conftest test --combine`, one entry per YAML
-# document (research RS-18): local/tests/static/s33-mail-layer.sh renders
+# document (research RS-18): local/tests/static/s35-mail-layer.sh renders
 # local/mail with the Kustomize of kubectl, as the standard composition
 # applies it.
 package mail_layer
 
-label := "S33 (ADR-014)"
+label := "S35 (ADR-014)"
 
-label_c1 := "S33 (ADR-014, condition 1)"
+label_c1 := "S35 (ADR-014, condition 1)"
 
-label_c3 := "S33 (ADR-014, condition 3)"
+label_c3 := "S35 (ADR-014, condition 3)"
 
-label_c4 := "S33 (ADR-014, condition 4)"
+label_c4 := "S35 (ADR-014, condition 4)"
 
-label_c5 := "S33 (ADR-014, condition 5)"
+label_c5 := "S35 (ADR-014, condition 5)"
 
-label_c6 := "S33 (ADR-006, condition 2; ADR-014, condition 6)"
+label_c6 := "S35 (ADR-006, condition 2; ADR-014, condition 6)"
 
-label_c10 := "S33 (ADR-014, condition 10)"
+label_c10 := "S35 (ADR-014, condition 10)"
 
-label_c14 := "S33 (ADR-014, condition 14)"
+label_c14 := "S35 (ADR-014, condition 14)"
 
 app_label := "app.kubernetes.io/name"
 

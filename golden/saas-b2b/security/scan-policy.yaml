@@ -72,5 +72,5 @@ scan_policy:
       # image, on the cluster of the machine only; gcp runs nothing of the kind
       # (ADR-014, condition 13). Trivy 0.76.2 found no HIGH or CRITICAL finding in
       # it on 2026-11-30, and does not report the advisories of Mailpit itself
-      # (R-36; tasks.md, gap 502): [SECU] reads its advisories every month.
+      # (R-36; tasks.md, E16-8): [SECU] reads its advisories every month.
       - docker.io/axllent/mailpit

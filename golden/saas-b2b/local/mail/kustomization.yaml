@@ -10,7 +10,7 @@
 # (ADR-007, condition 1; S03). The namespace comes from here, as for the data
 # layers, since the layer lives outside the base.
 #
-# S33 (local/tests/static/s33-mail-layer.sh) checks the render of this folder.
+# S35 (local/tests/static/s35-mail-layer.sh) checks the render of this folder.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: saas-b2b

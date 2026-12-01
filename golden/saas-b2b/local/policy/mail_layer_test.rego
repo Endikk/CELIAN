@@ -1,4 +1,4 @@
-# Tests of S33 (mail_layer.rego), run by `conftest verify`. The valid objects
+# Tests of S35 (mail_layer.rego), run by `conftest verify`. The valid objects
 # are the render of local/mail; each test breaks one field with a JSON patch
 # and expects the message of the condition it carries.
 package mail_layer
