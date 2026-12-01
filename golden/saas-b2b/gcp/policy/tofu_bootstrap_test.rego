@@ -5,7 +5,7 @@ package tofu_bootstrap
 
 validated := [{"validation": [{"condition": "${can(regex(\"^[0-9]+$\", var.x))}"}]}]
 
-required_apis := [
+sample_apis := [
 	"cloudkms.googleapis.com",
 	"cloudresourcemanager.googleapis.com",
 	"iam.googleapis.com",
@@ -29,7 +29,7 @@ bucket := {
 
 valid := {
 	"locals": [{
-		"services": required_apis,
+		"services": sample_apis,
 		"plan_reader_roles": ["roles/container.viewer", "roles/cloudsql.viewer", "roles/secretmanager.viewer"],
 	}],
 	"variable": {

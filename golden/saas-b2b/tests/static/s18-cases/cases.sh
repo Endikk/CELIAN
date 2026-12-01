@@ -47,6 +47,7 @@ make_root() {
   # The links of the README lead to files of the golden repo.
   mkdir -p "$root/gcp/budget"
   cp "$golden/gcp/budget/README.md" "$root/gcp/budget/README.md"
+  cp "$golden/gcp/README.md" "$root/gcp/README.md"
   cp "$2" "$root/README.md"
 }
 

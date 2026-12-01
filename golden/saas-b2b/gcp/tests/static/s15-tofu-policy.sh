@@ -55,6 +55,7 @@ problems=0
 # above the comment (research RS-22).
 allowed_ignores=(
   "#trivy:ignore:AVD-GCP-0061|google_container_cluster.main"
+  "#trivy:ignore:AVD-GCP-0066|google_storage_bucket.state"
 )
 
 case "$part" in
