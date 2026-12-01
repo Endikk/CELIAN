@@ -1,0 +1,77 @@
+# Catalog entry. Format and procedure: catalog/README.md.
+# Schema: schema/catalog-entry.schema.json. Decision: docs/adr/ADR-014-serveur-mails-test.md.
+schema_version: 2
+id: test-mail
+summary: Serveur de mails de test qui capte les mails sortants du cluster local, les montre dans une interface web et les rend lisibles par API.
+declared_by: target
+targets:
+  local:
+    type: oss
+    service: Mailpit, image docker.io/axllent/mailpit dans un Deployment de la couche local
+    version: "1.34.1"
+    license: MIT
+    governance:
+      model: individual
+      body: axllent
+      detail: Compte personnel du mainteneur, sans organisation derrière le projet ; 2 090 contributions au compte axllent, aucun fichier MAINTAINERS au dépôt.
+    status: active
+    last_release_on: "2026-11-30"
+    verified_on: "2026-12-01"
+    standards: [smtp]
+    decisions:
+      adr: [ADR-014]
+      bench: [BENCH-013]
+    sources:
+      - url: https://github.com/axllent/mailpit
+        read_on: "2026-12-01"
+        establishes: Licence MIT (champ license.spdx_id de l'API GitHub), dépôt non archivé, propriétaire un compte personnel (type User), dernier push le 2026-11-30.
+      - url: https://github.com/axllent/mailpit/releases/tag/v1.34.1
+        read_on: "2026-12-01"
+        establishes: v1.34.1 publiée le 2026-11-30, release stable marquée Latest ; v1.34.0 publiée le 2026-11-17, version mesurée par BENCH-013.
+      - url: https://opensource.org/license/mit
+        read_on: "2026-12-01"
+        establishes: Licence MIT approuvée par l'OSI, identifiant SPDX MIT.
+      - url: https://www.rfc-editor.org/info/rfc5321
+        read_on: "2026-12-01"
+        establishes: SMTP, RFC 5321, octobre 2008, statut Draft Standard sur la voie des standards.
+    pending:
+      - topic: scan-trivy
+        owner: SECU
+        note: Vérifier que Trivy relève github.com/axllent/mailpit et sa version au premier scan de l'image figée.
+        blocking: false
+        blocking_reason: Sans couverture, R-36 le consigne comme écart connu ; l'usage de l'option n'en dépend pas.
+      - topic: netpol-kind
+        owner: OPS
+        note: Vérifier sous kind 0.33.0 que la NetworkPolicy n'admet que les émetteurs prévus et refuse toute sortie.
+        blocking: false
+        blocking_reason: Contrôle de la matrice à l'étape 16 ; le choix de l'outil ne change pas.
+      - topic: limites-memoire
+        owner: FINOPS
+        note: Demandes et limites du pod, MP_MAX_MESSAGES et MP_MAX_MESSAGE_SIZE, à fixer et à mesurer sur le golden repo.
+        blocking: false
+        blocking_reason: Réglages de la couche locale, qui ne touchent ni au service ni à son choix.
+      - topic: webroot-gateway
+        owner: DEV
+        note: Vérifier que MP_WEBROOT=mail suit le préfixe pour /readyz et que le WebSocket de l'interface passe la gateway.
+        blocking: false
+        blocking_reason: Contrôle de la matrice avant la livraison du profil standard ; l'option reste décrite par l'ADR-014.
+      - topic: version-1-34-1
+        owner: DEV
+        note: Mesurer 1.34.1 avant de changer le condensat ; le blueprint reste sur 1.34.0, mesuré par BENCH-013.
+        blocking: false
+        blocking_reason: Le condensat de 1.34.0 reste valide ; la mise à jour passe par Renovate après le délai de 7 jours.
+    notes: >-
+      Version mesurée par BENCH-013 : 1.34.0, condensat d'index figé dans le
+      blueprint (ADR-014). La dérogation à ENF-03 est datée (ADR-014).
+  gcp:
+    type: absent
+    reason: Aucun service d'envoi managé par Google Cloud ne joue ce rôle ; l'exemple applicatif n'envoie aucun mail dans le MVP, et Identity Platform envoie lui-même les mails de ses parcours (méthode DEFAULT, sans relais CUSTOM_SMTP).
+    readme_gap: Sur GCP, aucun serveur de mails de test n'est déployé ; les mails des parcours de connexion partent d'Identity Platform vers des adresses réelles.
+    verified_on: "2026-12-01"
+    sources:
+      - url: https://docs.cloud.google.com/compute/docs/tutorials/sending-mail
+        read_on: "2026-12-01"
+        establishes: Aucun service d'envoi managé par Google Cloud cité ; SendGrid, Mailgun, Mailjet et le relais SMTP de Google Workspace sont les options décrites, sans date de mise à jour visible.
+    decisions:
+      adr: [ADR-014]
+      bench: [BENCH-013]
