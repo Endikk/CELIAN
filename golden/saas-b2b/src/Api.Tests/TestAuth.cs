@@ -146,11 +146,24 @@ public sealed class FakeKeyServer : HttpMessageHandler
 
     private int _calls;
 
-    protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken) =>
-        Answer(request);
+    /// <summary>When set, an answer waits for this task: the issuer is slow until the test completes it.</summary>
+    public TaskCompletionSource? Gate { get; set; }
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-        Task.FromResult(Answer(request));
+    protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        Gate?.Task.GetAwaiter().GetResult();
+        return Answer(request);
+    }
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (Gate is { } gate)
+        {
+            await gate.Task;
+        }
+
+        return Answer(request);
+    }
 
     private HttpResponseMessage Answer(HttpRequestMessage request)
     {
