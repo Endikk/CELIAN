@@ -78,7 +78,7 @@ test_pod() {
     entry="${labels%%;*}"
     printf '    %s\n' "$entry"
     case "$labels" in
-      *";"*) labels="${labels#*;}" ;;
+      *";"*) labels="${labels#*;}"; labels="${labels# }" ;;
       *) labels="" ;;
     esac
   done
