@@ -63,6 +63,7 @@ Contrôle : S07. Un écart voulu passe par un ADR et se liste au README (ENF-02)
 | Gateway | une, dans le namespace de l'application ; écouteurs HTTP et HTTPS ; routes admises du même namespace |
 | HTTPRoute `api` | préfixe de chemin `/api` vers le Service de l'API, port 80 ; hôte posé par la couche de cible |
 | HTTPRoute `front` | préfixe `/` vers le Service du front, port 80 ; hôte posé par la couche de cible |
+| HTTPRoute `keycloak` | profil standard de `local` seulement (ADR-013, étape 15) : préfixes `/realms`, `/resources` et `/admin` vers le Service `keycloak`, port 8080, hôte `localhost` ; jamais `/metrics` ni `/health`. Écart voulu entre cibles, listé au README : `gcp` n'a aucune route d'identité |
 | Réécriture de chemin | aucune : l'API sert ses routes sous `/api` |
 | Écouteur HTTPS | certificat du Secret `gateway-tls` |
 
