@@ -7,6 +7,8 @@ grant trust to a template (R-23). The variable is put back afterwards.
 
 `copier_data` maps the spec and its resolution to the data of Copier, the list
 of contracts/blueprint-layout.md. Every value is given, so Copier asks nothing.
+The three C4 blocks (`c4_context`, `c4_containers_local`, `c4_containers_gcp`) come from
+celian.c4 (T085, FR-014).
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from typing import Any
 
 from copier import run_copy
 
+from celian.c4 import c4_containers_gcp, c4_containers_local, c4_context
 from celian.resolve import OpenField, Resolution, ResolvedBrick
 
 SETTINGS_TEXT = "defaults: {}\n"
@@ -90,6 +93,7 @@ def copier_data(
         gcp = spec["gcp"]
         data["gcp_project_id"] = gcp["project_id"]
         data["gcp_region"] = gcp["region"]
+    data.update(c4_blocks(spec, resolution))
     data.update(extra or {})
     return data
 
@@ -139,4 +143,14 @@ def _open_field(one: OpenField) -> dict[str, str | None]:
         "owner": one.owner,
         "reason": one.reason,
         "companion": one.companion,
+    }
+
+
+def c4_blocks(spec: Mapping[str, Any], resolution: Resolution) -> dict[str, str]:
+    """The Mermaid texts of celian.c4. A target the spec does not name gets an empty text."""
+    targets = spec["targets"]
+    return {
+        "c4_context": c4_context(spec, resolution),
+        "c4_containers_local": c4_containers_local(spec, resolution) if "local" in targets else "",
+        "c4_containers_gcp": c4_containers_gcp(spec, resolution) if "gcp" in targets else "",
     }

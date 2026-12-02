@@ -20,6 +20,8 @@ from typing import Any
 from celian.resolve import Resolution, ResolvedBrick
 
 INDENT = "  "
+# A label must not break the Mermaid syntax: no double quote, no brace (E11-6).
+LABEL_SAFE = str.maketrans({'"': "'", "{": "(", "}": ")"})
 FRONT_LABEL = "Front"
 FRONT_TECH = "React, TypeScript"
 API_LABEL = "API"
@@ -174,7 +176,7 @@ def _rel(source: str, target: str, label: str) -> str:
 def _label(text: str) -> str:
     """One line, no double quote and no brace: a label must not break the Mermaid syntax."""
     flat = " ".join(text.split())
-    return flat.replace('"', "'").replace("{", "(").replace("}", ")")
+    return flat.translate(LABEL_SAFE)
 
 
 def _text(lines: list[str]) -> str:
