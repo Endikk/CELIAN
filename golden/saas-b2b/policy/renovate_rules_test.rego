@@ -187,7 +187,7 @@ test_s23_accepts_files_under_a_folder if {
 }
 
 test_s23_accepts_the_layout_of_celian if {
-	accepted(in_celian(config_for(valid_rules, [celian_image_manager, celian_tools_manager, celian_local_manager])))
+	accepted(in_celian(with_cli_rules(config_for(valid_rules, [celian_image_manager, celian_tools_manager, celian_local_manager]))))
 }
 
 test_s23_accepts_a_description_on_each_entry if {
@@ -493,7 +493,7 @@ test_s23_accepts_the_layout_of_the_golden_repo_in_both_packages if {
 }
 
 test_s23_accepts_the_layout_of_celian_in_both_packages if {
-	files := in_celian(file_config([celian_image_manager, celian_tools_manager, celian_local_manager]))
+	files := in_celian(with_cli_rules(file_config([celian_image_manager, celian_tools_manager, celian_local_manager])))
 	accepted(files)
 	count(renovate_delay.deny) == 0 with input as files
 }
@@ -854,4 +854,145 @@ test_s23_rejects_a_betterleaks_rule_with_another_criterion if {
 test_s23_rejects_a_betterleaks_rule_that_misses_the_name if {
 	rule := with_value(betterleaks_rule, "matchPackageNames", ["betterleaks/betterleaks-action"])
 	denied_with(checked(with_betterleaks(rule), valid_platform), "no packageRules entry keeps Betterleaks")
+}
+
+# The package of cli/ (spec 002, T008; E1-4). CELIAN has a Python package, the
+# golden repo and the projects generated from it have none. In CELIAN, that is
+# when platform.yaml sits under golden/saas-b2b/, the policy requires four
+# entries: the ceiling of Copier below 10 (ADR-002, condition 2), the floor of
+# Jinja2 at 3.1.6 (the same condition), and one group for the lock, the
+# pyproject.toml of cli/ and the pins of the hooks. In a project, none of them
+# is accepted. Anything wider, narrower or different is refused.
+
+copier_rule := {
+	"matchPackageNames": ["copier"],
+	"allowedVersions": "<10",
+}
+
+jinja2_rule := {
+	"matchPackageNames": ["jinja2"],
+	"allowedVersions": ">=3.1.6",
+}
+
+cli_lock_group := {
+	"matchManagers": ["pep621", "pip-compile"],
+	"matchFileNames": ["cli/pyproject.toml", "cli/requirements.lock"],
+	"groupName": "celian cli",
+}
+
+cli_hooks_group := {
+	"matchManagers": ["pre-commit"],
+	"matchDepTypes": ["pre-commit-python"],
+	"groupName": "celian cli",
+}
+
+cli_rules := [copier_rule, jinja2_rule, cli_lock_group, cli_hooks_group]
+
+with_cli_rules(renovate) := object.union(renovate, {"packageRules": array.concat(renovate.packageRules, cli_rules)})
+
+celian_managers := [celian_image_manager, celian_tools_manager, celian_local_manager]
+
+celian_with(extra) := object.union(
+	config_for(valid_rules, celian_managers),
+	{"packageRules": array.concat(config_for(valid_rules, celian_managers).packageRules, extra)},
+)
+
+test_s23_accepts_the_cli_rules_in_celian if {
+	accepted(in_celian(celian_with(cli_rules)))
+}
+
+test_s23_accepts_a_description_on_each_cli_entry if {
+	rules := [rule |
+		some entry in cli_rules
+		rule := with_value(entry, "description", "Why this entry exists.")
+	]
+	accepted(in_celian(celian_with(rules)))
+}
+
+test_s23_requires_the_copier_ceiling_in_celian if {
+	extra := [jinja2_rule, cli_lock_group, cli_hooks_group]
+	denied_with(in_celian(celian_with(extra)), "no packageRules entry keeps Copier on allowedVersions <10")
+}
+
+test_s23_requires_the_jinja2_floor_in_celian if {
+	extra := [copier_rule, cli_lock_group, cli_hooks_group]
+	denied_with(in_celian(celian_with(extra)), "no packageRules entry keeps Jinja2 on allowedVersions >=3.1.6")
+}
+
+test_s23_requires_the_lock_group_in_celian if {
+	extra := [copier_rule, jinja2_rule, cli_hooks_group]
+	denied_with(in_celian(celian_with(extra)), "no packageRules entry puts the lock and the pyproject.toml of cli/ in one group")
+}
+
+test_s23_requires_the_hooks_group_in_celian if {
+	extra := [copier_rule, jinja2_rule, cli_lock_group]
+	denied_with(in_celian(celian_with(extra)), "no packageRules entry puts the pins of the hooks in the group of cli/")
+}
+
+test_s23_asks_nothing_of_cli_in_a_project if {
+	accepted(checked(valid_config, valid_platform))
+}
+
+test_s23_refuses_the_cli_rules_in_a_project if {
+	denied_with(checked(with_cli_rules(valid_config), valid_platform), "packageRules[8] sets allowedVersions")
+}
+
+test_s23_rejects_a_copier_ceiling_at_another_major if {
+	rule := with_value(copier_rule, "allowedVersions", "<11")
+	denied_with(in_celian(celian_with([rule, jinja2_rule, cli_lock_group, cli_hooks_group])), "packageRules[8] sets allowedVersions <11 for Copier; only <10 is allowed")
+}
+
+test_s23_rejects_a_copier_rule_that_lets_every_version_through if {
+	rule := with_value(copier_rule, "allowedVersions", "/.*/")
+	denied_with(in_celian(celian_with([rule, jinja2_rule, cli_lock_group, cli_hooks_group])), "for Copier; only <10 is allowed")
+}
+
+test_s23_rejects_a_later_rule_that_widens_copier if {
+	widening := {"matchPackageNames": ["copier"], "allowedVersions": "/.*/"}
+	denied_with(in_celian(celian_with(array.concat(cli_rules, [widening]))), "packageRules[12] sets allowedVersions /.*/ for Copier")
+}
+
+test_s23_rejects_a_copier_rule_with_another_criterion if {
+	rule := with_value(copier_rule, "matchUpdateTypes", ["major"])
+	denied_with(in_celian(celian_with([rule, jinja2_rule, cli_lock_group, cli_hooks_group])), "no packageRules entry keeps Copier")
+}
+
+test_s23_rejects_a_jinja2_floor_below_3_1_6 if {
+	rule := with_value(jinja2_rule, "allowedVersions", ">=3.0")
+	denied_with(in_celian(celian_with([copier_rule, rule, cli_lock_group, cli_hooks_group])), "for Jinja2; only >=3.1.6 is allowed")
+}
+
+test_s23_rejects_a_later_rule_that_lowers_the_jinja2_floor if {
+	lowering := {"matchPackageNames": ["Jinja2"], "allowedVersions": ">=2"}
+	denied_with(in_celian(celian_with(array.concat(cli_rules, [lowering]))), "packageRules[12] sets allowedVersions >=2 for Jinja2")
+}
+
+test_s23_rejects_a_cli_group_on_another_manager if {
+	group := with_value(cli_lock_group, "matchManagers", ["pep621", "pip-compile", "npm"])
+	denied_with(in_celian(celian_with([copier_rule, jinja2_rule, group, cli_hooks_group])), "sets a key that decides the branch")
+}
+
+test_s23_rejects_a_cli_group_over_more_files if {
+	group := with_value(cli_lock_group, "matchFileNames", ["**"])
+	denied_with(in_celian(celian_with([copier_rule, jinja2_rule, group, cli_hooks_group])), "no packageRules entry puts the lock and the pyproject.toml of cli/ in one group")
+}
+
+test_s23_rejects_a_cli_group_under_another_name if {
+	group := with_value(cli_lock_group, "groupName", "everything")
+	denied_with(in_celian(celian_with([copier_rule, jinja2_rule, group, cli_hooks_group])), "no packageRules entry puts the lock and the pyproject.toml of cli/ in one group")
+}
+
+test_s23_rejects_a_hooks_group_for_every_dependency_type if {
+	group := without(with_value(cli_hooks_group, "matchManagers", ["pre-commit"]), "matchDepTypes")
+	denied_with(in_celian(celian_with([copier_rule, jinja2_rule, cli_lock_group, group])), "no packageRules entry puts the pins of the hooks in the group of cli/")
+}
+
+test_s23_rejects_a_group_for_another_package_in_celian if {
+	other := {"matchPackageNames": ["pytest"], "groupName": "test tools"}
+	denied_with(in_celian(celian_with(array.concat(cli_rules, [other]))), "sets a key that decides the branch")
+}
+
+test_s23_rejects_a_cli_group_name_on_an_entry_with_a_package_name if {
+	group := {"matchPackageNames": ["copier", "jinja2"], "groupName": "celian cli"}
+	denied_with(in_celian(celian_with(array.concat(cli_rules, [group]))), "sets a key that decides the branch")
 }
