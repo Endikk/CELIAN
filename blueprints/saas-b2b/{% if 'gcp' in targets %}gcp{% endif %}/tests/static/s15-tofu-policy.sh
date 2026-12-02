@@ -159,14 +159,15 @@ protection_input_findings() {
   done
 }
 
-# The tracked files of the repository, but this script, the notes and the
+# The files that Git tracks or would add (a render is a repository that holds
+# none yet), but this script, the notes and the
 # failing cases, which write the patterns on purpose.
 check_protection_inputs() {
   local files out
   files=()
   while IFS= read -r -d '' file; do
     files+=("$file")
-  done < <(git ls-files -z -- . ':(exclude)gcp/policy/testdata' ':(exclude)*.md' \
+  done < <(git ls-files -z --cached --others --exclude-standard -- . ':(exclude)gcp/policy/testdata' ':(exclude)*.md' \
     ':(exclude)gcp/tests/static/s15-tofu-policy.sh' 2>/dev/null || true)
   if [ "${#files[@]}" -eq 0 ]; then
     echo "git lists no file under $PWD: the repository is not read for a value of deletion_protection." >&2

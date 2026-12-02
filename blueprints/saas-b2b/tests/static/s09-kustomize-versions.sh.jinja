@@ -37,6 +37,7 @@ readonly CONFIG_SYNC_STAND_IN="v5.4.2"
 
 {% if 'local' in targets %}install_file="local/vendor/flux/install.yaml"
 {% endif %}{% if 'gcp' in targets %}config_sync_file="gcp/tofu/config_sync.tf"
+{% else %}config_sync_file=""
 {% endif %}
 for tool in kubectl kustomize; do
   if ! command -v "$tool" >/dev/null 2>&1; then
@@ -57,7 +58,7 @@ if [ "$stand_in" != "$CONFIG_SYNC_STAND_IN" ]; then
 fi
 
 # The pins above describe the vendored release: stop when it moves.
-if [ ! -f "$install_file" ]; then
+{% if 'local' in targets and profile == 'standard' %}if [ ! -f "$install_file" ]; then
   echo "$install_file is missing: Flux is not vendored yet (spec 001, T143)." >&2
   exit 1
 fi
@@ -65,7 +66,7 @@ controller="$(sed -n 's#^ *image: ghcr.io/fluxcd/kustomize-controller:\([^ ]*\)$
 if [ "$controller" != "$FLUX_KUSTOMIZE_CONTROLLER" ]; then
   echo "$install_file runs kustomize-controller ${controller:-unknown}, and S09 was written for $FLUX_KUSTOMIZE_CONTROLLER: read the go.mod of the new tag (the replace of sigs.k8s.io/kustomize/api), then change FLUX_KUSTOMIZE_CONTROLLER and FLUX_KUSTOMIZE here." >&2
   exit 1
-fi
+fi{% endif %}
 if [ -f "$config_sync_file" ]; then
   version="$(sed -n 's/^ *version *= *"\([^"]*\)".*$/\1/p' "$config_sync_file" | head -n 1)"
   if [ "$version" != "$CONFIG_SYNC_VERSION" ]; then
@@ -80,8 +81,8 @@ trap 'rm -rf "${work:?}"' EXIT
 # Every overlay of the common layer, and every composition that a target layer
 # builds on top of one: what a GitOps engine is asked to render.
 compositions=""
-{% if 'local' in targets and 'gcp' in targets %}for dir in k8s/overlays/*/ local/k8s/lite/ local/k8s/standard/ gcp/k8s/prod/; do
-{% endif %}  dir="${dir%/}"
+for dir in k8s/overlays/*/{% if 'local' in targets %} local/k8s/lite/ local/k8s/standard/{% endif %}{% if 'gcp' in targets %} gcp/k8s/prod/{% endif %}; do
+  dir="${dir%/}"
   [ -f "$dir/kustomization.yaml" ] || continue
   compositions="$compositions $dir"
 done

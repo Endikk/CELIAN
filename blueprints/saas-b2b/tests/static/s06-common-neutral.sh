@@ -21,7 +21,12 @@ for tool in conftest kubectl; do
     exit 1
   fi
 done
-for dir in k8s/base k8s/overlays/local k8s/overlays/staging k8s/overlays/prod; do
+# The overlays that a project holds follow its targets: staging always, local
+# with the local layer, prod with the gcp layer.
+overlays="k8s/overlays/staging"
+[ -d local ] && overlays="$overlays k8s/overlays/local"
+[ -d gcp ] && overlays="$overlays k8s/overlays/prod"
+for dir in k8s/base $overlays; do
   if [ ! -f "$dir/kustomization.yaml" ]; then
     echo "$dir/kustomization.yaml is missing: the common layer is not written yet (spec 001, T060; the staging and prod overlays, T133)." >&2
     exit 1
