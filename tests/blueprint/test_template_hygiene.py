@@ -11,11 +11,14 @@ from pathlib import Path
 
 import pytest
 import yaml
+from celian.gitrun import run_git
 from hygiene_support import (
+    ALLOWED_DIGEST_LINES,
     all_problems,
     digest_problems,
     execution_problems,
     name_problems,
+    special_entry_problems,
     syntax_problems,
 )
 from inventory_support import REPO_ROOT
@@ -105,7 +108,7 @@ def test_a_conditional_folder_without_the_suffix_is_fine(tmp_path: Path) -> None
 
 @pytest.mark.parametrize("key", ["_tasks", "_migrations", "_jinja_extensions"])
 def test_an_executable_key_is_reported_in_the_config_and_in_a_template(tmp_path: Path, key: str) -> None:
-    assert execution_problems(f"{key}:\n  - x\n", tmp_path) == [f"copier.yml names {key}"]
+    assert execution_problems(f"{key}:\n  - x\n", tmp_path) == [f"copier.yml sets {key}"]
     _write(tmp_path, "a.txt.jinja", f"{{{{ x }}}} {key}\n")
     assert execution_problems("project_name:\n  type: str\n", tmp_path) == [f"a.txt.jinja names {key}"]
 
@@ -117,7 +120,7 @@ def test_a_longer_name_that_contains_a_key_is_not_reported(tmp_path: Path) -> No
 
 def test_the_suffix_key_and_include_are_reported(tmp_path: Path) -> None:
     assert execution_problems("_templates_suffix: .tpl\n", tmp_path) == ["copier.yml sets _templates_suffix"]
-    assert execution_problems("a: !include other.yml\n", tmp_path) == ["copier.yml uses !include"]
+    assert execution_problems("a: !include other.yml\n", tmp_path) == ["copier.yml uses the tag !include"]
 
 
 def test_a_digest_in_a_template_is_reported_and_in_a_plain_file_is_not(tmp_path: Path) -> None:
@@ -128,4 +131,93 @@ def test_a_digest_in_a_template_is_reported_and_in_a_plain_file_is_not(tmp_path:
 
 def test_all_problems_gathers_every_rule(tmp_path: Path) -> None:
     _write(tmp_path, "plain.txt.jinja", f"x{DIGEST} _tasks\n")
-    assert len(all_problems("", tmp_path)) == 3
+    assert len(all_problems("project_name:\n  type: str\n", tmp_path)) == 3
+
+
+# Part 3: what a search in the raw text of copier.yml misses.
+
+
+@pytest.mark.parametrize(
+    "config",
+    ['"\\x5ftasks":\n  - echo\n', '"\\u005fmigrations": []\n', "'_jinja_extensions': [x]\n", "_envops: {}\n"],
+    ids=["hex-escape", "unicode-escape", "single-quoted", "other-option"],
+)
+def test_an_option_written_with_an_escape_or_outside_the_white_list_is_reported(
+    tmp_path: Path, config: str
+) -> None:
+    problems = execution_problems(config, tmp_path)
+
+    assert len(problems) == 1
+    assert problems[0].startswith("copier.yml sets _")
+
+
+def test_a_tag_set_by_a_tag_directive_is_reported(tmp_path: Path) -> None:
+    config = "%TAG !e! tag:example.com,2000:\n---\nmore: !e!include other.yml\n"
+
+    assert execution_problems(config, tmp_path) == ["copier.yml uses the tag tag:example.com,2000:include"]
+
+
+def test_an_unreadable_copier_yml_is_reported(tmp_path: Path) -> None:
+    problems = execution_problems("a: [unclosed\n", tmp_path)
+
+    assert len(problems) == 1
+    assert "yaml-syntax" in problems[0]
+
+
+def _repository(root: Path) -> None:
+    run_git(root, "init", "-q", "-b", "main")
+    run_git(root, "config", "user.email", "test@example.invalid")
+    run_git(root, "config", "user.name", "test")
+
+
+def test_a_link_and_a_submodule_in_the_index_are_reported(tmp_path: Path) -> None:
+    _repository(tmp_path)
+    _write(tmp_path, "blueprint/ok.txt", "x\n")
+    (tmp_path / "blueprint" / "link.txt").symlink_to("/etc/hostname")
+    run_git(tmp_path, "add", "-A")
+    run_git(tmp_path, "update-index", "--add", "--cacheinfo", f"160000,{'a' * 40},blueprint/vendored")
+
+    assert special_entry_problems(tmp_path, "blueprint") == [
+        "blueprint/link.txt: a symbolic link (ADR-002, condition 6)",
+        "blueprint/vendored: a submodule (ADR-002, condition 6)",
+    ]
+
+
+def test_a_link_outside_the_folder_is_not_reported(tmp_path: Path) -> None:
+    _repository(tmp_path)
+    _write(tmp_path, "blueprint/ok.txt", "x\n")
+    (tmp_path / "elsewhere").symlink_to("blueprint")
+    run_git(tmp_path, "add", "-A")
+
+    assert special_entry_problems(tmp_path, "blueprint") == []
+
+
+def test_the_real_blueprint_holds_no_link_and_no_submodule() -> None:
+    _none(special_entry_problems(REPO_ROOT, "blueprints/saas-b2b"))
+
+
+def test_a_digest_without_the_at_sign_is_reported(tmp_path: Path) -> None:
+    _write(tmp_path, "data.rego.jinja", '{{ project_name }} {"digest": "sha256:' + "b" * 64 + '"}\n')
+
+    assert digest_problems(tmp_path) == ["data.rego.jinja: a .jinja file holds an image digest"]
+
+
+def test_a_short_hash_is_not_a_digest(tmp_path: Path) -> None:
+    _write(tmp_path, "data.rego.jinja", '{{ project_name }} {"digest": "sha256:abc"}\n')
+
+    assert digest_problems(tmp_path) == []
+
+
+def test_the_two_named_test_inputs_are_allowed_and_no_other_line_is(tmp_path: Path) -> None:
+    name = "policy/kustomize_sources_test.rego.jinja"
+    allowed = sorted(line for path, line in ALLOWED_DIGEST_LINES if path == name)
+    assert len(allowed) == 2
+    _write(tmp_path, name, "{{ project_name }}\n" + "\n".join(f"\t{line}  " for line in allowed) + "\n")
+    _write(tmp_path, "policy/other.rego.jinja", "{{ project_name }}\n" + allowed[0] + "\n")
+
+    assert digest_problems(tmp_path) == ["policy/other.rego.jinja: a .jinja file holds an image digest"]
+    _write(tmp_path, name, "{{ project_name }}\n" + allowed[0] + "\n" + 'x := "sha256:' + "c" * 64 + '"\n')
+    assert digest_problems(tmp_path) == [
+        "policy/kustomize_sources_test.rego.jinja: a .jinja file holds an image digest",
+        "policy/other.rego.jinja: a .jinja file holds an image digest",
+    ]

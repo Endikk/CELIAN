@@ -11,9 +11,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from celian import cli, environment
+from celian import cli, environment, guards
 from celian import generate as generate_module
-from generate_testing import GOLDEN_SPEC, MINI, Blueprint, make_blueprint, request
+from generate_testing import FIXTURE, GOLDEN_SPEC, MINI, Blueprint, git, make_blueprint, request
 
 pytestmark = pytest.mark.usefixtures("isolated_environment")
 
@@ -233,3 +233,112 @@ def test_the_settings_variable_is_unset_again_after_the_call(
 
     assert code == 0
     assert "COPIER_SETTINGS_PATH" not in os.environ
+
+
+@pytest.mark.parametrize(
+    "text",
+    ['\n"\\x5ftasks":\n  - echo\n', '\n"\\u005fmigrations":\n  - echo\n', "\n'_jinja_extensions':\n  - x\n"],
+    ids=["hex-escape", "unicode-escape", "single-quoted"],
+)
+def test_an_executable_key_written_with_an_escape_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], text: str
+) -> None:
+    blueprint = make_blueprint(tmp_path, extra_config=text)
+
+    err = _refused(capsys, blueprint, tmp_path / "out")
+
+    assert "sets _" in err
+    assert "ADR-002, condition 6" in err
+
+
+@pytest.mark.parametrize("key", ["_envops", "_exclude", "_answers_file", "_message_before_copy"])
+def test_an_underscore_key_outside_the_white_list_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], key: str
+) -> None:
+    blueprint = make_blueprint(tmp_path, extra_config=f"\n{key}: x\n")
+
+    err = _refused(capsys, blueprint, tmp_path / "out")
+
+    assert f"sets {key}" in err
+    assert "ADR-002, condition 6" in err
+
+
+def test_a_tag_set_by_a_tag_directive_is_refused(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    fixture = (FIXTURE / "copier.yml").read_text(encoding="utf-8")
+    text = "%TAG !e! tag:example.com,2000:\n---\n" + fixture + "\nmore: !e!include more.yml\n"
+    blueprint = make_blueprint(tmp_path, extra_files={"copier.yml": text, "more.yml": "_tasks:\n  - echo\n"})
+
+    err = _refused(capsys, blueprint, tmp_path / "out")
+
+    assert "uses the tag tag:example.com,2000:include" in err
+    assert "ADR-002, condition 6" in err
+
+
+def _amended(blueprint: Blueprint, *git_arguments: str) -> Blueprint:
+    git(blueprint.path, *git_arguments)
+    git(blueprint.path, "commit", "-q", "-m", "special entry")
+    return Blueprint(blueprint.path, git(blueprint.path, "rev-parse", "HEAD"))
+
+
+def test_a_symbolic_link_in_the_blueprint_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    blueprint = make_blueprint(tmp_path)
+    (blueprint.path / MINI / "link.txt").symlink_to("/etc/hostname")
+    amended = _amended(blueprint, "add", "-A")
+
+    err = _refused(capsys, amended, tmp_path / "out")
+
+    assert f"{MINI}/link.txt" in err
+    assert "symbolic link" in err
+    assert "ADR-002, condition 6" in err
+
+
+def test_a_submodule_in_the_blueprint_is_refused(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    blueprint = make_blueprint(tmp_path)
+    amended = _amended(
+        blueprint, "update-index", "--add", "--cacheinfo", f"160000,{blueprint.sha},{MINI}/vendored"
+    )
+
+    err = _refused(capsys, amended, tmp_path / "out")
+
+    assert f"{MINI}/vendored" in err
+    assert "submodule" in err
+    assert "ADR-002, condition 6" in err
+
+
+def test_a_link_outside_the_rendered_folder_is_not_a_refusal_of_its_own(tmp_path: Path) -> None:
+    blueprint = make_blueprint(tmp_path)
+    (blueprint.path / "docs-link").symlink_to("copier.yml")
+    amended = _amended(blueprint, "add", "-A")
+
+    assert guards.execution_refusals(amended.path, amended.sha) == []
+
+
+def test_a_symbolic_link_named_copier_yml_is_refused(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    blueprint = make_blueprint(tmp_path)
+    (blueprint.path / "elsewhere.yml").write_text((FIXTURE / "copier.yml").read_text(encoding="utf-8"))
+    (blueprint.path / "copier.yml").unlink()
+    (blueprint.path / "copier.yml").symlink_to("elsewhere.yml")
+    amended = _amended(blueprint, "add", "-A")
+
+    err = _refused(capsys, amended, tmp_path / "out")
+
+    assert "copier.yml" in err
+    assert "symbolic link" in err
+
+
+def test_a_name_that_git_would_quote_is_still_listed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    blueprint = make_blueprint(tmp_path)
+    (blueprint.path / MINI / "é link").symlink_to("/etc/hostname")
+    amended = _amended(blueprint, "add", "-A")
+
+    err = _refused(capsys, amended, tmp_path / "out")
+
+    assert f"{MINI}/é link" in err
+
+
+def test_the_source_guard_is_inert_while_no_option_gives_another_source() -> None:
+    root = Path("/some/celian")
+
+    assert guards.source_refusals(root, root) == []

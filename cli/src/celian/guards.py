@@ -15,6 +15,7 @@ import re
 from pathlib import Path
 
 from celian import environment
+from celian.copier_config import read_config, special_entries
 from celian.gitrun import GitFailed, run_git
 
 FULL_SHA = re.compile(r"[0-9a-fA-F]{40}")
@@ -27,9 +28,6 @@ COPIER_FILES = ("copier.yml", "copier.yaml")
 EXECUTABLE_KEYS = "_tasks|_migrations|_jinja_extensions"
 KEY_PATTERN = rf"(^|[^A-Za-z0-9_])({EXECUTABLE_KEYS})([^A-Za-z0-9_]|$)"
 KEY = re.compile(KEY_PATTERN, re.MULTILINE)
-SUBDIRECTORY = re.compile(r"^_subdirectory\s*:\s*[\"']?([^\"'#\s]+)", re.MULTILINE)
-TEMPLATE_SUFFIX_KEY = re.compile(r"^_templates_suffix\s*:", re.MULTILINE)
-INCLUDE_TAG = re.compile(r"!include\b")
 TEMPLATE_SUFFIX = ".jinja"
 
 
@@ -60,14 +58,20 @@ def source_refusals(source: Path, celian_root: Path) -> list[str]:
 
 
 def execution_refusals(source: Path, sha: str) -> list[str]:
-    """No `_tasks`, `_migrations` or `_jinja_extensions` in the commit `sha` of `source`."""
-    found: list[str] = []
+    """No code to run and nothing that escapes the scan in the commit `sha` of `source`.
+
+    `copier.yml` is read as a YAML tree (celian.copier_config). The files of the
+    folder that Copier renders are listed with `git ls-tree -r -z`: a link or a
+    submodule is refused, because Copier replaces a link by the content it
+    points to (`preserve_symlinks` is False by default).
+    """
     config = _copier_config(source, sha)
     if isinstance(config, str):
         return [f"{config} ({CONDITION_SOURCE})"]
     name, text = config
-    found.extend(_config_refusals(name, text))
-    found.extend(_template_refusals(source, sha, text))
+    read = read_config(text)
+    found = [f"{name} {problem} ({CONDITION_NO_CODE})" for problem in read.problems]
+    found.extend(_template_refusals(source, sha, read.subdirectory))
     return found
 
 
@@ -80,32 +84,19 @@ def _copier_config(source: Path, sha: str) -> tuple[str, str] | str:
     return f"commit {sha} of {source} holds no copier.yml"
 
 
-def _config_refusals(name: str, text: str) -> list[str]:
-    found = [
-        f"{name} sets {match.group(2)}: a blueprint runs no code ({CONDITION_NO_CODE})"
-        for match in KEY.finditer(text)
-    ]
-    if TEMPLATE_SUFFIX_KEY.search(text):
-        found.append(
-            f"{name} sets _templates_suffix: the suffix is {TEMPLATE_SUFFIX}, "
-            f"so that every template is scanned ({CONDITION_NO_CODE})"
-        )
-    if INCLUDE_TAG.search(text):
-        found.append(
-            f"{name} uses !include: the included file would escape the scan ({CONDITION_NO_CODE})"
-        )
-    return found
-
-
-def _template_refusals(source: Path, sha: str, config: str) -> list[str]:
-    found = SUBDIRECTORY.search(config)
-    folder = found.group(1).strip("/") if found else "."
+def _template_refusals(source: Path, sha: str, folder: str) -> list[str]:
     try:
-        names = run_git(source, "ls-tree", "-r", "--name-only", sha, "--", folder).splitlines()
+        listing = run_git(source, "ls-tree", "-r", "-z", sha, "--", *COPIER_FILES, folder)
     except GitFailed as exc:
         return [f"{exc} ({CONDITION_SOURCE})"]
-    refusals: list[str] = []
-    for name in sorted(one for one in names if one.endswith(TEMPLATE_SUFFIX)):
+    special = special_entries(listing)
+    refusals = [
+        f"{path} is a {kind}: a blueprint holds none, its content would escape the scan ({CONDITION_NO_CODE})"
+        for kind, path in special
+    ]
+    skipped = {path for _, path in special}
+    names = (record.partition("\t")[2] for record in listing.split("\0"))
+    for name in sorted(one for one in names if one.endswith(TEMPLATE_SUFFIX) and one not in skipped):
         text = run_git(source, "show", f"{sha}:{name}")
         refusals.extend(
             f"{name} names {match.group(2)}: a blueprint runs no code ({CONDITION_NO_CODE})"

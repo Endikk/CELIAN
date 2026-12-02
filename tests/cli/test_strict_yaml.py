@@ -175,3 +175,13 @@ def test_every_finding_is_an_error_with_the_shown_file_name(tmp_path: Path) -> N
     assert loaded.findings[0].render() == (
         "error: mine.yaml: /a: [duplicate-key] duplicate key 'a' on line 2, first on line 1"
     )
+
+
+def test_a_deeply_nested_document_is_a_finding_not_a_traceback(tmp_path: Path) -> None:
+    depth = 5000
+
+    loaded = _load(tmp_path, "[" * depth + "]" * depth + "\n")
+
+    assert loaded.data is None
+    assert _problems(loaded) == [("/", "yaml-depth")]
+    assert "nested" in loaded.findings[0].message
