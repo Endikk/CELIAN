@@ -40,15 +40,18 @@ targets:
       - topic: quay-via-zot
         owner: OPS
         note: Tirage de quay.io à travers le miroir zot, à vérifier (ADR-011, condition 10).
-        blocking: true
+        blocking: false
+        blocking_reason: "Décision du DSI du 2026-12-02 (ADR-022, à valider par Lucas) : le golden repo tourne avec ce champ ouvert ; le README du projet généré le reprend dans « à faire avant le premier apply »."
       - topic: chemin-interne-api
         owner: OPS
         note: Chemin interne de l'API vers Keycloak, hostname-backchannel-dynamic, non essayé (ADR-013).
-        blocking: true
+        blocking: false
+        blocking_reason: "Décision du DSI du 2026-12-02 (ADR-022, à valider par Lucas) : le golden repo tourne avec ce champ ouvert ; le README du projet généré le reprend dans « à faire avant le premier apply »."
       - topic: networkpolicy-kind
         owner: OPS
         note: NetworkPolicy des ports de cache de Keycloak, non vérifiée sous kind.
-        blocking: true
+        blocking: false
+        blocking_reason: "Décision du DSI du 2026-12-02 (ADR-022, à valider par Lucas) : le golden repo tourne avec ce champ ouvert ; le README du projet généré le reprend dans « à faire avant le premier apply »."
       - topic: root-fs-lecture
         owner: OPS
         note: readOnlyRootFilesystem à essayer avec un emptyDir (condition 3 de ADR-013).
@@ -83,15 +86,18 @@ targets:
       - topic: parcours-reel
         owner: OPS
         note: Parcours réel, connexion puis appel accepté par l'API et refus d'un autre projet, à passer au premier déploiement (ADR-013).
-        blocking: true
+        blocking: false
+        blocking_reason: "Décision du DSI du 2026-12-02 (ADR-022, à valider par Lucas) : le golden repo tourne avec ce champ ouvert ; le README du projet généré le reprend dans « à faire avant le premier apply »."
       - topic: ressources-opentofu
         owner: OPS
         note: Ressources google_identity_platform_* et restriction de la clé d'API, à écrire dans la couche OpenTofu (ADR-008).
-        blocking: true
+        blocking: false
+        blocking_reason: "Décision du DSI du 2026-12-02 (ADR-022, à valider par Lucas) : le golden repo tourne avec ce champ ouvert ; le README du projet généré le reprend dans « à faire avant le premier apply »."
       - topic: acces-noeuds-prives
         owner: OPS
         note: Accès des nœuds privés GKE à l'adresse des clés publiques, non vérifié (ADR-013).
-        blocking: true
+        blocking: false
+        blocking_reason: "Décision du DSI du 2026-12-02 (ADR-022, à valider par Lucas) : le golden repo tourne avec ce champ ouvert ; le README du projet généré le reprend dans « à faire avant le premier apply »."
       - topic: prix-hors-franchise
         owner: FINOPS
         note: Prix au-delà de la franchise non lu (R-05).
