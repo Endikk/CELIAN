@@ -136,9 +136,31 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "The bounds of cli/pyproject.toml are floors and a ceiling chosen by ADRs (Copier below 10, Jinja2 3.1.6 at least), not the latest version: with replace, Renovate replaces a pep621 range with a newer one if the new version falls outside it, and updates nothing otherwise (rangeStrategy, documentation of Renovate read on 2026-12-01). A new version inside the range leaves the bound alone, but one outside it, such as Copier 10, makes Renovate propose a new range: the ceiling is held by the failing test, not by Renovate. The pip-compile manager also moves the pins of cli/requirements.lock, which are not bounds. The S23 policy forbids an allowedVersions or groupName entry for them, so a PR that moves a bound fails tests/cli instead.",
+      "description": "The bounds of cli/pyproject.toml are floors and a ceiling chosen by ADRs (Copier below 10, Jinja2 3.1.6 at least), not the latest version: with replace, Renovate replaces a pep621 range with a newer one only if the new version falls outside it (rangeStrategy, documentation of Renovate read on 2026-12-02). The ceiling and the floor are held by the two allowedVersions entries below, which keep Renovate from proposing Copier 10 or a Jinja2 under 3.1.6, and by tests/cli/test_packaging.py. The pip-compile manager also moves the pins of cli/requirements.lock, which are not bounds.",
       "matchManagers": ["pep621"],
       "rangeStrategy": "replace"
+    },
+    {
+      "description": "ADR-002, condition 2, spec 002 T008: Copier stays below 10 (PEP 440 range, as the pep440 versioning reads allowedVersions). The major 10 goes by hand, after a new benchmark and a revision of the ADR. Same value as the ceiling of cli/pyproject.toml, which tests/cli/test_renovate_cli_rules.py compares. Checked by the S23 policy, in CELIAN only (renovate_rules.rego).",
+      "matchPackageNames": ["copier"],
+      "allowedVersions": "<10"
+    },
+    {
+      "description": "ADR-002, condition 2, spec 002 T008: Jinja2 never goes below 3.1.6, the floor that Copier 9.19.1 asks for. Same value as the floor of cli/pyproject.toml, which tests/cli/test_renovate_cli_rules.py compares. Checked by the S23 policy, in CELIAN only.",
+      "matchPackageNames": ["jinja2"],
+      "allowedVersions": ">=3.1.6"
+    },
+    {
+      "description": "Spec 002 T008: the lock, cli/pyproject.toml and the pins of the Python hooks of .pre-commit-config.yaml hold the same versions, so they move in one PR. This entry holds the two files of cli/; the next one holds the hook pins, under the same group name.",
+      "matchManagers": ["pep621", "pip-compile"],
+      "matchFileNames": ["cli/pyproject.toml", "cli/requirements.lock"],
+      "groupName": "celian cli"
+    },
+    {
+      "description": "Spec 002 T008: the additional_dependencies of the Python hooks (depType pre-commit-python, documentation of the pre-commit manager read on 2026-12-02) join the group of cli/. The hooks pin the lock by hand until a Renovate run on the repository proves that the manager reads them: tests/cli/test_packaging.py fails when the pins and the lock differ.",
+      "matchManagers": ["pre-commit"],
+      "matchDepTypes": ["pre-commit-python"],
+      "groupName": "celian cli"
     }
   ]
 }
