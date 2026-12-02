@@ -143,7 +143,7 @@ Prises avant l'étape 8, sur les questions de l'inventaire, de la relecture [ARC
 | D2 | `project.name` de 4 à 20 caractères sous `gcp` | appliquée : schéma et trois exemples invalides ; vérification ci-dessous |
 | D3 | `renovate.json`, `Taskfile.yml` et `.betterleaks.toml` restent au blueprint | gardée ; RS-05 ne prouve pas l'effet d'une modification locale, voir ci-dessous (E8-5) |
 | D4 | `security/scan-exceptions.yaml` au projet, premier rendu avec la liste vide | gardée : le fichier est dans `_skip_if_exists` |
-| D5 | README scindé : `README.md` court au projet, `docs/blueprint.md` au blueprint | appliquée (étape 8, T072, T109) : `README.md.jinja` et `docs/blueprint.md.jinja`, test T109 |
+| D5 | README scindé : `README.md` court au projet, `docs/blueprint.md` au blueprint | appliquée (étape 8, T072, T109) : `README.md.jinja` et `docs/blueprint.md.jinja`, test T109 ; le golden la porte depuis T094 (2026-12-03) : `README.md` court et `docs/blueprint.md` sont des fichiers du golden, `rendered_as` n est plus utilisé |
 | D6 | Les renvois à CELIAN restent tels quels en phase 3 | `docs/blueprint.md` dit en une ligne que les ADR, specs, RS et écarts désignent les documents de <https://github.com/Endikk/CELIAN> (test de T063). Dette notée pour la phase 4 |
 | D7 | `x01-standalone-copy.sh` (propriétaire `celian`) n'est pas porté | le contrat et l'ADR-020 reçoivent le propriétaire `celian` ; l'étape 12 sort le script de `golden/saas-b2b/` |
 | D8 | `only_profile` : un fichier marqué se rend seulement si `local` est visée et que le profil correspond ; un rendu `gcp` seul n'en rend aucun | écrite dans le contrat et dans l'inventaire, testée (`renders` de `tests/blueprint/inventory_render.py`) |
@@ -175,3 +175,18 @@ L'inventaire garde le fichier du golden `README.md` au blueprint avec `rendered_
 ### Propriétaires, liste de `_skip_if_exists`
 
 `_skip_if_exists` de `copier.yml` est la liste « projet » de l'inventaire : les chemins des motifs `owner: project`, puis les fichiers de rendu que le projet possède (`README.md`, `celian.spec.yaml`), un fichier de racine précédé d'une barre oblique. Copier lit ces motifs avec la syntaxe de gitignore (`pathspec`, `copier/_main.py` de la version 9.19.1 installée, lue le 2026-12-02) : sans la barre, `README.md` attraperait aussi `gcp/README.md`. Le test T066 compare la liste à l'inventaire et vérifie qu'un fichier est sauté exactement quand le projet le possède.
+
+## T098, la preuve de la combinaison du golden repo (2026-12-03)
+
+La combinaison `local` et `gcp` en `standard` est celle du golden repo : même spec (`schema/examples/valid/golden.yaml`), et le golden est le rendu de cette spec. T090 (`test_golden_equals_render.py`) tient l'égalité octet pour octet, hors `.copier-answers.yml` et `celian.lock.yaml`, et passe au HEAD de cette branche. Les jobs sans cloud du golden repo (`check`, `unit`, `e2e-lite`, `e2e-standard`, `offline-standard`, `scan-images`, `gcp-on-kind`, `envoy-render`) couvrent donc cette combinaison, sans job de plus. Ses contrôles de chemins passent : `tests/run-static.sh` du rendu sort 0, relevé du 2026-12-03 (E13-22).
+
+Les autres combinaisons, avec le même contrôle (`tests/run-static.sh` du rendu, H4), au même relevé :
+
+| Combinaison | Rendu | Contrôles de chemins |
+| --- | --- | --- |
+| `local-standard` | sans erreur | passent |
+| `both-lite` | sans erreur | S25, S39, AU31, P08 échouent |
+| `local-lite` | sans erreur | S25, S39, AU31, P08 échouent |
+| `gcp-only` | sans erreur | treize contrôles et deux arrêts du lanceur échouent |
+
+H4 n'est donc pas tenue pour trois combinaisons sur cinq, et T098 reste ouverte. Les causes sont dans E13-20 : un rendu `lite` lit encore le profil `standard` (inventaire des images, `local/k8s/standard`, `flux.sh`, `identity.sh`, et `security/scan-policy.yaml` qui liste des images de Flux, de Keycloak et de Mailpit), et un rendu `gcp` seul lit des variables et des fichiers de la couche `local`.

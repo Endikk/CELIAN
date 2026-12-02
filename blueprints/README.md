@@ -48,12 +48,19 @@ La commande est `scripts/golden/render.sh`, que lance le hook manuel :
 pre-commit run golden-render --hook-stage manual
 ```
 
-À confirmer à l'intégration : le script et le hook s'écrivent sur une autre
-branche, leurs noms et leur comportement peuvent bouger. Tant qu'ils ne sont
-pas fusionnés, ce chemin n'existe pas.
+Le script et le hook existent (T092, T093) : la CLI rend le commit `HEAD`, donc on
+committe le blueprint d'abord, puis on lance le hook, puis on committe
+`golden/saas-b2b/` seul. Le job `golden-render` de la CI rend dans un dossier neuf
+et nomme chaque fichier en écart.
 
-Ne modifie jamais `golden/saas-b2b/` à la main une fois le rendu en place : la
-prochaine régénération efface le changement.
+Ne modifie jamais `golden/saas-b2b/` à la main : la prochaine régénération
+efface le changement, et `golden-render` le refuse.
+
+Renovate lit le blueprint, pas le golden (D15) : ses gestionnaires visent
+`blueprints/saas-b2b/` et `golden/**` est ignoré. Une PR de Renovate laisse donc
+`golden-render` rouge, tant que personne n'a lancé le hook sur sa branche et
+poussé le golden régénéré. C'est voulu : le golden suit le blueprint, jamais
+l'inverse.
 
 ## Le suffixe `.jinja`
 
