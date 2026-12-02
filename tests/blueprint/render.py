@@ -70,7 +70,9 @@ def snapshot_repository(folder: Path) -> tuple[Path, str]:
             shutil.copy2(source, repo / name)
     (repo / "README.md").write_text("snapshot of the blueprint\n", encoding="utf-8")
     _git(repo, "init", "-q", "-b", "main")
-    _git(repo, "add", "-A")
+    # -f: the blueprint tracks files that its own .gitignore would hide (a policy
+    # fixture named *.auto.tfvars). A commit of the real repository holds them.
+    _git(repo, "add", "-A", "-f")
     _git(repo, "commit", "-q", "-m", "snapshot")
     return repo, _git(repo, "rev-parse", "HEAD")
 

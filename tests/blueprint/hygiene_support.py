@@ -40,6 +40,14 @@ SCAN_REPORT_CASES = (
     "tests/scan-reports/cases/eosl-image/report.json.jinja",
 )
 IMAGE_ID_LINE = '"ImageID": "sha256:' + "2" * 64 + '",'
+LOCAL_TESTS = "{% if 'local' in targets %}local{% endif %}/tests"
+# The empty layer of the offline trial (a constant of the OCI image format, not an
+# image of the project) and the fake image id of the mirror fake of the preflight
+# tests (E11-16): neither is a reference that Renovate reads.
+OFFLINE_EMPTY_BLOB_LINE = 'OFFLINE_EMPTY_BLOB="sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"'
+FAKE_IMAGE_ID_LINE = (
+    "{% raw %}  \"image inspect --format {{.Id}} \"*) printf 'sha256:" + "2" * 64 + "\\n' ;;{% endraw %}"
+)
 # The lines of a template that may hold a digest, by file and by stripped text
 # (S23 does not read them): the two test inputs of the Kustomize source policy
 # (a "digest" field of a kustomization, not an image reference that Renovate
@@ -49,6 +57,8 @@ ALLOWED_DIGEST_LINES = frozenset(
         (KUSTOMIZE_TEST, 'accepted([kustomization({"images": [{"name": "ghcr.io/fluxcd/source-controller", "newTag": "v1.10.2", "digest": "sha256:1405a9e460833df9aff920664243c0df271f42be05e0bf38db31d2b7e9ebbaab"}]})])'),
         (KUSTOMIZE_TEST, 'denied_with([kustomization({"images": [{"name": "app", "newName": "example.invalid/app", "digest": "sha256:1405a9e460833df9aff920664243c0df271f42be05e0bf38db31d2b7e9ebbaab"}]})], "key \\"newName\\"")'),
         *((case, IMAGE_ID_LINE) for case in SCAN_REPORT_CASES),
+        (f"{LOCAL_TESTS}/offline/lib/offline.sh.jinja", OFFLINE_EMPTY_BLOB_LINE),
+        (f"{LOCAL_TESTS}/preflight/fakes/mirror/docker.jinja", FAKE_IMAGE_ID_LINE),
     }
 )
 

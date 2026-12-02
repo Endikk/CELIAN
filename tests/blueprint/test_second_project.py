@@ -38,7 +38,7 @@ def _per_variable() -> list[str]:
     return sorted(
         name
         for name, entry in variables_of(load_inventory()).items()
-        if entry.get("origin") == "spec" and entry.get("scan_scope") != "common-always"
+        if entry.get("origin") == "spec" and "scan" in entry and entry.get("scan_scope") != "common-always"
     )
 
 

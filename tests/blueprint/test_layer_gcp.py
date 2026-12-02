@@ -239,7 +239,7 @@ def test_the_hosting_mode_of_each_brick_picks_the_managed_option_of_the_catalog(
         assert RESOURCE_OF[brick] in tofu, f"{brick}: gcp/tofu holds no {RESOURCE_OF[brick]}"
 
 
-VAR_FILE_OF_README = re.compile(r"-var-file=(?P<name>\S+)")
+VAR_FILE_OF_README = re.compile(r"-var-file=(?P<name>[A-Za-z0-9_.-]+)")
 TFVARS_README = "gcp/README.md"
 
 
