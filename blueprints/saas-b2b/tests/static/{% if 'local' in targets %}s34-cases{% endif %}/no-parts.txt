@@ -1,0 +1,3 @@
+# Failing case of S34: a run.sh with no part, the tests on kind not split.
+# expect: the tests on kind are not split into parts
+tests="e24-decoy-kubeconfig.sh e19-kubeconfig.sh"
