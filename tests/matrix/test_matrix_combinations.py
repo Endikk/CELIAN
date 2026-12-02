@@ -17,7 +17,7 @@ A spec outside the table is refused by the CLI before anything is written.
 The file is named test_matrix_combinations.py, not test_combinations.py as
 tasks.md says: tests/cli/test_combinations.py has that name, and pytest, which
 runs both folders in one session in the `cli` job, refuses two test modules of
-the same name without a package (E13-1).
+the same name without a package (E13-14).
 
 The static run needs the tools of `task check`. Without them the run is
 skipped, and the reason is printed. With CELIAN_MATRIX_TOOLS=1 (the CI job,

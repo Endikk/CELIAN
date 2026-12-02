@@ -1070,3 +1070,18 @@ rendered_only:
     owner: blueprint
     required: true
     why: Written by the template {{_copier_conf.answers_file}}.jinja. It changes with each commit of the blueprint.
+  - path: .github/workflows/gcp-on-kind.yml
+    layer: common
+    owner: blueprint
+    required: true
+    why: The job gcp-on-kind (E16), in a workflow of its own away from the id-token of gcp-plan.yml (ADR-023, step 13). Rendered only when the targets are local and gcp, because E16 reads the local layer, and `required` holds for the complete render, the one of golden.yaml. The golden repo does not hold it yet, so it is listed here until the golden repo is regenerated at the integration.
+  - path: .github/rulesets/main.json
+    layer: common
+    owner: blueprint
+    required: true
+    why: The ruleset of the default branch, with the review of the code owners (ADR-023, step 13). A template of the targets, because the required checks name only the jobs that the render carries. Applied by the user through scripts/github/apply-settings.sh.
+  - path: scripts/github/apply-settings.sh
+    layer: common
+    owner: blueprint
+    required: true
+    why: The repository settings as code, run by the user with their own rights, never by a workflow (ADR-023, step 13). Modeled on scripts/github/apply-settings.sh of CELIAN, with no token.
