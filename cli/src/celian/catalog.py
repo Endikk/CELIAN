@@ -78,6 +78,7 @@ class Option:
     offered: bool = True
     pending: tuple[PendingItem, ...] = ()
     companions: tuple[Companion, ...] = ()
+    verified_on: str | None = None
 
 
 @dataclass(frozen=True)
@@ -177,6 +178,7 @@ def _option(data: Mapping[str, Any]) -> Option:
         offered=data.get("offered", True),
         pending=_pending(data.get("pending", [])),
         companions=tuple(_companion(one) for one in data.get("companions", [])),
+        verified_on=data.get("verified_on"),
     )
 
 
