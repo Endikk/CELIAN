@@ -120,9 +120,34 @@ Le détail est dans la section « Décisions du DSI du 2026-12-02 » de
 | D12 | `gcp/tofu/terraform.tfvars.example` est un gabarit ; `name` et `app_namespace` valent le nom du projet (étape 10, à confirmer à l'intégration) |
 | D13 | Les titres des diagrammes C4 sont des sections Markdown ; « GitHub » et « Google Cloud » restent des constantes de `c4.py` (étape 11, à confirmer à l'intégration) |
 | D14 | Hôte public et registre des images sur GCP : deux risques pour la GATE 3 |
+| D15 | Renovate suit le blueprint : les gestionnaires personnalisés de `renovate.json` (racine de CELIAN) visent `blueprints/saas-b2b/`, noms conditionnels et suffixe `.jinja` compris, et `ignorePaths` exclut `golden/**` |
 
 D9 à D11 portent sur la CLI et non sur le blueprint : voir
 `specs/002-blueprint-spec-cli/contracts/cli.md`.
+
+### Renovate et le golden repo (D15)
+
+Le Renovate de CELIAN lit `blueprints/saas-b2b/`, pas `golden/`. Une version
+mise à jour par Renovate change donc le blueprint, et le golden repo devient
+différent du rendu. Le job `golden-render` de la CI reste rouge sur cette PR
+jusqu'à ce que quelqu'un lance, sur la branche de Renovate, le hook de
+régénération et pousse le résultat :
+
+```sh
+pre-commit run golden-render --hook-stage manual
+```
+
+Les motifs de fichiers de `renovate.json` écrivent la condition de dossier
+(`{% if 'local' in targets %}local{% endif %}`) avec ses accolades protégées, et
+acceptent `.jinja` en fin de nom. La politique S23 (`renovate_rules.rego`)
+exige ces motifs à la lettre quand `platform.yaml` se trouve sous
+`blueprints/saas-b2b/`, et le script `scripts/renovate/check-renovate.sh` les
+vérifie.
+
+Un fichier `.jinja` peut couper un commentaire `# renovate:` de sa ligne de
+valeur par une balise de gabarit : le gestionnaire ne verrait alors pas la
+version. Le contrôle des commentaires tourne sur le golden repo, c'est-à-dire
+sur le rendu, pas sur le gabarit.
 
 ## Limites connues
 
