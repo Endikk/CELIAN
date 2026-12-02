@@ -181,7 +181,7 @@ test_s23_accepts_the_rules_of_the_constitution_and_the_adrs if {
 
 test_s23_accepts_files_under_a_folder if {
 	accepted([
-		{"path": "golden/saas-b2b/renovate.json", "contents": config_for(valid_rules, [celian_image_manager, celian_tools_manager, celian_local_manager])},
+		{"path": "golden/saas-b2b/renovate.json", "contents": with_cli_rules(config_for(valid_rules, [celian_image_manager, celian_tools_manager, celian_local_manager]))},
 		{"path": "golden/saas-b2b/platform.yaml", "contents": valid_platform},
 	])
 }
