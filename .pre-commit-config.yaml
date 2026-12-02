@@ -30,12 +30,13 @@ repos:
         args: [--fix=lf]
         exclude: ^(golden|blueprints)/saas-b2b/((local/vendor|tests/schemas)/|tests/tools/betterleaks-v)
       - id: check-yaml
-        exclude: ^golden/
+        exclude: ^(golden|blueprints)/saas-b2b/
       # The golden repo keeps Kubernetes manifests with several documents per
-      # file; elsewhere, one document per file (research RS-17).
+      # file, and so does its blueprint, a copy of it (research RS-17). Elsewhere,
+      # one document per file.
       - id: check-yaml
-        name: check yaml (golden repo, several documents allowed)
-        files: ^golden/
+        name: check yaml (golden repo and blueprint, several documents allowed)
+        files: ^(golden|blueprints)/saas-b2b/
         args: [--allow-multiple-documents]
       - id: check-json
       - id: check-toml
