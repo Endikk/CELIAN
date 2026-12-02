@@ -1,0 +1,113 @@
+# The setup of Keycloak that task up runs once the layer answers (ADR-013,
+# condition 7): brute-force detection on the realm master, and the SMTP server of
+# the realm app (guided tour, spec 001, T154). Keycloak creates master
+# at its first start, and a realm that it creates has the detection off, with a
+# failure factor of 30, a quick login check of 1000 ms and a minimum quick login
+# wait of 60 s (RealmManager.java at 26.8.2, lines 308 to 317, read on
+# 2026-11-30), so the realm file that the layer imports cannot carry it: the
+# import skips a realm that exists. The realm app has the setting in its file.
+#
+# The SMTP server of the realm app is set here, not in its file: S33 keeps the
+# delivered realm free of smtpServer, so that no mail setting that could carry a
+# credential ships with it, and reads this line instead (host mailpit, port
+# 1025, no authentication, no TLS: the SMTP of Mailpit has none, and its
+# NetworkPolicy admits Keycloak on 1025). The sender is on the reserved domain
+# .invalid, so that no mail can mean a real address. From, Host and Port are the
+# fields of the Email tab that are not optional (server administration guide
+# 26.8.2, email.adoc, read on 2026-12-01). kcadm.sh parses the value of -s as
+# JSON, and a JSON object replaces smtpServer whole (ReflectionUtil.java and
+# valueToJsonNode at 26.8.2, read on 2026-12-01); the Job runs at each task up
+# and sets the same value each time.
+# local/scripts/identity.sh creates this Job, waits for it, then removes it.
+#
+# kcadm.sh of the image logs in as the bootstrap administrator. The password
+# comes from idp-admin by secretKeyRef, in KC_CLI_PASSWORD, which kcadm.sh reads
+# when it gets no --password (source of BaseConfigCredentialsCmd.java at 26.8.2,
+# read on 2026-11-30): never in an argument, never printed. The Job speaks to the
+# Service keycloak, which its label idp-setup lets in (network-policy.yaml); the
+# tokens that kcadm.sh keeps go to a file of an emptyDir that goes with the pod.
+# The image is the one of the server, already on the node, so that the Job pulls
+# nothing; Renovate keeps both in step, and S33 refuses two images.
+# The Job has no namespace: local/scripts/identity.sh creates it with --namespace,
+# so that this file holds no project name and keeps its digest (RS-02).
+# ttlSecondsAfterFinished: a Job that an interrupted task up leaves behind goes by
+# itself, and with it its reference to idp-admin.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: idp-setup
+  labels:
+    app.kubernetes.io/name: idp-setup
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 240
+  ttlSecondsAfterFinished: 120
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: idp-setup
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 1
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: setup
+          # renovate: datasource=docker depName=quay.io/keycloak/keycloak
+          image: quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+          command:
+            - bash
+            - -c
+            - |
+              set -eu
+              kcadm=/opt/keycloak/bin/kcadm.sh
+              config=/tmp/kcadm.config
+              tries=0
+              until "$kcadm" config credentials --config "$config" --server http://keycloak:8080 --realm master --user "$IDP_ADMIN_USER" >/dev/null 2>&1; do
+                tries=$((tries + 1))
+                if [ "$tries" -ge 60 ]; then
+                  echo "idp-setup: no session on the realm master within 60 tries." >&2
+                  exit 1
+                fi
+                sleep 2
+              done
+              "$kcadm" update realms/master --config "$config" -s bruteForceProtected=true -s failureFactor=30
+              echo "idp-setup: brute-force detection is on in the realm master."
+              "$kcadm" update realms/app --config "$config" -s 'smtpServer={"host":"mailpit","port":"1025","from":"keycloak@idp.invalid","fromDisplayName":"SaaS B2B local","auth":"false","ssl":"false","starttls":"false"}'
+              echo "idp-setup: the realm app sends its mails to mailpit:1025."
+          env:
+            - name: IDP_ADMIN_USER
+              valueFrom:
+                secretKeyRef:
+                  name: idp-admin
+                  key: username
+            - name: KC_CLI_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: idp-admin
+                  key: password
+          resources:
+            requests:
+              memory: 256Mi
+              cpu: 100m
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi

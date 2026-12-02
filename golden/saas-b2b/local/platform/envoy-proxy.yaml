@@ -1,4 +1,6 @@
-# The EnvoyProxy of the local layer (ADR-005, "Répartition par couche"):
+# The EnvoyProxy of the local layer (ADR-005, "Répartition par couche"). It is
+# named local, not after the project, so that this file holds no variable and
+# keeps its digest (RS-02); the GatewayClass of the layer names it.
 # Envoy Gateway publishes the proxy through a NodePort Service with fixed
 # node ports, which the extraPortMappings of local/kind/cluster.yaml reach
 # on 127.0.0.1. The patch is a strategic merge on the ports of the Service,
@@ -27,7 +29,7 @@
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: EnvoyProxy
 metadata:
-  name: saas-b2b
+  name: local
   namespace: envoy-gateway-system
 spec:
   provider:

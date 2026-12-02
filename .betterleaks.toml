@@ -40,6 +40,11 @@ targetRules = ["generic-password"]
 paths = ['''^golden/saas-b2b/local/policy/identity_layer\.rego$''']
 
 [[allowlists]]
+description = "Template of the same fixture: the blueprint holds identity_layer.rego as a template, byte for byte (T077)"
+targetRules = ["generic-password"]
+paths = ['''^blueprints/saas-b2b/.*policy/.*identity_layer\.rego.*\.jinja$''']
+
+[[allowlists]]
 description = "Fixture: URL of an example repository with a fake credential, input of a policy test"
 targetRules = ["generic-credential-uri"]
 paths = ['''^golden/saas-b2b/gcp/policy/rootsync_test\.rego$''']

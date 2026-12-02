@@ -1,12 +1,6 @@
 # Tests of S22 (envoy_render.rego), run by `conftest verify`.
 package envoy_render
 
-controller := "docker.io/envoyproxy/gateway:v1.10.0@sha256:c2243d43518bed91d3ed8c2db849a4b7a14ac9b96eb019f2ab104bb1ca8572b1"
-
-helm_chart := "docker.io/envoyproxy/gateway-helm:v1.10.0@sha256:dcb82a14c04b426615a71d97222c7edf9f5ff58b800d241e71ac5784ae6dc7b7"
-
-crds_chart := "docker.io/envoyproxy/gateway-crds-helm:v1.10.0@sha256:475c39aad3a05e3974a29fb80cfefe882b743e45e2ec0f751790ff0cb83bfa5d"
-
 references := {"controller": controller, "helm_chart": helm_chart, "crds_chart": crds_chart}
 
 gateway_api_path := "local/vendor/gateway-api/standard-install.yaml"
@@ -253,7 +247,7 @@ test_s22_rejects_the_controller_by_tag if {
 }
 
 test_s22_rejects_another_image_in_the_job if {
-	files := replace(valid_files, 5, {"path": helm_path, "contents": job("docker.io/library/busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec")})
+	files := replace(valid_files, 5, {"path": helm_path, "contents": job(busybox_image)})
 	denied_with(files, references, "Job eg-gateway-helm-certgen")
 }
 
@@ -269,7 +263,7 @@ test_s22_rejects_rate_limiting_with_the_image_by_tag if {
 }
 
 test_s22_accepts_rate_limiting_with_the_image_by_digest if {
-	pinned_ratelimit := "docker.io/envoyproxy/ratelimit:5ae0682e@sha256:b95206e32b1a5f824fb06062fbb85bbdfb7f5de54135e92afe8462f22c979681"
+	pinned_ratelimit := ratelimit_image
 	text := config({
 		"rateLimit": {"backend": {"type": "Redis"}},
 		"provider": {"type": "Kubernetes", "kubernetes": {
@@ -286,12 +280,12 @@ test_s22_rejects_a_render_without_configuration if {
 }
 
 test_s22_rejects_a_render_of_another_chart if {
-	refs_data := object.union(references, {"helm_chart": "docker.io/envoyproxy/gateway-helm:v1.10.1@sha256:dcb82a14c04b426615a71d97222c7edf9f5ff58b800d241e71ac5784ae6dc7b7"})
+	refs_data := object.union(references, {"helm_chart": helm_chart_other_release})
 	denied_with(valid_files, refs_data, "redo the render")
 }
 
 test_s22_rejects_two_releases if {
-	refs_data := object.union(references, {"crds_chart": "docker.io/envoyproxy/gateway-crds-helm:v1.10.1@sha256:475c39aad3a05e3974a29fb80cfefe882b743e45e2ec0f751790ff0cb83bfa5d"})
+	refs_data := object.union(references, {"crds_chart": crds_chart_other_release})
 	denied_with(valid_files, refs_data, "one release of Envoy Gateway")
 }
 

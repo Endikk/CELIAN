@@ -28,13 +28,14 @@
 # tokens that kcadm.sh keeps go to a file of an emptyDir that goes with the pod.
 # The image is the one of the server, already on the node, so that the Job pulls
 # nothing; Renovate keeps both in step, and S33 refuses two images.
+# The Job has no namespace: local/scripts/identity.sh creates it with --namespace,
+# so that this file holds no project name and keeps its digest (RS-02).
 # ttlSecondsAfterFinished: a Job that an interrupted task up leaves behind goes by
 # itself, and with it its reference to idp-admin.
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: idp-setup
-  namespace: saas-b2b
   labels:
     app.kubernetes.io/name: idp-setup
 spec:
@@ -77,7 +78,7 @@ spec:
               done
               "$kcadm" update realms/master --config "$config" -s bruteForceProtected=true -s failureFactor=30
               echo "idp-setup: brute-force detection is on in the realm master."
-              "$kcadm" update realms/app --config "$config" -s 'smtpServer={"host":"mailpit","port":"1025","from":"keycloak@saas-b2b.invalid","fromDisplayName":"SaaS B2B local","auth":"false","ssl":"false","starttls":"false"}'
+              "$kcadm" update realms/app --config "$config" -s 'smtpServer={"host":"mailpit","port":"1025","from":"keycloak@idp.invalid","fromDisplayName":"SaaS B2B local","auth":"false","ssl":"false","starttls":"false"}'
               echo "idp-setup: the realm app sends its mails to mailpit:1025."
           env:
             - name: IDP_ADMIN_USER

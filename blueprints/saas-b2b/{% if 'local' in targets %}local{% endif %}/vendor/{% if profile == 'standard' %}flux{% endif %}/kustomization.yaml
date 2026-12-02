@@ -1,0 +1,9 @@
+# Wrapper of the vendored manifest of Flux, and nothing else: Kustomize takes
+# a file from outside its own folder only with a relaxed load restriction, and
+# takes a folder as a base without one, so local/flux/ names this folder. The
+# patches, the options of lock-down and the digests live in local/flux/. This
+# file is listed in SHA256SUMS like install.yaml (S02).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - install.yaml

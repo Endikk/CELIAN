@@ -15,7 +15,7 @@
 | Gabarits qui portent une syntaxe Jinja de leur cru (`{{`, `{%`, `{#`) donc `{% raw %}` | 20 |
 | Gabarits qui portent un digest d'image | 9, tous des fichiers de test (13 à l'étape 6 ; quatre ont donné leurs digests à un fichier de données, E8-33) |
 | Fichiers qui n'existent que pour une cible (`when_targets`) | 47 : 30 `gcp`, 14 `local`, 3 qui veulent les deux |
-| Fichiers du profil `standard` seulement | 42 |
+| Fichiers du profil `standard` seulement | 43 |
 | Fichiers qui nomment le projet sans devenir gabarit | 11, dont 4 manifestes à qui l'inventaire demande une extraction |
 
 La règle de couche suit le chemin à la racine : `local/` donne `local`, `gcp/` donne `gcp`, le reste est commun. Le dossier `k8s/overlays/local/` est donc commun par son chemin, et l'inventaire le marque `when_targets: [local]`.
@@ -71,7 +71,7 @@ Un digest n'est valable que pour sa version, et la règle RS-02 interdit un dige
 
 Un deuxième groupe est entièrement propre à une cible, bien que son chemin soit commun. Il n'existe que si la cible est choisie, donc il ne porte pas la variable : `.github/workflows/gcp-plan.yml` et les cas de test `s17-plan-cases/` et `s17-workflow-cases/` pour `gcp` (30 fichiers avec `k8s/overlays/prod/`) ; `.github/workflows/e2e.yml`, `k8s/overlays/local/`, `s32-cases/` et `s34-cases/` pour `local` (14 fichiers) ; `policy/layer_parity*.rego` et `tests/static/s07-parity.sh` pour les deux cibles ensemble (3 fichiers, car un rendu à une seule cible n'a pas de test de parité, contrat de disposition).
 
-Le profil n'est pas une variable du golden : `PROFILE=lite task up` le choisit au démarrage, et les deux profils vivent dans le même arbre (`local/k8s/lite/`, `local/k8s/standard/`). La spec le fixe pourtant (`profile`), et la brique `identity`, la brique `test-mail` et GitOps ne se rendent qu'en `standard` (contrat de la spec v1). L'inventaire marque donc 42 fichiers `only_profile: standard` : `local/identity/`, `local/mail/`, `local/gitops/`, `local/flux/`, `local/vendor/flux/`, les politiques et scripts de ces briques, et leurs tests `e15`, `e29`, `e31` à `e33`, `s10`, `s28`, `s33`, `s35`, `s41`. Un rendu `lite` ne les contient pas. Que le blueprint les retire à la génération ou qu'il garde les deux profils et laisse `task up` choisir reste à décider à l'étape 9 : la liste est prête pour l'un et l'autre.
+Le profil n'est pas une variable du golden : `PROFILE=lite task up` le choisit au démarrage, et les deux profils vivent dans le même arbre (`local/k8s/lite/`, `local/k8s/standard/`). La spec le fixe pourtant (`profile`), et la brique `identity`, la brique `test-mail` et GitOps ne se rendent qu'en `standard` (contrat de la spec v1). L'inventaire marque donc 43 fichiers `only_profile: standard` : `local/identity/`, `local/mail/`, `local/gitops/`, `local/flux/`, `local/vendor/flux/`, les politiques et scripts de ces briques, et leurs tests `e15`, `e29`, `e31` à `e33`, `s10`, `s28`, `s33`, `s35`, `s41`. Un rendu `lite` ne les contient pas. Que le blueprint les retire à la génération ou qu'il garde les deux profils et laisse `task up` choisir reste à décider à l'étape 9 : la liste est prête pour l'un et l'autre.
 
 ## Classification du `README.md`
 
@@ -153,6 +153,12 @@ Prises avant l'étape 8, sur les questions de l'inventaire, de la relecture [ARC
 | D12 | `app_namespace` : `gcp/tofu/terraform.tfvars.example` gabarit, `name` et `app_namespace` égaux au nom du projet ; l'étiquette `owner` reste saisie | étape 10, rien ici |
 | D13 | « GitHub » et « Google Cloud » restent des constantes de `c4.py` ; titres des diagrammes en sections Markdown (E11-2) ; [ARCHI] complète la table du contrat C4 (E11-1) | étape 11, rien ici |
 | D14 | Hôte public sur GCP (`localhost` gardé) et registre des images sur GCP | hors de l'étape 8 ; deux risques à présenter à la GATE 3 |
+| D15 | Renovate suit le blueprint, source de vérité : les gestionnaires personnalisés de `renovate.json` (racine de CELIAN) visent `blueprints/saas-b2b/` (chemins, noms conditionnels `{% if ... %}` compris), et `ignorePaths` exclut `golden/**`. Une PR de Renovate laisse `golden-render` rouge jusqu'à ce que quelqu'un lance `pre-commit run golden-render --hook-stage manual` sur sa branche et pousse ; le README de `blueprints/` le dit | non appliquée à l'étape 9 ; question pour la GATE 3 |
+| D16 | `local/vendor/envoy-gateway/gateway-helm.yaml` reste un fichier constant du blueprint, jamais `.jinja`, digests compris. Le nom du projet y est remplacé par le jeton `celian-app-namespace`, posé par la procédure de vendoring (`scripts/ci/check-envoy-gateway-render.sh`), remplacé à l'application par `platform.sh` dans une copie temporaire ; S22 lit la même copie. ADR-005 (ClusterRole) inchangé ; pas de `NamespaceSelector`, pas d'inclusion de fichier dans un gabarit | appliquée (étape 9, E9-16 à E9-18) |
+| D17 | Les quatre fichiers locaux qui nomment `gcp/` (`image-inventory.sh`, `s02-vendor-sums.sh`, `s25-inventory.sh`, `s43-auth-mode.sh`) deviennent des gabarits à blocs `{% if 'gcp' in targets %}` (aucun ne porte de digest). Le test d'égalité compare au golden le rendu de `golden.yaml` (`local` et `gcp`) ; le rendu `local` seul est vérifié sans trace de `gcp/` | appliquée (étape 9, E9-19) |
+| D18 | Nom d'un fichier `only_profile` : `{% if 'local' in targets and profile == 'standard' %}nom{% endif %}` ; un dossier déjà sous `local/` garde `{% if profile == 'standard' %}` | déjà la forme du blueprint (E9-6), rien à changer |
+| D19 | Expéditeur SMTP de test `keycloak@idp.invalid` | acceptée, appliquée en E9-9 |
+| D20 | Le projet généré ne nomme ni Lucas, ni les rôles internes de CELIAN, ni « décision du DSI » comme consigne : formule neutre (« la personne qui lance le premier apply », « l'équipe du projet »). Les renvois documentaires à CELIAN de D6 restent. `_src_path` de `.copier-answers.yml` : question de phase 4 (ADR-020), inchangé | étape 12 : 21 fichiers de `golden/saas-b2b/local/` portent encore ces noms (E9-20) |
 
 ### D2, les noms dérivés tiennent-ils dans 63 caractères
 

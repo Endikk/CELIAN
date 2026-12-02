@@ -3,8 +3,6 @@
 # and expects the message of the condition it carries.
 package mail_layer
 
-image := "docker.io/axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e"
-
 valid_env := [
 	{"name": "MP_WEBROOT", "value": "mail"},
 	{"name": "MP_UI_AUTH", "valueFrom": {"secretKeyRef": {"name": "mail-ui-auth", "key": "mp-ui-auth"}}},
@@ -146,7 +144,7 @@ test_image_without_digest_is_refused if {
 }
 
 test_other_image_is_refused if {
-	denied_with(deployment_with([{"op": "replace", "path": sprintf("%s/image", [container_path]), "value": "docker.io/maildev/maildev:3.0.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e"}]), "condition 1")
+	denied_with(deployment_with([{"op": "replace", "path": sprintf("%s/image", [container_path]), "value": maildev_image}]), "condition 1")
 }
 
 test_init_container_is_refused if {
