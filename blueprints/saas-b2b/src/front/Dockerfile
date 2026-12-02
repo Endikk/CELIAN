@@ -77,6 +77,11 @@ RUN rm -f /docker-entrypoint.d/* /etc/nginx/conf.d/default.conf \
 # build still fails if no version at or above r2 exists. Remove the line once a
 # pinned base holds 3.5.9-r2 or later (tasks.md, E18-10).
 RUN apk add --no-cache --upgrade 'libssl3>=3.5.9-r2' 'libcrypto3>=3.5.9-r2'
+# CVE-2026-140044 (HIGH) hits busybox, busybox-binsh and ssl_client
+# 1.37.0-r31 of this base and is fixed in 1.37.0-r32 (Trivy in the CI of PR
+# #127, run 46874247984, 2026-12-02). Same floor rule as the OpenSSL line
+# above. Remove once a pinned base holds 1.37.0-r32 or later (tasks.md, E18-20).
+RUN apk add --no-cache --upgrade 'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32'
 COPY nginx.conf /etc/nginx/nginx.conf
 COPY --from=build /app/dist/ /usr/share/nginx/html/
 # The nginx user and group of the image, by number, so that the restricted

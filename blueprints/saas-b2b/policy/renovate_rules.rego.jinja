@@ -739,7 +739,7 @@ deny contains msg if {
 # kind moves with its node image, in the group above. Their custom manager
 # is written once, to the letter apart from its description; its paths
 # follow the one of platform.yaml, so that the renovate.json of CELIAN names
-# the files under golden/saas-b2b/.
+# the files under blueprints/saas-b2b/.
 tools_prefix := trim_suffix(file.path, "platform.yaml") if {
 	count(platform_files) == 1
 	some file in platform_files
@@ -747,11 +747,32 @@ tools_prefix := trim_suffix(file.path, "platform.yaml") if {
 
 escaped_prefix := replace(tools_prefix, ".", "\\.")
 
+# In CELIAN the files that the custom managers read are the ones of the
+# blueprint, blueprints/saas-b2b/ (D15, spec 002): the folder of a layer is
+# named by a Jinja condition, so is a workflow that only some targets carry,
+# and a file that holds a variable ends in .jinja. A pattern then holds the
+# condition with its braces escaped; the pieces are joined here so that the
+# template of this file does not read them as tags. In a project, where
+# tools_prefix is empty, the paths stay plain.
+default blueprint_layout := false
+
+blueprint_layout if celian_layout
+
+layer_dir(name) := name if not blueprint_layout
+
+layer_dir(name) := concat("", ["\\{", "% if '", name, "' in targets %\\}", name, "\\{", "% endif %\\}"]) if blueprint_layout
+
+jinja_suffix := "" if not blueprint_layout
+
+jinja_suffix := "(\\.jinja)?" if blueprint_layout
+
+workflow_suffix := concat("", ["(\\{", "% endif %\\})?(\\.jinja)?"]) if blueprint_layout
+
 tools_manager := {
 	"customType": "regex",
 	"managerFilePatterns": [
-		sprintf("/^%stests/tools/install\\.sh$/", [escaped_prefix]),
-		sprintf("/^%slocal/scripts/lib/preflight-checks\\.sh$/", [escaped_prefix]),
+		sprintf("/^%stests/tools/install\\.sh%s$/", [escaped_prefix, jinja_suffix]),
+		sprintf("/^%s%s/scripts/lib/preflight-checks\\.sh%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix]),
 	],
 	"matchStrings": [`# renovate: datasource=(?<datasource>github-releases) depName=(?<depName>\S+)\s+[A-Z0-9_]+_VERSION="(?<currentValue>[^"\s]+)"`],
 	"extractVersionTemplate": "^v(?<version>.*)$",
@@ -770,9 +791,11 @@ tools_manager_found if {
 # tools_prefix.
 workflows_pattern(prefix) := sprintf("/^%s\\.github/workflows/.+\\.ya?ml$/", [replace(prefix, ".", "\\.")])
 
+blueprint_workflows_pattern := sprintf("/^%s\\.github/workflows/.+\\.ya?ml%s$/", [escaped_prefix, workflow_suffix])
+
 images_patterns := [workflows_pattern("")] if tools_prefix == ""
 
-images_patterns := [workflows_pattern(""), workflows_pattern(tools_prefix)] if tools_prefix != ""
+images_patterns := [workflows_pattern(""), blueprint_workflows_pattern] if tools_prefix != ""
 
 images_manager := {
 	"customType": "regex",
@@ -791,13 +814,13 @@ images_manager := {
 local_manager := {
 	"customType": "regex",
 	"managerFilePatterns": [
-		sprintf("/^%slocal/kind/cluster\\.yaml$/", [escaped_prefix]),
-		sprintf("/^%slocal/tasks/.+\\.ya?ml$/", [escaped_prefix]),
-		sprintf("/^%slocal/data/.+\\.ya?ml$/", [escaped_prefix]),
-		sprintf("/^%slocal/identity/.+\\.ya?ml$/", [escaped_prefix]),
-		sprintf("/^%slocal/platform/.+\\.ya?ml$/", [escaped_prefix]),
-		sprintf("/^%slocal/flux/kustomization\\.ya?ml$/", [escaped_prefix]),
-		sprintf("/^%slocal/mail/.+\\.ya?ml$/", [escaped_prefix]),
+		sprintf("/^%s%s/kind/cluster\\.yaml%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix]),
+		sprintf("/^%s%s/tasks/.+\\.ya?ml%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix]),
+		sprintf("/^%s%s/data/.+\\.ya?ml%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix]),
+		sprintf("/^%s%s/identity/.+\\.ya?ml%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix]),
+		sprintf("/^%s%s/platform/.+\\.ya?ml%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix]),
+		sprintf("/^%s%s/flux/kustomization\\.ya?ml%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix]),
+		sprintf("/^%s%s/mail/.+\\.ya?ml%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix]),
 	],
 	"matchStrings": [
 		`# renovate: datasource=(?<datasource>docker) depName=(?<depName>\S+)\s+(?:image|[A-Z0-9_]+_IMAGE)\s*:\s*\S+?:(?<currentValue>[^\s@]+)@(?<currentDigest>sha256:[a-f0-9]+)`,
@@ -871,16 +894,38 @@ regex_ignore_paths := [
 	"**/__fixtures__/**",
 ]
 
+# In CELIAN (D15, spec 002) the Renovate reads the blueprint, so golden/** is
+# ignored: at the top, where the list is the one that package renovate_delay
+# accepts, and in the regex object.
+golden_ignore_path := "golden/**"
+
+regex_expected_paths := regex_ignore_paths if not blueprint_layout
+
+regex_expected_paths := array.concat(regex_ignore_paths, [golden_ignore_path]) if blueprint_layout
+
+celian_ignore_paths := renovate_delay.celian_top_ignore_paths
+
+top_ignore_paths_found if {
+	object.get(config, "ignorePaths", null) == celian_ignore_paths
+}
+
+deny contains msg if {
+	is_object(config)
+	blueprint_layout
+	not top_ignore_paths_found
+	msg := sprintf("%s: in CELIAN, ignorePaths must hold the list of preset :ignoreModulesAndTests and then %s, nothing else: %v", [label_tools, golden_ignore_path, celian_ignore_paths])
+}
+
 regex_object_found if {
 	value := object.get(config, "regex", null)
 	is_object(value)
-	object.remove(value, {"description"}) == {"ignorePaths": regex_ignore_paths}
+	object.remove(value, {"description"}) == {"ignorePaths": regex_expected_paths}
 }
 
 deny contains msg if {
 	is_object(config)
 	not regex_object_found
-	msg := sprintf("%s: regex must hold ignorePaths and nothing else, description aside: %v, the list of preset :ignoreModulesAndTests without **/tests/**, so that Renovate sees tests/tools/install.sh", [label_tools, regex_ignore_paths])
+	msg := sprintf("%s: regex must hold ignorePaths and nothing else, description aside: %v, the list of preset :ignoreModulesAndTests without **/tests/**, so that Renovate sees tests/tools/install.sh", [label_tools, regex_expected_paths])
 }
 
 deny contains msg if {

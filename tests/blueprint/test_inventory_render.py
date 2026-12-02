@@ -30,6 +30,7 @@ from inventory_render import (
     skipped_paths,
 )
 from inventory_support import classify, golden_files, load_inventory
+from render import EXAMPLES, rendered, tree
 
 BOTH = ["local", "gcp"]
 
@@ -115,8 +116,16 @@ def test_the_golden_readme_becomes_the_blueprint_page(files: list[str], inventor
     assert mapping["docs/blueprint.md"] == "blueprint"
 
 
-def test_a_file_that_stays_in_celian_is_not_rendered(files: list[str], inventory: dict[str, Any]) -> None:
-    assert "tests/export/x01-standalone-copy.sh" not in rendered_map(files, inventory)
+def test_the_standalone_copy_test_is_in_no_render(files: list[str], inventory: dict[str, Any]) -> None:
+    """D7 of 2026-12-02: x01 left golden/saas-b2b, and no render holds a file of that name."""
+    assert not [path for path in rendered_map(files, inventory) if "x01-standalone-copy" in path]
+
+
+@pytest.mark.usefixtures("isolated_environment")
+@pytest.mark.parametrize("spec", ["golden.yaml", "second-project.yaml", "local-lite.yaml", "gcp-only.yaml"])
+def test_no_render_holds_the_standalone_copy_test(spec: str) -> None:
+    built = tree(rendered(EXAMPLES / spec))
+    assert not [path for path in built if "x01-standalone-copy" in path]
 
 
 def test_the_expected_render_depends_on_the_targets(files: list[str], inventory: dict[str, Any]) -> None:

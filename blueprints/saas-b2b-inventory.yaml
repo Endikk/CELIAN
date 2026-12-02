@@ -12,7 +12,11 @@
 #   has all the listed targets. `only_profile` says that a local file exists
 #   only with that profile (spec-v1, "Briques declarees et briques deduites").
 # - `owner` is project (kept by _skip_if_exists after the first generation) or
-#   blueprint (kept up to date by the blueprint).
+#   blueprint (kept up to date by the blueprint). The checks also know the
+#   owner `celian`, a file that stays in CELIAN and is never rendered, but the
+#   inventory lists the golden repo only and no golden file has that owner
+#   since 2026-12-02: x01-standalone-copy.sh left golden/saas-b2b for
+#   tests/golden/ (D7, step 12).
 # - `template` is true when the file carries a variable of `variables`. `raw`
 #   says that the file has Jinja syntax of its own (RS-02); `digest_extraction`
 #   says how a file that holds an image digest gives up its variable.
@@ -746,12 +750,6 @@ patterns:
     variables: [project_name]
     why: 'Names the project: namespace, prefix, image host or client id.'
   - paths:
-      - 'tests/export/x01-standalone-copy.sh'
-    layer: common
-    owner: celian
-    template: false
-    why: 'Copies golden/saas-b2b out of CELIAN to prove that it stands alone (the script says so itself). A render has no such folder, so the test has no object there: it stays in CELIAN and is not part of the blueprint (review of T054, point 4). The counterpart on the CELIAN side is the matrix test, a render that passes its own hooks.'
-  - paths:
       - 'tests/run-static.sh'
     layer: common
     owner: blueprint
@@ -1105,3 +1103,18 @@ rendered_only:
     owner: blueprint
     required: true
     why: 'D12 of 2026-12-02. The blueprint writes name and app_namespace, both equal to the project name, so that the access of the application to its secrets does not break without a message. Written as a template (terraform.tfvars.example.jinja), not in the golden repo. The name is not terraform.tfvars, so OpenTofu does not load it by itself. The owner label and the other inputs stay with the user.'
+  - path: .github/workflows/gcp-on-kind.yml
+    layer: common
+    owner: blueprint
+    required: true
+    why: The job gcp-on-kind (E16), in a workflow of its own away from the id-token of gcp-plan.yml (ADR-023, step 13). Rendered only when the targets are local and gcp, because E16 reads the local layer, and `required` holds for the complete render, the one of golden.yaml. The golden repo does not hold it yet, so it is listed here until the golden repo is regenerated at the integration.
+  - path: .github/rulesets/main.json
+    layer: common
+    owner: blueprint
+    required: true
+    why: The ruleset of the default branch, with the review of the code owners (ADR-023, step 13). A template of the targets, because the required checks name only the jobs that the render carries. Applied by the user through scripts/github/apply-settings.sh.
+  - path: scripts/github/apply-settings.sh
+    layer: common
+    owner: blueprint
+    required: true
+    why: The repository settings as code, run by the user with their own rights, never by a workflow (ADR-023, step 13). Modeled on scripts/github/apply-settings.sh of CELIAN, with no token.

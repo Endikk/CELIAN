@@ -213,7 +213,9 @@ jobs:
 
   # X01: the golden repo as a project of its own, copied into a new Git
   # repository where its hooks, commitlint, actionlint and Betterleaks run
-  # (research RS-17). Outside the required checks until the DSI decides.
+  # (research RS-17). Outside the required checks until the DSI decides. The
+  # script is tests/golden/x01-standalone-copy.sh, a file of CELIAN (D7 of
+  # 2026-12-02), not of the golden repo.
   export:
     name: export
     runs-on: ubuntu-latest
@@ -254,7 +256,7 @@ jobs:
           echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
 
       - name: Check a standalone copy of the golden repo (X01)
-        run: bash golden/saas-b2b/tests/export/x01-standalone-copy.sh
+        run: bash tests/golden/x01-standalone-copy.sh
 
   # Whether the pull request changes more than documentation (tasks.md,
   # ECI-3). A pull request is checked out as a merge commit: its first parent
