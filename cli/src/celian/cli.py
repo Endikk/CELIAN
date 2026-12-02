@@ -17,7 +17,12 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from celian import environment
-from celian.catalog import DEFAULT_CATALOG, CatalogUnavailable, load_catalog
+from celian.catalog import (
+    DEFAULT_CATALOG,
+    ENTRY_SCHEMA_NAME,
+    CatalogUnavailable,
+    load_catalog,
+)
 from celian.findings import Finding, has_errors
 from celian.resolve import resolve
 from celian.validate import DEFAULT_SCHEMA, SchemaUnavailable, load_schema, validate_spec
@@ -37,7 +42,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--schema",
         type=Path,
         default=DEFAULT_SCHEMA,
-        help="the spec schema (default: schema/spec.schema.json of the repository)",
+        help=(
+            "the spec schema (default: schema/spec.schema.json of the repository); "
+            f"the catalog entry schema {ENTRY_SCHEMA_NAME} is read from the same folder"
+        ),
     )
     validate.add_argument(
         "--catalog",
@@ -63,7 +71,7 @@ def _validate(spec: str, schema_path: Path, catalog_path: Path) -> int:
         return _environment_refused(problems)
     try:
         schema = load_schema(schema_path)
-        catalog = load_catalog(catalog_path)
+        catalog = load_catalog(catalog_path, schema_path.parent / ENTRY_SCHEMA_NAME)
     except SchemaUnavailable as exc:
         return _environment_refused([str(exc)])
     except CatalogUnavailable as exc:

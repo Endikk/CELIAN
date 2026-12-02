@@ -24,7 +24,8 @@ from celian.strict_yaml import load_spec
 from celian.validate import REPO_ROOT, SchemaUnavailable, load_schema
 
 DEFAULT_CATALOG = REPO_ROOT / "catalog"
-DEFAULT_ENTRY_SCHEMA = REPO_ROOT / "schema" / "catalog-entry.schema.json"
+ENTRY_SCHEMA_NAME = "catalog-entry.schema.json"
+DEFAULT_ENTRY_SCHEMA = REPO_ROOT / "schema" / ENTRY_SCHEMA_NAME
 MAX_REASON = 300
 
 

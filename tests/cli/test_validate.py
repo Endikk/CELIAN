@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import tomllib
 from importlib.metadata import PackageNotFoundError
 from pathlib import Path
@@ -251,6 +252,7 @@ def test_the_format_checker_is_active(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     schema = tmp_path / "date.schema.json"
+    shutil.copy(REPO / "schema" / "catalog-entry.schema.json", tmp_path)
     schema.write_text(
         json.dumps(
             {

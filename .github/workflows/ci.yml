@@ -108,7 +108,8 @@ jobs:
       # golden spec against the real catalog (exit 0, E5b-2), refuses an
       # invalid one (exit 1), and `generate` still answers "not delivered yet"
       # with exit code 2 until step 7. The installed package cannot find the
-      # catalog by itself (E4-8), so it is passed.
+      # catalog by itself (E4-8), so it is passed. The entry schema is read
+      # next to --schema (E1-15).
       - name: Install the package and call the entry point
         run: |
           uv pip install --python "$RUNNER_TEMP/venv/bin/python" --no-deps ./cli
