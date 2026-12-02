@@ -401,3 +401,21 @@ def all_problems(files: list[str], inventory: dict[str, Any], read: Reader) -> l
         *digest_problems(files, inventory, read),
         *shared_value_problems(files, inventory, read),
     ]
+
+
+def reserved_path_problems(files: Iterable[str], inventory: dict[str, Any], codeowners: str) -> list[str]:
+    """A path that CODEOWNERS reserves to the team holds what the user writes.
+
+    A copier update must not overwrite it, so every file under such a path is
+    owned by the project (_skip_if_exists).
+    """
+    reserved = [
+        fields[0].lstrip("/")
+        for line in codeowners.splitlines()
+        if (fields := line.split("#")[0].split()) and fields[0].startswith("/") and fields[0].endswith("/")
+    ]
+    return [
+        f"{path}: CODEOWNERS reserves it to the team, so the project owns it, not the {pattern.get('owner')}"
+        for path, pattern in _owned(files, inventory)
+        if pattern.get("owner") != "project" and any(path.startswith(prefix) for prefix in reserved)
+    ]

@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 from inventory_support import (
+    classify,
     coverage_problems,
     dead_pattern_problems,
     digest_problems,
@@ -23,6 +24,7 @@ from inventory_support import (
     load_inventory,
     path_layer,
     raw_problems,
+    reserved_path_problems,
     shape_problems,
     shared_value_problems,
     template_problems,
@@ -104,7 +106,56 @@ def test_shared_values_are_constants_in_their_files(
     _none(shared_value_problems(files, inventory, read))
 
 
+def test_files_reserved_by_codeowners_belong_to_the_project(
+    files: list[str], inventory: dict[str, Any], read: Reader
+) -> None:
+    _none(reserved_path_problems(files, inventory, read(".github/CODEOWNERS")))
+
+
+# Files that hold decisions of the project, not of the blueprint. A copier
+# update that rewrote them would drop a security exception or a repository
+# address that the user wrote (ARCHI review of T054, points 1 to 3).
+PROJECT_DECISIONS = (
+    "security/scan-exceptions.yaml",
+    "gcp/k8s/bootstrap/root-sync.yaml",
+)
+
+
+def test_files_that_hold_decisions_of_the_project_belong_to_the_project(
+    files: list[str], inventory: dict[str, Any]
+) -> None:
+    owners = {path: inventory["patterns"][index]["owner"] for path, index in classify(files, inventory).items()}
+    wrong = [f"{path}: owner is {owners[path]}" for path in PROJECT_DECISIONS if owners[path] != "project"]
+    _none(wrong)
+
+
+def test_a_test_that_copies_the_golden_out_of_celian_stays_in_celian(
+    files: list[str], inventory: dict[str, Any]
+) -> None:
+    path = "tests/export/x01-standalone-copy.sh"
+    owner = inventory["patterns"][classify(files, inventory)[path]]["owner"]
+    assert owner == "celian"
+
+
 # Part 2: each rule fails on a broken inventory.
+
+
+def test_a_path_reserved_by_codeowners_must_be_project_owned() -> None:
+    codeowners = "* @a\n# comment\n/gcp/values/ @a  # trailing\n"
+    broken = _inventory(_pattern(paths=["gcp/values/**"]), _pattern(paths=["**"]))
+    assert len(reserved_path_problems(["gcp/values/x.yaml", "other.txt"], broken, codeowners)) == 1
+    fixed = _inventory(_pattern(paths=["gcp/values/**"], owner="project"), _pattern(paths=["**"]))
+    assert reserved_path_problems(["gcp/values/x.yaml", "other.txt"], fixed, codeowners) == []
+
+
+def test_the_celian_owner_renders_nothing() -> None:
+    kept = _inventory(_pattern(owner="celian"))
+    assert shape_problems(kept) == []
+    rendered = _inventory(_pattern(owner="celian", template=True, variables=["project_name"]))
+    assert any("celian" in p for p in shape_problems(rendered))
+    text = {"x.sh": "saas-b2b"}
+    scanned = _inventory(_pattern(owner="celian"), variables={"project_name": NAME})
+    assert value_problems(["x.sh"], scanned, text.__getitem__) == []
 
 
 def _pattern(**changes: Any) -> dict[str, Any]:
