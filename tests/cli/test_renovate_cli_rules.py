@@ -9,6 +9,7 @@ CELIAN (renovate_rules, shared with the golden repo, spec 002, T008). The
 bounds of cli/pyproject.toml are tested in test_packaging.py ; here, the
 rules of renovate.json must say the same thing as the bounds, and no rule may
 let Renovate move a bound.
+"""
 
 
 from __future__ import annotations
