@@ -34,7 +34,7 @@ output "database_server_ca_cert" {
 # two connections claim to be primary, and gives null if none does: the
 # apply is the first place where the list is seen (research RS-11).
 #
-# The expression is written in each output and not in a local: S15 reads the
+# The expression is written in each output and not in a local block: S15 reads the
 # value of the output to check that it reads the instance and picks the
 # primary connection.
 output "cache_host" {
