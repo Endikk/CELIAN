@@ -39,6 +39,13 @@
             "maxLength": 100,
             "pattern": "^@(?=[^/]{1,39}(?:/|$))[A-Za-z0-9]+(-[A-Za-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*)?$"
           }
+        },
+        "repository": {
+          "description": "The GitHub repository that holds the project, as owner/name. Optional: the repository does not always exist at the interview. Config Sync reads it on the gcp target. The owner follows the account rule of RS-15 (39 characters at most, no consecutive hyphens). The name is a restriction that no source writes: letters, digits, dot, hyphen and underscore, 100 characters at most, not . or ... A rare valid name may be refused, never the other way round (T053).",
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "pattern": "^(?=[^/]{1,39}/)[A-Za-z0-9]+(-[A-Za-z0-9]+)*/(?!\\.{1,2}(?![\\s\\S]))[A-Za-z0-9._-]{1,100}(?![\\s\\S])"
         }
       }
     },
