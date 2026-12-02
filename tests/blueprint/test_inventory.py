@@ -13,6 +13,8 @@ from typing import Any
 
 import pytest
 from inventory_support import (
+    GOLDEN_ROOT,
+    REPO_ROOT,
     classify,
     coverage_problems,
     dead_pattern_problems,
@@ -128,12 +130,21 @@ def test_files_that_hold_decisions_of_the_project_belong_to_the_project(
     _none(wrong)
 
 
-def test_a_test_that_copies_the_golden_out_of_celian_stays_in_celian(
+X01_IN_GOLDEN = "tests/export/x01-standalone-copy.sh"
+X01_IN_CELIAN = "tests/golden/x01-standalone-copy.sh"
+
+
+def test_the_test_that_copies_the_golden_out_of_celian_lives_outside_the_golden(
     files: list[str], inventory: dict[str, Any]
 ) -> None:
-    path = "tests/export/x01-standalone-copy.sh"
-    owner = inventory["patterns"][classify(files, inventory)[path]]["owner"]
-    assert owner == "celian"
+    """D7 of 2026-12-02: x01 is a file of CELIAN at the root, not a file of golden/saas-b2b."""
+    assert X01_IN_GOLDEN not in files
+    assert not [name for name in files if name.endswith("x01-standalone-copy.sh")]
+    assert (REPO_ROOT / X01_IN_CELIAN).is_file()
+    assert not (REPO_ROOT / GOLDEN_ROOT / X01_IN_GOLDEN).exists()
+    listed = [glob for pattern in inventory["patterns"] for glob in pattern["paths"]]
+    assert X01_IN_GOLDEN not in listed, "the inventory lists the golden repo only"
+    assert not [glob for glob in listed if "x01" in glob]
 
 
 # Part 2: each rule fails on a broken inventory.

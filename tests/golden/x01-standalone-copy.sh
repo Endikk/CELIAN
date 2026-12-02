@@ -11,14 +11,18 @@
 # Betterleaks passes on its history. GitHub runs no workflow from a subfolder
 # (research RS-17): this copy is where they get exercised.
 #
-# Needs git, pre-commit and betterleaks (tests/tools/install.sh <dir> betterleaks,
+# The script belongs to CELIAN, not to the golden repo (D7 of 2026-12-02): it
+# copies golden/saas-b2b out of CELIAN, so no render holds it.
+#
+# Needs git, pre-commit and betterleaks (golden/saas-b2b/tests/tools/install.sh <dir> betterleaks,
 # then <dir> on the PATH), and the network: pre-commit installs the
 # hook environments. The hook of the copy scans everything staged, so the whole
 # tree, with the exception list of the copy. Runs in CI, in the job
 # export of .github/workflows/golden-saas-b2b.yml.
 set -euo pipefail
 
-root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+celian="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+root="$celian/golden/saas-b2b"
 
 fail() {
   printf 'X01: %s\n' "$1" >&2
@@ -43,6 +47,7 @@ mkdir "$copy"
 step "copy the golden repo into a new Git repository"
 # The files Git tracks or would track: the copy holds what a commit holds,
 # without ignored files such as .task/.
+[ -d "$root" ] || fail "$root is missing."
 git -C "$root" rev-parse --git-dir >/dev/null 2>&1 || fail "$root is not in a Git repository."
 copied=0
 while IFS= read -r -d '' file; do

@@ -12,7 +12,11 @@
 #   has all the listed targets. `only_profile` says that a local file exists
 #   only with that profile (spec-v1, "Briques declarees et briques deduites").
 # - `owner` is project (kept by _skip_if_exists after the first generation) or
-#   blueprint (kept up to date by the blueprint).
+#   blueprint (kept up to date by the blueprint). The checks also know the
+#   owner `celian`, a file that stays in CELIAN and is never rendered, but the
+#   inventory lists the golden repo only and no golden file has that owner
+#   since 2026-12-02: x01-standalone-copy.sh left golden/saas-b2b for
+#   tests/golden/ (D7, step 12).
 # - `template` is true when the file carries a variable of `variables`. `raw`
 #   says that the file has Jinja syntax of its own (RS-02); `digest_extraction`
 #   says how a file that holds an image digest gives up its variable.
@@ -729,12 +733,6 @@ patterns:
     template: true
     variables: [project_name]
     why: 'Names the project: namespace, prefix, image host or client id.'
-  - paths:
-      - 'tests/export/x01-standalone-copy.sh'
-    layer: common
-    owner: celian
-    template: false
-    why: 'Copies golden/saas-b2b out of CELIAN to prove that it stands alone (the script says so itself). A render has no such folder, so the test has no object there: it stays in CELIAN and is not part of the blueprint (review of T054, point 4). The counterpart on the CELIAN side is the matrix test, a render that passes its own hooks.'
   - paths:
       - 'tests/run-static.sh'
     layer: common
