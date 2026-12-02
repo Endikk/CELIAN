@@ -130,3 +130,60 @@ def test_special_entries_lists_the_links_and_the_submodules_of_a_listing() -> No
         ("submodule", "sub module"),
         ("symbolic link", '"quoted\\303\\251"'),
     ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "a: !!python/object/apply:os.system ['echo x']\n",
+        "a: !!python/name:os.system\n",
+        "a: !!binary aGVsbG8=\n",
+        "a: !!set {x}\n",
+    ],
+    ids=["python-apply", "python-name", "binary", "set"],
+)
+def test_a_yaml_tag_outside_the_closed_list_is_refused_and_named(text: str) -> None:
+    problems = read_config(text).problems
+
+    assert len(problems) == 1
+    assert problems[0].startswith("uses the tag tag:yaml.org,2002:")
+
+
+def test_the_tag_of_a_python_object_is_named_in_the_message() -> None:
+    problems = read_config("a: !!python/object/apply:os.system ['echo x']\n").problems
+
+    assert problems == ("uses the tag tag:yaml.org,2002:python/object/apply:os.system",)
+
+
+def test_every_standard_tag_of_a_copier_yml_is_allowed() -> None:
+    text = "a: 1\nb: 1.5\nc: true\nd: ~\ne: [x]\nf: {g: h}\ni: text\n"
+
+    assert read_config(text).problems == ()
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["../x", "a/../b", "a/..", "..", "/etc", "\\etc", "C:\\x", "a\\..\\b"],
+)
+def test_a_subdirectory_that_escapes_or_is_absolute_is_refused(value: str) -> None:
+    config = read_config(f"_subdirectory: '{value}'\n")
+
+    assert len(config.problems) == 1
+    assert config.problems[0].startswith("sets _subdirectory to ")
+    assert config.subdirectory == "."
+
+
+@pytest.mark.parametrize("text", ["_subdirectory: 5\n", "_subdirectory: true\n", "_subdirectory: ~\n"])
+def test_a_subdirectory_that_is_not_a_string_is_refused(text: str) -> None:
+    config = read_config(text)
+
+    assert len(config.problems) == 1
+    assert config.problems[0].startswith("sets _subdirectory to ")
+    assert config.subdirectory == "."
+
+
+def test_a_dotted_name_that_is_not_a_parent_segment_is_kept() -> None:
+    config = read_config("_subdirectory: a/..b/c.d\n")
+
+    assert config.problems == ()
+    assert config.subdirectory == "a/..b/c.d"
