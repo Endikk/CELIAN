@@ -200,7 +200,21 @@ patterns:
     variables: [gcp_project_id]
     why: 'Project-owned with the other files of /gcp/k8s/values/, which it lists. Template for the GCP project id (review of T054, point 1). Open question: the comments of this file describe the blueprint, so a split between the list and the text could keep the future fixes.'
   - paths:
+      - 'gcp/policy/gcp_parity.rego'
+    layer: gcp
+    owner: blueprint
+    template: false
+    when_targets: [local, gcp]
+    why: 'Compares the gcp layer to the local one, so it exists only in a render that has both (E10-5).'
+  - paths:
       - 'gcp/policy/gcp_parity_test.rego'
+    layer: gcp
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    when_targets: [local, gcp]
+    why: 'Names the project: namespace, prefix, image host or client id. Compares the gcp layer to the local one, so it exists only in a render that has both (E10-5).'
+  - paths:
       - 'gcp/policy/requests_test.rego'
       - 'gcp/policy/rootsync_test.rego'
       - 'gcp/policy/tofu_memorystore_test.rego'
@@ -230,7 +244,22 @@ patterns:
     owner: blueprint
     template: true
     variables: [project_name]
-    why: 'Names the project: namespace, prefix, image host or client id.'
+    when_targets: [local, gcp]
+    why: 'Names the project: namespace, prefix, image host or client id. Reads local/vendor and local/kind for the Gateway API CRDs and the kind node image, so it exists only in a render that has both targets (E10-7).'
+  - paths:
+      - 'gcp/tests/e16/stub-crds.yaml'
+    layer: gcp
+    owner: blueprint
+    template: false
+    when_targets: [local, gcp]
+    why: 'Stub CRDs that only the kind check e16-configsync-kind.sh loads, so it exists only where that script does (E10-7).'
+  - paths:
+      - 'gcp/tests/static/s10-rootsync.sh'
+    layer: gcp
+    owner: blueprint
+    template: false
+    when_targets: [local, gcp]
+    why: 'Its comment cites local/tests/static/s10-flux-binding.sh, the Flux half of S10, so it exists only in a render that has both targets (E10-7).'
   - paths:
       - 'gcp/tests/static/s31-gcp-values.sh'
     layer: gcp
@@ -1071,3 +1100,8 @@ rendered_only:
     owner: blueprint
     required: true
     why: Written by the template {{_copier_conf.answers_file}}.jinja. It changes with each commit of the blueprint.
+  - path: gcp/tofu/terraform.tfvars.example
+    layer: gcp
+    owner: blueprint
+    required: true
+    why: 'D12 of 2026-12-02. The blueprint writes name and app_namespace, both equal to the project name, so that the access of the application to its secrets does not break without a message. Written as a template (terraform.tfvars.example.jinja), not in the golden repo. The name is not terraform.tfvars, so OpenTofu does not load it by itself. The owner label and the other inputs stay with the user.'

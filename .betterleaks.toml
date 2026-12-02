@@ -83,3 +83,12 @@ paths = ['''^blueprints/saas-b2b/src/Api/Configuration/DatabaseSettings\.cs\.jin
 description = "Template: a constructor parameter assigned to a field of the cache settings, no literal"
 targetRules = ["generic-password"]
 paths = ['''^blueprints/saas-b2b/src/Api/Caching/CacheSettings\.cs\.jinja$''']
+
+# Template of the gcp layer (step 10, 2026-12-02). Same fake URL as the golden
+# fixture above, byte for byte under the template path. The user and the
+# password are the words "user" and "secret", on an example repository.
+# [DEV] read it, [SECU] to confirm with the batch.
+[[allowlists]]
+description = "Template of the fixture: URL of an example repository with a fake credential, input of a policy test"
+targetRules = ["generic-credential-uri"]
+paths = ['''^blueprints/saas-b2b/\{% if 'gcp' in targets %\}gcp\{% endif %\}/policy/rootsync_test\.rego\.jinja$''']
