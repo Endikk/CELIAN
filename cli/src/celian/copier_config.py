@@ -14,7 +14,9 @@ test, not accepted by default.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
+from pathlib import PureWindowsPath
 
 import yaml
 
@@ -22,7 +24,14 @@ from celian.findings import Finding
 from celian.strict_yaml import compose_document, structure_findings
 
 ALLOWED_KEYS = frozenset({"_subdirectory", "_skip_if_exists"})
-STANDARD_TAGS = "tag:yaml.org,2002:"
+_YAML_PREFIX = "tag:yaml.org,2002:"
+# Closed list: the tags the strict loader composes for a plain `copier.yml`.
+# A tag that only shares the prefix (`!!python/object/apply:...`, `!!binary`,
+# `!!set`) is refused; timestamp is left out, no blueprint needs a date.
+STANDARD_TAGS = frozenset(
+    _YAML_PREFIX + name for name in ("str", "int", "float", "bool", "null", "seq", "map")
+)
+STRING_TAG = _YAML_PREFIX + "str"
 SUBDIRECTORY_KEY = "_subdirectory"
 ROOT_FOLDER = "."
 SHOWN = "copier.yml"
@@ -81,7 +90,7 @@ def _tag_problems(root: yaml.Node) -> list[str]:
         if id(node) in seen:
             continue
         seen.add(id(node))
-        if not node.tag.startswith(STANDARD_TAGS):
+        if node.tag not in STANDARD_TAGS:
             problems.append(f"uses the tag {node.tag}")
         if isinstance(node, yaml.SequenceNode):
             stack.extend(node.value)
@@ -102,8 +111,20 @@ def _key_problems(root: yaml.MappingNode) -> tuple[list[str], str]:
         if key.startswith("_") and key not in ALLOWED_KEYS:
             problems.append(f"sets {key}")
         elif key == SUBDIRECTORY_KEY:
-            if isinstance(value_node, yaml.ScalarNode):
+            reason = _subdirectory_refusal(value_node)
+            if reason is not None:
+                problems.append(f"sets {key} to {reason}")
+            elif isinstance(value_node, yaml.ScalarNode):
                 subdirectory = str(value_node.value).strip("/") or ROOT_FOLDER
-            else:
-                problems.append(f"sets {key} to something that is not a plain value")
     return problems, subdirectory
+
+
+def _subdirectory_refusal(node: yaml.Node) -> str | None:
+    if not isinstance(node, yaml.ScalarNode) or node.tag != STRING_TAG:
+        return "something that is not a string"
+    value = str(node.value)
+    if value.startswith(("/", "\\")) or PureWindowsPath(value).is_absolute():
+        return "an absolute path"
+    if ".." in re.split(r"[/\\]", value):
+        return "a path with a .. segment"
+    return None
