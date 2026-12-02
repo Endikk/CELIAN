@@ -12,7 +12,7 @@
 # local.yml names, and it holds the 21 objects that envoy_render.rego freezes
 # by kind, namespace and name, with no binding to cluster-admin and no verb
 # *. The vendored render names the namespace of the application by the token
-# celian-app-namespace (D16): the check reads the render with the token
+# celian-app-namespace: the check reads the render with the token
 # replaced by the name in k8s/base/namespace.yaml, the render that
 # platform.sh applies. The controller watches its namespace and the one of the application,
 # k8s/base/namespace.yaml, and no other; no ClusterRole of the render
@@ -68,7 +68,7 @@ trap 'rm -rf "${work:?}"' EXIT
 printf '{"envoy_gateway":{"controller":"%s","helm_chart":"%s","crds_chart":"%s"}}\n' \
   "$controller" "$helm_chart" "$crds_chart" >"$work/references.json"
 
-# The render holds the token of D16 where the namespace of the application
+# The render holds the token where the namespace of the application
 # goes: the policy reads the render that platform.sh applies, with the name of
 # k8s/base/namespace.yaml in its place. A render without the token, or a name
 # that is not a namespace name, stops here.
@@ -79,7 +79,7 @@ if ! [[ $app_namespace =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]]; then
   exit 1
 fi
 if ! grep -q -F -e "$token" "$helm_render"; then
-  echo "$helm_render holds no $token: the render of the controller names the namespace of the application by that token (D16)." >&2
+  echo "$helm_render holds no $token: the render of the controller names the namespace of the application by that token." >&2
   exit 1
 fi
 mkdir -p "$work/applied/local/vendor/envoy-gateway"

@@ -21,10 +21,10 @@
 # ones of the closed list below, which never run. Checked by S25
 # (local/tests/static/s25-inventory.sh); read by tests/scan/scan-images.sh.
 #
-# The gcp profile lists instead the images of the renders of gcp/k8s/, as written
+{% if 'gcp' in targets %}# The gcp profile lists instead the images of the renders of gcp/k8s/, as written
 # (no digest required); see the block of the profile below.
 #
-# Usage: local/scripts/image-inventory.sh lite|standard|gcp
+{% endif %}# Usage: local/scripts/image-inventory.sh lite|standard{% if 'gcp' in targets %}|gcp{% endif %}
 set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -49,8 +49,8 @@ die() {
 
 profile="${1:-}"
 case "$profile" in
-  lite | standard | gcp) ;;
-  *) die "usage: local/scripts/image-inventory.sh lite|standard|gcp" ;;
+  lite | standard{% if 'gcp' in targets %} | gcp{% endif %}) ;;
+  *) die "usage: local/scripts/image-inventory.sh lite|standard{% if 'gcp' in targets %}|gcp{% endif %}" ;;
 esac
 
 # Writes reference $1 in full, as distribution/reference v0.6.0 reads it
@@ -117,7 +117,7 @@ trap 'rm -rf "${work:?}"' EXIT
 found="$work/found"
 : >"$found"
 
-# The gcp profile lists the images of the renders of gcp/k8s/<composition>/, the
+{% if 'gcp' in targets %}# The gcp profile lists the images of the renders of gcp/k8s/<composition>/, the
 # compositions of the gcp layer (a Component does not render on its own), as
 # written and without a digest requirement: the images built for gcp get theirs
 # when pushed. A tree without gcp/k8s lists nothing. S26 reads this list to
@@ -139,7 +139,7 @@ if [ "$profile" = gcp ]; then
   exit 0
 fi
 
-[ -f "$kind_config" ] || die "$kind_config is missing: it names the node image (spec 001, T046)."
+{% endif %}[ -f "$kind_config" ] || die "$kind_config is missing: it names the node image (spec 001, T046)."
 image_fields "$kind_config" >>"$found"
 if ! grep -q "^$kind_config:" "$found"; then
   die "$kind_config names no node image: the node is the first image of the inventory (FR-021)."

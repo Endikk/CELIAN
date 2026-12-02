@@ -8,9 +8,9 @@
 # - the lite composition, local/k8s/lite, sets AUTH_MODE to Disabled, and is the
 #   only place of the repository that does;
 # - the standard composition, local/k8s/standard, sets Enforce;
-# - the common layer (k8s/) and the gcp layer name no Disabled mode, and set no
+# - the common layer (k8s/) {% if 'gcp' in targets %}and the gcp layer {% endif %}name no Disabled mode, and set no
 #   AUTH_KEYS_ALLOW_HTTP: the setting that admits an HTTP address of keys is the
-#   local layer's alone (S31 holds the gcp side on the render of gcp/k8s/prod).
+#   local layer's alone{% if 'gcp' in targets %} (S31 holds the gcp side on the render of gcp/k8s/prod){% endif %}.
 # The rules are run on fabricated renders too, which they must refuse.
 set -euo pipefail
 
@@ -50,7 +50,7 @@ check_files() {
   while IFS= read -r file; do
     [ -n "$file" ] || continue
     echo "AU31: $file names AUTH_MODE Disabled or AUTH_KEYS_ALLOW_HTTP: only the local layer may (ADR-019, condition 7)."
-  done < <(grep -r -l -E -e '^[^#]*(AUTH_MODE:[[:space:]]*"?Disabled|AUTH_KEYS_ALLOW_HTTP)' k8s gcp/k8s gcp/tofu 2>/dev/null || true)
+  done < <(grep -r -l -E -e '^[^#]*(AUTH_MODE:[[:space:]]*"?Disabled|AUTH_KEYS_ALLOW_HTTP)' k8s{% if 'gcp' in targets %} gcp/k8s gcp/tofu{% endif %} 2>/dev/null || true)
   while IFS= read -r file; do
     [ -n "$file" ] || continue
     [ "$file" = "local/k8s/component/app-config.yaml" ] ||

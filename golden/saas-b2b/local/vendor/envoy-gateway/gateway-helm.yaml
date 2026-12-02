@@ -58,7 +58,7 @@ data:
         watch:
           namespaces:
           - envoy-gateway-system
-          - saas-b2b
+          - celian-app-namespace
           type: Namespaces
       type: Kubernetes
 
@@ -249,7 +249,7 @@ kind: Role
 metadata:
   creationTimestamp: null
   name: eg-gateway-helm-envoy-gateway-role
-  namespace: "saas-b2b"
+  namespace: "celian-app-namespace"
   labels:
     helm.sh/chart: gateway-helm-v1.10.0
     app.kubernetes.io/name: gateway-helm
@@ -518,7 +518,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: eg-gateway-helm-envoy-gateway-rolebinding
-  namespace: "saas-b2b"
+  namespace: "celian-app-namespace"
   labels:
     helm.sh/chart: gateway-helm-v1.10.0
     app.kubernetes.io/name: gateway-helm

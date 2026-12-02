@@ -261,7 +261,7 @@ fi
 make_fixture "$work/standard-without-flux"
 refused standard-without-flux "local/flux" standard
 
-# 4. The gcp profile lists the images of the renders of gcp/k8s/<composition>/,
+{% if 'gcp' in targets %}# 4. The gcp profile lists the images of the renders of gcp/k8s/<composition>/,
 # as written and without a digest requirement (the images built for gcp get
 # theirs when pushed). A Component is not rendered on its own, and a tree
 # without gcp/k8s lists nothing. S26 reads this list to refuse a reported
@@ -289,7 +289,7 @@ if ! got="$(bash "$work/no-gcp/local/scripts/image-inventory.sh" gcp 2>&1)" || [
   report "$script gcp must print nothing, and succeed, on a tree without gcp/k8s; it prints: $got"
 fi
 
-# 5. The classes of security/scan-policy.yaml against the inventory of standard:
+{% endif %}# 5. The classes of security/scan-policy.yaml against the inventory of standard:
 # a reported image is in the inventory (no entry outlives its image), and no
 # image built by task up is reported.
 classes_helper="tests/scan/image-classes.sh"
