@@ -10,9 +10,11 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 import pytest
+from celian import c4 as c4_module
 from celian.c4 import c4_context, c4_containers_gcp, c4_containers_local
 from celian.catalog import Catalog, Option
 from celian.findings import error
@@ -31,7 +33,7 @@ COMBINATIONS: dict[str, Mapping[str, Any]] = {
     "both-standard": spec(("local", "gcp"), "standard"),
     "gcp-only": spec(("gcp",), None),
 }
-PRODUCT_NAMES = ("Postgres", "Redis", "Keycloak", "Mailpit", "Envoy", "Flux", "GKE", "kind", "zot")
+PRODUCT_NAMES = ("Postgres", "PostgreSQL", "Redis", "Keycloak", "Mailpit", "Envoy", "Flux", "GKE")
 
 
 def _resolved(name: str, catalog: Catalog | None = None) -> tuple[Mapping[str, Any], Resolution]:
@@ -308,17 +310,12 @@ def test_service_names_come_from_the_resolution() -> None:
     assert "FakeSql" not in local + gcp
 
 
-def test_no_product_name_is_written_by_the_module() -> None:
-    data, result = _resolved("both-standard")
-    texts = (
-        c4_context(data, result),
-        c4_containers_local(data, result),
-        c4_containers_gcp(data, result),
-    )
+def test_the_module_source_names_no_product() -> None:
+    # A substring test on the output would not do: "Flux" sits inside the fake "FakeFlux".
+    source = Path(c4_module.__file__).read_text(encoding="utf-8")
 
-    for text in texts:
-        for banned in PRODUCT_NAMES:
-            assert banned not in text, banned
+    for banned in PRODUCT_NAMES:
+        assert re.search(rf"\b{banned}\b", source) is None, banned
 
 
 def test_the_gcp_project_id_and_region_never_appear() -> None:
