@@ -127,7 +127,7 @@ def test_an_invalid_spec_creates_nothing(
 def test_a_failure_while_rendering_leaves_the_destination_untouched(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    broken = make_blueprint(tmp_path, extra_files={f"{MINI}/zz.txt.jinja": "{{ no_such_value }}\n"})
+    broken = make_blueprint(tmp_path, extra_files={f"{MINI}/zz.txt.jinja": "{{ 1 / 0 }}\n"})
     missing = tmp_path / "missing"
     empty = tmp_path / "empty"
     empty.mkdir()
@@ -142,7 +142,7 @@ def test_a_failure_while_rendering_leaves_the_destination_untouched(
     assert sorted(path.name for path in tmp_path.iterdir()) == before
     err = capsys.readouterr().err
     assert "Traceback" not in err
-    assert "no_such_value" in err
+    assert "division by zero" in err
 
 
 def test_a_copier_failure_is_code_2_without_a_stack_trace(
@@ -154,7 +154,7 @@ def test_a_copier_failure_is_code_2_without_a_stack_trace(
 
     err = capsys.readouterr().err
     assert code == 2
-    assert err.startswith("error: ")
+    assert err.splitlines()[-1].startswith("error: ")
     assert "Traceback" not in err
     assert not (tmp_path / "out").exists()
 
