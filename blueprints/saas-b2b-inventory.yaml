@@ -556,9 +556,9 @@ patterns:
       - 'local/vendor/envoy-gateway/gateway-crds-helm.yaml'
     layer: local
     owner: blueprint
-    template: true
-    variables: [project_name]
-    why: 'Names the project: namespace, prefix, image host or client id.'
+    template: false
+    literal: '<NAME> is the placeholder of the Gateway API text that explains the naming format, not the project name: the file stays byte for byte.'
+    why: 'Vendored CRDs, kept byte for byte. The scan of project_name (<NAME>) hits the Gateway API text that explains the naming format, not the project: no project value and no image digest (the sha256 lines are regex documentation). Corrected at T076 (E9-6).'
   - paths:
       - 'local/vendor/envoy-gateway/gateway-helm.yaml'
     layer: local
