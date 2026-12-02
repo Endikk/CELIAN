@@ -697,3 +697,277 @@ Liste propre à la spec 002. Chaque ligne porte l'identifiant `E<étape>-<n>`, c
 - E14-5. Relecture [SECU] : `blueprints/saas-b2b/.gitignore` et `golden/saas-b2b/.gitignore` (identiques, vérifié par `tests/blueprint/test_gitignore_secrets.py`) reçoivent `*.tfvars`, `!*.tfvars.example`, `*credentials*.json`, `*service-account*.json` et `*-key.json`. Rouge prouvé : 18 échecs de ce fichier de test avant la correction. Le golden porte déjà un fichier suivi qui correspond à `*.tfvars` : `golden/saas-b2b/gcp/policy/testdata/protection/lifted.auto.tfvars` (donnée de test de la couche `gcp`). Un fichier déjà suivi reste suivi, mais le rendu du blueprint par Copier ne passe pas par Git ; à la fusion de la couche `gcp` du blueprint, ce fichier demandera `git add -f` ou une négation ciblée dans la couche, ce que cette fusion hors couches ne tranche pas.
 - E14-6. Un `python3 --version` a été lancé à la main par erreur pendant l'édition de `renovate.json`, contre la règle des interpréteurs (aucun script, aucun effet, seule la version est sortie). Aucun autre appel d'interpréteur hors `pre-commit`. Fichier `.orig` créé par `patch` dans `blueprints/saas-b2b/policy/` supprimé avant le commit (c'était mon fichier).
 - E14-7. Rouges attendus restants de `pre-commit run --all-files`, hook `blueprint-tests` seul (tous les autres passent) : 12 tests, dont `test_the_render_of_golden_yaml_equals_the_golden_repo` (425 fichiers en écart : les couches `local/` et `gcp/` du blueprint ne sont pas encore fusionnées, et le golden n'est pas régénéré), les 5 tests de dossiers par cible et les 5 tests de chemins de `tests/matrix/` (manque du dossier de couche, puis `check-renovate-comments.sh: local/scripts/li...` introuvable), et 2 tests de `test_second_project.py` (non isolés un à un : à relire quand les couches sont là). Les commits de test et de fusion sont passés avec `SKIP=blueprint-tests`, jamais `--no-verify`.
+
+### Porteur et suite de chaque écart (T106)
+
+Index de la liste ci-dessus, établi le 2026-12-03 par relecture de toutes les sections d'étape. Une ligne par identifiant. Le porteur est le rôle qui doit agir ou décider ; « signalé » veut dire qu'aucun effet n'est resté. Les suites possibles : fermé (avec la ligne qui le ferme), phase 4, GATE 3 (question à Lucas ou décision du DSI à relayer), tâche ouverte, risque `R-<n>` de `docs/risques.md`, T107 (risque à ouvrir par le DSI), lot [SECU] (T108), première CI du lot. Les identifiants `E11-9`, `E11-10` et `E11-11` existent deux fois (T086 et T087 d'un côté, l'intégrateur de la vague 2a de l'autre) : l'index les distingue entre parenthèses. La série `E7` saute de 12 à 20.
+
+| Écart | Porteur | Suite |
+| --- | --- | --- |
+| E1-1 | DEV | Fermé, signalé (consigne relue) |
+| E1-2 | SECU | Lot [SECU] (T108), ou tâche de relevé des licences |
+| E1-3 | SECU | GATE 3 : accepté jusqu'à la publication du paquet (E5b-18), question à Lucas |
+| E1-4 | DSI | Fermé le 2026-12-02 (E1-12) |
+| E1-5 | DEV | Fermé, gardé par `test_packaging.py` |
+| E1-6 | DEV | Fermé |
+| E1-7 | DEV | Fermé (règle de livraison : rouge prouvé en local) |
+| E1-8 | DEV | Fermé, commande dans RS-09 |
+| E1-9 | Lucas | GATE 3 : ajouter le job `cli` au ruleset après le premier vert, par `apply-settings.sh` |
+| E1-10 | DSI | Fermé (E1-13) |
+| E1-11 | QA | Fermé (E1-12) |
+| E1-12 | DSI | Fermé (T008 cochée) ; phase 4 : constater sur une vraie PR Renovate que les hooks `repo: local` sont lus |
+| E1-13 | DSI | Fermé |
+| E1-14 | DOC | Fermé |
+| E1-15 | ARCHI | Phase 5 (publication du paquet) : schémas et catalogue voyagent ou non |
+| E3-1 | DEV | Fermé (T022, T024, T029) |
+| E3-2 | DSI | Fermé, aucune suite |
+| E3-3 | QA | Phase 4 : renommer un des deux `test_examples.py` si `pytest tests` se lance d'un bloc |
+| E3-4 | DEV | Fermé (ADR-021) |
+| E3-5 | ARCHI | Phase 4 : lever les motifs sur un cas réel |
+| E3-6 | Lucas | GATE 3 : lancer l'essai de T020 (tâche ouverte) |
+| E3-7 | DSI | Fermé (ADR-021) |
+| E3-8 | DEV | Fermé, signalé |
+| E4-1 | DEV | Fermé, écart voulu ; fusion des deux chargeurs si le catalogue entre dans le paquet (phase 5) |
+| E4-2 | DEV | Fermé, signalé |
+| E4-3 | DEV | Fermé |
+| E4-4 | DEV | Fermé (E5b-11) |
+| E4-5 | DSI | Fermé (E1-13) |
+| E4-6 | DEV | Fermé, écart voulu |
+| E4-7 | DEV | Phase 4 : ajouter `packaging` à la prochaine régénération du verrou |
+| E4-8 | ARCHI | Phase 5 (publication), voir E1-15 |
+| E4-9 | DEV | Fermé |
+| E4-10 | DEV | Fermé (T029) |
+| E4-11 | Lucas | GATE 3 : T020, voir E3-6 |
+| E5a-1 | ARCHI | Corrigé par E5a-28 |
+| E5a-2 | ARCHI | GATE 3 : ADR-022 (T042 ouverte) |
+| E5a-3 | OPS, FINOPS, Lucas | GATE 3 : relecture des dix champs (E5a-26, E5a-30) |
+| E5a-4 | DEV | Fermé |
+| E5a-5 | ARCHI | GATE 3 : ADR-022, si Lucas veut une version 1 qui ferme ces formes |
+| E5a-6 | DEV | Fermé |
+| E5a-7 | ARCHI | Phase 4 : catalogue sur Flux 2.10.1 ; R-06 |
+| E5a-8 | DEV | Fermé, signalé |
+| E5a-9 | ARCHI | Phase 4 : à l'ouverture de l'étape 19 ; R-06 |
+| E5a-10 | ARCHI | Phase 4 : relire à la publication de la 1.1.0 ; R-06 |
+| E5a-11 | ARCHI | Phase 4 : réexamen à la sortie de v1alpha1 ; R-06 |
+| E5a-12 | DSI, Lucas | GATE 3 : confirmation avec ADR-022 (choix déjà posé par E5b-12) |
+| E5a-13 | ARCHI | GATE 3 : ADR-022, définition de `individual` |
+| E5a-14 | DEV | GATE 3 : T042 consigne le changement dans l'ADR-013 ou l'ADR-022 |
+| E5a-15 | DEV | Fermé |
+| E5a-16 | OPS | Fermé pour la CLI (E5b-12) ; fermeture réelle des champs au premier déploiement, avec accord de Lucas |
+| E5a-17 | ARCHI | Fermé |
+| E5a-18 | ARCHI | Phase 4 : aligner l'entrée sur la version que le blueprint fige ; R-06 |
+| E5a-19 | DSI, Lucas | GATE 3 : confirmation avec ADR-022 (E5b-12) |
+| E5a-20 | DEV | Fermé |
+| E5a-21 | DSI | GATE 3 : ADR-022 (T042) |
+| E5a-22 | DSI | Fermé (règle de livraison du 2026-12-01, jamais `--no-verify`, E5b-17) |
+| E5a-23 | ARCHI | Avant T042 (ouverte) : relire le chiffre des mainteneurs de zot |
+| E5a-24 | DSI | Fermé (E5b-12, E5b-14) |
+| E5a-25 | QA, Lucas | Tâche ouverte T041 ; GATE 3 |
+| E5a-26 | OPS | Tâche ouverte T033 ; GATE 3 |
+| E5a-27 | DSI | Fermé (E5b-12) |
+| E5a-28 | ARCHI | Phase 4 : relire la page de notes de version Cloud SQL ; R-06 |
+| E5a-29 | ARCHI | Phase 4 : revérifier les sources de T030 à la source |
+| E5a-30 | Lucas, ARCHI, OPS | GATE 3 : T041 à T043 et T033 |
+| E5b-1 | DSI | Fermé (E5b-12, E5b-15) |
+| E5b-2 | DEV | Fermé (E5b-16) |
+| E5b-3 | DSI | Fermé (E5b-14) |
+| E5b-4 | DEV | Fermé, comportement voulu |
+| E5b-5 | DSI | Fermé, décompte des briques distinctes gardé (un test et `_bricks_expected` le portent) |
+| E5b-6 | DEV | Fermé (`contracts/cli.md`) |
+| E5b-7 | DEV | Fermé |
+| E5b-8 | DEV | Fermé |
+| E5b-9 | SECU | Lot [SECU] (T108) |
+| E5b-10 | Lucas | GATE 3 : T020 |
+| E5b-11 | DEV | Fermé |
+| E5b-12 | Lucas | GATE 3 : confirmer les dix champs non bloquants avec ADR-022 |
+| E5b-13 | DEV | Fermé (T059, T060, T072, T109) |
+| E5b-14 | DSI, Lucas | GATE 3 : valider l'attribut `profiles` (ajout de schéma) |
+| E5b-15 | DEV | Fermé |
+| E5b-16 | OPS | Fermé ; l'étape CI se lit à la première CI du lot |
+| E5b-17 | DEV | Fermé |
+| E5b-18 | SECU | Fermé par T109 ; build de setuptools sans empreinte : GATE 3 (voir E1-3) |
+| E2-1 | DEV | Fermé, signalé |
+| E2-2 | DEV | Fermé |
+| E2-3 | DEV | Fermé (conftest repris) |
+| E2-4 | DEV | Fermé ; cause exacte non établie, ADR-020, à reprendre si l'échec revient |
+| E2-5 | QA | Première CI du lot : lecture de `tests/blueprint` sur Linux ; repli prévu par l'ADR-020 |
+| E2-6 | ARCHI | Phase 4 : forme acceptée de `_src_path` ; R-11 |
+| E2-7 | Lucas | GATE 3 : ADR-020 au statut proposé |
+| E6-1 | DEV | Fermé |
+| E6-2 | ARCHI | Phase 4 : aligner `contracts/blueprint-layout.md` sur les trois constantes |
+| E6-3 | DSI | GATE 3 : décision d'une borne de 4 à 20 caractères sur `project.name` sous `gcp` |
+| E6-4 | DSI | GATE 3 : `repository` obligatoire sous `gcp` ou non ; motif à lever sur un cas réel |
+| E6-5 | ARCHI | Fermé (E8-27) |
+| E6-6 | ARCHI | Fermé (E6-9 et rendus des étapes 8 à 10) |
+| E6-7 | DEV | Fermé |
+| E6-8 | DEV | Fermé |
+| E6-9 | ARCHI | Phase 4 : points 5, 6, 8, 13, 14 et 15 reportés |
+| E6-10 | ARCHI | Fermé (E12-6, contrat et ADR-020 mis à jour) |
+| E6-11 | DEV | Fermé (E8-10) |
+| E6-12 | DEV | Fermé, signalé |
+| E6-13 | DSI | Fermé pour `x01` (E12-6) et Renovate (E14-3) ; GATE 3 pour `repository` (E6-4) et les autres questions |
+| E7-1 | DSI | GATE 3 : confirmer le code 2 de `generate` |
+| E7-2 | DEV | Fermé |
+| E7-3 | DEV | Fermé |
+| E7-4 | SECU | Fermé (relecture [SECU], E7-20 à E7-25) |
+| E7-5 | ARCHI | Fermé (E6-2, constante du blueprint) |
+| E7-6 | DEV | Fermé |
+| E7-7 | DEV | Fermé (T109) |
+| E7-8 | DEV | Fermé (E11-9, T085) |
+| E7-9 | DEV | Fermé |
+| E7-10 | SECU | Fermé ; ce que Copier lance lui-même reste hors contrôle : R-23 |
+| E7-11 | DEV | Fermé |
+| E7-12 | DOC | Phase 4 : essayer les commandes d'installation ; phase 5 pour la publication |
+| E7-20 | SECU | Fermé ; R-23 |
+| E7-21 | SECU | Fermé ; R-23 |
+| E7-22 | SECU | Phase 4 : borne de profondeur propre, à choisir avec [SECU] ; R-23 |
+| E7-23 | DEV | Phase 4 : tester la garde avec une source étrangère quand `--source` existera |
+| E7-24 | SECU | Lot [SECU] (T108) : garder la liste de sept lignes ou déplacer l'identifiant (E8-35 tranche pour les `report.json`) |
+| E7-25 | SECU | Fermé ; R-23 |
+| E8-1 | QA | Phase 4 : factoriser les trois `conftest.py` |
+| E8-2 | DEV | Fermé |
+| E8-3 | ARCHI | Phase 4 : retirer `postgres_major` et `cache_engine_line` de `copier_data` |
+| E8-4 | OPS | Phase 4 : revérifier la limite de 63 caractères à chaque couche |
+| E8-5 | ARCHI | Phase 4 : épreuve de `copier update` ; R-11 |
+| E8-6 | DEV | Fermé (E8-24) |
+| E8-7 | DEV | Fermé |
+| E8-8 | DEV | Fermé (E12-13) |
+| E8-9 | DEV | Fermé, redondance sans effet |
+| E8-10 | DEV | Fermé |
+| E8-11 | DEV | Fermé |
+| E8-12 | DSI | Fermé (E8-33) ; T107 : digest en fichier gabarit |
+| E8-13 | DSI | Fermé (E8-35) |
+| E8-14 | DSI | Phase 4 : dette de texte (E8-35) |
+| E8-15 | ARCHI | Fermé (E8-36) |
+| E8-16 | QA | Suivi par E13-20 (matrice) |
+| E8-17 | QA | Phase 4 : test propre du gabarit `layer_parity_test` |
+| E8-18 | DSI | Fermé, conflit à surveiller à chaque fusion qui touche aux hooks |
+| E8-19 | DEV | Fermé (E8-24) |
+| E8-20 | DSI | Phase 4 : dette de texte (E8-35) |
+| E8-21 | DEV | Fermé |
+| E8-22 | Lucas | GATE 3 : identifiant réel `@Endikk` dans un exemple, ou valeur fictive |
+| E8-23 | SECU | Lot [SECU] (T108) |
+| E8-24 | DEV | Fermé |
+| E8-25 | OPS | T104 (ouverte) : mesure des durées |
+| E8-26 | DSI | Phase 4 : dette de prose avec les renvois de D6 |
+| E8-27 | DEV | Fermé, preuve par le test seulement |
+| E8-28 | DEV | Fermé |
+| E8-29 | DEV | Fermé |
+| E8-30 | DEV | Fermé |
+| E8-31 | DEV | Phase 4 : corriger `platform.yaml` dans le golden |
+| E8-32 | DEV | Fermé |
+| E8-33 | DSI | Fermé |
+| E8-34 | DEV | Fermé |
+| E8-35 | DSI | Fermé ; dettes de phase 4 portées par E8-14 et E8-20 |
+| E8-36 | ARCHI | Fermé |
+| E8-37 | DOC | Phase 4 : relire la prose de `Taskfile.yml.jinja` |
+| E8-38 | DOC | Fermé (E12-14 retire les liens relatifs) |
+| E8-39 | DSI | Fermé, même vigilance que E8-18 |
+| E8-40 | ARCHI | Fermé ; l'épreuve est celle de R-11 |
+| E8-41 | QA | Suivi par E13-20 (matrice) |
+| E9-1 | DEV | Fermé |
+| E9-2 | DEV | Fermé (E9-12) |
+| E9-3 | DEV | Fermé (E9-19) |
+| E9-4 | QA | Phase 4 : un `kustomization.yaml` qui compose par `patches` ou générateur n'est pas lu |
+| E9-5 | DEV | Fermé (E9-21) |
+| E9-6 | ARCHI | Fermé (D18, E9-20) |
+| E9-7 | DEV | Fermé |
+| E9-8 | DEV | Fermé |
+| E9-9 | ARCHI | GATE 3 : valider le changement d'expéditeur SMTP, relayé par le DSI |
+| E9-10 | ARCHI, SECU, Lucas | Fermé (E9-16, D16) |
+| E9-11 | ARCHI | Fermé (E9-19, D17) |
+| E9-12 | SECU | Lot [SECU] (T108) |
+| E9-13 | DEV | Fermé |
+| E9-14 | OPS | Première CI du lot : S39, S25, S13 et P06 |
+| E9-15 | DEV | Fermé (E9-21) |
+| E9-16 | ARCHI | Fermé |
+| E9-17 | OPS | Première CI du lot : `platform.sh up`, e2e E03, rendu Helm réel |
+| E9-18 | DOC | Phase 4 : RS-02 périmée sur la commande `watch.namespaces`, le script fait foi |
+| E9-19 | DEV | Fermé, limite acceptée |
+| E9-20 | DEV | Fermé (E12-14, E12-15) |
+| E9-21 | DEV | Fermé (D15 appliquée en E14-3) |
+| E10-1 | DEV | Fermé |
+| E10-2 | DEV | Fermé |
+| E10-3 | DOC | Phase 4 : citer le gabarit dans le README du golden |
+| E10-4 | DEV | Fermé |
+| E10-5 | DEV | Fermé (E10-9) |
+| E10-6 | SECU | Fermé (E10-11) |
+| E10-7 | DSI, DEV | Fermé (E10-10) |
+| E10-8 | DEV | Fermé (E10-14) |
+| E10-9 | DSI | Fermé à la relecture du lot |
+| E10-10 | Lucas | GATE 3 : un rendu `gcp` seul n'a ni le test kind de Config Sync ni la moitié de S10 |
+| E10-11 | SECU | Lot [SECU] (T108) |
+| E10-12 | DEV | Fermé ; E10-3 reste en phase 4 |
+| E10-13 | DSI | Fermé à la relecture du lot |
+| E10-14 | DEV | Fermé |
+| E10-15 | DEV | Fermé |
+| E11-1 | ARCHI | Fermé (E11-11, table du contrat) |
+| E11-2 | DSI | Phase 4 : vérifier `title` à la source si le DSI le veut dans le bloc |
+| E11-3 | DEV | Fermé (E11-9, T085) |
+| E11-4 | DEV | Fermé |
+| E11-5 | ARCHI | Phase 4 : libellés constants ou entrées du catalogue |
+| E11-6 | DEV | Fermé tant que le rendu GitHub n'est pas vu ; T088 ouverte |
+| E11-7 | Lucas | Tâche ouverte T088 ; GATE 3 |
+| E11-8 | ARCHI | Phase 4 : le contrat dit si un compagnon `gcp` se dessine |
+| E11-9 (T086) | DEV | Fermé |
+| E11-10 (T087) | DEV | Fermé ; l'affichage reste à T088 |
+| E11-11 (contrat C4) | ARCHI | Fermé |
+| E11-12 | QA | T104 (ouverte) |
+| E11-13 | DEV | Fermé (E11-15) |
+| E11-14 | DSI | Phase 4 : garder les renvois `GATE 1` et `GATE 2` ou les remplacer |
+| E11-15 | DEV | Fermé ; E12-15 en montre la limite |
+| E11-16 | DEV | Fermé |
+| E11-17 | DEV | Fermé |
+| E11-18 | DEV | Fermé, signalé |
+| E11-19 | DEV | Fermé (E13-21) |
+| E11-20 | QA | Fermé en partie (E13-21) ; le reste est E13-20 |
+| E11-21 | QA | T104 (ouverte), voir E13-22 |
+| E11-22 | DEV | Fermé (T094, E12-9, E12-14) |
+| E11-9 (vague 2a) | DEV | Fermé |
+| E11-10 (vague 2a) | DEV | Fermé |
+| E11-11 (vague 2a) | DEV | Fermé |
+| E12-1 | DEV | Fermé |
+| E12-2 | QA | Première CI du lot : `fetch-depth` à réduire si un clone superficiel suffit |
+| E12-3 | DEV | Fermé (T094) |
+| E12-4 | QA | Première CI du lot : première exécution réelle de `render.sh` et `compare.sh` |
+| E12-5 | DEV | Fermé |
+| E12-6 | DEV | Fermé |
+| E12-7 | DSI | Phase 4 : reformuler les renvois à « X01 » dans le blueprint, avec `golden-render` derrière |
+| E12-8 | Lucas | GATE 3 : appliquer `apply-settings.sh` après la régénération (T094 faite) |
+| E12-9 | DEV | Fermé |
+| E12-10 | DOC | Fermé : lancer `golden-render` sur un arbre propre, deux fois |
+| E12-11 | DEV | Fermé |
+| E12-12 | DEV | Fermé |
+| E12-13 | DEV | Fermé |
+| E12-14 | DSI | Phase 4 : sortir les vérifications côté CELIAN vers `tests/` ; T107 : double maintenance golden et blueprint |
+| E12-15 | DSI, ARCHI | GATE 3 : choisir entre notes de catalogue neutres et porteur neutre dans le gabarit (30 endroits) |
+| E13-1 | ARCHI | Fermé (ADR-023) ; T099 ouverte |
+| E13-2 | DEV | Fermé (E13-8) |
+| E13-3 | Lucas | GATE 3 : essai sur un dépôt réel |
+| E13-4 | FINOPS | R-16, ADR-023 |
+| E13-5 | DEV | Fermé (E13-7) |
+| E13-6 | DEV | Fermé (T102, E13-12) |
+| E13-7 | DEV | Fermé |
+| E13-8 | QA | Première CI du lot ; dépôt privé non essayé |
+| E13-9 | DSI | GATE 3 : `shellcheck-py` au verrou ou lecture de la liste du runner |
+| E13-10 | DEV | Fermé (E13-23) |
+| E13-11 | Lucas | GATE 3, avec E13-3 |
+| E13-12 | FINOPS | R-16 : GATE 3, question de l'ADR-023 non tranchée |
+| E13-13 | DEV | Phase 4 : test de la logique contre un `gh` simulé ; code de sortie à confirmer par le DSI |
+| E13-14 | DEV | Fermé |
+| E13-15 | DEV | Fermé (E13-21, E11-19) |
+| E13-16 | DEV | Fermé |
+| E13-17 | OPS | Première CI du lot : job `blueprint-matrix` |
+| E13-18 | DSI | Phase 4 : constantes kubectl au `env` du workflow |
+| E13-19 | SECU | Fermé |
+| E13-20 | QA | Ouvert : T098 et T103, trois combinaisons rouges (`both-lite`, `local-lite`, `gcp-only`) ; à voir avant la GATE 3 |
+| E13-21 | DEV | Fermé |
+| E13-22 | QA | T104 (ouverte) : mesure |
+| E13-23 | DEV | Fermé |
+| E14-1 | DEV | Fermé |
+| E14-2 | DEV | Fermé |
+| E14-3 | SECU | Phase 4 : constater sur une vraie PR Renovate que les motifs lisent un nom de dossier à balise |
+| E14-4 | OPS | Phase 4 : cas du `# renovate:` coupé par une balise, dit dans `blueprints/README.md` |
+| E14-5 | SECU | Fermé (E11-17) |
+| E14-6 | DEV | Fermé, signalé |
+| E14-7 | DEV | Fermé (T094, E12-9, E13-21) |
