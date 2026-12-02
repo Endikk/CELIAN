@@ -38,16 +38,16 @@ fi
 
 work="$(mktemp -d)"
 trap 'rm -rf "${work:?}"' EXIT
-{% if 'local' in targets %}for render in k8s/overlays/local:common local/k8s/lite:lite local/k8s/standard:standard local/flux:flux; do
-{% endif %}  dir="${render%%:*}"
+{% if 'local' in targets %}for render in k8s/overlays/local:common local/k8s/lite:lite{% if profile == 'standard' %} local/k8s/standard:standard local/flux:flux{% endif %}; do
+  dir="${render%%:*}"
   name="${render##*:}"
   if ! kubectl kustomize "$dir" >"$work/$name.yaml" 2>"$work/$name.err"; then
     echo "kubectl kustomize $dir failed:" >&2
     cat "$work/$name.err" >&2
     exit 1
   fi
-done
+done{% endif %}
 
 conftest verify --no-color --policy policy --namespace image_digests
 # shellcheck disable=SC2086 # $dockerfiles is a list of paths without spaces
-conftest test --no-color --combine --policy policy --namespace image_digests $dockerfiles "$work/common.yaml" "$work/lite.yaml" "$work/standard.yaml" "$work/flux.yaml"
+conftest test --no-color --combine --policy policy --namespace image_digests $dockerfiles{% if 'local' in targets %} "$work/common.yaml" "$work/lite.yaml"{% if profile == 'standard' %} "$work/standard.yaml" "$work/flux.yaml"{% endif %}{% endif %}

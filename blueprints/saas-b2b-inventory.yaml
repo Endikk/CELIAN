@@ -1047,6 +1047,12 @@ patterns:
     owner: blueprint
     template: false
     why: Root files that do not carry a project value (hooks of commit, editor, ignore rules, release-please, shared platform values).
+  - paths: ['local/tests/e2e/run.sh']
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [profile]
+    why: 'Names the tests of its parts by file, and the tests of Flux, mail and identity exist only in the standard profile: the template drops them from a lite render (T096).'
   - paths: ['local/vendor/SHA256SUMS']
     layer: local
     owner: blueprint
