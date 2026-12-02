@@ -74,7 +74,7 @@ public sealed class ReadNoteTests
     }
 
     [Fact]
-    public async Task Get_puts_the_three_fields_in_the_cache_under_note_id_with_the_fixed_time_to_live()
+    public async Task Get_puts_the_three_fields_in_the_cache_under_the_subject_and_note_id_with_the_fixed_time_to_live()
     {
         await using var api = new ApiFactory();
         api.Store.Add(Stored);
@@ -84,7 +84,7 @@ public sealed class ReadNoteTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var (key, value, timeToLive) = Assert.Single(api.Cache.Sets);
-        Assert.Equal($"note:{Stored.Id:D}", key);
+        Assert.Equal($"note:{TestAuth.DefaultSubject}:{Stored.Id:D}", key);
         Assert.Equal(NoteCache.TimeToLive, timeToLive);
         Assert.True(timeToLive > TimeSpan.Zero);
         using var cached = JsonDocument.Parse(value);

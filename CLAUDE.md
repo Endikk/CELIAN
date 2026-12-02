@@ -58,6 +58,9 @@ intégré, interface web, application autonome, version hébergée.
 Critère d'acceptation : une personne qui ne connaît pas le projet lance la
 commande, répond à une dizaine de questions, et obtient en moins de 15 minutes
 un dépôt qui démarre sur son PC et se déploie sur GCP, avec une CI qui passe.
+« Le projet » désigne CELIAN : la personne connaît le sien, c'est elle qui
+répond à l'entretien, et elle reçoit l'architecture de son projet sous forme de
+code, schéma C4 compris (Lucas, 2026-12-01).
 Précision de Lucas du 2026-12-01 : CELIAN ne déploie pas lui-même sur GCP. Le
 dépôt livré doit marcher quand l'utilisateur le lance sur son propre GCP, et
 aider celui qui a déjà un projet ou des ressources (PRD, section 7).
@@ -140,6 +143,13 @@ Pour que seul Lucas coche le tableau de bord de Renovate (ADR-016, condition
 5), le même fichier refuse les formes courantes de `gh issue edit`, des appels
 `gh api` en `PATCH` et des mutations GraphQL. Un POST ou un `curl` avec le
 jeton y échappe : la barrière reste le jeton des agents.
+
+Le même fichier refuse `task access` et `local/scripts/access.sh` du golden
+repo, sous leurs formes courantes (décision du DSI du 2026-12-01, sur
+délégation de Lucas, après la relecture [SECU] de la visite guidée). Cette
+commande imprime les identifiants locaux, et la sortie d'une commande lancée
+par un agent entre dans son contexte et ses transcripts. Lucas la lance
+lui-même, dans son terminal.
 
 Le fichier ne porte plus aucune règle `ask` depuis le 24/11/2026, décision de
 Lucas : une règle `ask` demande confirmation même en mode bypass, et Lucas ne

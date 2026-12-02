@@ -21,7 +21,7 @@ public sealed class OpenApiDocumentTests
 
     private static async Task<string> GenerateAsync()
     {
-        await using var api = new ApiFactory { ExtraServices = services => services.AddOpenApi() };
+        await using var api = new ApiFactory { ExtraServices = services => services.AddOpenApi(options => options.AddBearerSecurity()) };
         var provider = api.Services.GetRequiredKeyedService<IOpenApiDocumentProvider>("v1");
         var document = await provider.GetOpenApiDocumentAsync(TestContext.Current.CancellationToken);
         using var text = new StringWriter(CultureInfo.InvariantCulture);
@@ -55,5 +55,45 @@ public sealed class OpenApiDocumentTests
         var document = JsonNode.Parse(await GenerateAsync())!;
 
         Assert.StartsWith("3.1.", document["openapi"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_document_declares_the_bearer_scheme_of_the_tokens()
+    {
+        var document = JsonNode.Parse(await GenerateAsync())!;
+
+        var scheme = document["components"]?["securitySchemes"]?["Bearer"];
+        Assert.NotNull(scheme);
+        Assert.Equal("http", scheme["type"]?.GetValue<string>());
+        Assert.Equal("bearer", scheme["scheme"]?.GetValue<string>());
+        Assert.Equal("JWT", scheme["bearerFormat"]?.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("/api/notes", "get")]
+    [InlineData("/api/notes", "post")]
+    [InlineData("/api/notes/{id}", "get")]
+    public async Task A_route_of_the_notes_asks_for_the_bearer_scheme(string path, string method)
+    {
+        var document = JsonNode.Parse(await GenerateAsync())!;
+
+        var security = document["paths"]?[path]?[method]?["security"]?.AsArray();
+
+        Assert.NotNull(security);
+        var requirement = Assert.Single(security);
+        Assert.Contains("Bearer", requirement!.AsObject().Select(entry => entry.Key));
+    }
+
+    [Theory]
+    [InlineData("/api/healthz")]
+    [InlineData("/api/readyz")]
+    public async Task The_health_routes_ask_for_no_scheme(string path)
+    {
+        var document = JsonNode.Parse(await GenerateAsync())!;
+
+        var operation = document["paths"]?[path]?["get"];
+
+        Assert.NotNull(operation);
+        Assert.Null(operation["security"]);
     }
 }

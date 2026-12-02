@@ -192,6 +192,14 @@ names='fetch|open|location|XMLHttpRequest|WebSocket|EventSource|sendBeacon|RTCPe
 # Checks of one file, on its two views.
 scan_file() {
   local kind entry number text literal spec token reason literal_import
+  # The sign-in implementations of src/auth/ leave the page for the provider and clean the
+  # address after the return (ADR-019): the navigation words are theirs, and build.ts alone
+  # reads the build setting. The network rules still apply to them, and so does the closed
+  # list of imports (the policy lets only oidc.ts import the sign-in library).
+  local auth_file=0
+  case "$file" in
+    "$sources"/auth/*) auth_file=1 ;;
+  esac
   kind="$(kind_of "$file")"
   strip_comments "$kind" 0 "$file" > "$code_view"
   strip_comments "$kind" 1 "$file" > "$bare_view"
@@ -202,11 +210,17 @@ scan_file() {
   flag "$code_view" "[Hh][Tt][Tt][Pp]-[Ee][Qq][Uu][Ii][Vv]" "$nav_reason (http-equiv refresh)"
   flag "$code_view" "${before}import[[:space:]]*\\([[:space:]]*[^\"'\`[:space:])]" "uses a dynamic import with a specifier that is not a literal"
   while IFS='|' read -r token reason; do
+    case "$token" in
+      pushState | replaceState) [ "$auth_file" = 0 ] || continue ;;
+      import.meta.env) [ "$file" != "$sources/auth/build.ts" ] || continue ;;
+    esac
     flag "$code_view" "$(printf '%s' "$token" | sed -e 's/\./\\./g')" "$reason"
   done < <(printf '%s\n' "$forbidden_uses")
 
-  flag "$bare_view" "${before}location${after}" "$nav_reason (location)"
-  flag "$bare_view" "${before}open[[:space:]]*\\(" "$nav_reason (open)"
+  if [ "$auth_file" = 0 ]; then
+    flag "$bare_view" "${before}location${after}" "$nav_reason (location)"
+    flag "$bare_view" "${before}open[[:space:]]*\\(" "$nav_reason (open)"
+  fi
   if [ "$file" != "$client" ]; then
     flag "$bare_view" "${before}fetch${after}" "uses fetch outside the client of the contract (src/api.ts)"
   else

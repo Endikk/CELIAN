@@ -21,6 +21,8 @@
 set -uo pipefail
 # shellcheck disable=SC1091 # lib/e2e.sh is checked on its own
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib/e2e.sh"
+# shellcheck disable=SC1091 # lib/token.sh is checked on its own
+. "$(dirname -- "${BASH_SOURCE[0]}")/lib/token.sh"
 
 # The kubelet refreshes a mounted Secret on its sync period (one minute by
 # default) plus its cache delay: four minutes leave room for both.
@@ -28,6 +30,10 @@ readonly RECOVERY_SECONDS=240
 readonly READY_SECONDS=120
 
 must_succeed up || e2e_finish
+# In the standard profile the API answers 401 without a token (ADR-019): sign in as a
+# test user, whose token http_request puts on the calls of /api. Nothing in lite.
+adopt_profile
+e2e_sign_in || e2e_finish
 
 # serve_note ID EXPECTED: GET /api/notes/ID answers 200 with servedFrom
 # EXPECTED.

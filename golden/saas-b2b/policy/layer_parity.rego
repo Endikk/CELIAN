@@ -48,6 +48,13 @@ contract_secrets := {"db-auth", "cache-auth"}
 app_config_keys := {
 	"DATABASE_HOST", "DATABASE_PORT", "DATABASE_NAME", "DATABASE_SSL_MODE",
 	"CACHE_HOST", "CACHE_PORT", "CACHE_TLS_MODE", "CACHE_TLS_CA_FILE",
+	"AUTH_MODE", "AUTH_ISSUER", "AUTH_AUDIENCE", "AUTH_KEYS_URI", "AUTH_KEYS_FORMAT",
+}
+
+# The key that only the local layer sets (ADR-019, condition 8): Keycloak speaks HTTP inside
+# the cluster. The gcp layer refuses it (S31), so it is not in the common list.
+local_only_config_keys := {
+	"AUTH_KEYS_ALLOW_HTTP",
 }
 
 # The host that the local layer gives to its routes, and shows the user.
@@ -168,8 +175,8 @@ deny contains msg if {
 	target.kind == "ConfigMap"
 	target.metadata.name == "app-config"
 	found := {key | some key, _ in object.get(target, "data", {})}
-	found != app_config_keys
-	msg := sprintf("%s: app-config holds the keys %v, contracts/layers.md fixes %v", [label, found, app_config_keys])
+	found != app_config_keys | local_only_config_keys
+	msg := sprintf("%s: app-config holds the keys %v, contracts/layers.md fixes %v", [label, found, app_config_keys | local_only_config_keys])
 }
 
 deny contains msg if {

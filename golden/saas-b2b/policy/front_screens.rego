@@ -26,11 +26,16 @@ expected_screens := {"NotesScreen.tsx"}
 
 expected_html_entries := {"index.html"}
 
-expected_dependencies := {"react", "react-dom"}
+# React, and the library of the sign-in that only src/auth/oidc.ts may import (ADR-019).
+expected_dependencies := {"react", "react-dom", "oidc-client-ts"}
 
 # The bare imports of src/front/src/: what main.tsx and the screen import,
 # and the automatic JSX runtime of React that the build adds.
-allowed_imports := {"react", "react/jsx-runtime", "react-dom/client"}
+allowed_imports := {"react", "react/jsx-runtime", "react-dom/client", "oidc-client-ts"}
+
+# The one file that may import the library of the sign-in: the common code of the front
+# (the gate, the client of the API) stays neutral, whatever the target (ADR-019, condition 11).
+oidc_file := "src/auth/oidc.ts"
 
 # What the front needs from the contract: the list on load, the add form,
 # and the read that tells where a note came from (contracts/http-api.md).
@@ -127,3 +132,26 @@ deny contains msg if {
 }
 
 sort_set(values) := sort([value | some value in values])
+
+deny contains msg if {
+	some entry in fact("imports")
+	parts := split(entry, " ")
+	location := parts[count(parts) - 1]
+	parts[0] == "oidc-client-ts"
+	not in_oidc_file(location)
+	msg := sprintf("%s: %s imports oidc-client-ts outside %s: the common code of the front knows no sign-in library (ADR-019, condition 11)", [label, location, oidc_file])
+}
+
+# location is "<file>:<line>", the file as the control read it: a path under the folder
+# it scanned, or the bare src/... path of the test cases.
+in_oidc_file(location) if {
+	parts := split(location, ":")
+	file := concat(":", array.slice(parts, 0, count(parts) - 1))
+	file == oidc_file
+}
+
+in_oidc_file(location) if {
+	parts := split(location, ":")
+	file := concat(":", array.slice(parts, 0, count(parts) - 1))
+	endswith(file, concat("", ["/", oidc_file]))
+}

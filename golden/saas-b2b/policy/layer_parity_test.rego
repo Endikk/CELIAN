@@ -47,6 +47,9 @@ app_config := {
 	"data": {
 		"DATABASE_HOST": "postgres", "DATABASE_PORT": "5432", "DATABASE_NAME": "app", "DATABASE_SSL_MODE": "Disable",
 		"CACHE_HOST": "cache", "CACHE_PORT": "6379", "CACHE_TLS_MODE": "Disable", "CACHE_TLS_CA_FILE": "",
+		"AUTH_MODE": "Disabled", "AUTH_ISSUER": "http://localhost:18080/realms/app", "AUTH_AUDIENCE": "saas-b2b-api",
+		"AUTH_KEYS_URI": "http://keycloak:8080/realms/app/protocol/openid-connect/certs", "AUTH_KEYS_FORMAT": "jwks",
+		"AUTH_KEYS_ALLOW_HTTP": "true",
 	},
 }
 
@@ -219,4 +222,11 @@ test_s07_rejects_an_ip_or_a_wildcard_as_the_local_host if {
 	target := [gateway("envoy"), route("api", ["127.0.0.1"]), route("front", ["*"]), api_deployment, app_config, postgres]
 	msgs := deny with input as renders(valid_common, target, valid_sources)
 	count([msg | some msg in msgs; contains(msg, "must name the hostname localhost alone")]) == 2
+}
+
+test_s07_rejects_an_app_config_without_the_authentication_keys if {
+	without_auth := {key: value | some key, value in app_config.data; not startswith(key, "AUTH_")}
+	short := object.union(object.remove(app_config, ["data"]), {"data": without_auth})
+	target := [gateway("envoy"), route("api", ["localhost"]), route("front", ["localhost"]), api_deployment, short, postgres]
+	denied_with(renders(valid_common, target, [short, postgres]), "app-config holds the keys")
 }

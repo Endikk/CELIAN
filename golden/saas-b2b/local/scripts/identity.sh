@@ -17,7 +17,8 @@
 #   ready     waits for the StatefulSet keycloak, then until the gateway, on
 #             127.0.0.1 and the port PORT, answers 200 for the discovery
 #             document of the realm app; then runs the setup Job (brute-force
-#             detection on the realm master, ADR-013, condition 7), waits for
+#             detection on the realm master, ADR-013, condition 7, and the SMTP
+#             server of the realm app, which points at mailpit), waits for
 #             it and removes it
 # The Secrets idp-admin and idp-db come before, from local/scripts/secrets.sh.
 # Every kubectl call goes through kube of lib/local-env.sh (S19). Nothing here
@@ -136,7 +137,8 @@ remove_setup() {
   kube_ns delete job "$SETUP_JOB" --ignore-not-found --wait=true >/dev/null
 }
 
-# run_setup: the Job that turns brute-force detection on in the realm master.
+# run_setup: the Job that turns brute-force detection on in the realm master and
+# sets the SMTP server of the realm app.
 run_setup() {
   local status deadline
   remove_setup || die "the previous setup Job could not be removed; the messages of kubectl are above."
@@ -150,7 +152,7 @@ run_setup() {
       */1)
         kube_ns logs "job/$SETUP_JOB" >&2 || :
         remove_setup || :
-        die "the setup Job failed: brute-force detection is not on in the realm master (ADR-013, condition 7); its log is above. Run task down, then task up."
+        die "the setup Job failed: brute-force detection on the realm master (ADR-013, condition 7) or the SMTP server of the realm app may be missing; its log is above. Run task down, then task up."
         ;;
     esac
     if [ "$SECONDS" -ge "$deadline" ]; then
@@ -169,7 +171,7 @@ ready() {
     die "Keycloak is not ready: no progress for $ROLLOUT_WAIT_SECONDS s, or the pull messages above. Run task up again. Look at its pod: kubectl --kubeconfig $KUBECONFIG_FILE --context $KUBE_CONTEXT --namespace $APP_NAMESPACE describe pod ${IDP_STATEFULSET}-0."
   wait_discovery "$port"
   run_setup
-  printf 'Identity: Keycloak answers the discovery document of the realm app through the gateway, brute-force detection is on in master.\n'
+  printf 'Identity: Keycloak answers the discovery document of the realm app through the gateway, brute-force detection is on in master, the realm app sends its mails to mailpit.\n'
   printf 'Keycloak: http://%s:%s/realms/app (console: http://%s:%s/admin/)\n' "$GATEWAY_HOST" "$port" "$GATEWAY_HOST" "$port"
 }
 

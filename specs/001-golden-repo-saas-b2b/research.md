@@ -2180,6 +2180,39 @@ Sources : la documentation du provider `hashicorp/google` au tag `v8.12.0` (comm
 | <https://opentofu.org/docs/language/settings/backends/gcs/> | 2026-11-26 | `prefix`, `bucket` requis |
 | <https://opentofu.org/docs/language/settings/backends/configuration/> | 2026-11-26 | Configuration partielle, fusion, priorité de la ligne de commande |
 
+## RS-27. Royaume Keycloak : durées, rotation, déconnexion (T168, partiel)
+
+Lu le 2026-12-01 par [DEV], dans le code de Keycloak. Le guide d'administration, trop long pour une lecture, n'a pas été relu : ce qui suit vient du code.
+
+- Noms JSON de l'export du royaume (`RealmRepresentation`, tag 26.8.2) : `accessTokenLifespan`, `ssoSessionIdleTimeout`, `ssoSessionMaxLifespan`, `refreshTokenMaxReuse` (entiers), `revokeRefreshToken`, `registrationAllowed` (booléens), `accessCodeLifespan` (entier).
+- Unité : des secondes (`RealmModel.setAccessTokenLifespan(int seconds)` et `setSsoSessionIdleTimeout(int seconds)`, lus par recherche de code sur la branche par défaut).
+- Rotation : avec `revokeRefreshToken` à vrai, le jeton de rafraîchissement porte un identifiant de réutilisation (`TokenManager`, `AccessTokenResponseBuilder.generateRefreshToken`) ; `validateTokenReuse` refuse en `invalid_grant` quand le compte d'usages dépasse `refreshTokenMaxReuse`. Le royaume écrit donc `revokeRefreshToken: true` et `refreshTokenMaxReuse: 0`.
+- Déconnexion : les adresses admises sont lues par `OIDCAdvancedConfigWrapper.getPostLogoutRedirectUris()` dans l'attribut `post.logout.redirect.uris` (`OIDCConfigAttributes`), liste séparée par `##` (`Constants.CFG_DELIMITER`, lu sur la branche par défaut par recherche de code, pas sur le tag 26.8.2).
+- Non lu : les valeurs par défaut de chaque réglage, le point de révocation du jeton, l'effet de `revokeTokensOnSignout`. Le royaume écrit ses valeurs, il ne s'appuie sur aucun défaut. Les valeurs écrites (300, 1800 et 36000 secondes) sont une proposition de [DEV] que [SECU] confirme à T182.
+
+| Source | Lue le | Ce qu'elle établit |
+| --- | --- | --- |
+| <https://raw.githubusercontent.com/keycloak/keycloak/26.8.2/core/src/main/java/org/keycloak/representations/idm/RealmRepresentation.java> | 2026-12-01 | Noms et types des champs du royaume |
+| <https://raw.githubusercontent.com/keycloak/keycloak/26.8.2/services/src/main/java/org/keycloak/protocol/oidc/TokenManager.java> | 2026-12-01 | Rotation et réutilisation du jeton de rafraîchissement |
+| <https://raw.githubusercontent.com/keycloak/keycloak/26.8.2/services/src/main/java/org/keycloak/protocol/oidc/endpoints/LogoutEndpoint.java> | 2026-12-01 | Les adresses de retour de déconnexion viennent de l'attribut du client |
+| <https://raw.githubusercontent.com/keycloak/keycloak/26.8.2/services/src/main/java/org/keycloak/protocol/oidc/AbstractClientConfigWrapper.java> | 2026-12-01 | Lecture et écriture d'un attribut à plusieurs valeurs par `CFG_DELIMITER` |
+| `gh search code` sur `keycloak/keycloak` (`CFG_DELIMITER`, `POST_LOGOUT_REDIRECT_URIS`, `setAccessTokenLifespan`) | 2026-12-01 | Séparateur `##`, nom de l'attribut `post.logout.redirect.uris`, unité en secondes |
+
+## RS-28. Paquets de la connexion : JwtBearer et oidc-client-ts (T169)
+
+Lu le 2026-12-01 par [DEV].
+
+- `Microsoft.AspNetCore.Authentication.JwtBearer` : dernière 10.0.x listée 10.0.15, publiée le 2026-11-10 à 13:08 UTC (API de registre de NuGet, 21 jours avant la lecture), dépend de `Microsoft.IdentityModel.Protocols.OpenIdConnect` 8.19.2 au moins. Le verrou résout toute la famille IdentityModel à 8.19.2 et `Microsoft.Bcl.Cryptography` à 10.0.2. Les dates de ces paquets transitifs n'ont pas été lues une à une : leur ancienneté d'au moins 7 jours découle de ce que JwtBearer 10.0.15, publié il y a 21 jours, les exige. L'audit NuGet du restore n'a signalé aucun avis haut ou critique.
+- `MapInboundClaims` : le comportement par défaut sur `sub` n'a pas été lu. L'option est posée à faux et les tests AU10 à AU12 lisent `sub` sous ce nom.
+- `oidc-client-ts` : dernière 3.x 3.5.0, publiée le 2026-03-13 à 10:20 UTC (`npm view`, 8 mois), licence Apache-2.0, une dépendance, `jwt-decode` 4.0.0 (MIT, publiée le 2023-10-27). Épinglée sans plage. Aucun avis de sécurité lu à nouveau ici : celui du BENCH-017 reste la source.
+
+| Source | Lue le | Ce qu'elle établit |
+| --- | --- | --- |
+| <https://api.nuget.org/v3-flatcontainer/microsoft.aspnetcore.authentication.jwtbearer/index.json> | 2026-12-01 | Versions 10.0.10 à 10.0.15 |
+| <https://api.nuget.org/v3/registration5-gz-semver2/microsoft.aspnetcore.authentication.jwtbearer/page/9.0.17/11.0.0.json> | 2026-12-01 | Date de publication et dépendance de la 10.0.15 |
+| <https://registry.npmjs.org/oidc-client-ts> (`npm view`) | 2026-12-01 | 3.5.0, date, licence, dépendance |
+| <https://registry.npmjs.org/jwt-decode> (`npm view`) | 2026-12-01 | 4.0.0, date, licence |
+
 ## Synthèse des points à vérifier
 
 | Point | Porteur | Étape bloquée |

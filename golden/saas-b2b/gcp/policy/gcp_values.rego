@@ -48,11 +48,12 @@
 # (gcp/tests/static/s31-gcp-values.sh).
 package gcp_values
 
-label := "S31 (FR-010; ADR-007, condition 5; ADR-012; ADR-015, condition 7)"
+label := "S31 (FR-010; ADR-007, condition 5; ADR-012; ADR-015, condition 7; ADR-019)"
 
 config_keys := {
 	"DATABASE_HOST", "DATABASE_PORT", "DATABASE_NAME", "DATABASE_SSL_MODE",
 	"CACHE_HOST", "CACHE_PORT", "CACHE_TLS_MODE", "CACHE_TLS_CA_FILE",
+	"AUTH_MODE", "AUTH_ISSUER", "AUTH_AUDIENCE", "AUTH_KEYS_URI", "AUTH_KEYS_FORMAT",
 }
 
 ca_keys := {"database-ca.pem", "cache-ca.pem"}
@@ -492,4 +493,49 @@ deny contains msg if {
 	pairs := {[d.sourcePath, d.targetKey] | some d in sync.spec.secretObject.data}
 	pairs != {[k, k] | some k in keys}
 	msg := sprintf("%s: %s, %s maps %v: the Secret takes the keys %v, read from the paths of the same name (contracts/secrets.md)", [label, path, describe(sync), sort(pairs), sort(keys)])
+}
+
+# --- Authentication settings (AU50; ADR-019, conditions 4, 7, 8 and 11) ------------
+# The gcp layer checks the tokens of Google (ADR-013): Enforce, the issuer
+# of Google built on the project that is also the audience, and the address of the
+# certificates that ADR-013 retains, over HTTPS. The placeholder PROJECT_ID passes:
+# no token carries it, so the API refuses every token until the real project is
+# written. Disabled, a Keycloak address and the local setting for HTTP are refused.
+
+google_issuer_prefix := "https://securetoken.google.com/"
+
+google_keys_prefix := "https://www.googleapis.com/"
+
+deny contains msg if {
+	some [path, cm] in config_maps
+	mode := value_of(cm, "AUTH_MODE")
+	mode != "Enforce"
+	msg := sprintf("%s: %s, AUTH_MODE is %q: Enforce only on gcp, Disabled belongs to the lite profile of the local layer (ADR-019, condition 7)", [label, path, mode])
+}
+
+deny contains msg if {
+	some [path, cm] in config_maps
+	format := value_of(cm, "AUTH_KEYS_FORMAT")
+	format != "x509"
+	msg := sprintf("%s: %s, AUTH_KEYS_FORMAT is %q: Google publishes certificates, x509 (ADR-013)", [label, path, format])
+}
+
+deny contains msg if {
+	some [path, cm] in config_maps
+	uri := value_of(cm, "AUTH_KEYS_URI")
+	not startswith(uri, google_keys_prefix)
+	msg := sprintf("%s: %s, AUTH_KEYS_URI is %q: the keys of Google, over HTTPS, at %s (ADR-013, ADR-019 condition 11)", [label, path, uri, google_keys_prefix])
+}
+
+deny contains msg if {
+	some [path, cm] in config_maps
+	value_of(cm, "AUTH_AUDIENCE") == ""
+	msg := sprintf("%s: %s, AUTH_AUDIENCE is empty: the audience is the identifier of the project (ADR-013)", [label, path])
+}
+
+deny contains msg if {
+	some [path, cm] in config_maps
+	issuer := value_of(cm, "AUTH_ISSUER")
+	issuer != concat("", [google_issuer_prefix, value_of(cm, "AUTH_AUDIENCE")])
+	msg := sprintf("%s: %s, AUTH_ISSUER is %q: %s followed by the project, the value of AUTH_AUDIENCE (ADR-013)", [label, path, issuer, google_issuer_prefix])
 }
