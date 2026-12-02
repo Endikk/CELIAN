@@ -1,0 +1,135 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Update rules of the project, checked by S23 (tests/static/s23-renovate.sh). Same base as CELIAN, the generator of this project.",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    "customManagers:githubActionsVersions"
+  ],
+  "minimumReleaseAge": "7 days",
+  "minimumReleaseAgeBehaviour": "timestamp-required",
+  "internalChecksFilter": "strict",
+  "vulnerabilityAlerts": {
+    "minimumReleaseAge": null
+  },
+  "osvVulnerabilityAlerts": true,
+  "pre-commit": {
+    "enabled": true
+  },
+  "regex": {
+    "description": "The installer of the test tools, tests/tools/install.sh, lives under tests/, which config:recommended hides from every manager (preset :ignoreModulesAndTests, **/tests/**). For the regex managers only, the same list without **/tests/**: Renovate replaces ignorePaths, it does not merge it. None of the files of the other regex managers lives under tests/.",
+    "ignorePaths": [
+      "**/node_modules/**",
+      "**/bower_components/**",
+      "**/vendor/**",
+      "**/examples/**",
+      "**/__tests__/**",
+      "**/test/**",
+      "**/__fixtures__/**"
+    ]
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Container images pinned by tag and digest in workflow env vars ending in _IMAGE",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>docker) depName=(?<depName>\\S+)\\s+[A-Z0-9_]+_IMAGE\\s*:\\s*\\S+?:(?<currentValue>[^\\s@]+)@(?<currentDigest>sha256:[a-f0-9]+)"
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "Task, conftest, OpenTofu and Trivy, pinned in tests/tools/install.sh{% if 'local' in targets %}, and kind, pinned in local/scripts/lib/preflight-checks.sh{% endif %}, each version under a # renovate: comment. kind moves with its node image, in the group of the packageRules below. Renovate cannot update tests/tools/SHA256SUMS: its lines for the new version are written by hand in the same PR, from the checksum file of the release. Until then install.sh finds no sum for the new archives, and the CI of the PR fails.",
+      "managerFilePatterns": [
+        "/^tests/tools/install\\.sh$/"{% if 'local' in targets %},
+        "/^local/scripts/lib/preflight-checks\\.sh$/"{% endif %}
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>github-releases) depName=(?<depName>\\S+)\\s+[A-Z0-9_]+_VERSION=\"(?<currentValue>[^\"\\s]+)\""
+      ],
+      "extractVersionTemplate": "^v(?<version>.*)$",
+      "versioningTemplate": "semver"
+    }{% if 'local' in targets %},
+    {
+      "customType": "regex",
+      "description": "Images of the local layer, by tag and digest under a # renovate: comment: the node image of local/kind/cluster.yaml, under the key image; in local/tasks/local.yml the zot mirror, under MIRROR_IMAGE, and the controller of Envoy Gateway and the OCI artifacts of its two charts, under ENVOY_GATEWAY_*_IMAGE; the images of the manifests of local/data/ (Postgres and the cache) and local/mail/ (Mailpit) and the proxy of Envoy Gateway of local/platform/envoy-proxy.yaml, under the key image; Renovate follows the digest of the proxy tag, which docker versioning cannot order, and the tag moves by hand with Envoy Gateway; the four controllers of Flux, in the images transformer of local/flux/kustomization.yaml, each entry under a # renovate: comment on three lines, name, tag and digest, the vendored manifest moving by hand in the same PR (ADR-004, version rule; ADR-005, updates; ADR-010, condition 6; ADR-011, condition 8; ADR-012, condition 5; ADR-015, condition 2; ADR-016).",
+      "managerFilePatterns": [
+        "/^local/kind/cluster\\.yaml$/",
+        "/^local/tasks/.+\\.ya?ml$/",
+        "/^local/data/.+\\.ya?ml$/",
+        "/^local/identity/.+\\.ya?ml$/",
+        "/^local/platform/.+\\.ya?ml$/",
+        "/^local/flux/kustomization\\.ya?ml$/",
+        "/^local/mail/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>docker) depName=(?<depName>\\S+)\\s+(?:image|[A-Z0-9_]+_IMAGE)\\s*:\\s*\\S+?:(?<currentValue>[^\\s@]+)@(?<currentDigest>sha256:[a-f0-9]+)",
+        "# renovate: datasource=(?<datasource>docker) depName=(?<depName>\\S+)\\s+- name: \\S+\\s+newTag: (?<currentValue>\\S+)\\s+digest: (?<currentDigest>sha256:[a-f0-9]+)"
+      ]
+    }{% endif %}
+  ],
+  "packageRules": [
+    {
+      "description": "ADR-012, condition 5: Postgres stays on the major of platform.yaml, the default major of Cloud SQL. Another major goes by hand, in a release that passes the whole matrix.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["/^(docker\\.io/)?(library/)?postgres$/"],
+      "allowedVersions": "/^18\\./"
+    },
+    {
+      "description": "ADR-004, version rule, point 5: the node image stays on the Kubernetes minor of platform.yaml. The minor changes by hand.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["/^(docker\\.io/)?kindest/node$/"],
+      "allowedVersions": "/^v1\\.36\\./"
+    },
+    {
+      "description": "ADR-015, conditions 2, 9 and 16: the cache image stays on the patches of the cache_engine_line of platform.yaml, the line that the managed cache of GCP serves by default, in the Alpine variant alone. The line moves by hand with platform.yaml.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["/^(docker\\.io/)?valkey/valkey$/"],
+      "allowedVersions": "/^9\\.1\\.[0-9]+-alpine$/"
+    },
+    {
+      "description": "ADR-018, condition 4: the runtime image of the API in src/Api/Dockerfile stays in the noble-chiseled variant, the one without a shell. The bare tag, -extra and -composite are other variants, and moving to one of them takes an ADR. A minor or a major moves by hand with the .NET release.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["mcr.microsoft.com/dotnet/aspnet"],
+      "allowedVersions": "/^[0-9]+\\.[0-9]+\\.[0-9]+-noble-chiseled$/"
+    },
+    {
+      "description": "ADR-004, version rule, point 5: kubectl of tests/tools/install.sh stays on the Kubernetes minor of platform.yaml, like the node image. The minor changes by hand, with kubernetes_minor. A leading v is accepted: the releases carry it.",
+      "matchDatasources": ["github-releases"],
+      "matchPackageNames": ["kubernetes/kubernetes"],
+      "allowedVersions": "/^v?1\\.36\\./"
+    },
+    {
+      "description": "ADR-017, condition 9: Betterleaks stays on the branch v1, below 2.0.0, which changes the command line and misses the Postgres URL with a password that 1.10.1 finds. The move to 2 goes by hand, after a new benchmark and a revision of the ADR. A leading v is accepted: the releases carry it.",
+      "matchDatasources": ["github-releases"],
+      "matchPackageNames": ["betterleaks/betterleaks"],
+      "allowedVersions": "/^v?1\\./"
+    },
+    {
+      "description": "ADR-004, version rule, point 5: kind and its node image move in one PR. Renovate cannot refuse a PR that holds only one of them: complete it by hand before merging.",
+      "matchPackageNames": ["kubernetes-sigs/kind", "/^(docker\\.io/)?kindest/node$/"],
+      "groupName": "kind and its node image"
+    },
+    {
+      "description": "ADR-005, updates, point 2: the charts and the controller image of Envoy Gateway move in one PR. Renovate ignores vendor folders: the vendored render and its sums are redone by hand in the same PR.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["/^(docker\\.io/)?envoyproxy/gateway(-helm|-crds-helm)?$/"],
+      "groupName": "Envoy Gateway"
+    },
+{% if 'local' in targets %}    {
+      "description": "ADR-010, condition 6: the four controllers of Flux move in one PR, with the manifest of their release. Renovate ignores vendor folders: the manifest local/vendor/flux/install.yaml, its sum in local/vendor/SHA256SUMS and the pins of S09 (the Kustomize that kustomize-controller embeds) are redone by hand in the same PR, from the release of the Flux distribution that holds these four tags.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["/^ghcr\\.io/fluxcd/(source|kustomize|helm|notification)-controller$/"],
+      "groupName": "Flux"
+    },
+{% endif %}    {
+      "description": "Principle VI of CELIAN, ADR-016: these registries give Renovate no release date, so it cannot count the 7 days. Each update waits on the Dependency Dashboard: a person who maintains the project ticks it, never an agent, once the upstream release of the proposed digest is 7 days old, or at once for the fix of a published advisory.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["/^(ghcr\\.io|quay\\.io|mcr\\.microsoft\\.com)/.+$/"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional",
+      "dependencyDashboardApproval": true
+    }
+  ]
+}
