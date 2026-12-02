@@ -262,8 +262,6 @@ def _pattern_shape(index: int, pattern: Any) -> list[str]:
             problems.append(f"{where}: {key} must be a sentence")
     if "literal" in pattern and "neutralize" in pattern:
         problems.append(f"{where}: literal and neutralize exclude each other")
-    if pattern.get("template") is True and ("literal" in pattern or "neutralize" in pattern):
-        problems.append(f"{where}: a template neither keeps a literal nor neutralizes")
     return problems
 
 

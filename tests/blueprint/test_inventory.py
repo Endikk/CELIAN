@@ -289,9 +289,25 @@ def test_a_shared_value_in_a_template_is_reported() -> None:
     assert any("does not hold" in p for p in problems)
 
 
-def test_shape_refuses_unknown_keys_and_a_literal_with_a_template() -> None:
-    broken = _inventory(_pattern(template=True, variables=["v"], literal="x", surprise=1))
+def test_shape_refuses_unknown_keys_and_a_literal_with_a_neutralize() -> None:
+    broken = _inventory(_pattern(template=True, variables=["v"], literal="x", neutralize="y", surprise=1))
     problems = shape_problems(broken)
     assert any("unknown keys" in p for p in problems)
-    assert any("neither keeps a literal" in p for p in problems)
+    assert any("exclude each other" in p for p in problems)
     assert shape_problems(copy.deepcopy(_inventory(_pattern()))) == []
+
+
+def test_a_template_may_keep_a_value_it_does_not_name() -> None:
+    pid = {"origin": "spec", "golden_value": "PROJECT_ID", "scan": "PROJECT_ID", "why": "t"}
+    text = {"a.rego": "saas-b2b PROJECT_ID"}
+    kept = _inventory(
+        _pattern(template=True, variables=["project_name"], literal="PROJECT_ID is a placeholder the policy accepts"),
+        variables={"project_name": NAME, "gcp_project_id": pid},
+    )
+    problems = value_problems(["a.rego"], kept, text.__getitem__)
+    assert not any("gcp_project_id" in p for p in problems if "holds a value" in p)
+    bare = _inventory(
+        _pattern(template=True, variables=["project_name"]),
+        variables={"project_name": NAME, "gcp_project_id": pid},
+    )
+    assert len(value_problems(["a.rego"], bare, text.__getitem__)) == 1
