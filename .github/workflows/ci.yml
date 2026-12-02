@@ -124,3 +124,41 @@ jobs:
           "$celian" generate
           code=$?
           test "$code" -eq 2
+
+  # The golden repo is the render of the blueprint (spec 002, T093; FR-015;
+  # SC-004). Renders golden.yaml into a new folder with the CLI of the lock
+  # and compares the render with golden/saas-b2b/. A difference fails the job
+  # and names each file: what differs, what the render lacks, what it adds,
+  # and a changed executable bit. .copier-answers.yml and celian.lock.yaml
+  # depend on the commit of the blueprint and are not compared. Only the
+  # blueprint is edited, then `pre-commit run golden-render --hook-stage
+  # manual` regenerates the golden repo.
+  # The CLI renders HEAD. The history is fetched in full: Copier clones the
+  # repository at that commit.
+  golden-render:
+    name: golden-render
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+
+      # Same install as the cli job: the lock, every hash required, nothing
+      # else. The CLI runs from the clone (python -m celian, cli/src), not
+      # from an installed package, which would look for the blueprint next to
+      # its own files (E12-1).
+      - name: Install the lock
+        run: |
+          uv venv "$RUNNER_TEMP/venv"
+          uv pip install --python "$RUNNER_TEMP/venv/bin/python" --require-hashes --only-binary :all: --no-deps -r cli/requirements.lock
+
+      - name: Compare the render of golden.yaml with golden/saas-b2b
+        env:
+          CELIAN_PYTHON: ${{ runner.temp }}/venv/bin/python
+        run: bash scripts/golden/compare.sh
