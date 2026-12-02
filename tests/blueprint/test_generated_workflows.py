@@ -132,9 +132,15 @@ def test_gcp_on_kind_says_why_it_does_not_run_on_a_private_repository() -> None:
     steps = workflow["jobs"]["gcp-on-kind"]["steps"]
     e16 = [step for step in steps if "e16-configsync-kind.sh" in str(step.get("run", ""))]
     assert len(e16) == 1
-    assert "private" in str(e16[0].get("if", "")), "E16 must be skipped on a private repository"
-    said = [step for step in steps if "private" in str(step.get("run", "")) and "echo" in str(step.get("run", ""))]
-    assert said, "no step writes in the log that the job skips a private repository"
+    # The probe is what E16 needs: a read of the repository without a credential,
+    # which a private repository refuses. The condition is on its output.
+    probes = [step for step in steps if "git ls-remote" in str(step.get("run", ""))]
+    assert len(probes) == 1 and probes[0].get("id"), "no step probes the anonymous read of the repository"
+    assert f"steps.{probes[0]['id']}.outputs" in str(e16[0].get("if", "")), "E16 must wait for the probe"
+    assert "GIT_TERMINAL_PROMPT" in str(probes[0].get("env", {})), "the probe must not wait for a login"
+    assert "private repository" in str(probes[0]["run"]), "the log must say that the job skips a private repository"
+    first_use = [index for index, step in enumerate(steps) if str(step.get("uses", "")).startswith("actions/checkout")]
+    assert first_use and steps.index(probes[0]) < first_use[0], "the probe runs before any checkout, with no credential"
 
 
 # Principle X and the pins, on every workflow of the render.
