@@ -18,7 +18,10 @@
 #   credentials of the database come from idp-admin and idp-db by secretKeyRef,
 #   never as a value, and the layer holds no known default value;
 # - condition 7: the realm of the application turns brute-force detection on,
-#   and the setup Job turns it on for master;
+#   and the setup Job turns it on for master. The setup Job also points the
+#   realm app at Mailpit (host mailpit, port 1025, no authentication, no TLS,
+#   a sender on a reserved domain): the realm file holds no smtpServer, and
+#   the Job holds no credential for it;
 # - condition 8: the client of the front is public, asks for PKCE, takes no
 #   password flow, no implicit flow, no service account, exact redirect URIs;
 #   a mapper puts the audience of the API in the access token; the realm
@@ -55,6 +58,8 @@ label_c8 := "S33 (ADR-013, condition 8)"
 label_c9 := "S33 (ADR-013, condition 9)"
 
 label_c11 := "S33 (ADR-013, condition 11)"
+
+label_smtp := "S33 (ADR-013, ADR-014: SMTP of the realm app)"
 
 app_label := "app.kubernetes.io/name"
 
@@ -651,6 +656,112 @@ deny contains msg if {
 	msg := sprintf("%s: the setup Job does not update the realm master", [label_c7])
 }
 
+# The SMTP server of the realm app (ADR-014; guided tour, spec 001, T154). The
+# realm file holds none (see the keys refused in the realm above): the setup
+# Job sets it with kcadm.sh, on the line "update realms/app ... -s
+# 'smtpServer={...}'", and it may only point the realm at Mailpit: the Service
+# mailpit on 1025, no authentication, no TLS (Mailpit takes none, and its
+# NetworkPolicy admits Keycloak on 1025 alone), a sender on a reserved domain
+# so that no mail can mean a real address. No user, no password and no other key.
+smtp_keys := {"host", "port", "from", "fromDisplayName", "auth", "ssl", "starttls"}
+
+smtp_sender_pattern := `^[A-Za-z0-9._-]+@([A-Za-z0-9-]+\.)*(invalid|localhost)$`
+
+app_smtp_lines contains line if {
+	some line in split(concat("\n", job_commands), "\n")
+	regex.match(`update realms/app .*smtpServer=\{`, line)
+}
+
+# The one conforming line is the only mention of smtpServer in the Job and the
+# only update of the realm app: any other way to set it (a dotted key, a file or
+# a body with -f or -b, a variable, a line cut by a backslash, a second update)
+# would escape the checks of the object below.
+job_lines := split(concat("\n", job_commands), "\n")
+
+app_update_lines := [line | some line in job_lines; regex.match(`update realms/app( |$)`, line)]
+
+smtp_mention_lines := [line | some line in job_lines; regex.match(`(?i)smtpserver`, line)]
+
+deny contains msg if {
+	count(jobs) == 1
+	count(app_update_lines) != 1
+	msg := sprintf("%s: expected exactly one update realms/app line in the setup Job, found %v", [label_smtp, count(app_update_lines)])
+}
+
+deny contains msg if {
+	some line in smtp_mention_lines
+	not line in app_smtp_lines
+	msg := sprintf("%s: the setup Job mentions smtpServer outside its one update realms/app line: %v", [label_smtp, line])
+}
+
+deny contains msg if {
+	some line in app_smtp_lines
+	count(regex.find_all_string_submatch_n(`(?i)smtpserver`, line, -1)) > 1
+	msg := sprintf("%s: the update realms/app line mentions smtpServer more than once: %v", [label_smtp, line])
+}
+
+deny contains msg if {
+	some line in app_update_lines
+	regex.match(` (-f|-b|--file|--body)( |=|$)`, line)
+	msg := sprintf("%s: the update realms/app line takes a file or a body, which the policy cannot read: %v", [label_smtp, line])
+}
+
+smtp_configs contains cfg if {
+	some line in app_smtp_lines
+	some found in regex.find_all_string_submatch_n(`smtpServer=(\{[^}]*\})`, line, -1)
+	cfg := json.unmarshal(found[1])
+}
+
+deny contains msg if {
+	count(jobs) == 1
+	count(app_smtp_lines) == 0
+	msg := sprintf("%s: the setup Job does not set the smtpServer of the realm app (update realms/app ... -s 'smtpServer={...}'): the guided tour sends a mail from Keycloak to Mailpit", [label_smtp])
+}
+
+deny contains msg if {
+	count(app_smtp_lines) > 0
+	count(smtp_configs) == 0
+	msg := sprintf("%s: the smtpServer of the realm app is not a JSON object that the policy can read", [label_smtp])
+}
+
+deny contains msg if {
+	some cfg in smtp_configs
+	object.get(cfg, "host", "") != "mailpit"
+	msg := sprintf("%s: the SMTP host of the realm app is %v, the Service mailpit expected", [label_smtp, object.get(cfg, "host", null)])
+}
+
+deny contains msg if {
+	some cfg in smtp_configs
+	object.get(cfg, "port", "") != "1025"
+	msg := sprintf("%s: the SMTP port of the realm app is %v, 1025 expected", [label_smtp, object.get(cfg, "port", null)])
+}
+
+deny contains msg if {
+	some cfg in smtp_configs
+	object.get(cfg, "auth", "") != "false"
+	msg := sprintf("%s: SMTP authentication of the realm app is %v, \"false\" expected: Mailpit takes none, and no credential goes to the realm", [label_smtp, object.get(cfg, "auth", "unset")])
+}
+
+deny contains msg if {
+	some cfg in smtp_configs
+	some flag in ["ssl", "starttls"]
+	object.get(cfg, flag, "") != "false"
+	msg := sprintf("%s: SMTP TLS (%s) of the realm app is %v, \"false\" expected: the SMTP of Mailpit has no TLS", [label_smtp, flag, object.get(cfg, flag, "unset")])
+}
+
+deny contains msg if {
+	some cfg in smtp_configs
+	some key in object.keys(cfg)
+	not key in smtp_keys
+	msg := sprintf("%s: the realm app gets the SMTP key %v, which is not in %v: no user, no password, no token", [label_smtp, key, smtp_keys])
+}
+
+deny contains msg if {
+	some cfg in smtp_configs
+	not regex.match(smtp_sender_pattern, object.get(cfg, "from", ""))
+	msg := sprintf("%s: the SMTP sender of the realm app is %v, an address on a reserved domain (.invalid or localhost) expected", [label_smtp, object.get(cfg, "from", null)])
+}
+
 # The Job reads the password of the administrator by KC_CLI_PASSWORD from the
 # Secret, never as a value nor as an argument (condition 6).
 deny contains msg if {
@@ -677,4 +788,86 @@ deny contains msg if {
 	e.name == "KC_CLI_PASSWORD"
 	"value" in object.keys(e)
 	msg := sprintf("%s: KC_CLI_PASSWORD of the setup Job is given as a value", [label_c6])
+}
+
+# --- Durations, rotation and sign-out (AU30; ADR-019, conditions 1 and 3) ----------
+# The realm writes its durations and its rotation: no implicit default. The names are
+# those of RealmRepresentation (Keycloak 26.8.2, read on 2026-12-01). The values are in
+# seconds; the access token lives ten minutes at most, a session eight hours at most,
+# and a refresh token is used once
+# (revokeRefreshToken on, refreshTokenMaxReuse at 0).
+
+label_au30 := "AU30 (ADR-019, conditions 1 and 3)"
+
+max_access_token_seconds := 600
+
+max_session_seconds := 28800
+
+deny contains msg if {
+	some realm in realms
+	some field in ["accessTokenLifespan", "ssoSessionIdleTimeout", "ssoSessionMaxLifespan"]
+	not is_number(object.get(realm, field, null))
+	msg := sprintf("%s: the realm %v does not write %v, in seconds", [label_au30, realm.realm, field])
+}
+
+deny contains msg if {
+	some realm in realms
+	lifespan := object.get(realm, "accessTokenLifespan", null)
+	is_number(lifespan)
+	not lifespan > 0
+	msg := sprintf("%s: accessTokenLifespan is %v, a positive number of seconds is expected", [label_au30, lifespan])
+}
+
+deny contains msg if {
+	some realm in realms
+	lifespan := object.get(realm, "accessTokenLifespan", null)
+	is_number(lifespan)
+	lifespan > max_access_token_seconds
+	msg := sprintf("%s: accessTokenLifespan is %v seconds, %v at most (a token in the memory of the page is lost with it)", [label_au30, lifespan, max_access_token_seconds])
+}
+
+deny contains msg if {
+	some realm in realms
+	lifespan := object.get(realm, "ssoSessionMaxLifespan", null)
+	is_number(lifespan)
+	not lifespan > 0
+	msg := sprintf("%s: ssoSessionMaxLifespan is %v, a positive number of seconds is expected", [label_au30, lifespan])
+}
+
+deny contains msg if {
+	some realm in realms
+	lifespan := object.get(realm, "ssoSessionMaxLifespan", null)
+	is_number(lifespan)
+	lifespan > max_session_seconds
+	msg := sprintf("%s: ssoSessionMaxLifespan is %v seconds, %v at most (a working day, then a new sign-in)", [label_au30, lifespan, max_session_seconds])
+}
+
+deny contains msg if {
+	some realm in realms
+	object.get(realm, "revokeRefreshToken", null) != true
+	msg := sprintf("%s: the realm %v does not set revokeRefreshToken to true: a refresh token must be rotated", [label_au30, realm.realm])
+}
+
+deny contains msg if {
+	some realm in realms
+	object.get(realm, "refreshTokenMaxReuse", null) != 0
+	msg := sprintf("%s: the realm %v does not set refreshTokenMaxReuse to 0: a refresh token must be used once", [label_au30, realm.realm])
+}
+
+# The addresses where a sign-out may return, exact like the redirect addresses; Keycloak
+# joins them with ## (the attribute post.logout.redirect.uris of the client).
+deny contains msg if {
+	some realm in realms
+	front := clients_of(realm)[front_client]
+	value := object.get(object.get(front, "attributes", {}), "post.logout.redirect.uris", "")
+	not valid_sign_out_addresses(value)
+	msg := sprintf("%s: the client %v does not list exact loopback addresses in post.logout.redirect.uris (separated by ##)", [label_au30, front_client])
+}
+
+valid_sign_out_addresses(value) if {
+	value != ""
+	addresses := split(value, "##")
+	every address in addresses {
+		regex.match(`^https?://localhost:[0-9]{2,5}(/[A-Za-z0-9._~/-]*)?$`, address)
+	}
 }

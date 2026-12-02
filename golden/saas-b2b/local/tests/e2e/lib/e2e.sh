@@ -315,16 +315,28 @@ decode_chunked() {
 # HTTP_STATUS and HTTP_BODY; fails without an HTTP answer. Written for
 # bash 3.2: the answer is read line by line, each read bounded.
 http_request() {
-  local method="$1" path="$2" body="${3:-}" response status_line headers lowered
+  local method="$1" path="$2" body="${3:-}" response status_line headers lowered extra_headers
   HTTP_STATUS=""
   HTTP_BODY=""
+  HTTP_HEADERS=""
+  # A test that signed in (token.sh) has its calls of /api carry the bearer token, renewed
+  # when it is 200 seconds old; the lifetime of the token is 300 seconds (realm app).
+  extra_headers="${E2E_REQUEST_HEADERS:-}"
+  case "$path" in
+    /api/*)
+      if [ -n "${E2E_ACCESS_TOKEN:-}" ]; then
+        if [ "$(($(date +%s) - ${E2E_TOKEN_STAMP:-0}))" -gt 200 ]; then e2e_renew_token || :; fi
+        extra_headers="Authorization: Bearer $E2E_ACCESS_TOKEN"$'\r\n'"$extra_headers"
+      fi
+      ;;
+  esac
   response="$(
     exec 3<>"/dev/tcp/127.0.0.1/$E2E_GATEWAY_HTTP_PORT" || exit 1
     if [ -n "$body" ]; then
       printf '%s %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n%sContent-Type: %s\r\nContent-Length: %s\r\n\r\n%s' \
-        "$method" "$path" "${E2E_REQUEST_HOST:-$E2E_HOST}" "${E2E_REQUEST_HEADERS:-}" "${E2E_REQUEST_CONTENT_TYPE:-application/json}" "${#body}" "$body" >&3
+        "$method" "$path" "${E2E_REQUEST_HOST:-$E2E_HOST}" "$extra_headers" "${E2E_REQUEST_CONTENT_TYPE:-application/json}" "${#body}" "$body" >&3
     else
-      printf '%s %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n%s\r\n' "$method" "$path" "${E2E_REQUEST_HOST:-$E2E_HOST}" "${E2E_REQUEST_HEADERS:-}" >&3
+      printf '%s %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n%s\r\n' "$method" "$path" "${E2E_REQUEST_HOST:-$E2E_HOST}" "$extra_headers" >&3
     fi
     while :; do
       rc=0
@@ -343,6 +355,7 @@ http_request() {
   [[ $status_line =~ ^HTTP/1\.[01]\ ([0-9][0-9][0-9]) ]] || return 1
   HTTP_STATUS="${BASH_REMATCH[1]}"
   headers="${response%%$'\r\n\r\n'*}"
+  HTTP_HEADERS="$headers"
   [ "$headers" != "$response" ] || return 0
   HTTP_BODY="${response#*$'\r\n\r\n'}"
   lowered="$(printf '%s' "$headers" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
@@ -407,6 +420,8 @@ mail_credential() {
 }
 
 e2e_finish() {
+  # A test that signed in (lib/token.sh) removes its client and its user first.
+  if [ -n "${E2E_ACCESS_TOKEN:-}" ] && declare -F e2e_sign_out >/dev/null; then e2e_sign_out; fi
   if [ "$E2E_FAILURES" -gt 0 ]; then
     printf '%s failure(s).\n' "$E2E_FAILURES"
     exit 1

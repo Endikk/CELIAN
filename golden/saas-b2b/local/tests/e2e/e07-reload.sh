@@ -18,6 +18,8 @@
 set -uo pipefail
 # shellcheck disable=SC1091 # lib/e2e.sh is checked on its own
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib/e2e.sh"
+# shellcheck disable=SC1091 # lib/token.sh is checked on its own
+. "$(dirname -- "${BASH_SOURCE[0]}")/lib/token.sh"
 
 readonly API_SOURCE="$E2E_ROOT/src/Api/Health/HealthEndpoints.cs"
 readonly FRONT_SOURCE="$E2E_ROOT/src/front/index.html"
@@ -98,6 +100,10 @@ images_without_tag() {
 }
 
 must_succeed up || e2e_finish
+# In the standard profile the API answers 401 without a token (ADR-019): sign in as a
+# test user, whose token http_request puts on the calls of /api. Nothing in lite.
+adopt_profile
+e2e_sign_in || e2e_finish
 
 # A note written before the reloads.
 http_request POST /api/notes '{"body":"E07 note written before the reloads"}' || {

@@ -9,7 +9,8 @@ public static class NoteCache
     /// <summary>Fixed lifetime of a cached note, set at step 3 (T023).</summary>
     public static readonly TimeSpan TimeToLive = TimeSpan.FromMinutes(5);
 
-    public static string KeyFor(Guid id) => $"note:{id:D}";
+    /// <summary>The subject is part of the key, escaped so that no subject can write the key of another one (ADR-019, condition 6).</summary>
+    public static string KeyFor(string owner, Guid id) => $"note:{Uri.EscapeDataString(owner)}:{id:D}";
 }
 
 public enum NoteSource
@@ -30,16 +31,16 @@ public sealed class NoteReader(INoteStore store, ICache cache, ILogger<NoteReade
 {
     private static readonly JsonSerializerOptions CacheJson = new(JsonSerializerDefaults.Web);
 
-    public async Task<NoteRead?> ReadAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<NoteRead?> ReadAsync(Guid id, string owner, CancellationToken cancellationToken)
     {
-        var key = NoteCache.KeyFor(id);
+        var key = NoteCache.KeyFor(owner, id);
         var cached = await TryGetAsync(key, id, cancellationToken);
         if (cached is not null)
         {
             return new NoteRead(cached, NoteSource.Cache);
         }
 
-        var note = await store.FindAsync(id, cancellationToken);
+        var note = await store.FindAsync(id, owner, cancellationToken);
         if (note is null)
         {
             return null;

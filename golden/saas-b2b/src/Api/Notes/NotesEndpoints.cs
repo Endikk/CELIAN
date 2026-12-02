@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using Api.Auth;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 
@@ -27,19 +29,23 @@ public static class NotesEndpoints
     {
         app.MapPost("/api/notes", CreateAsync)
             .Accepts<CreateNoteRequest>("application/json")
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge)
             .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
             .WithTags(Tag);
         app.MapGet("/api/notes/{id}", ReadAsync)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithTags(Tag);
         app.MapGet("/api/notes", ListAsync)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithTags(Tag);
         return app;
     }
 
     private static async Task<Results<Created<NoteResponse>, ValidationProblem, ProblemHttpResult>> CreateAsync(
         HttpRequest request,
+        ClaimsPrincipal user,
         INoteStore store,
         CancellationToken cancellationToken)
     {
@@ -64,12 +70,13 @@ public static class NotesEndpoints
             return TypedResults.ValidationProblem(input.Errors);
         }
 
-        var note = await store.InsertAsync(Guid.NewGuid(), input.Value!, cancellationToken);
+        var note = await store.InsertAsync(Guid.NewGuid(), CurrentSubject.Of(user), input.Value!, cancellationToken);
         return TypedResults.Created($"/api/notes/{note.Id:D}", NoteResponse.From(note));
     }
 
     private static async Task<Results<Ok<NoteReadResponse>, ValidationProblem, ProblemHttpResult>> ReadAsync(
         string id,
+        ClaimsPrincipal user,
         NoteReader reader,
         CancellationToken cancellationToken)
     {
@@ -79,7 +86,7 @@ public static class NotesEndpoints
             return TypedResults.ValidationProblem(noteId.Errors);
         }
 
-        var read = await reader.ReadAsync(noteId.Value, cancellationToken);
+        var read = await reader.ReadAsync(noteId.Value, CurrentSubject.Of(user), cancellationToken);
         if (read is null)
         {
             return TypedResults.Problem(detail: "No note has this id.", statusCode: StatusCodes.Status404NotFound);
@@ -92,6 +99,7 @@ public static class NotesEndpoints
     private static async Task<Results<Ok<NoteListResponse>, ValidationProblem>> ListAsync(
         [FromQuery] string? limit,
         HttpRequest request,
+        ClaimsPrincipal user,
         INoteStore store,
         CancellationToken cancellationToken)
     {
@@ -103,7 +111,7 @@ public static class NotesEndpoints
             return TypedResults.ValidationProblem(count.Errors);
         }
 
-        var notes = await store.ListRecentAsync(count.Value, cancellationToken);
+        var notes = await store.ListRecentAsync(CurrentSubject.Of(user), count.Value, cancellationToken);
         return TypedResults.Ok(new NoteListResponse(notes.Select(NoteResponse.From).ToList()));
     }
 

@@ -80,7 +80,7 @@ tasks:
       - bash local/scripts/steps.sh run platform -- bash local/scripts/platform.sh up '{{.ENVOY_GATEWAY_IMAGE}}'
       - cmd: bash local/scripts/steps.sh run flux -- bash local/scripts/flux.sh up
         if: '[ "$({{.PROFILE_OF}})" = standard ]'
-      - bash local/scripts/steps.sh run images -- bash local/scripts/app.sh images
+      - bash local/scripts/steps.sh run images -- bash local/scripts/app.sh images "$({{.PROFILE_OF}})"
       - bash local/scripts/steps.sh run application -- bash local/scripts/app.sh apply "$({{.PROFILE_OF}})"
       - bash local/scripts/steps.sh run database -- bash local/scripts/app.sh database
       - cmd: bash local/scripts/steps.sh run identity-database -- bash local/scripts/identity.sh database
@@ -103,6 +103,15 @@ tasks:
     silent: true
     cmds:
       - bash local/scripts/steps.sh run secrets -- bash local/scripts/secrets.sh up "$({{.PROFILE_OF}})"
+
+  # The addresses of the started environment and its local credentials, read
+  # from the Secrets of the cluster and printed in the terminal, never written
+  # to a file (guided tour, spec 001, T154). Silent: Task would print the
+  # command. The port is the one the gateway publishes on the host.
+  access:
+    silent: true
+    cmds:
+      - bash local/scripts/access.sh '{{.GATEWAY_HTTP_PORT}}'
 
   # The mirror container first, so that nothing stays on the network kind
   # when the cluster goes (ADR-011), then the cluster; the mirror volume

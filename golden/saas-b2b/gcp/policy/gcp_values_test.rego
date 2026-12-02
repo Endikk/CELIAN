@@ -73,6 +73,11 @@ config_map := {
 		"CACHE_PORT": "6379",
 		"CACHE_TLS_MODE": "VerifyCA",
 		"CACHE_TLS_CA_FILE": "/run/config/ca/cache-ca.pem",
+		"AUTH_MODE": "Enforce",
+		"AUTH_ISSUER": "https://securetoken.google.com/PROJECT_ID",
+		"AUTH_AUDIENCE": "PROJECT_ID",
+		"AUTH_KEYS_URI": "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com",
+		"AUTH_KEYS_FORMAT": "x509",
 	},
 }
 
@@ -723,4 +728,50 @@ test_s31_does_not_deny_a_ca_that_ends_soon if {
 test_s31_does_not_warn_an_empty_bundle if {
 	msgs := warn with input as files(valid_objects) with time.now_ns as close_to_the_end
 	count(msgs) == 0
+}
+
+# --- Authentication settings (AU50; ADR-019, conditions 4, 7, 8 and 11) -------
+
+
+test_s31_accepts_the_issuer_of_google_for_a_real_project if {
+	accepted(patched(config_map, [
+		{"op": "replace", "path": "/data/AUTH_ISSUER", "value": "https://securetoken.google.com/my-project-123"},
+		{"op": "replace", "path": "/data/AUTH_AUDIENCE", "value": "my-project-123"},
+	]))
+}
+
+test_s31_rejects_the_disabled_mode if {
+	denied_with(config_with("AUTH_MODE", "Disabled"), "AUTH_MODE is \"Disabled\"")
+}
+
+test_s31_rejects_an_empty_mode if {
+	denied_with(config_with("AUTH_MODE", ""), "AUTH_MODE is \"\"")
+}
+
+test_s31_rejects_an_http_address_of_keys if {
+	denied_with(config_with("AUTH_KEYS_URI", "http://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com"), "AUTH_KEYS_URI")
+}
+
+test_s31_rejects_a_keycloak_address_of_keys if {
+	denied_with(config_with("AUTH_KEYS_URI", "https://keycloak:8080/realms/app/protocol/openid-connect/certs"), "AUTH_KEYS_URI")
+}
+
+test_s31_rejects_the_jwks_format if {
+	denied_with(config_with("AUTH_KEYS_FORMAT", "jwks"), "AUTH_KEYS_FORMAT is \"jwks\"")
+}
+
+test_s31_rejects_an_issuer_of_keycloak if {
+	denied_with(config_with("AUTH_ISSUER", "http://localhost:18080/realms/app"), "AUTH_ISSUER")
+}
+
+test_s31_rejects_an_issuer_that_names_another_project_than_the_audience if {
+	denied_with(config_with("AUTH_AUDIENCE", "another-project"), "AUTH_ISSUER")
+}
+
+test_s31_rejects_an_empty_audience if {
+	denied_with(config_with("AUTH_AUDIENCE", ""), "AUTH_AUDIENCE")
+}
+
+test_s31_rejects_the_http_setting_of_the_local_layer if {
+	denied_with(patched(config_map, [{"op": "add", "path": "/data/AUTH_KEYS_ALLOW_HTTP", "value": "true"}]), "outside the closed list")
 }

@@ -43,6 +43,11 @@ RUN npm ci
 
 FROM deps AS sources
 COPY . .
+# The sign-in that this build carries (ADR-019): oidc or none on the local target, google
+# on gcp. The build writes it into the code and drops the other implementations, so the
+# image of a target holds its own sign-in only. Empty or unknown, the front fails closed.
+ARG AUTH_IMPL=oidc
+ENV VITE_AUTH_IMPL=${AUTH_IMPL}
 
 # From here on the code of the packages runs, native binaries included
 # (TypeScript, Vite with Rolldown and lightningcss, Vitest): without network,

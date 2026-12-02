@@ -144,6 +144,13 @@ Pour que seul Lucas coche le tableau de bord de Renovate (ADR-016, condition
 `gh api` en `PATCH` et des mutations GraphQL. Un POST ou un `curl` avec le
 jeton y échappe : la barrière reste le jeton des agents.
 
+Le même fichier refuse `task access` et `local/scripts/access.sh` du golden
+repo, sous leurs formes courantes (décision du DSI du 2026-12-01, sur
+délégation de Lucas, après la relecture [SECU] de la visite guidée). Cette
+commande imprime les identifiants locaux, et la sortie d'une commande lancée
+par un agent entre dans son contexte et ses transcripts. Lucas la lance
+lui-même, dans son terminal.
+
 Le fichier ne porte plus aucune règle `ask` depuis le 24/11/2026, décision de
 Lucas : une règle `ask` demande confirmation même en mode bypass, et Lucas ne
 veut plus aucune demande d'autorisation. Les huit dernières sont devenues des
