@@ -32,7 +32,7 @@ Pas de BENCH : deux questions, sans score.
 
 | Option | Verdict | Raison principale |
 | --- | --- | --- |
-| Garder `e2e-lite` et `e2e-standard` du golden, ajouter `gcp-on-kind` quand la cible `gcp` est choisie, ignoré sur un dépôt privé | retenue | ferme l'écart 221 avec un seul job de plus, sans identifiant, et dit pourquoi il saute sur un dépôt privé |
+| Garder `e2e-lite` et `e2e-standard` du golden, ajouter `gcp-on-kind` quand les cibles `local` et `gcp` sont choisies, ignoré quand le dépôt ne se lit pas sans identifiant | retenue | ferme l'écart 221 avec un seul job de plus, sans identifiant, et dit pourquoi il saute sur un dépôt privé ; les deux cibles, parce que E16 lit la couche locale (voir la décision) |
 | Aucun job sur kind dans le projet généré, E16 reste dans la CI de CELIAN | écartée | l'utilisateur ne verrait jamais la couche `gcp` jouée sur son propre dépôt, alors que le projet doit marcher chez lui |
 | `gcp-on-kind` toujours actif, avec un jeton de lecture pour le dépôt privé | écartée | un jeton stocké dans les secrets du dépôt, que le projet n'a pas à demander (principe IX), et un test E16 qui n'a pas été écrit pour une lecture authentifiée |
 | Runner auto-hébergé pour sortir des minutes facturées | écartée | le tarif d'un runner auto-hébergé n'est pas établi (voir Sources), et un runner persistant sur le PC de l'utilisateur sort du « une commande pour démarrer » |
@@ -49,7 +49,7 @@ Pas de BENCH : deux questions, sans score.
 
 ## Décision
 
-Le projet généré garde `e2e-lite` et `e2e-standard` tels que le golden les livre, et gagne un job `gcp-on-kind` rendu quand la spec choisit la cible `gcp`. Ce job lance E16 avec le commit de la PR, sans identifiant cloud ni jeton, et saute sur un dépôt privé en l'écrivant dans le journal du run. Il vit dans un workflow à part, pas dans `gcp-plan.yml` : ce dernier porte `id-token: write` pour le `plan`, et le job sur kind ne doit voisiner d'aucune permission cloud. Les trois jobs sont couverts par S17, qui refuse tout identifiant cloud et tout `plan`, `apply` ou `destroy` dans un workflow sur kind.
+Le projet généré garde `e2e-lite` et `e2e-standard` tels que le golden les livre, et gagne un job `gcp-on-kind` rendu quand la spec choisit les deux cibles, `local` et `gcp`, et non `gcp` seule : E16 lit `local/kind/cluster.yaml` et les CRD de Gateway API de la couche locale (`local/vendor/gateway-api/`), et `tests/tools/install.sh` prend la version de kind dans `local/scripts/lib/preflight-checks.sh`, donc un rendu `gcp` seul ne peut pas le jouer. Ce job lance E16 avec le commit de la PR, sans identifiant cloud ni jeton. Il sonde d'abord ce dont E16 a besoin, une lecture du dépôt sans identifiant (`git ls-remote` avec `GIT_TERMINAL_PROMPT=0`, avant tout checkout), plutôt que de lire une propriété de visibilité que la page des charges utiles de webhook ne documente pas pour ces événements. Si la sonde échoue, ce qui est le cas d'un dépôt privé, il saute E16 et l'écrit dans le journal du run. Il vit dans un workflow à part, pas dans `gcp-plan.yml` : ce dernier porte `id-token: write` pour le `plan`, et le job sur kind ne doit voisiner d'aucune permission cloud. Les trois jobs sont couverts par S17, qui refuse tout identifiant cloud et tout `plan`, `apply` ou `destroy` dans un workflow sur kind.
 
 Le projet généré reçoit aussi `scripts/github/apply-settings.sh`, sur le modèle de celui de CELIAN, et `.github/rulesets/main.json`, rendu selon les cibles (les contrôles requis nomment seulement les jobs que le rendu porte). Le ruleset écrit `require_code_owner_review: true`. L'utilisateur lance le script avec un compte qui a les droits d'administration du dépôt, hors CI. Le README du projet dit quand le lancer (après avoir créé le dépôt et poussé le premier commit) et ce qu'il pose : fusion en squash, permissions de workflow en lecture, approbation des contributeurs externes, ruleset.
 
@@ -70,6 +70,7 @@ Portée : cibles `local` et `gcp` du MVP. Ne sont pas décidés ici : les durée
 ### Négatives
 
 - Sur un dépôt privé, la couche `gcp` n'est jouée sur kind par aucun job du projet généré. Le contrôle reste dans la CI de CELIAN, qui est publique. Cette perte est écrite dans le README du projet.
+- Un projet à la cible `gcp` seule n'a aucun job sur kind : E16 demande la couche locale. Sa couche `gcp` n'est jouée sur kind que par la CI de CELIAN.
 - Le réglage dépend d'un geste de l'utilisateur. Un projet dont l'utilisateur n'a jamais lancé le script n'a pas la relecture obligatoire, et rien ne le détecte depuis le dépôt.
 - Effet de `require_code_owner_review: true` sur un dépôt à une seule personne, propriétaire et auteur des PR : non établi. La page « About code owners » ne dit pas si un propriétaire approuve sa propre PR. Si GitHub l'interdit, l'utilisateur seul se bloque lui-même. Le ruleset de CELIAN garde `false`, sans que le dépôt dise pourquoi. À tester sur un dépôt réel avant la GATE 3.
 - Coût des minutes sur un dépôt privé : voir la question pour [FINOPS].
@@ -136,13 +137,15 @@ Pages lues le 2026-12-02, sauf mention.
 | <https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners> | 2026-12-02 | Emplacements `.github/`, racine ou `docs/` ; la dernière règle qui correspond l'emporte ; l'approbation d'un seul propriétaire suffit ; la page ne dit pas si un propriétaire approuve sa propre PR |
 | <https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens> | 2026-12-02 | `POST`, `PUT` et `DELETE` sur `/repos/{owner}/{repo}/rulesets` et `PATCH /repos/{owner}/{repo}` demandent la permission Administration en écriture |
 | <https://docs.github.com/en/actions/reference/workflows-and-actions/contexts> | 2026-12-02 | `github.event` est le contenu complet du webhook ; la page ne cite aucune propriété de visibilité du dépôt (lecture des 100 000 premiers caractères) |
-| `golden/saas-b2b/gcp/tests/e16-configsync-kind.sh` (dépôt) | 2026-12-02 | E16 lit le commit en HTTPS sans identifiant, `auth none` |
+| <https://git-scm.com/docs/git> | 2026-12-02 | `GIT_TERMINAL_PROMPT` à faux : git ne demande rien au terminal, par exemple pour une authentification HTTP. Essai local le même jour : `git ls-remote` sur un dépôt public, sortie 0 ; sur un dépôt absent, sortie 128 et « terminal prompts disabled » |
+| `golden/saas-b2b/gcp/tests/e16-configsync-kind.sh` (dépôt) | 2026-12-02 | E16 lit le commit en HTTPS sans identifiant, `auth none`, et lit `local/kind/cluster.yaml` et les CRD de Gateway API de la couche locale |
 | `golden/saas-b2b/.github/workflows/e2e.yml`, `gcp-plan.yml` (dépôt) | 2026-12-02 | Quatre jobs et leurs plafonds ; `id-token: write` dans `gcp-plan.yml` |
 | `.github/workflows/golden-saas-b2b.yml`, `scripts/github/apply-settings.sh`, `.github/rulesets/main.json` (dépôt) | 2026-12-02 | Job `gcp-on-kind` de CELIAN, script de réglages et ruleset de CELIAN |
 
 Non vérifié, à ne pas citer comme fait :
 
-- le nom de la propriété du webhook qui dit qu'un dépôt est privé, et donc l'expression de la condition d'ignorance de `gcp-on-kind` : à lire sur la page des charges utiles de webhook et à tester à T100 ;
+- la sonde `git ls-remote` de `gcp-on-kind` sur un vrai dépôt privé : essayée le 2026-12-02 sur un dépôt public (sortie 0) et sur un dépôt absent (sortie 128, « terminal prompts disabled »), pas sur un dépôt privé, que GitHub traite sans doute comme un dépôt absent à la lecture anonyme, ce que la documentation lue ne dit pas ;
+- l'exécution du workflow `gcp-on-kind.yml` sur GitHub : aucun run n'a eu lieu, seuls actionlint, S17 et les tests de rendu l'ont lu ;
 - les plans qui acceptent un ruleset sur un dépôt privé (le script de CELIAN note un refus 403 sur GitHub Free privé, sans source officielle) ;
 - le tarif des runners auto-hébergés, les tarifs des runners plus gros, et l'équivalence en minutes de l'enveloppe : les chiffres connus viennent de sites tiers ;
 - les durées réelles des jobs sur kind.
