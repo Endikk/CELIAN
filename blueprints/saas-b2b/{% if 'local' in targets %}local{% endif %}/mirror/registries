@@ -1,0 +1,22 @@
+# Registries whose images the node of the local cluster pulls through the zot
+# mirror (ADR-011, condition 10): one line per registry, its name as images
+# write it, then the upstream that zot syncs from on demand. The hosts.toml
+# files of certs.d/ and the sync entries of zot/config.json derive from this
+# list; S13 keeps them in step.
+#
+# docker.io is served at the root of the mirror, as BENCH-010 measured it:
+# Envoy Gateway (ADR-005), Postgres (ADR-012) and the cache of step 19,
+# valkey/valkey (ADR-015, condition 1). Every other registry is served under
+# its own name, at /v2/<registry> of the mirror: its hosts.toml gives the
+# mirror that path as the root of the API (override_path), and its sync entry
+# of zot keeps the repositories of that namespace alone (content, destination).
+# ghcr.io, for the controllers of Flux (step 12), is the first one, and quay.io, for
+# Keycloak (step 15; ADR-013, condition 1), the second; the mounting
+# is the one that ADR-011 calls a, one zot with an entry per upstream (research
+# RS-13). A new registry adds its line here, its folder in certs.d/ and its
+# entry in zot/config.json, before the entry of docker.io, which has no filter.
+# Images that the engine pulls itself, the node image and the zot image, do
+# not go through the mirror.
+docker.io https://index.docker.io
+ghcr.io https://ghcr.io
+quay.io https://quay.io
