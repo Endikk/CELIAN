@@ -136,7 +136,7 @@ for file in .github/workflows/*.yml .github/workflows/*.yaml; do
 done
 celian_root="$(CDPATH='' cd -- "$root/../.." && pwd)"
 in_celian=0
-if [ "$celian_root/golden/saas-b2b" = "$root" ] && [ -f "$celian_root/.github/workflows/golden-saas-b2b.yml" ]; then
+if [ "$celian_root/golden/$(basename "$root")" = "$root" ] && [ -f "$celian_root/.github/workflows/golden-$(basename "$root").yml" ]; then
   in_celian=1
   for file in "$celian_root"/.github/workflows/*.yml "$celian_root"/.github/workflows/*.yaml; do
     [ -f "$file" ] && workflows+=("$file")
@@ -539,9 +539,9 @@ if [ "$in_celian" -eq 1 ]; then
       if (/runs-on:.*-arm/) armrunner[job] = 1
     }
     END { for (j in scan) print name[j] "|" (sbom[j] + 0) "|" (upload[j] + 0) "|" (strict[j] + 0) "|" (arm[j] + 0) "|" (armrunner[j] + 0) "|" (keep[j] + 0) }
-  ' "$celian_root/.github/workflows/golden-saas-b2b.yml" | LC_ALL=C sort)"
+  ' "$celian_root/.github/workflows/golden-$(basename "$root").yml" | LC_ALL=C sort)"
   if [ -z "$jobs_of_scan" ]; then
-    report "$celian_root/.github/workflows/golden-saas-b2b.yml: no job runs the scan of tests/scan/ (T117)."
+    report "$celian_root/.github/workflows/golden-$(basename "$root").yml: no job runs the scan of tests/scan/ (T117)."
   fi
   arm_jobs=0
   amd_jobs=0

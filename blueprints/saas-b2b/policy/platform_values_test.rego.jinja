@@ -21,7 +21,7 @@ test_s21_accepts_both_values_as_strings if {
 }
 
 test_s21_accepts_platform_yaml_under_a_folder if {
-	accepted(combined("golden/saas-b2b/platform.yaml", valid_values))
+	accepted(combined("project/platform.yaml", valid_values))
 }
 
 test_s21_rejects_an_input_without_platform_yaml if {
@@ -231,8 +231,8 @@ test_s21_rejects_a_statefulset_without_postgres_image if {
 
 test_s21_reads_the_postgres_image_under_the_golden_repo_of_celian if {
 	files := [
-		{"path": "golden/saas-b2b/platform.yaml", "contents": {"kubernetes_minor": "1.36", "postgres_major": "17"}},
-		{"path": "golden/saas-b2b/local/data/statefulset.yaml", "contents": postgres_statefulset(pg18)},
+		{"path": "project/platform.yaml", "contents": {"kubernetes_minor": "1.36", "postgres_major": "17"}},
+		{"path": "project/local/data/statefulset.yaml", "contents": postgres_statefulset(pg18)},
 	]
 	denied_with(files, "platform.yaml says postgres_major 17")
 }
@@ -266,8 +266,8 @@ test_s21_accepts_cache_images_on_the_platform_line if {
 
 test_s21_accepts_the_cache_files_under_the_golden_repo_of_celian if {
 	accepted([
-		{"path": "golden/saas-b2b/platform.yaml", "contents": valid_values},
-		pod_with("golden/saas-b2b/local/data/cache/probe/job.yaml", cache_image("9.1.5-alpine"), cache_image("9.1.5-alpine")),
+		{"path": "project/platform.yaml", "contents": valid_values},
+		pod_with("project/local/data/cache/probe/job.yaml", cache_image("9.1.5-alpine"), cache_image("9.1.5-alpine")),
 	])
 }
 

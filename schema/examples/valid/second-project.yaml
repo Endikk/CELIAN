@@ -10,7 +10,7 @@ targets: [local, gcp]
 profile: standard
 gcp:
   project_id: celian-second-project
-  region: europe-west9
+  region: europe-west1
 components:
   database: postgres
   cache: redis

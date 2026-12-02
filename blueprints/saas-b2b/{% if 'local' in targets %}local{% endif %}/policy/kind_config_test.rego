@@ -35,7 +35,7 @@ test_s05_accepts_a_port_mapping_on_the_loopback if {
 }
 
 test_s05_accepts_the_file_under_the_golden_repo_of_celian if {
-	accepted([{"path": "golden/saas-b2b/local/kind/cluster.yaml", "contents": valid}])
+	accepted([{"path": "project/local/kind/cluster.yaml", "contents": valid}])
 }
 
 test_s05_rejects_an_input_without_the_kind_config if {

@@ -15,7 +15,7 @@ Le catalogue de CELIAN laisse ces champs ouverts pour les options retenues. Ils 
 
 {% if 'local' in targets %}Le profil lite démarre de bout en bout. `task up` crée le cluster kind, le miroir de registres, la plate-forme Envoy Gateway, la base, le cache, l'API et le front, puis attend que tout réponde. Le profil standard y ajoute Flux, dont la liaison est suspendue (voir « Profils lite et standard »). `task reload`, `task down`, `task app:down` et `task mirror:purge` sont livrés.{% endif %}{% if 'gcp' in targets %}{% if 'local' in targets %} {% endif %}La cible GCP est du code OpenTofu vérifié sans identifiant cloud, et rien ne la déploie.{% endif %}
 
-Ce qui manque encore est signalé dans le texte, avec l'étape de la [spécification](../../specs/001-golden-repo-saas-b2b/spec.md) qui le livre.
+Ce qui manque encore est signalé dans le texte, avec l'étape de la spécification (`spec.md` de la spécification 001 de CELIAN) qui le livre.
 
 {% if 'local' in targets %}## Prérequis de `task up`
 
@@ -93,7 +93,7 @@ Depuis la racine du dépôt, `task up` enchaîne : contrôles préalables, clust
 
 Le premier démarrage demande le réseau : il tire les images, que le miroir sert ensuite. Sur le poste de mesure (Mac arm64, OrbStack, Docker 29.8.2, kind 0.33.0, mesure du 2026-11-26), un premier `task up` avec le cache de construction du moteur et l'image de nœud déjà présents a duré 85 s, un démarrage à chaud 25 s, et le volume du miroir pesait 301,2 MB. Un poste sans cache de construction n'est pas mesuré. Les durées ne sont pas une promesse : elles dépendent du poste, du réseau et des registres. Sur une connexion lente, `task up` suit les tirages tant que des octets arrivent et ne s'arrête qu'après 300 s sans progrès, ou à 3600 s au plus par étape, en nommant l'étape, l'image et le registre. Relancé, il garde le conteneur du miroir, donc ce que celui-ci a déjà reçu.
 
-Même poste, profil standard, premier relevé du 2026-12-01, avant le correctif du démarrage à froid : le premier démarrage a demandé quatre `task up` et 2 515 s jusqu'au premier succès. Les trois premiers s'étaient arrêtés sur la limite fixe de 300 s d'une étape, la connexion ne dépassant pas 6,1 Mbit/s sur ghcr.io et docker.io (borne haute de l'interface, qui surestime : E17-13). Ces arrêts et la coupure du miroir à chaque `task up` (E17-1, E17-2) sont corrigés : l'attente suit désormais le tirage et le miroir en marche est gardé. Le détail est dans le [rapport de démo](../../specs/001-golden-repo-saas-b2b/demo-report.md).
+Même poste, profil standard, premier relevé du 2026-12-01, avant le correctif du démarrage à froid : le premier démarrage a demandé quatre `task up` et 2 515 s jusqu'au premier succès. Les trois premiers s'étaient arrêtés sur la limite fixe de 300 s d'une étape, la connexion ne dépassant pas 6,1 Mbit/s sur ghcr.io et docker.io (borne haute de l'interface, qui surestime : E17-13). Ces arrêts et la coupure du miroir à chaque `task up` (E17-1, E17-2) sont corrigés : l'attente suit désormais le tirage et le miroir en marche est gardé. Le détail est dans le rapport de démo (`demo-report.md` de la spécification 001 de CELIAN).
 
 Seconde série du 2026-12-01, avec le correctif du démarrage à froid, mêmes outils, poste de développement (caches du moteur et de construction présents, Wi-Fi) : chaque démarrage à froid tient en un seul `task up`. Profil lite : 262 s et 225 s à froid, 54 s et 63 s à chaud, volume du miroir de 301,2 MB, nœud à 1 234 Mio au plus. Profil standard : 813 s et 940 s à froid, 88 s à chaud, volume de 820 MB, nœud à 2 151 Mio au plus. Le critère de 15 minutes tient donc une fois sur deux au standard sur cette connexion. Le miroir tire à 4,6 à 9,7 Mbit/s même quand la ligne en donne davantage : la durée suit la chaîne des synchronisations de zot (E17-13). Sur un moteur plafonné à 2 979 Mio, le contrôle préalable retient le lite de lui-même et `task up` aboutit en 68 s ; aucun essai n'a eu lieu sur un vrai portable de 8 Gio.
 
@@ -172,9 +172,9 @@ Si une étape ne donne pas ce qui est dit, la section « Dépannage » plus bas 
 
 {% endif %}## Commandes
 
-{% if 'local' in targets %}Une tâche qui manipule un secret n'affiche ni ses commandes ni ses valeurs, sauf `task access`, voir le contrat (`specs/001-golden-repo-saas-b2b/contracts/task-cli.md`). Une erreur tient en une phrase qui dit ce qui manque et quoi faire, avec un code de sortie non nul. Aucune commande ne contacte un cluster cloud ni un service payant.
-{% endif %}
-| Commande | Effet |
+{% if 'local' in targets %}Une tâche qui manipule un secret n'affiche ni ses commandes ni ses valeurs, sauf `task access`, voir le contrat (`contracts/task-cli.md` de la spécification 001 de CELIAN). Une erreur tient en une phrase qui dit ce qui manque et quoi faire, avec un code de sortie non nul. Aucune commande ne contacte un cluster cloud ni un service payant.
+
+{% endif %}| Commande | Effet |
 | --- | --- |
 {% if 'local' in targets %}| `task up` | démarre ou reprend l'environnement local |
 | `task access` | affiche dans le terminal les adresses de l'environnement démarré et, en profil standard, les identifiants de Mailpit et de la console Keycloak, lus dans leurs Secrets ; n'écrit aucun fichier, n'agit pas sur le cluster ; sans cluster, s'arrête en une phrase ; à lancer à la main dans un terminal, jamais depuis un script, une tâche ou la CI, ni pendant un partage d'écran, puisqu'elle imprime des identifiants |
@@ -191,12 +191,12 @@ Si une étape ne donne pas ce qui est dit, la section « Dépannage » plus bas 
 | `task gcp:test` | tests de plan de `gcp/tofu/` contre des providers simulés, sans compte Google Cloud ; vérifie aussi qu'ils échouent quand une valeur gardée est retournée (S40) |
 | `task gcp:policy` | politiques conftest sur le HCL et les manifests de la couche `gcp` |
 | `task gcp:scan` | Trivy sur le HCL |
-{% endif %}
-{% if 'local' in targets %}`task test:e2e` refuse de démarrer, en nommant ce qui existe, si le cluster `{{ project_name }}`, le conteneur `{{ project_name }}-mirror` ou le volume `{{ project_name }}-mirror` sont déjà là : il ne retire jamais ce qu'il n'a pas créé. Mesure du 2026-11-26 sur le poste de mesure : 18 tests en 715 s.
+
+{% endif %}{% if 'local' in targets %}`task test:e2e` refuse de démarrer, en nommant ce qui existe, si le cluster `{{ project_name }}`, le conteneur `{{ project_name }}-mirror` ou le volume `{{ project_name }}-mirror` sont déjà là : il ne retire jamais ce qu'il n'a pas créé. Mesure du 2026-11-26 sur le poste de mesure : 18 tests en 715 s.
 
 `task test:images` ne construit, ne tague et ne retire aucune image : il lit les pods, les conteneurs du projet sur le moteur et les images que le cluster fait tourner. Il écrit les SBOM dans `IMAGES_SBOM_DIR`, un dossier neuf de l'exécution quand la variable n'existe pas. `task test:e2e` le lance seul, à la fin de la partie `a` (ou après tous les tests quand aucune partie n'est donnée), sur l'environnement complet, avant de retirer le cluster.
-{% endif %}
-{% if 'local' in targets %}## Profils lite et standard
+
+{% endif %}{% if 'local' in targets %}## Profils lite et standard
 
 | Profil | Mémoire déclarée par le moteur | Contenu |
 | --- | --- | --- |
@@ -208,10 +208,10 @@ Le profil standard installe Flux 2.10.1 (CNCF, Apache-2.0) depuis un manifeste v
 Mesure du nœud avec toute la pile, profil standard (2026-12-01, poste de mesure, OrbStack, moteur déclarant 12 015 Mio) : pic de 2 261,0 Mio, repos de 1 992 à 2 170 Mio en moyenne sur deux minutes. Le plancher, le pic multiplié par 1,5 et arrondi au demi-gibioctet supérieur, donne 3 584 Mio : le seuil du standard est confirmé. Le seuil du lite n'a pas été remesuré. Aucun essai n'a eu lieu sur une machine virtuelle de 3,5 Gio, et le facteur 1,5 reste une hypothèse.
 
 Les données de la base survivent à `task reload` et au retrait d'un pod. Elles survivent aussi à un redémarrage du nœud, cluster gardé : le 2026-12-01, trois passages sur trois de `docker stop` puis `docker start` du nœud du profil standard (le nœud est tué après les 10 s de grâce de Docker), puis `task up`, ont gardé les lignes écrites avant l'arrêt, avec le même pod et le même volume, et `task up` a repris l'environnement en 54 à 83 s. Un redémarrage du poste ou d'OrbStack, une mise en veille et le profil lite n'ont pas été essayés : le dépôt ne promet rien pour eux. `task down` et `task app:down` les suppriment avec le volume.
-{% endif %}
-{% if 'local' in targets and 'gcp' in targets %}## Couches et cibles
 
-Une couche de cible tient dans un seul dossier. Tout ce qui est hors de `local/` et de `gcp/` appartient à la couche commune, identique sur les deux cibles. Le détail est dans le [contrat des couches](../../specs/001-golden-repo-saas-b2b/contracts/layers.md).
+{% endif %}{% if 'local' in targets and 'gcp' in targets %}## Couches et cibles
+
+Une couche de cible tient dans un seul dossier. Tout ce qui est hors de `local/` et de `gcp/` appartient à la couche commune, identique sur les deux cibles. Le détail est dans le contrat des couches (`contracts/layers.md` de la spécification 001 de CELIAN).
 
 | Chemin | Couche | Contenu |
 | --- | --- | --- |
@@ -256,8 +256,8 @@ Liste tenue au fil des étapes (ENF-02). Seule la couche de cible change entre l
 | Route `/mail` | HTTPRoute `mail` de la couche `local`, sur la Gateway commune | aucune | écart voulu que la condition 5 de l'ADR-005 admet, par l'ADR-014 et cette ligne |
 
 Le cache ne persiste rien sur les deux cibles : ses données se perdent au redémarrage du pod sur le poste, et Memorystore n'a ni persistance ni sauvegarde. En standard et sur GCP, l'API vérifie chaque jeton (ADR-019) ; le fournisseur de connexion du front sur GCP n'est pas livré (T180), donc aucun déploiement réel sur GCP ne se fait avant lui.
-{% endif %}
-{% if 'gcp' in targets %}## Couche GCP
+
+{% endif %}{% if 'gcp' in targets %}## Couche GCP
 
 `gcp/tofu/` décrit la cible GCP en OpenTofu : réseau privé, GKE Autopilot, Cloud SQL, Memorystore for Valkey, Artifact Registry, Secret Manager et Config Sync. `gcp/bootstrap/` est la racine qu'on lance en premier, une seule fois : les API de base, le bucket de l'état, la clé Cloud KMS qui le chiffre, et l'identité de la CI par fédération, sans clé, sur un compte en lecture seule. Le guide pas à pas, sur un projet neuf, est dans [gcp/README.md](gcp/README.md). `gcp/budget/` est une racine à part qui porte l'alerte budget du projet. Elle prévient, elle ne plafonne rien, et les coûts arrivent en retard à la facturation. [Son README](gcp/budget/README.md) dit comment l'appliquer : à la main, avant la racine principale, par une identité distincte, et la détruire en dernier.
 
@@ -282,8 +282,8 @@ Les quatre réglages de ces trois protections lisent une seule variable de la ra
 Une personne lance chaque temps, jamais la CI ni un agent, et aucune tâche du dépôt ne les contient. Premier temps : elle passe la variable à `false` depuis son propre terminal, par `TF_VAR_deletion_protection=false` ou par `-var deletion_protection=false`, le temps d'un `tofu apply` de la racine principale, sans rien écrire dans un fichier. Second temps : elle lance `tofu destroy` sur la racine principale, puis sur `gcp/budget/`. La racine `gcp/bootstrap/` ne se détruit pas de cette façon : son bucket et sa clé portent `prevent_destroy`, parce qu'une clé Cloud KMS ne se supprime pas et qu'une clé perdue rend tous les états illisibles. [gcp/README.md](gcp/README.md) dit ce qu'on en fait.
 
 Le lendemain, elle relit le rapport de facturation filtré sur le projet, parce que les coûts arrivent en retard : c'est ce contrôle qui montre ce qui a survécu. Certaines ressources n'ont pas d'étiquette, donc le filtre par projet les voit et le filtre par étiquette les manque : les activations d'API (`google_project_service`), le réseau, le sous-réseau, et le point de terminaison Private Service Connect que le service crée lui-même, dont l'héritage des étiquettes n'est pas vérifié.
-{% endif %}
-{% if 'local' in targets %}## Sécurité
+
+{% endif %}{% if 'local' in targets %}## Sécurité
 
 ### Secrets
 
@@ -303,8 +303,8 @@ Ce qui limite le risque : `task up` tire chaque mot de passe au hasard, 40 carac
 `idp-admin` est le compte d'amorçage de Keycloak, temporaire par conception : Keycloak ne le crée qu'au premier démarrage de sa base. Pour un compte durable, créez un utilisateur administrateur dans la console, puis retirez celui-là. `task app:down` emporte la base de Keycloak avec le volume de Postgres : le `task up` suivant recrée les deux Secrets, le rôle, la base et le compte.
 
 Le Secret `gateway-tls` porte la clé et le certificat auto-signé de l'écouteur HTTPS. `task up` ne le recrée que s'il manque, et prévient, sans s'arrêter, quand le certificat expire dans moins de 30 jours. Pour le changer, supprimez-le dans le namespace `{{ project_name }}`, avec le kubeconfig et le contexte du projet, puis lancez `task up` : l'HTTPS est coupé le temps de l'opération. Ne l'installez jamais comme autorité de confiance dans le magasin du poste ou du navigateur : un navigateur qui ferait confiance à cette autorité la ferait pour tout le poste.
-{% endif %}
-### Recherche de secrets et scan
+
+{% endif %}### Recherche de secrets et scan
 
 Betterleaks 1.10.1 tourne en pre-commit (`tests/tools/betterleaks-hook.sh`) et dans `secrets.yml` sur tout l'historique Git, avec `detect-private-key`. Il ne valide jamais un secret en ligne. Ses exceptions, une par fichier et par règle, sont dans `.betterleaks.toml` ; une version inférieure à 1.10.0 ou une version 2 est refusée (ADR-017 de CELIAN, contrôles S37 et S38).{% if 'gcp' in targets %} Trivy scanne le HCL (`task gcp:scan`).{% endif %} Le job `scan-images`, dans CELIAN et dans ce projet, scanne les images du profil lite au seuil HIGH. Les images construites par le projet et celles de `gcp` bloquent ; les images tierces du cluster local sont signalées dans le résumé du job sans le faire échouer. La classe de chaque image est dans `security/scan-policy.yaml`, les exceptions datées dans `security/scan-exceptions.yaml`.
 
@@ -332,7 +332,7 @@ Le dépôt porte ses propres conventions Git : Conventional Commits vérifiés p
 
 Les cinq jobs `check`, `unit`, `e2e-lite`, `e2e-standard` et `scan-images` ne portent ni `if:` ni `continue-on-error` : chacun tourne à chaque PR et la fait échouer s'il échoue, et le contrôle S32 le vérifie. kind, kubectl, Task, conftest et Trivy viennent de `tests/tools/install.sh`, chacun vérifié contre sa somme SHA-256 de `tests/tools/SHA256SUMS`, sans action tierce ; kind et kubectl ne s'installent que sous Linux amd64, le runner. Aucun workflow ne s'exécute avec `pull_request_target` ni `workflow_run`, aucun ne lance un téléchargement par un tube vers un shell, et seul `release-please.yml` écrit, avec ses trois droits (S17).
 
-Dans CELIAN, le workflow `golden-saas-b2b.yml` lance en plus `envoy-render` et `export`, et ses propres `gcp-on-kind`, `unit`, `e2e-lite`, `e2e-standard` et `scan-images`, qui installent kind par le catalogue de CELIAN. Sur un projet privé, les jobs sur kind créent chacun un cluster à froid à chaque PR et à chaque `push` sur `main`, et consomment des minutes de CI ; ce coût n'est pas encore chiffré.
+Dans CELIAN, le workflow du golden repo lance en plus `envoy-render` et `export`, et ses propres `gcp-on-kind`, `unit`, `e2e-lite`, `e2e-standard` et `scan-images`, qui installent kind par le catalogue de CELIAN. Sur un projet privé, les jobs sur kind créent chacun un cluster à froid à chaque PR et à chaque `push` sur `main`, et consomment des minutes de CI ; ce coût n'est pas encore chiffré.
 
 Les réglages du dépôt ne passent pas par un workflow : un workflow qui les poserait demanderait un secret d'administration dans le dépôt. `scripts/github/apply-settings.sh` les pose, et la personne qui maintient le projet le lance une fois, avec ses droits d'administration, après avoir créé le dépôt et poussé le premier commit (ADR-023 de CELIAN). Il règle la fusion en squash seule, les permissions des workflows en lecture, l'approbation des contributeurs externes et le ruleset de `.github/rulesets/main.json`, qui exige la relecture des propriétaires de `.github/CODEOWNERS`. Les contrôles requis du ruleset sont `pre-commit`, `secrets (full history)`, `check` et `unit`{% if 'local' in targets %}, avec `e2e-lite`, `e2e-standard` et `scan-images`{% endif %} : un job qui peut sauter ou attendre une personne n'y figure pas. Le ruleset garde `required_approving_review_count` à 0, comme celui de CELIAN : l'effet de la relecture des propriétaires sur un dépôt à une seule personne n'est pas établi, voir l'ADR-023.
 
@@ -376,7 +376,7 @@ kubectl --context kind-{{ project_name }} --namespace {{ project_name }} debug -
 ```
 
 Dans ce shell, `ps` montre l'API en PID 1 et `ls /proc/1/root/app` ses fichiers, sous l'UID 1654 du pod. Essayé le 2026-12-01 sur kind 0.33.0 avec kubectl 1.37.1 : le conteneur éphémère a pris les champs du profil `restricted` (`runAsNonRoot`, capacités retirées, pas d'élévation de privilège, `seccompProfile` `RuntimeDefault`). Sur GKE, le cache est Memorystore : aucun Deployment `cache` ne fournit l'image, et le droit `update` sur `pods/ephemeralcontainers` n'est pas vérifié. L'image de débogage et le droit se tranchent à la GATE 2 (écart E18-2 de `tasks.md`).
-{% endif %}
-## Pour aller plus loin
 
-La [spécification](../../specs/001-golden-repo-saas-b2b/spec.md), le plan et les tâches sont dans `specs/001-golden-repo-saas-b2b/` de CELIAN, avec les contrats de [commandes](../../specs/001-golden-repo-saas-b2b/contracts/task-cli.md), de [couches](../../specs/001-golden-repo-saas-b2b/contracts/layers.md), de [Secrets](../../specs/001-golden-repo-saas-b2b/contracts/secrets.md) et d'[API](../../specs/001-golden-repo-saas-b2b/contracts/http-api.md). Les décisions sont dans les ADR de CELIAN, `docs/adr/`.
+{% endif %}## Pour aller plus loin
+
+La spécification (`spec.md` de la spécification 001 de CELIAN), le plan et les tâches sont dans le dossier de la spécification 001 de CELIAN, avec les contrats de commandes (`contracts/task-cli.md` de la spécification 001 de CELIAN), de couches (`contracts/layers.md` de la spécification 001 de CELIAN), de Secrets (`contracts/secrets.md` de la spécification 001 de CELIAN) et d'API (`contracts/http-api.md` de la spécification 001 de CELIAN). Les décisions sont dans les ADR de CELIAN, `docs/adr/`.

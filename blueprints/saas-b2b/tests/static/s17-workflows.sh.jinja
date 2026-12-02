@@ -9,7 +9,7 @@
 {% endif %}# No workflow applies or destroys, gcp-plan.yml included.
 # Without argument, checks the workflows of the golden repo, the CI of the
 # generated project (T094), and there must be at least one. When the golden
-# repo sits in CELIAN, at golden/saas-b2b/, it also checks the CELIAN
+# repo sits in CELIAN, at golden/<name>/, it also checks the CELIAN
 # workflow that runs it (research RS-17); a standalone copy (X01) has no
 # such workflow. Arguments, if given, replace the default list.
 #
@@ -50,8 +50,8 @@ if [ "$#" -eq 0 ]; then
     report "$root/.github/workflows" 0 "no workflow found: the generated project has no CI (FR-013)"
   fi
   celian_root="$(CDPATH='' cd -- "$root/../.." && pwd)"
-  if [ "$celian_root/golden/saas-b2b" = "$root" ] && [ -d "$celian_root/.github/workflows" ]; then
-    set -- "$@" "$celian_root/.github/workflows/golden-saas-b2b.yml"
+  if [ "$celian_root/golden/$(basename "$root")" = "$root" ] && [ -d "$celian_root/.github/workflows" ]; then
+    set -- "$@" "$celian_root/.github/workflows/golden-$(basename "$root").yml"
   fi
   for file in "$root"/Taskfile.yml "$root"/local/tasks/*.yml "$root"/gcp/tasks/*.yml \
     "$root"/gcp/tests/static/*.sh "$root"/gcp/scripts/*.sh \

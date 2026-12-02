@@ -9,7 +9,7 @@
 #   history)"), the exception list .betterleaks.toml, the installer
 #   tests/tools/install.sh and the hook script tests/tools/betterleaks-hook.sh
 #   of the golden repo;
-# - when the golden repo sits in CELIAN, at golden/saas-b2b/, the same files at
+# - when the golden repo sits in CELIAN, at golden/<name>/, the same files at
 #   the root of CELIAN (the hook script is the one of the golden repo);
 # - the hook script itself, run against a fake betterleaks: it refuses
 #   BETTERLEAKS_VALIDATE, BETTERLEAKS_ANALYZE, a version below 1.10.0
@@ -391,7 +391,7 @@ if [ "$#" -eq 0 ]; then
     set -- "$@" "$file"
   done
   celian_root="$(CDPATH='' cd -- "$root/../.." && pwd)"
-  if [ "$celian_root/golden/saas-b2b" = "$root" ] && [ -d "$celian_root/.github/workflows" ]; then
+  if [ "$celian_root/golden/$(basename "$root")" = "$root" ] && [ -d "$celian_root/.github/workflows" ]; then
     for file in "$celian_root/.pre-commit-config.yaml" "$celian_root/.github/workflows/secrets.yml" \
       "$celian_root/.betterleaks.toml"; do
       set -- "$@" "$file"

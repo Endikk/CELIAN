@@ -59,7 +59,7 @@ trap 'rm -rf "$scratch" 2>/dev/null || true' EXIT
 # The exception lists to check: the golden repo's, and CELIAN's at its root.
 configs="$root/.betterleaks.toml"
 celian_root="$(CDPATH='' cd -- "$root/../.." && pwd)"
-if [ "$celian_root/golden/saas-b2b" = "$root" ] && [ -f "$celian_root/.betterleaks.toml" ]; then
+if [ "$celian_root/golden/$(basename "$root")" = "$root" ] && [ -f "$celian_root/.betterleaks.toml" ]; then
   configs="$configs $celian_root/.betterleaks.toml"
 fi
 

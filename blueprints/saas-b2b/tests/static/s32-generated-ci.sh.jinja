@@ -4,7 +4,7 @@
 #
 # The CI of the generated project runs what the project promises, and needs
 # nothing outside the project to do it (spec 001, tasks.md, gaps 26 and 40).
-# In golden/saas-b2b/.github/workflows/:
+# In golden/<name>/.github/workflows/:
 # - job check installs kubectl from tests/tools/install.sh, checked against its
 #   SHA-256, instead of the one of the runner image (gap 40);
 # - job unit runs `task test`;
@@ -350,7 +350,7 @@ case "$mode" in
     check_workflows
     check_versions
     # The catalog is CELIAN's: a project rendered alone has no copy to compare.
-    if [ -f "$celian_catalog" ] && [ "$(CDPATH='' cd -- "$root/../.." && pwd)/golden/saas-b2b" = "$root" ]; then
+    if [ -f "$celian_catalog" ] && [ "$(CDPATH='' cd -- "$root/../.." && pwd)/golden/$(basename "$root")" = "$root" ]; then
       check_kind_sum "$celian_catalog" "$sums_file"
     fi
     check_cases

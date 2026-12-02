@@ -109,7 +109,7 @@ celian_workflow_end := concat("", ["\\{", "% endif %\\}"])
 
 celian_image_manager := with_value(image_manager, "managerFilePatterns", [
 	"/^\\.github/workflows/.+\\.ya?ml$/",
-	sprintf("/^blueprints/saas-b2b/\\.github/workflows/.+\\.ya?ml(%s)?(\\.jinja)?$/", [celian_workflow_end]),
+	sprintf("/^blueprints/{{ project_name }}/\\.github/workflows/.+\\.ya?ml(%s)?(\\.jinja)?$/", [celian_workflow_end]),
 ])
 
 # The manager of tests/tools/install.sh, next to platform.yaml.
@@ -123,10 +123,10 @@ golden_tools_manager := {
 }
 
 # The same manager in CELIAN, where platform.yaml is
-# blueprints/saas-b2b/platform.yaml (D15 of the inventory, spec 002).
+# blueprints/<name>/platform.yaml (D15 of the inventory, spec 002).
 celian_tools_manager := with_value(golden_tools_manager, "managerFilePatterns", [
-	"/^blueprints/saas-b2b/tests/tools/install\\.sh(\\.jinja)?$/",
-	sprintf("/^blueprints/saas-b2b/%s/scripts/lib/preflight-checks\\.sh(\\.jinja)?$/", [celian_local_dir]),
+	"/^blueprints/{{ project_name }}/tests/tools/install\\.sh(\\.jinja)?$/",
+	sprintf("/^blueprints/{{ project_name }}/%s/scripts/lib/preflight-checks\\.sh(\\.jinja)?$/", [celian_local_dir]),
 ])
 
 # The manager of the images of the local layer: the node image of the kind
@@ -144,13 +144,13 @@ golden_local_manager := {
 }
 
 celian_local_manager := with_value(golden_local_manager, "managerFilePatterns", [
-	sprintf("/^blueprints/saas-b2b/%s/kind/cluster\\.yaml(\\.jinja)?$/", [celian_local_dir]),
-	sprintf("/^blueprints/saas-b2b/%s/tasks/.+\\.ya?ml(\\.jinja)?$/", [celian_local_dir]),
-	sprintf("/^blueprints/saas-b2b/%s/data/.+\\.ya?ml(\\.jinja)?$/", [celian_local_dir]),
-	sprintf("/^blueprints/saas-b2b/%s/identity/.+\\.ya?ml(\\.jinja)?$/", [celian_local_dir]),
-	sprintf("/^blueprints/saas-b2b/%s/platform/.+\\.ya?ml(\\.jinja)?$/", [celian_local_dir]),
-	sprintf("/^blueprints/saas-b2b/%s/flux/kustomization\\.ya?ml(\\.jinja)?$/", [celian_local_dir]),
-	sprintf("/^blueprints/saas-b2b/%s/mail/.+\\.ya?ml(\\.jinja)?$/", [celian_local_dir]),
+	sprintf("/^blueprints/{{ project_name }}/%s/kind/cluster\\.yaml(\\.jinja)?$/", [celian_local_dir]),
+	sprintf("/^blueprints/{{ project_name }}/%s/tasks/.+\\.ya?ml(\\.jinja)?$/", [celian_local_dir]),
+	sprintf("/^blueprints/{{ project_name }}/%s/data/.+\\.ya?ml(\\.jinja)?$/", [celian_local_dir]),
+	sprintf("/^blueprints/{{ project_name }}/%s/identity/.+\\.ya?ml(\\.jinja)?$/", [celian_local_dir]),
+	sprintf("/^blueprints/{{ project_name }}/%s/platform/.+\\.ya?ml(\\.jinja)?$/", [celian_local_dir]),
+	sprintf("/^blueprints/{{ project_name }}/%s/flux/kustomization\\.ya?ml(\\.jinja)?$/", [celian_local_dir]),
+	sprintf("/^blueprints/{{ project_name }}/%s/mail/.+\\.ya?ml(\\.jinja)?$/", [celian_local_dir]),
 ])
 
 config_for(package_rules, managers) := {
@@ -204,7 +204,7 @@ as_celian(renovate) := object.union(renovate, {"regex": celian_regex_object, "ig
 # paths of CELIAN.
 in_celian_raw(renovate) := [
 	{"path": "renovate.json", "contents": renovate},
-	{"path": "blueprints/saas-b2b/platform.yaml", "contents": valid_platform},
+	{"path": "blueprints/{{ project_name }}/platform.yaml", "contents": valid_platform},
 ]
 
 in_celian(renovate) := in_celian_raw(as_celian(renovate))
@@ -226,8 +226,8 @@ test_s23_accepts_the_rules_of_the_constitution_and_the_adrs if {
 
 test_s23_accepts_files_under_a_folder if {
 	accepted([
-		{"path": "blueprints/saas-b2b/renovate.json", "contents": as_celian(with_cli_rules(config_for(valid_rules, [celian_image_manager, celian_tools_manager, celian_local_manager])))},
-		{"path": "blueprints/saas-b2b/platform.yaml", "contents": valid_platform},
+		{"path": "blueprints/{{ project_name }}/renovate.json", "contents": as_celian(with_cli_rules(config_for(valid_rules, [celian_image_manager, celian_tools_manager, celian_local_manager])))},
+		{"path": "blueprints/{{ project_name }}/platform.yaml", "contents": valid_platform},
 	])
 }
 
@@ -552,7 +552,7 @@ test_s23_rejects_a_config_without_the_tools_manager if {
 }
 
 test_s23_rejects_the_tools_manager_of_the_golden_repo_in_celian if {
-	denied_with(in_celian(valid_config), "no customManagers entry is the manager of blueprints/saas-b2b/tests/tools/install.sh")
+	denied_with(in_celian(valid_config), "no customManagers entry is the manager of blueprints/{{ project_name }}/tests/tools/install.sh")
 }
 
 test_s23_rejects_the_tools_manager_of_celian_in_the_golden_repo if {
@@ -694,7 +694,7 @@ test_s23_rejects_the_local_manager_of_celian_in_the_golden_repo if {
 
 test_s23_rejects_the_local_manager_of_the_golden_repo_in_celian if {
 	renovate := config_for(valid_rules, [celian_image_manager, celian_tools_manager, golden_local_manager])
-	denied_with(in_celian(renovate), "no customManagers entry is the manager of the images of blueprints/saas-b2b/local/kind/cluster.yaml")
+	denied_with(in_celian(renovate), "no customManagers entry is the manager of the images of blueprints/{{ project_name }}/local/kind/cluster.yaml")
 }
 
 test_s23_rejects_a_local_manager_with_a_versioning_template if {
@@ -903,7 +903,7 @@ test_s23_rejects_a_betterleaks_rule_that_misses_the_name if {
 
 # The package of cli/ (spec 002, T008; E1-4). CELIAN has a Python package, the
 # golden repo and the projects generated from it have none. In CELIAN, that is
-# when platform.yaml sits under blueprints/saas-b2b/, the policy requires four
+# when platform.yaml sits under blueprints/<name>/, the policy requires four
 # entries: the ceiling of Copier below 10 (ADR-002, condition 2), the floor of
 # Jinja2 at 3.1.6 (the same condition), and one group for the lock, the
 # pyproject.toml of cli/ and the pins of the hooks. In a project, none of them
@@ -1043,35 +1043,35 @@ test_s23_rejects_a_cli_group_name_on_an_entry_with_a_package_name if {
 }
 
 # The Renovate of CELIAN follows the blueprint (D15, spec 002): its custom
-# managers name the files of blueprints/saas-b2b/, with the condition in the
+# managers name the files of blueprints/<name>/, with the condition in the
 # name of a layer folder or of a workflow, and the suffix .jinja. golden/** is
 # ignored. A project keeps the plain paths and none of these.
 
 celian_managers_with_golden_paths := [
-	with_value(image_manager, "managerFilePatterns", ["/^\\.github/workflows/.+\\.ya?ml$/", "/^golden/saas-b2b/\\.github/workflows/.+\\.ya?ml$/"]),
-	with_value(golden_tools_manager, "managerFilePatterns", ["/^golden/saas-b2b/tests/tools/install\\.sh$/", "/^golden/saas-b2b/local/scripts/lib/preflight-checks\\.sh$/"]),
+	with_value(image_manager, "managerFilePatterns", ["/^\\.github/workflows/.+\\.ya?ml$/", "/^golden/{{ project_name }}/\\.github/workflows/.+\\.ya?ml$/"]),
+	with_value(golden_tools_manager, "managerFilePatterns", ["/^golden/{{ project_name }}/tests/tools/install\\.sh$/", "/^golden/{{ project_name }}/local/scripts/lib/preflight-checks\\.sh$/"]),
 	celian_local_manager,
 ]
 
 test_s23_rejects_the_golden_paths_in_celian if {
 	renovate := config_for(valid_rules, celian_managers_with_golden_paths)
-	denied_with(in_celian(with_cli_rules(renovate)), "no customManagers entry is the manager of blueprints/saas-b2b/tests/tools/install.sh")
+	denied_with(in_celian(with_cli_rules(renovate)), "no customManagers entry is the manager of blueprints/{{ project_name }}/tests/tools/install.sh")
 }
 
 test_s23_rejects_a_manager_path_without_the_jinja_suffix_in_celian if {
-	manager := with_value(celian_tools_manager, "managerFilePatterns", ["/^blueprints/saas-b2b/tests/tools/install\\.sh$/", celian_tools_manager.managerFilePatterns[1]])
+	manager := with_value(celian_tools_manager, "managerFilePatterns", ["/^blueprints/{{ project_name }}/tests/tools/install\\.sh$/", celian_tools_manager.managerFilePatterns[1]])
 	renovate := config_for(valid_rules, [celian_image_manager, manager, celian_local_manager])
-	denied_with(in_celian(with_cli_rules(renovate)), "no customManagers entry is the manager of blueprints/saas-b2b/tests/tools/install.sh")
+	denied_with(in_celian(with_cli_rules(renovate)), "no customManagers entry is the manager of blueprints/{{ project_name }}/tests/tools/install.sh")
 }
 
 test_s23_rejects_a_local_path_without_the_condition_in_celian if {
-	manager := with_value(celian_local_manager, "managerFilePatterns", ["/^blueprints/saas-b2b/local/kind/cluster\\.yaml(\\.jinja)?$/"])
+	manager := with_value(celian_local_manager, "managerFilePatterns", ["/^blueprints/{{ project_name }}/local/kind/cluster\\.yaml(\\.jinja)?$/"])
 	renovate := config_for(valid_rules, [celian_image_manager, celian_tools_manager, manager])
-	denied_with(in_celian(with_cli_rules(renovate)), "no customManagers entry is the manager of the images of blueprints/saas-b2b/local/kind/cluster.yaml")
+	denied_with(in_celian(with_cli_rules(renovate)), "no customManagers entry is the manager of the images of blueprints/{{ project_name }}/local/kind/cluster.yaml")
 }
 
 test_s23_rejects_a_workflow_path_without_the_condition_in_celian if {
-	manager := with_value(celian_image_manager, "managerFilePatterns", ["/^\\.github/workflows/.+\\.ya?ml$/", "/^blueprints/saas-b2b/\\.github/workflows/.+\\.ya?ml$/"])
+	manager := with_value(celian_image_manager, "managerFilePatterns", ["/^\\.github/workflows/.+\\.ya?ml$/", "/^blueprints/{{ project_name }}/\\.github/workflows/.+\\.ya?ml$/"])
 	renovate := config_for(valid_rules, [manager, celian_tools_manager, celian_local_manager])
 	denied_with(in_celian(with_cli_rules(renovate)), "customManagers[0] is not one of the three known managers")
 }
