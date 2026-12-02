@@ -1,0 +1,4 @@
+# Failing case of S17: a test run by a script other than S40, which is the one that keeps the runs to plans against mocked providers.
+# expect: OpenTofu command outside the allowlist of the gcp layer
+
+  sandboxed tofu -chdir="$dir" test
