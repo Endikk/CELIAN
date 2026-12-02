@@ -1,0 +1,3 @@
+# expect: the hook does not pass --config
+BETTERLEAKS_MIN_VERSION="1.10.0"
+betterleaks git --staged --redact

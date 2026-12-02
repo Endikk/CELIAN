@@ -1,0 +1,4 @@
+# expect: the signature is checked at pinning, not at each run
+BETTERLEAKS_VERSION="1.10.1"
+COSIGN_VERSION="3.1.4"
+cosign verify-blob checksums.txt --bundle b.json

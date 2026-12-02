@@ -1,0 +1,6 @@
+# Failing case of S34: E13 does not start the environment, so it cannot open a part.
+# expect: e13-cache-auth.sh starts part a but has no `must_succeed up` or `must_succeed down`
+part_a="e13-cache-auth.sh e24-decoy-kubeconfig.sh e19-kubeconfig.sh e01-up-from-scratch.sh e03-loopback.sh e05-secrets-kept.sh e12-postgres.sh"
+part_b="e02-note-cache.sh e09-warm-no-pull.sh e17-durations.sh e18-warm-under-90s.sh e11-running-images.sh e06-secrets-not-in-repo.sh e07-reload.sh"
+part_c="e21-volume-without-secrets.sh e04-secrets-fresh.sh"
+part_d="e22-foreign-container.sh e08-down.sh"

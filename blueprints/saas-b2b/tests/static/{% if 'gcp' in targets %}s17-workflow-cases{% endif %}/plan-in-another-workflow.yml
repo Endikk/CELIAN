@@ -1,0 +1,17 @@
+# Failing case of S17 (T162): only gcp-plan.yml may plan; any other workflow is refused.
+# expect: OpenTofu plan, apply or destroy
+name: checks
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: tofu plan -input=false -lock=false
+        working-directory: gcp/tofu

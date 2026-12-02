@@ -1,0 +1,2 @@
+# expect: online validation is never asked
+        run: betterleaks git . --validate

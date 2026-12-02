@@ -1,0 +1,4 @@
+# expect: no 'fetch-depth: 0'
+name: secrets (full history)
+run: bash tests/tools/install.sh "$RUNNER_TEMP/tools" betterleaks
+run: betterleaks git . --config .betterleaks.toml --redact --verbose
