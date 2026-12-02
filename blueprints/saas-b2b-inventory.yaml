@@ -65,6 +65,12 @@ variables:
     scan_scope: common-always
     why: A common file that names a path of a layer (local/, gcp/) or a task of a layer (local:, gcp:) has to drop those lines when the target is absent (FR-012).
 
+  profile:
+    origin: spec
+    spec_field: profile
+    golden_value: standard
+    why: 'Weight of the local environment (lite or standard), from the spec. It decides the flux lines of local/vendor/SHA256SUMS, which the lite render drops (T076, E9-2). No scan: the profile is a condition of the template, not a value to replace in the golden.'
+
 # Values that platform.yaml keeps once and that other files repeat (S21). Each
 # repeating file carries an image tag and its digest, or a name bound to a
 # version, so the value is a constant of the blueprint commit, not a variable:
@@ -971,6 +977,12 @@ patterns:
     owner: blueprint
     template: false
     why: Root files that do not carry a project value (hooks of commit, editor, ignore rules, release-please, shared platform values).
+  - paths: ['local/vendor/SHA256SUMS']
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [profile]
+    why: 'Checksums of the vendored manifests (S02). Its flux lines exist only in the standard profile: the template keeps them under a condition on profile, so that a lite render lists no file it does not hold (T076, E9-2). The sums are byte for byte, not a digest of an image.'
   - paths: ['local/vendor/**']
     layer: local
     owner: blueprint
