@@ -50,6 +50,9 @@ REQUIRED_INVALID = {
     "project-id-restricted.yaml",
     "region-pattern.yaml",
     "three-errors.yaml",
+    "gcp-without-repository.yaml",
+    "gcp-name-too-short.yaml",
+    "gcp-name-too-long.yaml",
 }
 
 

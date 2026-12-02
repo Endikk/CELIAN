@@ -5,6 +5,7 @@ project:
   name: second-project
   description: Second projet de la même matrice, avec Envoy Gateway cité en texte libre.
   owners: ["@celian-owners"]
+  repository: celian-owners/example
 targets: [local, gcp]
 profile: standard
 gcp:

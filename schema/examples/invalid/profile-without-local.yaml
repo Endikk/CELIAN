@@ -5,6 +5,7 @@ project:
   name: demo-profile-gcp
   description: Cas invalide minimal.
   owners: ["@celian-owners"]
+  repository: celian-owners/example
 targets: [gcp]
 profile: lite
 gcp:

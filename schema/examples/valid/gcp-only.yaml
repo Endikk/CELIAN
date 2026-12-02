@@ -4,6 +4,7 @@ project:
   name: demo-gcp
   description: Projet pour GCP seulement, sans environnement local.
   owners: ["@celian-owners"]
+  repository: celian-owners/example
 targets: [gcp]
 gcp:
   project_id: celian-demo-gcp

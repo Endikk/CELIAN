@@ -26,9 +26,18 @@ def with_repository(value: Any) -> dict[str, Any]:
     return spec
 
 
-def test_the_field_is_optional() -> None:
-    assert "repository" not in golden_spec()["project"]
-    assert findings_of(golden_spec()) == []
+def test_the_field_is_optional_without_the_gcp_target() -> None:
+    spec = golden_spec()
+    spec["targets"] = ["local"]
+    del spec["gcp"], spec["hosting"], spec["project"]["repository"]
+    assert findings_of(spec) == []
+
+
+def test_the_field_is_required_with_the_gcp_target() -> None:
+    """D1 of 2026-12-02: Config Sync reads the repository, root-sync.yaml is rendered from the spec."""
+    spec = golden_spec()
+    del spec["project"]["repository"]
+    assert findings_of(spec) == [("/project", "required")]
 
 
 @pytest.mark.parametrize(

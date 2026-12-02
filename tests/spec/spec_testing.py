@@ -29,6 +29,7 @@ _GOLDEN: dict[str, Any] = {
         "name": "saas-b2b",
         "description": "Projet de reference du blueprint SaaS B2B de CELIAN.",
         "owners": ["@celian-owners"],
+        "repository": "celian-owners/saas-b2b",
     },
     "targets": ["local", "gcp"],
     "profile": "standard",
