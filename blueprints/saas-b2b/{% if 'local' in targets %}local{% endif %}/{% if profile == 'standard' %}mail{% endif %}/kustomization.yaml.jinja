@@ -1,0 +1,21 @@
+# The mail layer of the local target, profile standard only (ADR-014,
+# conditions 3 to 6, 10, 14 and 15): Mailpit, the test mail server that takes
+# in SMTP the mails sent inside the cluster and shows them in a web interface.
+# The standard composition, local/k8s/standard/, takes it in, next to the
+# lite composition: the lite profile has no sender, so no server (condition
+# 15). Nothing here is on the gcp target: nothing replaces it there
+# (condition 13).
+#
+# The Secret mail-ui-auth is never here: task up creates it through a pipe
+# (ADR-007, condition 1; S03). The namespace comes from here, as for the data
+# layers, since the layer lives outside the base.
+#
+# S35 (local/tests/static/s35-mail-layer.sh) checks the render of this folder.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: {{ project_name }}
+resources:
+  - deployment.yaml
+  - service.yaml
+  - network-policy.yaml
+  - httproute.yaml
