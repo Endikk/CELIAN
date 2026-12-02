@@ -1,10 +1,11 @@
 # Valid example: the spec of the golden repo (specs/002-blueprint-spec-cli/contracts/spec-v1.md).
-# The project_id and the owners are fictional, no secret enters a spec (US-012).
+# The project_id, the owners and the repository are fictional, no secret enters a spec (US-012).
 schema_version: 1
 project:
   name: saas-b2b
   description: Projet de référence du blueprint SaaS B2B de CELIAN.
   owners: ["@celian-owners"]
+  repository: celian-owners/saas-b2b
 targets: [local, gcp]
 profile: standard
 gcp:

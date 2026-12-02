@@ -1,0 +1,15 @@
+# Invalid example: a URL where owner/name is expected as the repository
+# expect: /project/repository pattern
+schema_version: 1
+project:
+  name: demo-bad-repository
+  description: Cas invalide minimal.
+  owners: ["@celian-owners"]
+  repository: https://github.com/celian-owners/demo-bad-repository
+targets: [local]
+profile: lite
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret
