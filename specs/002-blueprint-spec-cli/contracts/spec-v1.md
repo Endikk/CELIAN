@@ -1,0 +1,97 @@
+# Contrat : la spec projet v1
+
+Ce contrat fixe ce que `schema/spec.schema.json` doit exprimer (ADR-001, FR-001 à FR-006). Le schéma l'applique, les exemples le montrent, les tests le prouvent. Il peut s'amender jusqu'à la GATE 3 : rien n'est publié avant, et l'inventaire du golden repo (tâche T053) complète la liste des champs de projet. Après la gate, tout changement passe par une version du schéma.
+
+## Forme
+
+```yaml
+# Exemple valide, la spec du golden repo (schema/examples/valid/golden.yaml).
+schema_version: 1
+project:
+  name: saas-b2b
+  description: Projet de référence du blueprint SaaS B2B de CELIAN.
+  owners: ["@celian-owners"]
+targets: [local, gcp]
+profile: standard
+gcp:
+  project_id: celian-golden-example
+  region: europe-west9
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret
+hosting:
+  database:
+    mode: managed
+    reason: Seule option couverte par la matrice, aucune équipe pour exploiter une base.
+  cache:
+    mode: managed
+    reason: Seule option couverte par la matrice, même moteur que sur le PC.
+  gateway:
+    mode: managed
+    reason: Seule option couverte par la matrice, le contrôleur du cluster.
+  secrets:
+    mode: managed
+    reason: Seule option couverte par la matrice, la synchronisation du cluster.
+```
+
+Les valeurs ci-dessus sont des exemples. Les identifiants `project_id` et les propriétaires sont fictifs, le domaine `example` n'existe pas, aucun secret n'entre dans la spec (US-012). Les raisons de l'exemple disent « seule option couverte » parce que le catalogue n'offre qu'elle (H2).
+
+## Champs
+
+| Chemin | Obligatoire | Contenu | Règle |
+| --- | --- | --- | --- |
+| `schema_version` | oui | `1` | constante ; une version inconnue est refusée avec un message qui la nomme |
+| `project.name` | oui | nom du projet, devient le nom du dépôt, des espaces de noms et des préfixes | `^[a-z][a-z0-9-]{1,38}[a-z0-9]$`, 3 à 40 caractères ; aucun `..`, aucune barre |
+| `project.description` | oui | une ligne | 1 à 200 caractères, sans saut de ligne |
+| `project.owners` | oui | propriétaires du code, pour `CODEOWNERS` | 1 à 10 éléments uniques ; motif d'un compte ou d'une équipe GitHub, à relever sur la documentation de GitHub (T013) |
+| `targets` | oui | cibles du projet | sous-ensemble non vide et sans doublon de `local`, `gcp` ; toute autre valeur est refusée avec la raison « hors matrice du MVP » |
+| `profile` | si `local` ∈ `targets` | `lite` ou `standard` | interdit sinon (H8) |
+| `gcp.project_id` | si `gcp` ∈ `targets` | identifiant du projet GCP | motif à relever sur la documentation de Google Cloud (T013), jamais de mémoire ; interdit sans `gcp` |
+| `gcp.region` | si `gcp` ∈ `targets` | région | motif strict (lettres, chiffres, tiret), borné ; interdit sans `gcp` |
+| `components.database` | oui | `postgres` | énumération fermée ; le catalogue en tire l'entrée `database` |
+| `components.cache` | oui | `redis` | énumération fermée (condition 2 de l'ADR-001) ; l'entrée `cache` la sert par Valkey |
+| `components.gateway` | oui | `gateway-api` | énumération fermée |
+| `components.secrets` | oui | `kubernetes-secret` | énumération fermée |
+| `hosting.<brique>.mode` | si `gcp` ∈ `targets` | `managed` ou `self-hosted` | une entrée par brique de `components`, ni plus ni moins ; interdit sans `gcp` |
+| `hosting.<brique>.reason` | avec `mode` | la raison en une phrase | 1 à 200 caractères, une ligne, sans saut de ligne final |
+
+Toute clé inconnue est refusée (`additionalProperties: false` à chaque niveau). Aucun champ ne reçoit un secret, un jeton, un mot de passe ou une clé (ADR-001, condition 4).
+
+## Briques déclarées et briques déduites (H7)
+
+La spec déclare quatre briques. Le blueprint en tire d'autres de la cible et du profil :
+
+| Brique | Déclarée par | Quand le blueprint la rend |
+| --- | --- | --- |
+| `database`, `cache`, `gateway`, `secrets` | la spec | toujours, sur chaque cible visée |
+| `kubernetes-cluster` | la cible | toujours |
+| `gitops` | la cible | `local` en `standard` ; `gcp` toujours (Config Sync) |
+| `identity` | la cible | `local` en `standard` seulement : sa ligne `gcp` garde des champs ouverts, aucune couche `gcp` n'en construit |
+| `test-mail` | la cible | `local` en `standard` seulement : rien sur `gcp` (ADR-014) |
+| miroir de registres | composant de `kubernetes-cluster` sur `local` | toujours sur `local` (ADR-011) |
+
+Une brique déduite n'a ni champ de spec ni mode : sa ligne `gcp`, quand elle en a, est celle que le catalogue décrit.
+
+## Règles que le schéma seul n'exprime pas
+
+La CLI les applique après le schéma, dans la même passe de rapport.
+
+| Règle | Source |
+| --- | --- |
+| aucun nom de service du catalogue comme valeur d'un champ de brique ni comme clé (H9) | US-003, principe II |
+| `hosting` désigne exactement les briques de `components` | US-013 |
+| un `mode` sans option couverte et proposée au catalogue est refusé à la résolution, pas au schéma : le schéma ne lit pas le catalogue | principe I, R-43 |
+| la raison ne finit pas par un saut de ligne, même si le motif du schéma le laisse passer (RS-06) | ADR-009 |
+| fichier de 64 Kio au plus, UTF-8, sans alias, sans clé de fusion, sans clé en double | ADR-001, condition 1 |
+
+La taille de 64 Kio est une borne de départ, à confirmer par la mesure de la tâche T028.
+
+## Messages d'erreur
+
+Chaque erreur tient sur une ligne : `error: <fichier>: <chemin JSON>: [<règle>] <raison>`, comme le contrôle du catalogue. Toutes les erreurs sortent en une passe, triées par chemin. Exemple : `error: spec.yaml: /targets/1: [enum] 'aws' is not an MVP target: only local and gcp are covered`.
+
+## Exemples du dépôt
+
+Rangés dans `schema/examples/`. Chaque fichier invalide commence par un commentaire `# expect:` qui liste les chemins d'erreur attendus, un par ligne ; le test compare. Cas minimaux à couvrir : cible hors matrice, version absente, version inconnue, clé inconnue, nom de projet hors motif, nom de projet de trop de caractères, `..` dans le nom, `gcp` sans projet, `gcp` sans région, `local` sans profil, profil sans `local`, `hosting` sans `gcp`, `gcp` sans `hosting`, mode inconnu, raison vide, raison sur deux lignes, raison qui finit par un saut de ligne, service du catalogue comme valeur de brique, brique manquante dans `hosting`, une spec à trois erreurs, alias YAML, clé en double.
