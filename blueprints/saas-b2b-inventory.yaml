@@ -1,0 +1,1010 @@
+# Inventory of golden/saas-b2b by layer, owner and variable (spec 002, step 6,
+# T051; FR-012, FR-013; RS-02, RS-05). Read by tests/blueprint/test_inventory.py
+# against `git ls-files golden/saas-b2b`; the analysis is in
+# specs/002-blueprint-spec-cli/golden-inventory.md.
+#
+# How to read it:
+# - `patterns` is ordered and the first pattern that matches a file wins. The
+#   explicit lists come first and name the files that need something special
+#   (a variable, a target, a profile). The wide globs at the end take the rest.
+# - `layer` follows the path: local/ gives local, gcp/ gives gcp, the rest is
+#   common. `when_targets` says that a common file exists only when the render
+#   has all the listed targets. `only_profile` says that a local file exists
+#   only with that profile (spec-v1, "Briques declarees et briques deduites").
+# - `owner` is project (kept by _skip_if_exists after the first generation) or
+#   blueprint (kept up to date by the blueprint).
+# - `template` is true when the file carries a variable of `variables`. `raw`
+#   says that the file has Jinja syntax of its own (RS-02); `digest_extraction`
+#   says how a file that holds an image digest gives up its variable.
+# - `literal` and `neutralize` say why a value that looks like a variable stays
+#   as it is, or how the golden is reworded before it becomes a template.
+version: 1
+source: golden/saas-b2b
+
+variables:
+  project_name:
+    origin: spec
+    spec_field: project.name
+    golden_value: saas-b2b
+    scan: 'saas-b2b|<NAME>'
+    why: Namespace, name prefix, reserved image host (<name>.invalid), client ids and audience, package name. <NAME> is the placeholder of gcp/README.md.
+  owners:
+    origin: spec
+    spec_field: project.owners
+    golden_value: '@Endikk'
+    scan: '@Endikk'
+    why: Code owner of CODEOWNERS, on the catch-all line and on the line of gcp/k8s/values/.
+  gcp_project_id:
+    origin: spec
+    spec_field: gcp.project_id
+    golden_value: PROJECT_ID
+    scan: 'PROJECT_ID'
+    why: Placeholder that the user writes after the first apply (values of gcp/k8s/values/, examples of gcp/README.md). The golden holds no real identifier.
+  gcp_region:
+    origin: spec
+    spec_field: gcp.region
+    golden_value: '<REGION>'
+    scan: '<REGION>'
+    why: Placeholder of the OpenTofu examples of gcp/README.md. The golden holds no region outside test fixtures.
+  repository:
+    origin: spec
+    spec_field: project.repository
+    golden_value: OWNER/REPO
+    scan: 'OWNER/REPO|<OWNER>/<REPO>'
+    why: Placeholder of the Git repository that Config Sync reads (gcp/k8s/bootstrap/root-sync.yaml) and of the gh command of gcp/README.md. The user writes it after creating the repository; the schema had no field for it before step 6 (T053).
+  targets:
+    origin: spec
+    spec_field: targets
+    golden_value: local, gcp
+    scan: '(?m)(?<![\w./-])(?:local|gcp)[/:]|^/(?:local|gcp)/'
+    scan_scope: common-always
+    why: A common file that names a path of a layer (local/, gcp/) or a task of a layer (local:, gcp:) has to drop those lines when the target is absent (FR-012).
+
+# Values that platform.yaml keeps once and that other files repeat (S21). Each
+# repeating file carries an image tag and its digest, or a name bound to a
+# version, so the value is a constant of the blueprint commit, not a variable:
+# a digest is only valid for its version (RS-02).
+shared_values:
+  kubernetes_minor:
+    value: '1.36'
+    needle: 'kubernetes_minor: "1\.36"|kindest/node:v1\.36\.'
+    files: [platform.yaml, local/kind/cluster.yaml]
+    decision: constant
+    why: The kind node image is pinned by tag and digest, and the digest belongs to v1.36.x.
+  postgres_major:
+    value: '18'
+    needle: 'postgres_major: "18"|postgres:18\.|POSTGRES_18'
+    files: [platform.yaml, local/data/statefulset.yaml, gcp/tofu/database.tf]
+    decision: constant
+    why: The local image is pinned by tag and digest, and the gcp layer writes the same major as a literal that Trivy can read (S21).
+  cache_engine_line:
+    value: '9.1'
+    needle: 'cache_engine_line: "9\.1"|valkey:9\.1\.|VALKEY_9_1'
+    files:
+      - platform.yaml
+      - local/data/cache/deployment.yaml
+      - local/data/cache/probe/job.yaml
+      - gcp/tofu/cache.tf
+    decision: constant
+    why: The Valkey image is pinned by tag and digest, and the Memorystore engine version is a literal that cannot go back (cache.tf).
+
+patterns:
+  - paths:
+      - '.betterleaks.toml'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [targets]
+    why: 'Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - '.github/CODEOWNERS'
+    layer: common
+    owner: project
+    template: true
+    variables: [owners, targets]
+    why: 'Names a layer path, so the lines of an absent target drop out of a one-target render. Holds the code owner.'
+  - paths:
+      - '.github/workflows/e2e.yml'
+    layer: common
+    owner: blueprint
+    template: false
+    when_targets: [local]
+    why: 'Exists only in a render that has the local target.'
+  - paths:
+      - '.github/workflows/gcp-plan.yml'
+    layer: common
+    owner: blueprint
+    template: false
+    when_targets: [gcp]
+    why: 'Exists only in a render that has the gcp target.'
+  - paths:
+      - '.pre-commit-config.yaml'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [targets]
+    why: 'Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - 'README.md'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name, targets]
+    why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - 'Taskfile.yml'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name, targets]
+    why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - 'gcp/README.md'
+    layer: gcp
+    owner: blueprint
+    template: true
+    variables: [project_name, gcp_project_id, gcp_region, repository]
+    why: 'Names the project: namespace, prefix, image host or client id. Holds the GCP project placeholder. Holds the GCP region placeholder. Holds the placeholder of the GitHub repository that Config Sync reads.'
+  - paths:
+      - 'gcp/k8s/admission/admission.yaml'
+      - 'gcp/k8s/bootstrap/namespace.yaml'
+      - 'gcp/k8s/bootstrap/rbac.yaml'
+      - 'gcp/k8s/component/cache-secret-sync.yaml'
+      - 'gcp/k8s/component/kustomization.yaml'
+      - 'gcp/k8s/component/secret-sync.yaml'
+      - 'gcp/k8s/component/service-account.yaml'
+      - 'gcp/k8s/values/app-ca.yaml'
+    layer: gcp
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'gcp/k8s/bootstrap/root-sync.yaml'
+    layer: gcp
+    owner: blueprint
+    template: true
+    variables: [project_name, repository]
+    why: 'Names the project: namespace, prefix, image host or client id. Holds the placeholder of the GitHub repository that Config Sync reads.'
+  - paths:
+      - 'gcp/k8s/values/app-config.yaml'
+      - 'gcp/k8s/values/secret-provider-class.yaml'
+    layer: gcp
+    owner: blueprint
+    template: true
+    variables: [project_name, gcp_project_id]
+    why: 'Names the project: namespace, prefix, image host or client id. Holds the GCP project placeholder.'
+  - paths:
+      - 'gcp/k8s/values/kustomization.yaml'
+    layer: gcp
+    owner: blueprint
+    template: true
+    variables: [gcp_project_id]
+    why: 'Holds the GCP project placeholder.'
+  - paths:
+      - 'gcp/policy/gcp_parity_test.rego'
+      - 'gcp/policy/requests_test.rego'
+      - 'gcp/policy/rootsync_test.rego'
+      - 'gcp/policy/tofu_memorystore_test.rego'
+    layer: gcp
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'gcp/policy/gcp_values.rego'
+    layer: gcp
+    owner: blueprint
+    template: false
+    literal: 'PROJECT_ID is the placeholder that the user writes after the first apply, accepted as is by the policy or its test.'
+    why: 'Placed apart from its neighbours. PROJECT_ID is the placeholder that the user writes after the first apply, accepted as is by the policy or its test.'
+  - paths:
+      - 'gcp/policy/gcp_values_test.rego'
+    layer: gcp
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    literal: 'PROJECT_ID is the placeholder that the user writes after the first apply, accepted as is by the policy or its test.'
+    why: 'Names the project: namespace, prefix, image host or client id. PROJECT_ID is the placeholder that the user writes after the first apply, accepted as is by the policy or its test.'
+  - paths:
+      - 'gcp/tests/e16-configsync-kind.sh'
+    layer: gcp
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'gcp/tests/static/s31-gcp-values.sh'
+    layer: gcp
+    owner: blueprint
+    template: false
+    literal: 'PROJECT_ID is the placeholder that the user writes after the first apply, accepted as is by the policy or its test.'
+    why: 'Placed apart from its neighbours. PROJECT_ID is the placeholder that the user writes after the first apply, accepted as is by the policy or its test.'
+  - paths:
+      - 'gcp/vendor/config-sync/config-sync-manifest.yaml'
+    layer: gcp
+    owner: blueprint
+    template: false
+    literal: 'PROJECT_ID belongs to the vendored upstream text.'
+    why: 'Placed apart from its neighbours. PROJECT_ID belongs to the vendored upstream text.'
+  - paths:
+      - 'k8s/base/api.yaml'
+      - 'k8s/base/gateway.yaml'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name, targets]
+    why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - 'k8s/base/front.yaml'
+      - 'k8s/base/httproutes.yaml'
+      - 'k8s/base/kustomization.yaml'
+      - 'k8s/base/namespace.yaml'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'k8s/overlays/local/kustomization.yaml'
+    layer: common
+    owner: blueprint
+    template: false
+    when_targets: [local]
+    why: 'Exists only in a render that has the local target.'
+  - paths:
+      - 'k8s/overlays/prod/kustomization.yaml'
+    layer: common
+    owner: blueprint
+    template: false
+    when_targets: [gcp]
+    why: 'Exists only in a render that has the gcp target.'
+  - paths:
+      - 'local/data/cache/kustomization.yaml'
+      - 'local/data/kustomization.yaml'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'local/data/cache/probe/job.yaml'
+    layer: local
+    owner: blueprint
+    template: false
+    neutralize: 'The manifest holds an image digest and the project name: move the name to the namespace transformer or a patch of the parent kustomization, so that the file stays plain and keeps its digest (RS-02).'
+    why: 'Placed apart from its neighbours. The manifest holds an image digest and the project name: move the name to the namespace transformer or a patch of the parent kustomization, so that the file stays plain and keeps its digest (RS-02).'
+  - paths:
+      - 'local/flux/kustomization.yaml'
+    layer: local
+    owner: blueprint
+    template: false
+    only_profile: standard
+    why: 'Belongs to the standard profile of the local target (identity, mail or Flux).'
+  - paths:
+      - 'local/gitops/binding.yaml'
+      - 'local/gitops/rbac.yaml'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    only_profile: standard
+    why: 'Names the project: namespace, prefix, image host or client id. Belongs to the standard profile of the local target (identity, mail or Flux).'
+  - paths:
+      - 'local/gitops/kustomization.yaml'
+      - 'local/gitops/service-account.yaml'
+    layer: local
+    owner: blueprint
+    template: false
+    only_profile: standard
+    why: 'Belongs to the standard profile of the local target (identity, mail or Flux).'
+  - paths:
+      - 'local/identity/database.sh'
+      - 'local/identity/service-discovery.yaml'
+      - 'local/identity/service.yaml'
+      - 'local/identity/statefulset.yaml'
+    layer: local
+    owner: blueprint
+    template: false
+    only_profile: standard
+    why: 'Belongs to the standard profile of the local target (identity, mail or Flux).'
+  - paths:
+      - 'local/identity/httproute.yaml'
+      - 'local/identity/kustomization.yaml'
+      - 'local/identity/network-policy.yaml'
+      - 'local/identity/realm/app.json'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    only_profile: standard
+    why: 'Names the project: namespace, prefix, image host or client id. Belongs to the standard profile of the local target (identity, mail or Flux).'
+  - paths:
+      - 'local/identity/setup/job.yaml'
+    layer: local
+    owner: blueprint
+    template: false
+    only_profile: standard
+    neutralize: 'The manifest holds an image digest and the project name: move the name to the namespace transformer or a patch of the parent kustomization, so that the file stays plain and keeps its digest (RS-02).'
+    why: 'Belongs to the standard profile of the local target (identity, mail or Flux). The manifest holds an image digest and the project name: move the name to the namespace transformer or a patch of the parent kustomization, so that the file stays plain and keeps its digest (RS-02).'
+  - paths:
+      - 'local/k8s/component/app-config.yaml'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'local/mail/deployment.yaml'
+      - 'local/mail/network-policy.yaml'
+      - 'local/mail/service.yaml'
+    layer: local
+    owner: blueprint
+    template: false
+    only_profile: standard
+    why: 'Belongs to the standard profile of the local target (identity, mail or Flux).'
+  - paths:
+      - 'local/mail/httproute.yaml'
+      - 'local/mail/kustomization.yaml'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    only_profile: standard
+    why: 'Names the project: namespace, prefix, image host or client id. Belongs to the standard profile of the local target (identity, mail or Flux).'
+  - paths:
+      - 'local/mirror/certs.d/docker.io/hosts.toml'
+      - 'local/mirror/certs.d/ghcr.io/hosts.toml'
+      - 'local/mirror/certs.d/quay.io/hosts.toml'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'local/platform/envoy-proxy.yaml'
+    layer: local
+    owner: blueprint
+    template: false
+    neutralize: 'The manifest holds an image digest and the project name: move the name to the namespace transformer or a patch of the parent kustomization, so that the file stays plain and keeps its digest (RS-02).'
+    why: 'Placed apart from its neighbours. The manifest holds an image digest and the project name: move the name to the namespace transformer or a patch of the parent kustomization, so that the file stays plain and keeps its digest (RS-02).'
+  - paths:
+      - 'local/platform/gateway-class.yaml'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'local/policy/cache_layer_test.rego'
+      - 'local/policy/envoy_render_test.rego'
+      - 'local/policy/postgres_test.rego'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    digest_extraction: 'The digests are test data that no pinning tool reads: if S23 reads them in the render, move them to a plain test-data file next to the template.'
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'local/policy/envoy_render.rego'
+      - 'local/policy/mirror_config_test.rego'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'local/policy/flux_binding.rego'
+      - 'local/policy/flux_binding_test.rego'
+      - 'local/policy/flux_suspended_test.rego'
+      - 'local/policy/identity_layer.rego'
+      - 'local/policy/mail_layer.rego'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    only_profile: standard
+    why: 'Names the project: namespace, prefix, image host or client id. Belongs to the standard profile of the local target (identity, mail or Flux).'
+  - paths:
+      - 'local/policy/flux_suspended.rego'
+    layer: local
+    owner: blueprint
+    template: false
+    only_profile: standard
+    why: 'Belongs to the standard profile of the local target (identity, mail or Flux).'
+  - paths:
+      - 'local/policy/identity_layer_test.rego'
+      - 'local/policy/mail_layer_test.rego'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    only_profile: standard
+    digest_extraction: 'The digests are test data that no pinning tool reads: if S23 reads them in the render, move them to a plain test-data file next to the template.'
+    why: 'Names the project: namespace, prefix, image host or client id. Belongs to the standard profile of the local target (identity, mail or Flux).'
+  - paths:
+      - 'local/policy/kind_config_test.rego'
+    layer: local
+    owner: blueprint
+    template: false
+    neutralize: 'The value is the CELIAN path golden/saas-b2b, not the project name: the render has no golden/ folder, so the text is reworded.'
+    why: 'Placed apart from its neighbours. The value is the CELIAN path golden/saas-b2b, not the project name: the render has no golden/ folder, so the text is reworded.'
+  - paths:
+      - 'local/scripts/access.sh'
+      - 'local/scripts/flux.sh'
+      - 'local/scripts/identity.sh'
+    layer: local
+    owner: blueprint
+    template: false
+    only_profile: standard
+    why: 'Belongs to the standard profile of the local target (identity, mail or Flux).'
+  - paths:
+      - 'local/scripts/app.sh'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    raw: true
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'local/scripts/image-inventory.sh'
+      - 'local/scripts/lib/local-env.sh'
+      - 'local/scripts/platform.sh'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'local/tests/e2e/e03-loopback.sh'
+      - 'local/tests/e2e/e22-foreign-container.sh'
+      - 'local/tests/e2e/lib/e2e.sh'
+      - 'local/tests/e2e/lib/guard.sh'
+      - 'local/tests/images/e25-running-images.sh'
+      - 'local/tests/images/lib/images.sh'
+      - 'local/tests/preflight/fakes/docker'
+      - 'local/tests/preflight/fakes/e2e/docker'
+      - 'local/tests/preflight/p04-ports.sh'
+      - 'local/tests/static/s19-kubectl-context.sh'
+      - 'local/tests/static/s39-images-checks.sh'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    raw: true
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'local/tests/e2e/e07-reload.sh'
+      - 'local/tests/e2e/e11-running-images.sh'
+      - 'local/tests/e2e/e17-durations.sh'
+      - 'local/tests/e2e/lib/token.sh'
+      - 'local/tests/images/e26-sbom.sh'
+      - 'local/tests/preflight/fakes/e2e/kind'
+      - 'local/tests/preflight/p07-e2e-guard.sh'
+      - 'local/tests/preflight/p09-offline-cut-guard.sh'
+      - 'local/tests/static/s13-mirror.sh'
+      - 'local/tests/static/s24-envoy-signature.sh'
+      - 'local/tests/static/s25-inventory.sh'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'local/tests/e2e/e15-flux-rights.sh'
+      - 'local/tests/e2e/e31-mail.sh'
+      - 'local/tests/static/s10-flux-binding.sh'
+      - 'local/tests/static/s28-flux-suspended.sh'
+      - 'local/tests/static/s33-identity-layer.sh'
+      - 'local/tests/static/s35-mail-layer.sh'
+    layer: local
+    owner: blueprint
+    template: false
+    only_profile: standard
+    why: 'Belongs to the standard profile of the local target (identity, mail or Flux).'
+  - paths:
+      - 'local/tests/e2e/e29-identity.sh'
+      - 'local/tests/static/s41-access.sh'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    only_profile: standard
+    raw: true
+    why: 'Names the project: namespace, prefix, image host or client id. Belongs to the standard profile of the local target (identity, mail or Flux).'
+  - paths:
+      - 'local/tests/e2e/e32-guided-tour.sh'
+      - 'local/tests/e2e/e33-api-token.sh'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    only_profile: standard
+    why: 'Names the project: namespace, prefix, image host or client id. Belongs to the standard profile of the local target (identity, mail or Flux).'
+  - paths:
+      - 'local/tests/images/fixtures/node-pods.txt'
+      - 'local/tests/offline/lib/offline.sh'
+      - 'local/tests/preflight/p06-mirror-config.sh'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    digest_extraction: 'The digests are test data that no pinning tool reads: if S23 reads them in the render, move them to a plain test-data file next to the template.'
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'local/tests/preflight/fakes/mirror/docker'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    raw: true
+    digest_extraction: 'The digests are test data that no pinning tool reads: if S23 reads them in the render, move them to a plain test-data file next to the template.'
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'local/vendor/envoy-gateway/gateway-crds-helm.yaml'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'local/vendor/envoy-gateway/gateway-helm.yaml'
+    layer: local
+    owner: blueprint
+    template: false
+    neutralize: 'The vendored render holds the project name as its release namespace: render the chart again with a neutral namespace, or pass the name outside the vendored file, so that the file stays byte for byte and keeps its digests.'
+    why: 'Placed apart from its neighbours. The vendored render holds the project name as its release namespace: render the chart again with a neutral namespace, or pass the name outside the vendored file, so that the file stays byte for byte and keeps its digests.'
+  - paths:
+      - 'local/vendor/flux/install.yaml'
+      - 'local/vendor/flux/kustomization.yaml'
+    layer: local
+    owner: blueprint
+    template: false
+    only_profile: standard
+    why: 'Belongs to the standard profile of the local target (identity, mail or Flux).'
+  - paths:
+      - 'policy/app_workloads.rego'
+      - 'policy/app_workloads_test.rego'
+      - 'policy/common_neutral_test.rego'
+      - 'policy/front_screens_test.rego'
+      - 'policy/image_digests.rego'
+      - 'policy/scan_decision.rego'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'policy/image_digests_test.rego'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    digest_extraction: 'The digests are test data that no pinning tool reads: if S23 reads them in the render, move them to a plain test-data file next to the template.'
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'policy/kustomize_sources.rego'
+      - 'policy/no_secret.rego'
+      - 'policy/platform_values.rego'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [targets]
+    why: 'Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - 'policy/kustomize_sources_test.rego'
+      - 'policy/renovate_rules.rego'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name, targets]
+    why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - 'policy/layer_parity.rego'
+    layer: common
+    owner: blueprint
+    template: false
+    when_targets: [local, gcp]
+    why: 'Compares the two layers, so it exists only in a render that has both.'
+  - paths:
+      - 'policy/layer_parity_test.rego'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    when_targets: [local, gcp]
+    why: 'Names the project: namespace, prefix, image host or client id. Compares the two layers, so it exists only in a render that has both.'
+  - paths:
+      - 'policy/no_secret_test.rego'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [targets]
+    neutralize: 'The value is the CELIAN path golden/saas-b2b, not the project name: the render has no golden/ folder, so the text is reworded.'
+    why: 'Names a layer path, so the lines of an absent target drop out of a one-target render. The value is the CELIAN path golden/saas-b2b, not the project name: the render has no golden/ folder, so the text is reworded.'
+  - paths:
+      - 'policy/platform_values_test.rego'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [targets]
+    digest_extraction: 'The digests are test data that no pinning tool reads: if S23 reads them in the render, move them to a plain test-data file next to the template.'
+    neutralize: 'The value is the CELIAN path golden/saas-b2b, not the project name: the render has no golden/ folder, so the text is reworded.'
+    why: 'Names a layer path, so the lines of an absent target drop out of a one-target render. The value is the CELIAN path golden/saas-b2b, not the project name: the render has no golden/ folder, so the text is reworded.'
+  - paths:
+      - 'policy/renovate_delay_test.rego'
+    layer: common
+    owner: blueprint
+    template: false
+    neutralize: 'The value is the CELIAN path golden/saas-b2b, not the project name: the render has no golden/ folder, so the text is reworded.'
+    why: 'Placed apart from its neighbours. The value is the CELIAN path golden/saas-b2b, not the project name: the render has no golden/ folder, so the text is reworded.'
+  - paths:
+      - 'policy/renovate_rules_test.rego'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [targets]
+    raw: true
+    neutralize: 'The value is the CELIAN path golden/saas-b2b, not the project name: the render has no golden/ folder, so the text is reworded.'
+    why: 'Names a layer path, so the lines of an absent target drop out of a one-target render. The value is the CELIAN path golden/saas-b2b, not the project name: the render has no golden/ folder, so the text is reworded.'
+  - paths:
+      - 'policy/scan_decision_test.rego'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name, targets]
+    digest_extraction: 'The digests are test data that no pinning tool reads: if S23 reads them in the render, move them to a plain test-data file next to the template.'
+    why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - 'policy/scan_exceptions_test.rego'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [targets]
+    digest_extraction: 'The digests are test data that no pinning tool reads: if S23 reads them in the render, move them to a plain test-data file next to the template.'
+    why: 'Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - 'renovate.json'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [targets]
+    why: 'Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - 'security/scan-exceptions.yaml'
+      - 'security/scan-policy.yaml'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name, targets]
+    why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - 'src/Api.Tests/AuthSettingsTests.cs'
+      - 'src/Api.Tests/CacheSettingsTests.cs'
+      - 'src/Api.Tests/DatabaseSettingsTests.cs'
+      - 'src/Api.Tests/RespCacheTests.cs'
+      - 'src/Api.Tests/TestAuth.cs'
+    layer: common
+    owner: project
+    template: true
+    variables: [project_name]
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'src/Api/Caching/CacheSettings.cs'
+      - 'src/Api/Configuration/DatabaseSettings.cs'
+    layer: common
+    owner: project
+    template: true
+    variables: [project_name]
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'src/front/package-lock.json'
+      - 'src/front/package.json'
+      - 'src/front/src/auth/oidc.ts'
+      - 'src/front/tests/auth/oidc.test.ts'
+    layer: common
+    owner: project
+    template: true
+    variables: [project_name]
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'tests/export/x01-standalone-copy.sh'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'tests/run-static.sh'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [targets]
+    why: 'Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - 'tests/scan-reports/cases/arm64-missing/expect'
+      - 'tests/scan-reports/cases/arm64-missing/report.json'
+      - 'tests/scan-reports/cases/built-image-clean/expect'
+      - 'tests/scan-reports/cases/built-image-clean/report.json'
+      - 'tests/scan-reports/cases/built-image-high/expect'
+      - 'tests/scan-reports/cases/built-image-high/report.json'
+      - 'tests/scan-reports/cases/empty-report/expect'
+      - 'tests/scan-reports/cases/empty-report/report.json'
+      - 'tests/scan-reports/cases/eosl-image/expect'
+      - 'tests/scan-reports/cases/eosl-image/report.json'
+      - 'tests/scan-reports/cases/front-lock-clean/expect'
+      - 'tests/scan-reports/cases/front-lock-clean/report.json'
+      - 'tests/scan-reports/cases/front-lock-empty/expect'
+      - 'tests/scan-reports/cases/front-lock-empty/report.json'
+      - 'tests/scan-reports/cases/front-lock-high/expect'
+      - 'tests/scan-reports/cases/front-lock-high/report.json'
+      - 'tests/scan-reports/scan-policy.yaml'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'tests/scan/e27-pulled-images.sh'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name, targets]
+    why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - 'tests/scan/scan-images.sh'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name, targets]
+    raw: true
+    why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - 'tests/static/s01-image-digests.sh'
+      - 'tests/static/s17-workflows.sh'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name, targets]
+    why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - 'tests/static/s03-no-secret.sh'
+      - 'tests/static/s08-schemas.sh'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [targets]
+    raw: true
+    why: 'Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - 'tests/static/s07-parity.sh'
+    layer: common
+    owner: blueprint
+    template: false
+    when_targets: [local, gcp]
+    why: 'Compares the two layers, so it exists only in a render that has both.'
+  - paths:
+      - 'tests/static/s09-kustomize-versions.sh'
+      - 'tests/static/s18-cases/cases.sh'
+      - 'tests/static/s18-readme.sh'
+      - 'tests/static/s21-platform-values.sh'
+      - 'tests/static/s23-renovate.sh'
+      - 'tests/static/s27-exceptions.sh'
+      - 'tests/static/s34-e2e-parts.sh'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [targets]
+    why: 'Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - 'tests/static/s17-plan-cases/apply-step.yml'
+      - 'tests/static/s17-plan-cases/credentials-json.yml'
+      - 'tests/static/s17-plan-cases/dispatch-trigger.yml'
+      - 'tests/static/s17-plan-cases/fork-guard-by-name.yml'
+      - 'tests/static/s17-plan-cases/id-token-top-level.yml'
+      - 'tests/static/s17-plan-cases/id-token-twice.yml'
+      - 'tests/static/s17-plan-cases/init-no-readonly-lock.yml'
+      - 'tests/static/s17-plan-cases/init-prefix.yml'
+      - 'tests/static/s17-plan-cases/no-environment.yml'
+      - 'tests/static/s17-plan-cases/no-fork-guard.yml'
+      - 'tests/static/s17-plan-cases/no-service-account.yml'
+      - 'tests/static/s17-plan-cases/not-inert.yml'
+      - 'tests/static/s17-plan-cases/plan-with-lock.yml'
+      - 'tests/static/s17-plan-cases/plan-with-out.yml'
+      - 'tests/static/s17-plan-cases/push-trigger.yml'
+      - 'tests/static/s17-plan-cases/state-subcommand.yml'
+      - 'tests/static/s17-plan-cases/unpinned-auth.yml'
+      - 'tests/static/s17-plan-cases/uses-a-secret.yml'
+      - 'tests/static/s17-workflow-cases/auth-in-another-workflow.yml'
+      - 'tests/static/s17-workflow-cases/download-piped-into-bash.yml'
+      - 'tests/static/s17-workflow-cases/download-piped-into-sh.yml'
+      - 'tests/static/s17-workflow-cases/download-run-by-substitution.yml'
+      - 'tests/static/s17-workflow-cases/id-token-in-another-workflow.yml'
+      - 'tests/static/s17-workflow-cases/job-write-permission.yml'
+      - 'tests/static/s17-workflow-cases/plan-in-another-workflow.yml'
+      - 'tests/static/s17-workflow-cases/pull-request-target.yml'
+      - 'tests/static/s17-workflow-cases/workflow-run.yml'
+      - 'tests/static/s17-workflow-cases/write-all.yml'
+    layer: common
+    owner: blueprint
+    template: false
+    when_targets: [gcp]
+    why: 'Exists only in a render that has the gcp target.'
+  - paths:
+      - 'tests/static/s20-api-routes.sh'
+      - 'tests/static/s38-secret-detection.sh'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'tests/static/s26-scan-policy.sh'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name, targets]
+    raw: true
+    why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - 'tests/static/s32-cases/continue-on-error-e2e-lite.yml'
+      - 'tests/static/s32-cases/continue-on-error-unit.yml'
+      - 'tests/static/s32-cases/e2e-lite-no-sbom-dir.yml'
+      - 'tests/static/s32-cases/if-e2e-lite.yml'
+      - 'tests/static/s32-cases/if-scan-images.yml'
+      - 'tests/static/s32-cases/kind-sum/SHA256SUMS'
+      - 'tests/static/s32-cases/kind-sum/catalog.yaml'
+      - 'tests/static/s34-cases/no-parts.txt'
+      - 'tests/static/s34-cases/part-starts-with-dependent-test.txt'
+      - 'tests/static/s34-cases/test-in-no-part.txt'
+      - 'tests/static/s34-cases/test-in-two-parts.txt'
+      - 'tests/static/s34-cases/unknown-test.txt'
+    layer: common
+    owner: blueprint
+    template: false
+    when_targets: [local]
+    why: 'Exists only in a render that has the local target.'
+  - paths:
+      - 'tests/static/s32-generated-ci.sh'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [targets]
+    neutralize: 'The value is the CELIAN path golden/saas-b2b, not the project name: the render has no golden/ folder, so the text is reworded.'
+    why: 'Names a layer path, so the lines of an absent target drop out of a one-target render. The value is the CELIAN path golden/saas-b2b, not the project name: the render has no golden/ folder, so the text is reworded.'
+  - paths:
+      - 'tests/static/s37-secret-scanner.sh'
+    layer: common
+    owner: blueprint
+    template: false
+    neutralize: 'The value is the CELIAN path golden/saas-b2b, not the project name: the render has no golden/ folder, so the text is reworded.'
+    why: 'Placed apart from its neighbours. The value is the CELIAN path golden/saas-b2b, not the project name: the render has no golden/ folder, so the text is reworded.'
+  - paths:
+      - 'tests/tools/check-renovate-comments.sh'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name, targets]
+    why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - 'tests/tools/install.sh'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [targets]
+    why: 'Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - 'tests/unit/u01-api.sh'
+      - 'tests/unit/u02-front.sh'
+      - 'tests/unit/u03-scan-decision.sh'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    why: 'Names the project: namespace, prefix, image host or client id.'
+  # Wide globs: what is left once the files above are taken.
+  - paths: ['src/**']
+    layer: common
+    owner: project
+    template: false
+    why: The example application and its tests (API, front, API tests). The user replaces them with their own code, so _skip_if_exists keeps them after the first generation (RS-05).
+  - paths: ['.github/**']
+    layer: common
+    owner: blueprint
+    template: false
+    why: Workflows and pull request template that the blueprint keeps up to date.
+  - paths: ['k8s/**']
+    layer: common
+    owner: blueprint
+    template: false
+    why: Kustomize base and overlays of the common layer.
+  - paths: ['policy/**']
+    layer: common
+    owner: blueprint
+    template: false
+    why: Rego policies of the common layer and their tests.
+  - paths: ['tests/schemas/**']
+    layer: common
+    owner: blueprint
+    template: false
+    why: Vendored JSON schemas for the offline validation of manifests, with their checksums and licences.
+  - paths: ['tests/scan-reports/**']
+    layer: common
+    owner: blueprint
+    template: false
+    why: Fixtures of the scan decision.
+  - paths: ['tests/**']
+    layer: common
+    owner: blueprint
+    template: false
+    why: Static checks, unit entry points, scan scripts, tool installer and export test of the common layer.
+  - paths: ['*']
+    layer: common
+    owner: blueprint
+    template: false
+    why: Root files that do not carry a project value (hooks of commit, editor, ignore rules, release-please, shared platform values).
+  - paths: ['local/vendor/**']
+    layer: local
+    owner: blueprint
+    template: false
+    why: Vendored charts and manifests of the local platform (Envoy Gateway, Flux), kept byte for byte.
+  - paths: ['local/tests/**']
+    layer: local
+    owner: blueprint
+    template: false
+    why: Static, end to end, offline, image and preflight checks of the local layer.
+  - paths: ['local/policy/**']
+    layer: local
+    owner: blueprint
+    template: false
+    why: Rego policies of the local layer and their tests.
+  - paths: ['local/scripts/**']
+    layer: local
+    owner: blueprint
+    template: false
+    why: Shell steps behind the local tasks.
+  - paths: ['local/**']
+    layer: local
+    owner: blueprint
+    template: false
+    why: Manifests, kind configuration, mirror and tasks of the local layer.
+  - paths: ['gcp/vendor/**']
+    layer: gcp
+    owner: blueprint
+    template: false
+    why: Vendored Config Sync manifest, kept byte for byte.
+  - paths: ['gcp/tests/**']
+    layer: gcp
+    owner: blueprint
+    template: false
+    why: Static and kind checks of the gcp layer.
+  - paths: ['gcp/policy/**']
+    layer: gcp
+    owner: blueprint
+    template: false
+    why: Rego policies of the gcp layer, their tests and the OpenTofu test data.
+  - paths: ['gcp/tofu/**']
+    layer: gcp
+    owner: blueprint
+    template: false
+    why: OpenTofu root of the stack. Every project value is an OpenTofu variable that the user passes, none is written in the files.
+  - paths: ['gcp/bootstrap/**']
+    layer: gcp
+    owner: blueprint
+    template: false
+    why: OpenTofu root that creates the state bucket and the CI identity.
+  - paths: ['gcp/budget/**']
+    layer: gcp
+    owner: blueprint
+    template: false
+    why: OpenTofu root of the budget alert.
+  - paths: ['gcp/k8s/**']
+    layer: gcp
+    owner: blueprint
+    template: false
+    why: Kustomize and Config Sync objects of the gcp layer.
+  - paths: ['gcp/**']
+    layer: gcp
+    owner: blueprint
+    template: false
+    why: Task file and documentation of the gcp layer.
