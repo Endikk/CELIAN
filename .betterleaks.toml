@@ -48,3 +48,33 @@ paths = ['''^golden/saas-b2b/gcp/policy/rootsync_test\.rego$''']
 description = "Quotation of that URL in the benchmark of the scanners, in the history only"
 targetRules = ["generic-credential-uri"]
 paths = ['''^docs/benchmarks/BENCH-015-scanners-secrets\.md$''']
+
+# Templates of the blueprint (step 8, 2026-12-02). The first three carry the
+# constants of the golden tests above, byte for byte, under the template path.
+# The last two assign a constructor parameter to a field (`_password = password;`),
+# no literal. Betterleaks reads them as secrets only under the .jinja suffix: the
+# rendered .cs files pass. Read by [DEV], to confirm by [SECU] with the batch.
+[[allowlists]]
+description = "Template of the fixture: password constant of a unit test of the database settings"
+targetRules = ["generic-password"]
+paths = ['''^blueprints/saas-b2b/src/Api\.Tests/DatabaseSettingsTests\.cs\.jinja$''']
+
+[[allowlists]]
+description = "Template of the fixture: password constant of a unit test of the cache settings"
+targetRules = ["generic-password"]
+paths = ['''^blueprints/saas-b2b/src/Api\.Tests/CacheSettingsTests\.cs\.jinja$''']
+
+[[allowlists]]
+description = "Template of the fixture: password constants of a unit test of the RESP client"
+targetRules = ["generic-password"]
+paths = ['''^blueprints/saas-b2b/src/Api\.Tests/RespCacheTests\.cs\.jinja$''']
+
+[[allowlists]]
+description = "Template: a constructor parameter assigned to a field of the database settings, no literal"
+targetRules = ["generic-password"]
+paths = ['''^blueprints/saas-b2b/src/Api/Configuration/DatabaseSettings\.cs\.jinja$''']
+
+[[allowlists]]
+description = "Template: a constructor parameter assigned to a field of the cache settings, no literal"
+targetRules = ["generic-password"]
+paths = ['''^blueprints/saas-b2b/src/Api/Caching/CacheSettings\.cs\.jinja$''']
