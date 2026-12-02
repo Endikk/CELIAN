@@ -93,24 +93,30 @@ def test_the_real_profile_files_follow_the_rule(files: list[str], inventory: dic
 
 
 def test_the_inventory_lists_the_files_that_only_a_render_holds(inventory: dict[str, Any]) -> None:
+    """Since T094 the golden repo holds the other files of the render: only the two that depend on the commit remain."""
     listed = {entry["path"]: entry for entry in rendered_only_of(inventory)}
-    assert listed["README.md"]["owner"] == "project"
-    assert listed["celian.spec.yaml"]["owner"] == "project"
-    assert listed["docs/blueprint.md"]["owner"] == "blueprint"
+    assert set(listed) == {"celian.lock.yaml", ".copier-answers.yml"}
     assert listed["celian.lock.yaml"]["owner"] == "blueprint"
     assert listed[".copier-answers.yml"]["owner"] == "blueprint"
-    assert listed["docs/architecture.md"]["owner"] == "blueprint"
-    assert listed["docs/architecture.md"]["required"] is False
+
+
+def test_the_golden_holds_the_files_that_a_render_writes_beyond_its_sources(files: list[str], inventory: dict[str, Any]) -> None:
+    owners = {path: inventory["patterns"][index]["owner"] for path, index in classify(files, inventory).items()}
+    assert owners["README.md"] == "project"
+    assert owners["celian.spec.yaml"] == "project"
+    assert owners["docs/blueprint.md"] == "blueprint"
+    assert owners["docs/architecture.md"] == "blueprint"
 
 
 def test_the_rendered_only_list_is_well_formed(files: list[str], inventory: dict[str, Any]) -> None:
     assert rendered_only_problems(files, inventory) == []
 
 
-def test_the_golden_readme_becomes_the_blueprint_page(files: list[str], inventory: dict[str, Any]) -> None:
-    pattern = inventory["patterns"][classify(files, inventory)["README.md"]]
-    assert pattern["rendered_as"] == "docs/blueprint.md"
-    assert pattern["owner"] == "blueprint"
+def test_the_golden_holds_the_short_readme_and_the_blueprint_page(files: list[str], inventory: dict[str, Any]) -> None:
+    classes = classify(files, inventory)
+    assert "rendered_as" not in inventory["patterns"][classes["README.md"]]
+    assert inventory["patterns"][classes["README.md"]]["owner"] == "project"
+    assert inventory["patterns"][classes["docs/blueprint.md"]]["owner"] == "blueprint"
     mapping = rendered_map(files, inventory)
     assert mapping["README.md"] == "project"
     assert mapping["docs/blueprint.md"] == "blueprint"
@@ -134,7 +140,7 @@ def test_the_expected_render_depends_on_the_targets(files: list[str], inventory:
     assert "local/kind/cluster.yaml" in full
     assert "local/kind/cluster.yaml" not in only_gcp
     assert "gcp/tofu/variables.tf" in only_gcp
-    assert full["docs/blueprint.md"] == "README.md"
+    assert full["docs/blueprint.md"] == "docs/blueprint.md"
 
 
 def test_a_rendered_only_path_that_the_golden_also_renders_is_refused() -> None:

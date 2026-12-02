@@ -22,8 +22,9 @@
 #   says how a file that holds an image digest gives up its variable.
 # - `literal` and `neutralize` say why a value that looks like a variable stays
 #   as it is, or how the golden is reworded before it becomes a template.
-# - `rendered_as` says that a golden file is rendered under another path (the golden
-#   README becomes docs/blueprint.md). `rendered_only` lists the files that a render
+# - `rendered_as` says that a golden file is rendered under another path; no pattern
+#   uses it since T094, when the golden README became the short README of the render.
+#   `rendered_only` lists the files that a render
 #   holds and the golden repo does not, with their owner (D5, 2026-12-02). A file
 #   marked `only_profile` is rendered only when the local target is named and the
 #   profile matches: a gcp-only render holds none (D8, 2026-12-02).
@@ -35,8 +36,8 @@ variables:
     origin: spec
     spec_field: project.name
     golden_value: saas-b2b
-    scan: 'saas-b2b|<NAME>'
-    why: Namespace, name prefix, reserved image host (<name>.invalid), client ids and audience, package name. <NAME> is the placeholder of gcp/README.md.
+    scan: 'saas-b2b'
+    why: Namespace, name prefix, reserved image host (<name>.invalid), client ids and audience, package name. The scan no longer holds the placeholder <NAME> of gcp/README.md, because since T094 the golden writes the project name there.
   owners:
     origin: spec
     spec_field: project.owners
@@ -46,21 +47,21 @@ variables:
   gcp_project_id:
     origin: spec
     spec_field: gcp.project_id
-    golden_value: PROJECT_ID
-    scan: 'PROJECT_ID'
-    why: 'PROJECT_ID is the marker of the golden. The spec requires gcp.project_id under the gcp target, so the render writes the real identifier from the first render, in the values of gcp/k8s/values/ and the examples of gcp/README.md (review of T054, point 10). The policy S31 must accept it: gcp_values.rego allows PROJECT_ID or a real identifier in the secret path; a render test at step 10 confirms it.'
+    golden_value: celian-golden-example
+    scan: 'celian-golden-example'
+    why: 'celian-golden-example is the project id of the spec of the golden repo (schema/examples/valid/golden.yaml). Since the golden repo is a render (T094), it holds the value of its spec where the blueprint writes the variable: the values of gcp/k8s/values/ and the examples of gcp/README.md. Before T094 the golden held the marker PROJECT_ID, which the policy S31 still accepts (gcp_values.rego allows PROJECT_ID or a real identifier in the secret path).'
   gcp_region:
     origin: spec
     spec_field: gcp.region
-    golden_value: '<REGION>'
-    scan: '<REGION>'
-    why: '<REGION> is the marker of the golden. The spec requires gcp.region under the gcp target, so the render writes the real region in the OpenTofu examples of gcp/README.md (review of T054, point 10). The golden holds no region outside test fixtures.'
+    golden_value: europe-west9
+    scan: '(?m)(?<=TF_VAR_region=)europe-west9|(?<=`)europe-west9(?=`)|(?<=^region {28}= ")europe-west9'
+    why: 'europe-west9 is the region of the spec of the golden repo. The scan names the three places of gcp/README.md where the blueprint writes the region (the export, the sentence that explains it and the example of variables), because the same word is a test fixture in gcp/policy/testdata/ and gcp/tofu/tests/, where it stays (T094).'
   repository:
     origin: spec
     spec_field: project.repository
-    golden_value: OWNER/REPO
-    scan: 'OWNER/REPO|<OWNER>/<REPO>'
-    why: 'Placeholder of the Git repository that Config Sync reads (gcp/k8s/bootstrap/root-sync.yaml) and of the gh command of gcp/README.md. The field is required under the gcp target since 2026-12-02 (D1), so the render writes the real repository. The numeric github_repository_id and github_repository_owner_id of gcp/bootstrap/variables.tf are not in the spec and not variables here: the user passes them to OpenTofu (review of T054, point 11).'
+    golden_value: celian-owners/saas-b2b
+    scan: 'celian-owners/saas-b2b'
+    why: 'Git repository that Config Sync reads (gcp/k8s/bootstrap/root-sync.yaml) and of the gh command of gcp/README.md, written from project.repository, required under the gcp target since 2026-12-02 (D1). The golden holds the repository of its spec (T094). The numeric github_repository_id and github_repository_owner_id of gcp/bootstrap/variables.tf are not in the spec and not variables here: the user passes them to OpenTofu (review of T054, point 11). Listed before project_name in the patterns that name both, so that the substitution of a test meets it first.'
   targets:
     origin: spec
     spec_field: targets
@@ -142,11 +143,60 @@ patterns:
   - paths:
       - 'README.md'
     layer: common
-    owner: blueprint
-    rendered_as: docs/blueprint.md
+    owner: project
     template: true
     variables: [project_name, targets]
-    why: 'Split on 2026-12-02 (D5). The text of this README becomes docs/blueprint.md, owned by the blueprint, with the open_fields list added. The README.md of the render is a short file of the project, listed under rendered_only. Names the project and the layer paths, so it stays a template of project_name and targets.'
+    why: 'Short file of the project since the split of 2026-12-02 (D5): name, description of the spec, start, what to do before the first apply, link to docs/blueprint.md. The user writes in it, so a copier update keeps it. Names the project and the layer paths.'
+  - paths:
+      - 'docs/blueprint.md'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name, targets]
+    why: 'The text of the former golden README, kept up to date by the blueprint (D5). It also holds the open_fields list and says that the references to ADR, specs and RS name documents of CELIAN (D6). Names the project and the layer paths.'
+  - paths:
+      - 'docs/architecture.md'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    why: 'C4 diagrams regenerated at each generation, one container diagram per target the spec names (T086, step 11). Written as a template (architecture.md.jinja) from the three blocks of the CLI.'
+  - paths:
+      - 'celian.spec.yaml'
+    layer: common
+    owner: project
+    template: false
+    literal: 'The copy of the validated spec: it holds the values of the project by definition (name, owners, targets, region), written by the CLI and owned by the project.'
+    why: 'Copy of the validated spec, written by the CLI (T094). The project owns it.'
+  - paths:
+      - '.github/workflows/gcp-on-kind.yml'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [targets]
+    when_targets: [local, gcp]
+    raw: true
+    why: 'The job gcp-on-kind (E16), in a workflow of its own away from the id-token of gcp-plan.yml (ADR-023, step 13). Rendered only with both targets, because E16 reads the local layer (E13-7).'
+  - paths:
+      - '.github/rulesets/main.json'
+    layer: common
+    owner: blueprint
+    template: false
+    why: 'The ruleset of the default branch, with the review of the code owners (ADR-023, step 13). A template of the targets, because the required checks name only the jobs that the render carries. Applied by the user through scripts/github/apply-settings.sh.'
+  - paths:
+      - 'scripts/github/apply-settings.sh'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    why: 'The repository settings as code, run by the user with their own rights, never by a workflow (ADR-023, step 13). Modeled on scripts/github/apply-settings.sh of CELIAN, with no token.'
+  - paths:
+      - 'gcp/tofu/terraform.tfvars.example'
+    layer: gcp
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    why: 'D12 of 2026-12-02. The blueprint writes name and app_namespace, both equal to the project name, so that the access of the application to its secrets does not break without a message (terraform.tfvars.example.jinja).'
   - paths:
       - 'Taskfile.yml'
     layer: common
@@ -159,7 +209,7 @@ patterns:
     layer: gcp
     owner: blueprint
     template: true
-    variables: [project_name, gcp_project_id, gcp_region, repository]
+    variables: [repository, gcp_project_id, gcp_region, project_name]
     why: 'Names the project: namespace, prefix, image host or client id. Holds the GCP project placeholder. Holds the GCP region placeholder. Holds the placeholder of the GitHub repository that Config Sync reads.'
   - paths:
       - 'gcp/k8s/admission/admission.yaml'
@@ -179,7 +229,7 @@ patterns:
     layer: gcp
     owner: blueprint
     template: true
-    variables: [project_name, repository]
+    variables: [repository, project_name]
     why: 'Blueprint-owned since 2026-12-02 (D1): project.repository is mandatory under the gcp target, so the whole file is rendered from the spec and the user has nothing to edit in it.'
   - paths:
       - 'gcp/k8s/values/app-ca.yaml'
@@ -624,12 +674,18 @@ patterns:
     why: 'Names a layer path, so the lines of an absent target drop out of a one-target render.'
   - paths:
       - 'policy/kustomize_sources_test.rego'
-      - 'policy/renovate_rules.rego'
     layer: common
     owner: blueprint
     template: true
     variables: [project_name, targets]
     why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - 'policy/renovate_rules.rego'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [targets]
+    why: 'Names a layer path, so the lines of an absent target drop out of a one-target render. Holds no project name since T094 (its comments say <name>).'
   - paths:
       - 'policy/layer_parity.rego'
     layer: common
@@ -784,7 +840,7 @@ patterns:
     layer: common
     owner: blueprint
     template: true
-    variables: [project_name, targets]
+    variables: [targets]
     why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
   - paths:
       - 'tests/scan/scan-images.sh'
@@ -796,12 +852,18 @@ patterns:
     why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
   - paths:
       - 'tests/static/s01-image-digests.sh'
-      - 'tests/static/s17-workflows.sh'
     layer: common
     owner: blueprint
     template: true
     variables: [project_name, targets]
     why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
+  - paths:
+      - 'tests/static/s17-workflows.sh'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [targets]
+    why: 'Names a layer path, so the lines of an absent target drop out of a one-target render. Holds no project name since the files that read the tree of CELIAN name the golden folder by its basename (T094).'
   - paths:
       - 'tests/static/s03-no-secret.sh'
       - 'tests/static/s08-schemas.sh'
@@ -926,7 +988,7 @@ patterns:
     layer: common
     owner: blueprint
     template: true
-    variables: [project_name, targets]
+    variables: [targets]
     why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
   - paths:
       - 'tests/tools/install.sh'
@@ -1068,26 +1130,6 @@ patterns:
 # not hold it yet. celian.spec.yaml and celian.lock.yaml are written by the CLI
 # after Copier, .copier-answers.yml by the blueprint template of the same name.
 rendered_only:
-  - path: README.md
-    layer: common
-    owner: project
-    required: true
-    why: Short file of the project (name, description of the spec, start, what to do before the first apply, link to docs/blueprint.md). The user writes in it, so a copier update keeps it.
-  - path: docs/blueprint.md
-    layer: common
-    owner: blueprint
-    required: true
-    why: The text of the golden README, kept up to date by the blueprint. It also holds the open_fields list and says that the references to ADR, specs and RS name documents of CELIAN (D6).
-  - path: docs/architecture.md
-    layer: common
-    owner: blueprint
-    required: false
-    why: C4 diagrams regenerated at each generation, one container diagram per target the spec names (T086, step 11). Written as a template (architecture.md.jinja) from the three blocks of the CLI. The golden repo does not hold it until it is regenerated (T094), so the file is not required.
-  - path: celian.spec.yaml
-    layer: common
-    owner: project
-    required: true
-    why: Copy of the validated spec, written by the CLI. The project owns it.
   - path: celian.lock.yaml
     layer: common
     owner: blueprint
@@ -1098,23 +1140,3 @@ rendered_only:
     owner: blueprint
     required: true
     why: Written by the template {{_copier_conf.answers_file}}.jinja. It changes with each commit of the blueprint.
-  - path: gcp/tofu/terraform.tfvars.example
-    layer: gcp
-    owner: blueprint
-    required: true
-    why: 'D12 of 2026-12-02. The blueprint writes name and app_namespace, both equal to the project name, so that the access of the application to its secrets does not break without a message. Written as a template (terraform.tfvars.example.jinja), not in the golden repo. The name is not terraform.tfvars, so OpenTofu does not load it by itself. The owner label and the other inputs stay with the user.'
-  - path: .github/workflows/gcp-on-kind.yml
-    layer: common
-    owner: blueprint
-    required: true
-    why: The job gcp-on-kind (E16), in a workflow of its own away from the id-token of gcp-plan.yml (ADR-023, step 13). Rendered only when the targets are local and gcp, because E16 reads the local layer, and `required` holds for the complete render, the one of golden.yaml. The golden repo does not hold it yet, so it is listed here until the golden repo is regenerated at the integration.
-  - path: .github/rulesets/main.json
-    layer: common
-    owner: blueprint
-    required: true
-    why: The ruleset of the default branch, with the review of the code owners (ADR-023, step 13). A template of the targets, because the required checks name only the jobs that the render carries. Applied by the user through scripts/github/apply-settings.sh.
-  - path: scripts/github/apply-settings.sh
-    layer: common
-    owner: blueprint
-    required: true
-    why: The repository settings as code, run by the user with their own rights, never by a workflow (ADR-023, step 13). Modeled on scripts/github/apply-settings.sh of CELIAN, with no token.

@@ -107,6 +107,6 @@ def test_the_render_writes_the_spec_and_the_lock() -> None:
     assert "blueprint_sha" in yaml.safe_load(built["celian.lock.yaml"])
 
 
-def test_the_files_that_a_later_step_writes_are_not_required(inventory: dict[str, Any]) -> None:
+def test_no_file_of_the_render_is_optional_since_the_golden_is_regenerated(inventory: dict[str, Any]) -> None:
     optional = {entry["path"] for entry in rendered_only_of(inventory) if not entry["required"]}
-    assert optional == {"docs/architecture.md"}
+    assert optional == set()

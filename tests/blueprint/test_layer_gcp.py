@@ -171,14 +171,13 @@ def test_the_gcp_folder_is_absent_when_gcp_is_not_targeted(spec: Path) -> None:
     assert _gcp(tree(rendered(spec))) == set()
 
 
-def test_the_inventory_lists_the_tfvars_example_as_a_rendered_only_file(inventory: dict[str, Any]) -> None:
-    """D12: a file that only a render holds, written by the blueprint, always present under `gcp`."""
-    listed = {entry["path"]: entry for entry in rendered_only_of(inventory)}
-    assert TFVARS_EXAMPLE in listed, f"{TFVARS_EXAMPLE} is not in rendered_only"
-    entry = listed[TFVARS_EXAMPLE]
-    assert entry["layer"] == "gcp"
-    assert entry["owner"] == "blueprint"
-    assert entry["required"] is True
+def test_the_inventory_lists_the_tfvars_example_as_a_golden_file(inventory: dict[str, Any]) -> None:
+    """D12, T094: the golden repo holds the file since its regeneration, so it is a pattern and no longer rendered_only."""
+    owned = [pattern for pattern in inventory["patterns"] if TFVARS_EXAMPLE in pattern["paths"]]
+    assert len(owned) == 1, f"{TFVARS_EXAMPLE} is in {len(owned)} patterns"
+    assert owned[0]["layer"] == "gcp"
+    assert owned[0]["owner"] == "blueprint"
+    assert TFVARS_EXAMPLE not in {entry["path"] for entry in rendered_only_of(inventory)}
 
 
 @pytest.mark.parametrize("case", sorted(CASES))
