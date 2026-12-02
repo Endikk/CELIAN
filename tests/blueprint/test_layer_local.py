@@ -2,17 +2,18 @@
 
 Three things are checked on renders of the examples of `schema/examples/valid`.
 
-1. `local-standard.yaml`, restricted to `local/`, is the tree of
-   `golden/saas-b2b/local/`, byte for byte. The example names its project
-   `demo-standard`, the golden repo is `saas-b2b` with the owner `@Endikk`: the
-   test renders a copy of the example with those two values (the same two that
-   `golden.yaml` carries), so that a file with a project value can be equal.
+1. `golden.yaml` (targets `local` and `gcp`, the spec of the golden repo),
+   restricted to `local/`, is the tree of `golden/saas-b2b/local/`, byte for
+   byte. Four files of the layer name `gcp/` (D17 of 2026-12-02): they are
+   templates with `gcp` blocks, so the equality is read on a render that
+   targets both layers. The `local` render alone is checked without trace of
+   `gcp/` by `test_single_target_no_trace.py`; T090 holds the full equality.
 2. `local-lite.yaml` carries no Flux, no Keycloak and no Mailpit: no file of
    the standard profile, no manifest that composes or names them, and a vendor
    checksum file that lists no file the render does not hold.
 3. `local/` is absent when `local` is not a target.
 
-The tests fail while the blueprint holds no `local/` folder: the ports of
+The tests failed while the blueprint held no `local/` folder: the ports of
 T075 to T077 turn them green (T078).
 """
 
@@ -31,8 +32,7 @@ from render import EXAMPLES, rendered, tree
 pytestmark = pytest.mark.usefixtures("isolated_environment")
 
 SHOWN = 25
-GOLDEN_NAME = "saas-b2b"
-GOLDEN_OWNER = '"@Endikk"'
+BOTH = ("local", "gcp")
 SUMS = "local/vendor/SHA256SUMS"
 FLUX_VENDOR = "local/vendor/flux/"
 COMPOSED = ("resources", "components", "bases")
@@ -52,23 +52,19 @@ def files() -> list[str]:
 
 
 @pytest.fixture(scope="module")
-def golden_spec(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """`local-standard.yaml` with the project name and the owner of the golden repo."""
-    text = (EXAMPLES / "local-standard.yaml").read_text(encoding="utf-8")
-    named = text.replace("name: demo-standard", f"name: {GOLDEN_NAME}")
-    owned = re.sub(r"(?m)^(\s*owners:).*$", rf"\1 [{GOLDEN_OWNER}]", named)
-    assert named != text and owned != named, "local-standard.yaml changed: update the two replacements"
-    path = tmp_path_factory.mktemp("spec") / "local-standard-as-golden.yaml"
-    path.write_text(owned, encoding="utf-8")
-    return path
+def golden_spec() -> Path:
+    """The spec of the golden repo: both layers, standard profile (D17)."""
+    return EXAMPLES / "golden.yaml"
 
 
 def _local(built: dict[str, bytes]) -> dict[str, bytes]:
     return {path: data for path, data in built.items() if path_layer(path) == "local"}
 
 
-def _expected(files: list[str], inventory: dict[str, Any], profile: str) -> dict[str, str]:
-    expected = expected_render(files, inventory, ["local"], profile)
+def _expected(
+    files: list[str], inventory: dict[str, Any], profile: str, targets: tuple[str, ...] = ("local",)
+) -> dict[str, str]:
+    expected = expected_render(files, inventory, list(targets), profile)
     return {path: source for path, source in expected.items() if path_layer(path) == "local"}
 
 
@@ -109,14 +105,14 @@ def _exists(target: str, built: dict[str, bytes]) -> bool:
 def test_the_local_standard_render_holds_every_file_of_the_golden_local_layer(
     golden_spec: Path, files: list[str], inventory: dict[str, Any]
 ) -> None:
-    missing = sorted(set(_expected(files, inventory, "standard")) - set(_local(tree(rendered(golden_spec)))))
+    missing = sorted(set(_expected(files, inventory, "standard", BOTH)) - set(_local(tree(rendered(golden_spec)))))
     assert missing == [], f"{len(missing)} missing, first: {missing[:SHOWN]}"
 
 
 def test_the_local_standard_render_holds_no_other_file_in_local(
     golden_spec: Path, files: list[str], inventory: dict[str, Any]
 ) -> None:
-    extra = sorted(set(_local(tree(rendered(golden_spec)))) - set(_expected(files, inventory, "standard")))
+    extra = sorted(set(_local(tree(rendered(golden_spec)))) - set(_expected(files, inventory, "standard", BOTH)))
     assert extra == [], f"{len(extra)} unknown, first: {extra[:SHOWN]}"
 
 
@@ -126,7 +122,7 @@ def test_each_local_file_of_the_standard_render_equals_the_golden_file(
     built = _local(tree(rendered(golden_spec)))
     different = [
         path
-        for path, source in sorted(_expected(files, inventory, "standard").items())
+        for path, source in sorted(_expected(files, inventory, "standard", BOTH).items())
         if path in built and built[path] != _golden_bytes(source)
     ]
     assert different == [], f"{len(different)} differ, first: {different[:SHOWN]}"
