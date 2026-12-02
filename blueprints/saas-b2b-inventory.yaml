@@ -18,6 +18,11 @@
 #   says how a file that holds an image digest gives up its variable.
 # - `literal` and `neutralize` say why a value that looks like a variable stays
 #   as it is, or how the golden is reworded before it becomes a template.
+# - `rendered_as` says that a golden file is rendered under another path (the golden
+#   README becomes docs/blueprint.md). `rendered_only` lists the files that a render
+#   holds and the golden repo does not, with their owner (D5, 2026-12-02). A file
+#   marked `only_profile` is rendered only when the local target is named and the
+#   profile matches: a gcp-only render holds none (D8, 2026-12-02).
 version: 1
 source: golden/saas-b2b
 
@@ -51,7 +56,7 @@ variables:
     spec_field: project.repository
     golden_value: OWNER/REPO
     scan: 'OWNER/REPO|<OWNER>/<REPO>'
-    why: 'Placeholder of the Git repository that Config Sync reads (gcp/k8s/bootstrap/root-sync.yaml) and of the gh command of gcp/README.md. The field is optional (T053), so the marker can stay in the render. The numeric github_repository_id and github_repository_owner_id of gcp/bootstrap/variables.tf are not in the spec and not variables here: the user passes them to OpenTofu (review of T054, point 11).'
+    why: 'Placeholder of the Git repository that Config Sync reads (gcp/k8s/bootstrap/root-sync.yaml) and of the gh command of gcp/README.md. The field is required under the gcp target since 2026-12-02 (D1), so the render writes the real repository. The numeric github_repository_id and github_repository_owner_id of gcp/bootstrap/variables.tf are not in the spec and not variables here: the user passes them to OpenTofu (review of T054, point 11).'
   targets:
     origin: spec
     spec_field: targets
@@ -128,9 +133,10 @@ patterns:
       - 'README.md'
     layer: common
     owner: blueprint
+    rendered_as: docs/blueprint.md
     template: true
     variables: [project_name, targets]
-    why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
+    why: 'Split on 2026-12-02 (D5). The text of this README becomes docs/blueprint.md, owned by the blueprint, with the open_fields list added. The README.md of the render is a short file of the project, listed under rendered_only. Names the project and the layer paths, so it stays a template of project_name and targets.'
   - paths:
       - 'Taskfile.yml'
     layer: common
@@ -161,10 +167,10 @@ patterns:
   - paths:
       - 'gcp/k8s/bootstrap/root-sync.yaml'
     layer: gcp
-    owner: project
+    owner: blueprint
     template: true
     variables: [project_name, repository]
-    why: 'Project-owned: project.repository is optional, so the OWNER/REPO marker can stay in the render and the user edits it by hand. A blueprint-owned file would lose that edit at the next copier update (review of T054, point 2). Making repository mandatory under gcp is an open question for the DSI.'
+    why: 'Blueprint-owned since 2026-12-02 (D1): project.repository is mandatory under the gcp target, so the whole file is rendered from the spec and the user has nothing to edit in it.'
   - paths:
       - 'gcp/k8s/values/app-ca.yaml'
     layer: gcp
@@ -1019,3 +1025,39 @@ patterns:
     owner: blueprint
     template: false
     why: Task file and documentation of the gcp layer.
+
+# Files that a render holds and the golden repo does not (D5 of 2026-12-02).
+# `required: false` means that a later step writes the file: the render may
+# not hold it yet. celian.spec.yaml and celian.lock.yaml are written by the CLI
+# after Copier, .copier-answers.yml by the blueprint template of the same name.
+rendered_only:
+  - path: README.md
+    layer: common
+    owner: project
+    required: true
+    why: Short file of the project (name, description of the spec, start, what to do before the first apply, link to docs/blueprint.md). The user writes in it, so a copier update keeps it.
+  - path: docs/blueprint.md
+    layer: common
+    owner: blueprint
+    required: true
+    why: The text of the golden README, kept up to date by the blueprint. It also holds the open_fields list and says that the references to ADR, specs and RS name documents of CELIAN (D6).
+  - path: docs/architecture.md
+    layer: common
+    owner: blueprint
+    required: false
+    why: C4 diagrams regenerated at each generation (T086, step 11).
+  - path: celian.spec.yaml
+    layer: common
+    owner: project
+    required: true
+    why: Copy of the validated spec, written by the CLI. The project owns it.
+  - path: celian.lock.yaml
+    layer: common
+    owner: blueprint
+    required: true
+    why: Blueprint commit and options resolved from the catalog, written by the CLI. It depends on the commit.
+  - path: .copier-answers.yml
+    layer: common
+    owner: blueprint
+    required: true
+    why: Written by the template {{_copier_conf.answers_file}}.jinja. It changes with each commit of the blueprint.

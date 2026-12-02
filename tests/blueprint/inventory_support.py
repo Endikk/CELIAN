@@ -63,6 +63,7 @@ PATTERN_KEYS = {
     "digest_extraction",
     "literal",
     "neutralize",
+    "rendered_as",
 }
 PATTERN_REQUIRED = ("paths", "layer", "owner", "template", "why")
 VARIABLE_KEYS = {"origin", "spec_field", "golden_value", "scan", "scan_scope", "why"}
@@ -168,7 +169,7 @@ def classify(files: Iterable[str], inventory: dict[str, Any]) -> dict[str, int |
 
 def shape_problems(inventory: dict[str, Any]) -> list[str]:
     problems: list[str] = []
-    extra = set(inventory) - {"version", "source", "variables", "shared_values", "patterns"}
+    extra = set(inventory) - {"version", "source", "variables", "shared_values", "patterns", "rendered_only"}
     if extra:
         problems.append(f"unknown top-level keys: {sorted(extra)}")
     if inventory.get("version") != 1:
@@ -261,7 +262,7 @@ def _pattern_shape(index: int, pattern: Any) -> list[str]:
         problems.append(f"{where}: only_profile must be one of {PROFILES}")
     if not isinstance(pattern.get("raw", False), bool):
         problems.append(f"{where}: raw must be true or false")
-    for key in ("digest_extraction", "literal", "neutralize"):
+    for key in ("digest_extraction", "literal", "neutralize", "rendered_as"):
         if key in pattern and not (isinstance(pattern[key], str) and pattern[key].strip()):
             problems.append(f"{where}: {key} must be a sentence")
     if "literal" in pattern and "neutralize" in pattern:
