@@ -70,8 +70,8 @@ locals {
 # networks, a list of CIDR ranges allowed on the IP endpoint of the control
 # plane. That endpoint is disabled (ip_endpoints_config), so there is no IP
 # access to restrict: the control plane answers on its DNS endpoint only,
-# where IAM decides who connects (ADR-008, condition 5). Written by [OPS] on
-# 2026-11-25, reviewed by [SECU] on 2026-11-25. S15 accepts this one ignore
+# where IAM decides who connects (ADR-008, condition 5). Written by the platform engineer on
+# 2026-11-25, reviewed for security on 2026-11-25. S15 accepts this one ignore
 # comment only, by a closed list. The comment stays right above the resource,
 # where Trivy reads it.
 #trivy:ignore:AVD-GCP-0061
@@ -114,7 +114,7 @@ resource "google_container_cluster" "main" {
   # that reaches Google Cloud APIs, IAM deciding who connects; Google
   # recommends using it alone. External traffic is allowed so that the user
   # can apply the manifests of the layer from a workstation. Value proposed
-  # by [OPS] on 2026-11-25, to be confirmed by [SECU].
+  # by the platform engineer on 2026-11-25, to be confirmed in a security review.
   control_plane_endpoints_config {
     dns_endpoint_config {
       allow_external_traffic = true

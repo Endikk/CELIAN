@@ -12,7 +12,7 @@
 #   KC_PROXY_TRUSTED_ADDRESSES, and a NetworkPolicy admits port 8080 from the
 #   proxy of the gateway and the pods of the API alone;
 # - condition 5: the HTTPRoute sends Keycloak the paths /realms, /resources and
-#   /admin (the console, answer of Lucas to question 2) and nothing else, never
+#   /admin (the console, blueprint decision on question 2) and nothing else, never
 #   /metrics nor /health;
 # - condition 6: the password of the bootstrap administrator and the
 #   credentials of the database come from idp-admin and idp-db by secretKeyRef,

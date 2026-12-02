@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # control: S10
-# carries: FR-012; ADR-010, conditions 3 and 4 and reserve 2 of [FINOPS]; R-31, R-33
+# carries: FR-012; ADR-010, conditions 3 and 4 and reserve 2 of the cost review; R-31, R-33
 #
 # RootSync part of S10 (the Flux part is local/tests/static/s10-flux-binding.sh,
 # step 12; tasks.md, gap 5). The binding objects of Config Sync, in

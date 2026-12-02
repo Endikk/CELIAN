@@ -3,7 +3,7 @@
 # repository. An entry of resources or components, the path of an entry of
 # patches and each file of a configMapGenerator is a local relative path, or
 # it is refused: Kustomize would fetch anything else at build time, past the
-{% if 'local' in targets %}# sums of local/vendor/ (SECU reviews of step 7). The top-level keys are a
+{% if 'local' in targets %}# sums of local/vendor/ (security reviews of step 7). The top-level keys are a
 {% endif %}# closed list, further down.
 #
 # The marks of a remote entry are "://", "git@" and "?ref=" (a URL, an SSH
@@ -46,7 +46,7 @@ remote(entry) if {
 	regex.match(host_first, entry)
 }
 
-# The closed list of the top-level keys (decision of the DSI, 2026-11-26): a
+# The closed list of the top-level keys (blueprint decision, 2026-11-26): a
 # key that is not here is refused, since Kustomize loads a file or a source
 # through many of them (a chart pulled from a URL with helmCharts, a plugin
 # with generators and transformers, files with patchesStrategicMerge,
@@ -63,7 +63,7 @@ remote(entry) if {
 #   "Composition Kustomize"); their paths are checked below.
 # - patches: the environment overlays change the common layer through
 #   patches; an entry takes path, patch and target, and its path is checked.
-# - labels: the labels of the objects, listed by the DSI for the layers to
+# - labels: the labels of the objects, listed by the blueprint for the layers to
 #   come; no step of the plan uses it yet.
 # - configMapGenerator: the scripts of Postgres and of the cache are given to
 {% if 'local' in targets %}#   the pods through a generated ConfigMap (local/data/, local/data/cache/).

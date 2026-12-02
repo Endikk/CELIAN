@@ -5,7 +5,7 @@
 # Principle X: nothing in this repository plans, applies or destroys this
 # root. The checks run `tofu init -backend=false -lockfile=readonly` and
 # `tofu validate`, without any credential (gcp/tests/static/s14-tofu-validate.sh).
-# A person runs it once, with their own rights and the agreement of Lucas, as
+# A person runs it once, with their own rights and the agreement of the project team, as
 # gcp/README.md says.
 
 terraform {

@@ -4,7 +4,7 @@
 #
 # Why: on Autopilot a container without requests is billed for the default
 # of the platform, 0.5 vCPU and 2 GiB for a pod, 23.4 USD a month at the
-# example prices of us-central1 that [FINOPS] read (ADR-008, condition 9).
+# example prices of us-central1 that the blueprint authors read (ADR-008, condition 9).
 # Two lines of defence, as the condition wants: the manifests set the
 # requests, and a ValidatingAdmissionPolicy refuses the pod that has none,
 # whoever creates it.

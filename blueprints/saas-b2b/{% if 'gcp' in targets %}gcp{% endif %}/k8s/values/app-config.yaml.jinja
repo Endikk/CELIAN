@@ -23,7 +23,7 @@
 # tasks.md, gap 196). VerifyFull cannot hold: the certificate of a private IP
 # instance has no host name to verify, and the page of Google says that a
 # per-instance CA makes the check of the CA enough. Require is refused, it
-# encrypts without checking the server (decision of the DSI, 2026-11-26). The
+# encrypts without checking the server (blueprint decision, 2026-11-26). The
 # cache: VerifyCA retained (research RS-11, ADR-015 condition 7; tasks.md, gaps
 # 201 and 228). VerifyFull is accepted by S31, because it is stricter. It serves
 # only after the SAN of the server certificate are read: CACHE_HOST is a private

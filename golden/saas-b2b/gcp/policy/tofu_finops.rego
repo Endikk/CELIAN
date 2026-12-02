@@ -2,7 +2,7 @@
 # without any cloud (spec 001, FR-011): the labels owner, env and ttl, the
 # sizes of Cloud SQL chosen by the user and bounded, the volume of the VPC flow
 # logs. Each size or label comes from a variable with no default, so that no
-# value is chosen here before [FINOPS] validates a budget; each such variable
+# value is chosen here before the project team validates a budget; each such variable
 # carries a validation block, and this package tries sample values against its
 # pattern, because `tofu validate` never runs a validation (no value is given).
 #
@@ -135,7 +135,7 @@ deny contains msg if {
 	msg := sprintf("%s: %s: settings.user_labels is not local.labels", [label("labels"), where(block)])
 }
 
-# Cloud SQL: R-05 and R-17, demo profile decided by the DSI (zonal, no high
+# Cloud SQL: R-05 and R-17, demo profile decided by the blueprint (zonal, no high
 # availability, ENTERPRISE edition, at most 2 vCPU).
 
 tier_accepted := ["db-f1-micro", "db-g1-small", "db-custom-1-3840", "db-custom-2-7680"]
@@ -187,7 +187,7 @@ deny contains msg if {
 	some name in checked_names
 	some v in variable_named(name)
 	"default" in object.keys(v.body)
-	msg := sprintf("%s: %s: variable %s has a default; no value is chosen here before [FINOPS] validates a budget", [label("no default"), v.path, name])
+	msg := sprintf("%s: %s: variable %s has a default; no value is chosen here before the project team validates a budget", [label("no default"), v.path, name])
 }
 
 deny contains msg if {

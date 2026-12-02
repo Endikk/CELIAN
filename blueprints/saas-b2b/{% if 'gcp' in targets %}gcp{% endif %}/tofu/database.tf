@@ -24,7 +24,7 @@ resource "google_sql_database_instance" "main" {
   settings {
     tier = var.database_tier
     # Explicit: from POSTGRES_16 the API defaults to ENTERPRISE_PLUS, which
-    # refuses the shared-core and custom tiers. The tier is [FINOPS]'s.
+    # refuses the shared-core and custom tiers. The tier is the project team's.
     edition                     = "ENTERPRISE"
     availability_type           = "ZONAL"
     deletion_protection_enabled = var.deletion_protection
@@ -85,7 +85,7 @@ resource "google_sql_database_instance" "main" {
 
     backup_configuration {
       enabled = true
-      # Demo profile, decided by the DSI: daily backups only, no point-in-time
+      # Demo profile, decided by the blueprint: daily backups only, no point-in-time
       # recovery, so no transaction logs kept. Turning it on restarts the
       # instance (Cloud SQL, instance-settings page, read on 2026-11-25).
       point_in_time_recovery_enabled = false
@@ -142,8 +142,8 @@ resource "google_sql_database" "app" {
 # through write-only attributes, here and in Secret Manager (secrets.tf):
 # never in the state nor in a plan (ADR-008, condition 3).
 #
-# Assumption of research RS-04 (review by [SECU] of step 3), to be read on
-# GKE at the first apply agreed by Lucas, and an accepted gap until then:
+# Assumption of research RS-04 (security review of step 3), to be read on
+# GKE at the first apply agreed by the project team, and an accepted gap until then:
 # - google_sql_database has no owner argument, and no page read says who owns
 #   a database created by the API. The console gives it to cloudsqlsuperuser;
 #   the assumption is the same here.

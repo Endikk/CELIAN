@@ -56,7 +56,7 @@ readonly DOCKER_ENGINE_LINUX_MIN="28.0.0"
 # RS-08: VM of 2.0 GiB for lite, 2.5 GiB for the known part of standard).
 # Recomputed at the entry of the cache (T081): ADR-015, condition 11, keeps
 # the lite at a VM of 2.0 GiB, 108 to 122 MiB before the next step, with
-# the cache counted at 70.6 MiB on the node, an upper bound of [FINOPS].
+# the cache counted at 70.6 MiB on the node, an upper bound of the cost review.
 # The golden repo measures the node with the whole stack at step 17 (D03);
 # what the engine declares for a VM of 2.0 GiB is not measured (tasks.md,
 # gap 15).
@@ -247,7 +247,7 @@ check_docker_context() {
 # kind reads two experimental variables (research RS-08, relevé du
 # 2026-11-25). KIND_EXPERIMENTAL_PROVIDER set to podman, nerdctl, finch or
 # nerdctl.lima makes it create the cluster with that engine, which the
-# checks below do not read; decision of the DSI of 2026-11-25: any value but
+# checks below do not read; blueprint decision of 2026-11-25: any value but
 # docker is refused, an unknown one too, and an empty one is unset, as for
 # kind. KIND_EXPERIMENTAL_DOCKER_NETWORK puts the nodes on another network
 # than kind, out of reach of the mirror (ADR-011, condition 2).
@@ -346,7 +346,7 @@ check_kubectl() {
 # check_tools: openssl and awk are on PATH. secrets.sh makes the key and the
 # certificate of gateway-tls with one openssl req, and awk labels its two PEM
 # blocks (research RS-10); the refusal comes here, before anything is created,
-# and names the tool that is missing (decision of the DSI of 2026-11-26,
+# and names the tool that is missing (blueprint decision of 2026-11-26,
 # tasks.md, gap 80). Only found, never run: macOS ships both, and the runners
 # of ubuntu-latest ship OpenSSL.
 check_tools() {

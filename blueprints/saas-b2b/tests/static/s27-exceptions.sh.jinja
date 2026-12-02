@@ -13,7 +13,7 @@
 # in UTC. Every entry that does not hold is listed and fails the control,
 # expired ones included: a passing control prints nothing
 # (tests/run-static.sh), and an expired exception must be seen, renewed or
-# removed by [SECU].
+# removed by the security reviewer.
 set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"

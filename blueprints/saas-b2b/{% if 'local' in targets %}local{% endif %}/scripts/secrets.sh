@@ -100,7 +100,7 @@ readonly MAIL_DEPLOYMENT="mailpit"
 readonly MAIL_BASE64_LENGTH=64
 # The Secret of the Gateway (contracts/secrets.md; research RS-10). Its
 # certificate is self-signed, valid TLS_DAYS days, and task up warns when less
-# than TLS_WARNING_DAYS days are left (decision of the DSI of 2026-11-26).
+# than TLS_WARNING_DAYS days are left (blueprint decision of 2026-11-26).
 readonly TLS_SECRET="gateway-tls"
 readonly TLS_DAYS=365
 readonly TLS_WARNING_DAYS=30

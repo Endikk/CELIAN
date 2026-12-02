@@ -18,7 +18,7 @@
 #   a ClusterRole on the namespaces, bound to its own namespace by name;
 # - the only binding to cluster-admin in what Flux installs is the one of the
 #   manifest itself, cluster-reconciler, for kustomize-controller and
-#   helm-controller (ADR-010, condition 3, precision of [ARCHI]: the
+#   helm-controller (ADR-010, condition 3, precision of the architect: the
 #   controllers keep the rights of their manifest). Any other one is refused;
 # - no "auth: token" anywhere (condition 4): no identifier of a Git forge in
 #   the layer.
@@ -165,7 +165,7 @@ deny contains msg if {
 	obj.kind in binding_kinds
 	obj.roleRef.name == "cluster-admin"
 	obj.metadata.name != "cluster-reconciler"
-	msg := sprintf("%s: %s binds cluster-admin in what Flux installs; only cluster-reconciler of the manifest does (condition 3, precision of [ARCHI])", [label, describe(obj)])
+	msg := sprintf("%s: %s binds cluster-admin in what Flux installs; only cluster-reconciler of the manifest does (condition 3, precision of the architect)", [label, describe(obj)])
 }
 
 deny contains msg if {

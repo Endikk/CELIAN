@@ -12,7 +12,7 @@
 #   and it needs no subnet of its own, which the network of gcp/tofu/ lacks.
 #   The load balancer it creates is billed and lives outside the state of
 #   OpenTofu: the Gateway is deleted before `tofu destroy` (ADR-005, reserve 1
-#   of [FINOPS]; R-15).
+#   of the cost review; R-15).
 # - The values that the user writes after the apply, in ../values/: app-config,
 #   app-ca and the SecretProviderClasses of db-auth and cache-auth.
 # - The producers of db-auth and of cache-auth: a ServiceAccount, which both

@@ -95,7 +95,7 @@ deny contains msg if {
 	msg := sprintf("%s: local/kind/cluster.yaml publishes the containerPort %v, which the EnvoyProxy fixes as the nodePort of no port of the Service of the proxy: the host port would lead nowhere", [label, port])
 }
 
-# The EnvoyProxy is what ADR-005 writes and nothing more (SECU review of the
+# The EnvoyProxy is what ADR-005 writes and nothing more (security review of the
 # PR of step 7): a NodePort Service patched by strategic merge on spec.ports,
 # each port with a port and a nodePort, and no other key where a key would
 # reach another object (externalIPs, a Deployment patch, a bootstrap).

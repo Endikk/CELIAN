@@ -1,7 +1,7 @@
 # S10, RootSync part: the binding objects of Config Sync, applied by the user
 # once, never by Config Sync itself and never by an agent (spec 001, plan,
 # matrix S10; tasks.md, gap 5; ADR-010, conditions 3 and 4 and reserve 2 of
-# [FINOPS]; R-31, R-33).
+# the cost review; R-31, R-33).
 #
 # The RootSync:
 # - sourceFormat is unstructured: without it the format is hierarchy, which
@@ -12,7 +12,7 @@
 #   created", GoogleContainerTools/kpt-config-sync at v1.25.2, pkg/api/
 #   configsync/v1beta1/resource_override.go, read on 2026-11-26);
 # - monitoring.enabled is false: no otel-agent sidecar, no export of the
-#   metrics (ADR-010, condition 7 and reserve 2 of [FINOPS]; type
+#   metrics (ADR-010, condition 7 and reserve 2 of the cost review; type
 #   MonitoringSpec, same tag);
 # - the Git source carries no token and no cookie (ADR-010, condition 4: never
 #   the token of scope repo, never the token of gh, never a personal token),
@@ -286,7 +286,7 @@ deny contains msg if {
 
 # No create for the whole cluster, whatever the kind: the admission objects and
 # the Namespace are applied first by the user with the bootstrap, and Config
-# Sync updates them by name (SECU review of the PR 87; tasks.md, gap 199).
+# Sync updates them by name (security review of the PR 87; tasks.md, gap 199).
 deny contains msg if {
 	some [path, role] in roles
 	role.kind == "ClusterRole"
@@ -297,7 +297,7 @@ deny contains msg if {
 }
 
 # The kinds of a Role are a closed list: the kinds that the render of gcp/k8s/prod
-# holds in the namespace, each with its group, nothing else (SECU review of the
+# holds in the namespace, each with its group, nothing else (security review of the
 # PR 87). A kind that the layer adds joins the list, with its reason, here.
 role_kinds := {
 	["", "configmaps"],

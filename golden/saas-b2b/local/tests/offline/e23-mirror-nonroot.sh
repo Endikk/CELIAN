@@ -2,7 +2,7 @@
 # control: E23
 # carries: FR-016; ADR-011, conditions 1, 2, 6 and 13, complement of 2026-11-26; tasks.md, gaps 29, 112 and 115
 #
-# The trial of condition 6 of ADR-011 (spec 001, T125), for [SECU]: the mirror
+# The trial of condition 6 of ADR-011 (spec 001, T125), for the security review: the mirror
 # runs under a UID that is not root, with no capability and no privilege
 # gained, and still works. The test starts from a new volume (task down, task
 # mirror:purge, task up with the network) and reads back from the engine, not
@@ -27,8 +27,8 @@
 #   MIRROR_USER is root, with the default capabilities, fills the volume
 #   with files that root owns, then the real task up stops at the
 #   mirror on "permission denied" and names task mirror:purge (gap E10-5).
-# The result is printed as a block for [SECU]. A failure of the trial is a
-# result too: [SECU] then says whether root stays acceptable (condition 6).
+# The result is printed as a block for the security review. A failure of the trial is a
+# result too: the security reviewer then says whether root stays acceptable (condition 6).
 set -uo pipefail
 # shellcheck disable=SC1091 # lib/offline.sh is checked on its own
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib/offline.sh"

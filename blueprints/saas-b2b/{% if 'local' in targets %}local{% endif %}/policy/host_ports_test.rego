@@ -88,7 +88,7 @@ test_s05_ports_rejects_a_node_port_that_no_mapping_reaches if {
 }
 
 # The EnvoyProxy stays what ADR-005 writes: a NodePort Service whose ports
-# are patched, and nothing else (SECU review of the PR of step 7).
+# are patched, and nothing else (security review of the PR of step 7).
 good_ports := both_node_ports
 
 good_service := {

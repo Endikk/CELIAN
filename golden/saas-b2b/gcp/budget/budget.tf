@@ -1,4 +1,4 @@
-# The budget alert of the demo (ENF-05; ADR-008, question 1, decided by the DSI
+# The budget alert of the demo (ENF-05; ADR-008, question 1, decided by the blueprint
 # on 2026-11-25). It sits in its own root because a budget belongs to the
 # billing account: it takes roles/billing.costsManager there, which the
 # identity of gcp/tofu/ must never hold. Attributes: research RS-26.

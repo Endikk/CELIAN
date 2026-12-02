@@ -244,7 +244,7 @@ test_s10_rejects_creating_admission_policies_for_the_cluster if {
 	denied_with([namespace_role, bad, root_sync], "grants create for the whole cluster")
 }
 
-# The kinds of the Role are a closed list too (SECU review of the PR 87).
+# The kinds of the Role are a closed list too (security review of the PR 87).
 test_s10_rejects_writing_pods_in_a_role if {
 	bad := json.patch(namespace_role, [{"op": "add", "path": "/rules/-", "value": {"apiGroups": [""], "resources": ["pods"], "verbs": ["create"]}}])
 	denied_with([bad, cluster_role, root_sync], "outside the closed list of kinds")

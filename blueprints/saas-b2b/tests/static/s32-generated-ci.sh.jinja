@@ -227,7 +227,7 @@ check_workflows() {
   # the controllers of Flux (step 12).
   require_line scan-images '^[[:space:]]+SCAN_PROFILE:[[:space:]]*standard[[:space:]]*$' "does not set SCAN_PROFILE: standard: the scan covers the standard profile, Flux included."
   # The scan refuses to run without a directory for the SBOM, and the SBOM is
-  # kept as an artifact for 90 days (FR-020; decision of the DSI, 2026-11-26).
+  # kept as an artifact for 90 days (FR-020; blueprint decision, 2026-11-26).
   require_line scan-images '--sbom-dir' "does not pass --sbom-dir to the scan: it refuses to run without a directory for the SBOM (FR-020)."
   require_line scan-images '^[[:space:]]+retention-days:[[:space:]]*90[[:space:]]*$' "does not keep the SBOM 90 days (retention-days: 90)."
 

@@ -14,7 +14,7 @@
 #   the findings without a fix; the database comes from the default
 #   repositories, except for the E27 case under .invalid;
 # - no cache of the database from one run to the next;
-# - the class of each image (decision of the DSI, 2026-11-25, FR-021 and
+# - the class of each image (blueprint decision, 2026-11-25, FR-021 and
 #   FR-022): security/scan-policy.yaml holds the classes blocking and
 #   reported and no other, each entry a repository in full, no image in both,
 #   and no reported image deployed on the gcp target (the render of
@@ -30,7 +30,7 @@
 #   the tag it made, and fails when the build, the report, the SBOM or the
 #   variant of the platform is missing, or when no built image is in the
 #   inventory;
-# - the lock file of the front (decision of the DSI, 2026-11-26): react and
+# - the lock file of the front (blueprint decision, 2026-11-26): react and
 #   react-dom are compiled into dist/, so neither the SBOM nor the scan of the
 #   image sees them. The scan runs trivy fs on package-lock.json, with the
 #   options of the images, offline and without configuration, under the class
@@ -437,7 +437,7 @@ if [ "$status" -eq 0 ] || ! printf '%s\n' "$out" | grep -q -F 'the SBOM of saas-
   printf '%s\n' "$out"
 fi
 
-# The lock file of the front (decision of the DSI, 2026-11-26): react and
+# The lock file of the front (blueprint decision, 2026-11-26): react and
 # react-dom are compiled into dist/, so only trivy fs on package-lock.json
 # sees them. A HIGH finding there blocks like one in an image, a report
 # without Results fails, and so does an empty SBOM.
@@ -554,7 +554,7 @@ if [ "$in_celian" -eq 1 ]; then
       report "the job $name of the scan does not keep its SBOM as an artifact of the run: it passes --sbom-dir to the scan, then an actions/upload-artifact step with if-no-files-found: error keeps that directory (FR-020)."
     fi
     if [ "$keep" != 1 ]; then
-      report "the job $name of the scan does not write retention-days: 90 on its upload-artifact step: the SBOM is kept for the time that the repository settings say, and the 90 days of the decision of the DSI (2026-11-26) are the maximum of a public repository."
+      report "the job $name of the scan does not write retention-days: 90 on its upload-artifact step: the SBOM is kept for the time that the repository settings say, and the 90 days of the blueprint decision (2026-11-26) are the maximum of a public repository."
     fi
     if [ "$arm" = 1 ]; then
       arm_jobs=$((arm_jobs + 1))
@@ -566,11 +566,11 @@ if [ "$in_celian" -eq 1 ]; then
     fi
   done < <(printf '%s\n' "$jobs_of_scan")
   if [ -n "$jobs_of_scan" ] && { [ "$arm_jobs" -lt 1 ] || [ "$amd_jobs" -lt 1 ]; }; then
-    report "the jobs of the scan cover $amd_jobs amd64 and $arm_jobs arm64 variants: each image is scanned for both, by a job of its own (decision of the DSI, 2026-11-26)."
+    report "the jobs of the scan cover $amd_jobs amd64 and $arm_jobs arm64 variants: each image is scanned for both, by a job of its own (blueprint decision, 2026-11-26)."
   fi
 fi
 
-# 7. The classes of the images (decision of the DSI, 2026-11-25).
+# 7. The classes of the images (blueprint decision, 2026-11-25).
 # class_problems DIR prints one line per problem of the classes written in
 # DIR/security/scan-policy.yaml, given the images that the gcp renders of DIR
 # deploy (DIR/local/scripts/image-inventory.sh gcp). It prints nothing when

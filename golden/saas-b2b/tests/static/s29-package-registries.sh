@@ -30,7 +30,7 @@
 #   and <clear />; packageSourceCredentials holds the credentials; the source
 #   of nuget.org is https://api.nuget.org/v3/index.json).
 # Renovate reading these files: lib/modules/datasource/npm/npmrc.ts and
-# lib/modules/manager/nuget/util.ts, Renovate 44.247.1 ([SECU] review of PR #61).
+# lib/modules/manager/nuget/util.ts, Renovate 44.247.1 (security review of PR #61).
 #
 # Usage: s29-package-registries.sh [root]. Without an argument the root is
 # the golden repo. With one, only that folder is scanned: the test cases use

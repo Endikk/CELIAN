@@ -27,7 +27,7 @@ terraform {
 
   # Partial configuration: the bucket comes at `tofu init`, by
   # -backend-config, from whoever runs the first apply with the agreement of
-  # Lucas. The bucket, the Cloud KMS key and the identity of the CI are created
+  # the project team. The bucket, the Cloud KMS key and the identity of the CI are created
   # by the bootstrap root, gcp/bootstrap/ (T162), which runs first and prints
   # both values (ADR-008, scope; R-19). The prefix is written here, so that S15 can show that it
   # differs from the one of the budget root, gcp/budget/ (T110): the two

@@ -24,10 +24,11 @@ Relations : l'utilisateur utilise le projet ; l'équipe pousse sur GitHub, GitHu
 
 ### Conteneurs (un par cible choisie)
 
-Un diagramme `C4Container` par cible, titré `local` ou `gcp`. Éléments, par cible :
+Un diagramme `C4Container` par cible. Le titre est une section Markdown au-dessus du bloc, `Conteneurs, cible local` ou `Conteneurs, cible gcp` (D13, E11-2) : `title` ne figure pas dans la liste permise. Une cible que la spec ne nomme ne donne ni section ni bloc. Éléments, par cible :
 
 | Élément | Type | Nommé par |
 | --- | --- | --- |
+| Utilisateur du produit | `Person` | toujours : constante du module (E11-1) |
 | Front | `Container` | « React, TypeScript » : le blueprint, pas le catalogue |
 | API | `Container` | « .NET » : le blueprint |
 | Passerelle | `Container` | le service du catalogue pour `gateway` sur la cible et le mode |
@@ -38,8 +39,11 @@ Un diagramme `C4Container` par cible, titré `local` ou `gcp`. Éléments, par c
 | Identité | `Container` | `local` en `standard` seulement |
 | Courrier de test | `Container` | `local` en `standard` seulement |
 | Miroir de registres | `Container_Ext` | `local` seulement ; composant de `kubernetes-cluster` |
+| GitHub, dépôt et CI | `System_Ext` | si GitOps est dessiné : constante du module (D13, E11-1) |
 
 Les éléments dans le cluster sont rangés sous un `Container_Boundary` nommé par le service du catalogue pour `kubernetes-cluster`. Un service en mode `managed` sur `gcp` est `_Ext` : il tourne chez le fournisseur, hors du cluster.
+
+Les libellés « GitHub, dépôt et CI » et « Google Cloud » restent des constantes du module : aucune entrée du catalogue ne les porte, et ce ne sont pas des services d'une cible (D13, E11-5). Le gabarit `architecture.md.jinja` ne les écrit pas : il insère les blocs.
 
 Relations : utilisateur vers passerelle ; passerelle vers front et API ; front vers API ; API vers base, cache et, si présente, identité ; identité vers base ; GitOps lit le dépôt GitHub.
 

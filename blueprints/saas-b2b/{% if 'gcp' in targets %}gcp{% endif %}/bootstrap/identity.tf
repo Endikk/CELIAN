@@ -89,7 +89,7 @@ resource "google_service_account_iam_member" "federation" {
 # the IAM policy of the project. The first plan on a project tells which 403
 # remain; plan_reader_extra_roles adds a viewer role without editing this file
 # (gcp/README.md). container.viewer gives access to the objects of the
-# clusters: [SECU] checks that it reads no Kubernetes Secret.
+# clusters: the security reviewer checks that it reads no Kubernetes Secret.
 locals {
   plan_reader_roles = toset(concat([
     "roles/artifactregistry.reader",

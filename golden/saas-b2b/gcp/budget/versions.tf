@@ -22,7 +22,7 @@ terraform {
 
   # Partial configuration: the bucket comes at `tofu init`, by
   # -backend-config, from whoever applies this root by hand with the agreement
-  # of Lucas. The prefix is written here, and differs from the one of
+  # of the project team. The prefix is written here, and differs from the one of
   # gcp/tofu/ (S15, T110): the state of the budget is its own object. The
   # prefix separates two paths, not two sets of rights: the IAM of a GCS
   # bucket applies to the whole bucket (unless an IAM condition on the object
@@ -35,7 +35,7 @@ terraform {
   }
 
   # ADR-008, condition 2, applied to this root too (T110, condition of
-  # [SECU]): the state and the plans are encrypted by OpenTofu with a Cloud
+  # the security reviewer): the state and the plans are encrypted by OpenTofu with a Cloud
   # KMS key, and refused unencrypted. Same shape as gcp/tofu/versions.tf.
   encryption {
     key_provider "gcp_kms" "state" {

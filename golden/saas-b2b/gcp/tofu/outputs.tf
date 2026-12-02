@@ -6,7 +6,7 @@
 #
 # The user reads them with their own credentials, which the state needs to be
 # decrypted (ADR-008, condition 2), and writes them into the manifests in a
-# pull request that [SECU] and the owner of the project review.
+# pull request that the security reviewer and the owner of the project review.
 #
 # The cache joins by the same road (tasks.md, gap 87 of main, gap 226): its
 # host, its port and its CA. No token: S15 refuses an output that carries it.

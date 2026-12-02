@@ -1,7 +1,7 @@
 # S15: the budget root of the gcp layer, gcp/budget/ (T110; ADR-008, question
 # 1; constitution, principle X). Three things:
 # - the alert: one google_billing_budget on the project, its amount from a
-#   variable with no default (R-05: no amount is chosen before [FINOPS]
+#   variable with no default (R-05: no amount is chosen before the project team
 #   validates one), thresholds at 50, 90 and 100 % of the actual spend and 100
 #   % of the forecast, the default recipients kept;
 # - the root itself: state and plans encrypted and enforced, a literal state
@@ -9,7 +9,7 @@
 #   project that the credentials of a user need;
 # - the identity of the main root: no base role (Owner, Editor, Admin, Writer)
 #   and no billing role that writes budgets, in any IAM resource of either
-#   root (conditions of [SECU]).
+#   root (conditions of the security review).
 #
 # Input: the files given to `conftest test --combine`, a list of objects with
 # a `path` and the parsed `contents` (research RS-18): the .tf files of both
@@ -193,7 +193,7 @@ deny contains msg if {
 	some checked in checked_variables
 	some variable in variable_named(checked.name)
 	"default" in object.keys(variable.body)
-	msg := sprintf("%s: %s: variable %s has a default; no value is chosen here before [FINOPS] validates one (R-05)", [label("variables"), variable.path, checked.name])
+	msg := sprintf("%s: %s: variable %s has a default; no value is chosen here before the project team validates one (R-05)", [label("variables"), variable.path, checked.name])
 }
 
 deny contains msg if {

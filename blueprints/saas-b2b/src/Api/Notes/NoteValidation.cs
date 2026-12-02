@@ -42,7 +42,7 @@ public static class NoteValidation
     /// Longest field name that an error repeats, in characters. With this cut
     /// and only the first unknown field named, a request of 16 KiB draws a few
     /// hundred bytes; naming every unknown field drew 107 KB in U01 (review
-    /// [SECU] of step 3).
+    /// the security reviewer of step 3).
     /// </summary>
     private const int MaxNamedFieldCharacters = 32;
 

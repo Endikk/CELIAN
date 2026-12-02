@@ -340,7 +340,7 @@ test_s22_rejects_the_wildcard_verb_in_a_role if {
 	denied_with(files, references, "verb *")
 }
 
-# Pod Security on the namespace of Envoy Gateway (SECU review of the PR of
+# Pod Security on the namespace of Envoy Gateway (security review of the PR of
 # step 7).
 test_s22_rejects_a_missing_namespace_file if {
 	files := [f | some f in valid_files; f.path != namespace_path]

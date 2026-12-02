@@ -172,7 +172,7 @@ gcp_tofu_findings() {
 # kubectl, a variable that holds it, an alias, env and xargs are all refused,
 # since the line holds the word. A message that names the tool is written
 # without it ("the render tool"), as the OpenTofu allowlist asks.
-# The cases are in gcp/tests/static/s17-cases/ (SECU review of the PR 87).
+# The cases are in gcp/tests/static/s17-cases/ (security review of the PR 87).
 # shellcheck disable=SC2016 # a regular expression: the backtick and $ stay as written
 kubectl_path='([A-Za-z0-9_./][A-Za-z0-9_./-]*|"[^-"\\;|&(`][^"\\;|&(`]*")'
 kubectl_redirect="[[:space:]]+[0-9]?>[[:space:]]*${kubectl_path}"
@@ -201,7 +201,7 @@ check_release_please_writes() {
   fi
 }
 
-# The one workflow that plans (T162, decision of Lucas of 2026-12-01: the
+# The one workflow that plans (T162, blueprint decision of 2026-12-01: the
 # delivered project runs a plan on its pull requests, never an apply). It is
 # gcp-plan.yml, and the cases of s17-plan-cases/ stand for it. Every other
 # workflow keeps the rules of principle X as they were: no plan, no Google
@@ -317,7 +317,7 @@ for file in "$@"; do
     */.github/workflows/gcp-plan.yml | */tests/static/s17-plan-cases/*.yml) plan_workflow=1 ;;
   esac
   # Principle X: no plan, apply or destroy, by OpenTofu or Terraform, nor by
-  # a task of the gcp layer (decision of Lucas, 2026-11-20). One separator
+  # a task of the gcp layer (blueprint decision, 2026-11-20). One separator
   # after the tool name is enough: ERE has no lookahead, so the separator
   # that ends the tool name cannot also start the subcommand. The plan
   # workflow alone may plan, and gets its own allowlist (check_plan_workflow).

@@ -34,5 +34,5 @@ resource "google_gke_hub_feature_membership" "configmanagement" {
   # pending (2026-11-25): the export of the Config Sync metrics to Cloud
   # Monitoring, which ADR-010 (condition 7) wants cut. No attribute of the
   # config_sync block of google 8.12.0 carries it; the test of that condition
-  # reads it on GKE, at the first apply agreed by Lucas.
+  # reads it on GKE, at the first apply agreed by the project team.
 }

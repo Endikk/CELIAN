@@ -1,5 +1,5 @@
 # The RootSync of the production environment (ADR-010; S10). One for the
-# project, since the MVP deploys one environment (ADR-010, Q6; [FINOPS],
+# project, since the MVP deploys one environment (ADR-010, Q6; cost review,
 # reserve 1: each RootSync is a reconciler that Autopilot bills).
 #
 # - sourceFormat unstructured: without it the format is hierarchy, which
@@ -18,7 +18,7 @@
 # - override.roleRefs binds the reconciler to the two roles of rbac.yaml and to
 #   no cluster-admin.
 # - monitoring.enabled false: no otel-agent sidecar, no export of the metrics to
-#   Cloud Monitoring (ADR-010, condition 7 and reserve 2 of [FINOPS]). The page
+#   Cloud Monitoring (ADR-010, condition 7 and reserve 2 of the cost review). The page
 #   of Google says the field is not supported on the root-sync that the console,
 #   gcloud or Terraform create, and works on a RootSync of its own.
 #

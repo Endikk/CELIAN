@@ -35,7 +35,7 @@ local_tasks="local/tasks/local.yml"
 unlisted="local/security/unlisted-images"
 
 # Vendored images named by tag that never run, one repository per line. Each
-# addition is reviewed by [SECU].
+# addition is reviewed for security.
 # - docker.io/envoyproxy/ratelimit: named by the configuration of the Envoy
 #   Gateway controller under rateLimitDeployment, run only once rateLimit is
 #   set, which S22 refuses without a digest (ADR-005, condition 1; research
@@ -121,7 +121,7 @@ found="$work/found"
 # compositions of the gcp layer (a Component does not render on its own), as
 # written and without a digest requirement: the images built for gcp get theirs
 # when pushed. A tree without gcp/k8s lists nothing. S26 reads this list to
-# refuse a reported image deployed on gcp (decision of the DSI, 2026-11-25).
+# refuse a reported image deployed on gcp (blueprint decision, 2026-11-25).
 if [ "$profile" = gcp ]; then
   while IFS= read -r file; do
     grep -q -E '^kind:[ \t]*Kustomization[ \t]*$' "$file" || continue

@@ -1,0 +1,24 @@
+# Architecture
+
+Ce fichier décrit {{ project_name }} avec des diagrammes C4 en Mermaid, qui s'affichent sur GitHub. Le blueprint l'écrit depuis `celian.spec.yaml` et le remet à jour à chaque `copier update` : n'y écrivez pas, vos changements seraient remplacés.
+
+## Contexte
+
+```mermaid
+{{ c4_context | trim }}
+```
+{% if c4_containers_local | trim %}
+
+## Conteneurs, cible local
+
+```mermaid
+{{ c4_containers_local | trim }}
+```
+{% endif %}{% if c4_containers_gcp | trim %}
+
+## Conteneurs, cible gcp
+
+```mermaid
+{{ c4_containers_gcp | trim }}
+```
+{% endif %}

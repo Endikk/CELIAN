@@ -10,7 +10,7 @@
        default the Web SDK publishes every **\*.json and **\*.config file of
        the folder (Sdk.StaticWebAssets.StaticAssets.ProjectSystem.props, branch
        release/10.0.4xx of dotnet/sdk): a key file left in src/Api/, even
-       untracked, would ship in the image (review [SECU] of step 3). The API
+       untracked, would ship in the image (security review of step 3). The API
        needs none at run time; openapi.json, read by S20 and the tests, stays
        out of the image, and no route serves it (research RS-03). -->
   <PropertyGroup>

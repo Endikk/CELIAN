@@ -11,7 +11,7 @@ public sealed class CreateNoteTests
 {
     /// <summary>
     /// Largest answer to a request full of unknown fields. Naming each of them
-    /// drew about 145 KB from a 16 KiB request (review [SECU] of step 3).
+    /// drew about 145 KB from a 16 KiB request (security review of step 3).
     /// </summary>
     private const int MaxProblemBytes = 1024;
 

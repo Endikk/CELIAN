@@ -6,7 +6,7 @@
 # ADR-010 (what Flux reads on the PC) stays open. It renders local/gitops
 # with the Kustomize of kubectl, then local/policy/flux_suspended.rego reads
 # it: spec.suspend: true on every Kustomization, and no source object
-# delivered. The suspended binding is the decision of Lucas of 2026-11-21.
+# delivered. The suspended binding is the blueprint decision of 2026-11-21.
 set -uo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"

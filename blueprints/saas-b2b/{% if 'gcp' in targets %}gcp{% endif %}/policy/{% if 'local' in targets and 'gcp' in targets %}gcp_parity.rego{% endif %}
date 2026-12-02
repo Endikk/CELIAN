@@ -167,7 +167,7 @@ deny contains msg if {
 # Config Sync syncs, are in the bootstrap too, identical. The ClusterRole of the
 # RootSync has no create verb (S10): Config Sync updates these two objects by
 # name and cannot create them, so the user applies them first with the
-# bootstrap (SECU review of the PR 87; tasks.md, gap 199).
+# bootstrap (security review of the PR 87; tasks.md, gap 199).
 admission_kinds := {"ValidatingAdmissionPolicy", "ValidatingAdmissionPolicyBinding"}
 
 deny contains msg if {

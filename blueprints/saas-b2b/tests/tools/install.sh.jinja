@@ -42,7 +42,7 @@
 # 2026-11-23, RS-16 (OpenTofu) and RS-22 (Trivy), read on 2026-11-25, and RS-18
 # (kubeconform), read on 2026-11-26, from
 # the checksum files that each release publishes. A new version changes the
-# constant below and its lines in SHA256SUMS together. For Trivy, [SECU]
+# constant below and its lines in SHA256SUMS together. For Trivy, the security reviewer
 # first checks the sigstore signature of the checksum file with cosign
 # (research RS-22), then copies the sums.
 #

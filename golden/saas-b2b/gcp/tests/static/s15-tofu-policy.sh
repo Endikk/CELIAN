@@ -55,7 +55,7 @@ problems=0
 
 # The closed list of Trivy ignore comments: "<comment line>|<resource>". A
 # comment that is not here, in this exact form, right above this resource, is
-# refused. Adding one takes a review by [SECU], and a justification written
+# refused. Adding one takes a security review, and a justification written
 # above the comment (research RS-22).
 allowed_ignores=(
   "#trivy:ignore:AVD-GCP-0061|google_container_cluster.main"
@@ -272,7 +272,7 @@ run_policy() {
 # - --disable-telemetry and --skip-version-check : both off, Trivy sends no
 #   request to check.trivy.dev (pkg/notification/notice.go at v0.76.2);
 # - --skip-check-update : the checks embedded in the binary, so that the
-#   result follows the version that install.sh verified (decision of the DSI,
+#   result follows the version that install.sh verified (blueprint decision,
 #   research RS-22); Renovate brings new rules with each Trivy version.
 trivy_scan() {
   env -i PATH="$PATH" HOME="$1/home" trivy config --quiet --config '' \
