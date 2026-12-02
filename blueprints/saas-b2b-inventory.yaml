@@ -33,25 +33,25 @@ variables:
     spec_field: project.owners
     golden_value: '@Endikk'
     scan: '@Endikk'
-    why: Code owner of CODEOWNERS, on the catch-all line and on the line of gcp/k8s/values/.
+    why: 'Code owners of CODEOWNERS, on the catch-all line and on the line of gcp/k8s/values/. The spec holds 1 to 10 entries and CODEOWNERS wants them separated by spaces, so the template writes owners | join('' ''). The OpenTofu label owner (variables.tf, ^[a-z0-9_-]{1,63}$) is not derived from owners, because @ and capitals are refused there: the user writes it (review of T054, point 9).'
   gcp_project_id:
     origin: spec
     spec_field: gcp.project_id
     golden_value: PROJECT_ID
     scan: 'PROJECT_ID'
-    why: Placeholder that the user writes after the first apply (values of gcp/k8s/values/, examples of gcp/README.md). The golden holds no real identifier.
+    why: 'PROJECT_ID is the marker of the golden. The spec requires gcp.project_id under the gcp target, so the render writes the real identifier from the first render, in the values of gcp/k8s/values/ and the examples of gcp/README.md (review of T054, point 10). The policy S31 must accept it: gcp_values.rego allows PROJECT_ID or a real identifier in the secret path; a render test at step 10 confirms it.'
   gcp_region:
     origin: spec
     spec_field: gcp.region
     golden_value: '<REGION>'
     scan: '<REGION>'
-    why: Placeholder of the OpenTofu examples of gcp/README.md. The golden holds no region outside test fixtures.
+    why: '<REGION> is the marker of the golden. The spec requires gcp.region under the gcp target, so the render writes the real region in the OpenTofu examples of gcp/README.md (review of T054, point 10). The golden holds no region outside test fixtures.'
   repository:
     origin: spec
     spec_field: project.repository
     golden_value: OWNER/REPO
     scan: 'OWNER/REPO|<OWNER>/<REPO>'
-    why: Placeholder of the Git repository that Config Sync reads (gcp/k8s/bootstrap/root-sync.yaml) and of the gh command of gcp/README.md. The user writes it after creating the repository; the schema had no field for it before step 6 (T053).
+    why: 'Placeholder of the Git repository that Config Sync reads (gcp/k8s/bootstrap/root-sync.yaml) and of the gh command of gcp/README.md. The field is optional (T053), so the marker can stay in the render. The numeric github_repository_id and github_repository_owner_id of gcp/bootstrap/variables.tf are not in the spec and not variables here: the user passes them to OpenTofu (review of T054, point 11).'
   targets:
     origin: spec
     spec_field: targets
@@ -153,7 +153,6 @@ patterns:
       - 'gcp/k8s/component/kustomization.yaml'
       - 'gcp/k8s/component/secret-sync.yaml'
       - 'gcp/k8s/component/service-account.yaml'
-      - 'gcp/k8s/values/app-ca.yaml'
     layer: gcp
     owner: blueprint
     template: true
@@ -162,25 +161,32 @@ patterns:
   - paths:
       - 'gcp/k8s/bootstrap/root-sync.yaml'
     layer: gcp
-    owner: blueprint
+    owner: project
     template: true
     variables: [project_name, repository]
-    why: 'Names the project: namespace, prefix, image host or client id. Holds the placeholder of the GitHub repository that Config Sync reads.'
+    why: 'Project-owned: project.repository is optional, so the OWNER/REPO marker can stay in the render and the user edits it by hand. A blueprint-owned file would lose that edit at the next copier update (review of T054, point 2). Making repository mandatory under gcp is an open question for the DSI.'
+  - paths:
+      - 'gcp/k8s/values/app-ca.yaml'
+    layer: gcp
+    owner: project
+    template: true
+    variables: [project_name]
+    why: 'Project-owned: the user writes the CA of the managed services here after the first apply (CODEOWNERS reserves /gcp/k8s/values/ to the team). Template only for the project name, the first render only (review of T054, point 1).'
   - paths:
       - 'gcp/k8s/values/app-config.yaml'
       - 'gcp/k8s/values/secret-provider-class.yaml'
     layer: gcp
-    owner: blueprint
+    owner: project
     template: true
     variables: [project_name, gcp_project_id]
-    why: 'Names the project: namespace, prefix, image host or client id. Holds the GCP project placeholder.'
+    why: 'Project-owned: the user writes the database host, the cache host and the Secret Manager project here after the first apply (CODEOWNERS reserves /gcp/k8s/values/ to the team). Template for the project name and the GCP project id, the first render only (review of T054, point 1).'
   - paths:
       - 'gcp/k8s/values/kustomization.yaml'
     layer: gcp
-    owner: blueprint
+    owner: project
     template: true
     variables: [gcp_project_id]
-    why: 'Holds the GCP project placeholder.'
+    why: 'Project-owned with the other files of /gcp/k8s/values/, which it lists. Template for the GCP project id (review of T054, point 1). Open question: the comments of this file describe the blueprint, so a split between the list and the text could keep the future fixes.'
   - paths:
       - 'gcp/policy/gcp_parity_test.rego'
       - 'gcp/policy/requests_test.rego'
@@ -672,6 +678,12 @@ patterns:
     why: 'Names a layer path, so the lines of an absent target drop out of a one-target render.'
   - paths:
       - 'security/scan-exceptions.yaml'
+    layer: common
+    owner: project
+    template: true
+    variables: [project_name, targets]
+    why: 'Project-owned: the exceptions of the scan are decisions of the project, each with an expiry date. A copier update must never rewrite them (review of T054, point 3). Template for the first render only. Open question: the golden list is empty, so the first render ships no exception.'
+  - paths:
       - 'security/scan-policy.yaml'
     layer: common
     owner: blueprint
@@ -710,10 +722,9 @@ patterns:
   - paths:
       - 'tests/export/x01-standalone-copy.sh'
     layer: common
-    owner: blueprint
-    template: true
-    variables: [project_name]
-    why: 'Names the project: namespace, prefix, image host or client id.'
+    owner: celian
+    template: false
+    why: 'Copies golden/saas-b2b out of CELIAN to prove that it stands alone (the script says so itself). A render has no such folder, so the test has no object there: it stays in CELIAN and is not part of the blueprint (review of T054, point 4). The counterpart on the CELIAN side is the matrix test, a render that passes its own hooks.'
   - paths:
       - 'tests/run-static.sh'
     layer: common

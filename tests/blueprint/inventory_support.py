@@ -1,7 +1,7 @@
 """Checks of the golden repo inventory (spec 002, step 6, T050).
 
 `blueprints/saas-b2b-inventory.yaml` lists every file of `git ls-files
-golden/saas-b2b` by pattern: its layer, its owner (project or blueprint),
+golden/saas-b2b` by pattern: its layer, its owner (project, blueprint or celian),
 whether it becomes a template, and the variables it carries. The checks here
 are pure functions over the inventory, the file list and a reader of file
 contents, so that the test module can run each one on the real data and on a
@@ -21,6 +21,8 @@ Rules (spec 002, FR-012 and FR-013; research RS-02 and RS-05):
 - a template that names a scanned variable holds a value of it;
 - a template whose content has Jinja syntax of its own (`{{`, `{%`, `{#`) is
   marked `raw`; a file marked `raw` has some;
+- a file owned by `celian` stays in CELIAN, is never rendered, and is skipped by
+  the scans of values;
 - a file that holds an image digest and is a template comes with a
   `digest_extraction` (RS-02: a digest never lives in a `.jinja` file);
 - a value shared through platform.yaml that is repeated in files that carry a
@@ -42,7 +44,7 @@ INVENTORY_PATH = REPO_ROOT / "blueprints" / "saas-b2b-inventory.yaml"
 GOLDEN_ROOT = "golden/saas-b2b"
 
 LAYERS = ("common", "local", "gcp")
-OWNERS = ("project", "blueprint")
+OWNERS = ("project", "blueprint", "celian")
 TARGETS = ("local", "gcp")
 PROFILES = ("lite", "standard")
 ORIGINS = ("spec", "derived")
@@ -243,7 +245,9 @@ def _pattern_shape(index: int, pattern: Any) -> list[str]:
     if pattern.get("layer") not in LAYERS:
         problems.append(f"{where}: layer must be one of {LAYERS}")
     if pattern.get("owner") not in OWNERS:
-        problems.append(f"{where}: owner must be project or blueprint, nothing else")
+        problems.append(f"{where}: owner must be project, blueprint or celian, nothing else")
+    if pattern.get("owner") == "celian" and (pattern.get("template") or pattern.get("variables")):
+        problems.append(f"{where}: a file that stays in celian is never rendered, so it is no template and names no variable")
     if not isinstance(pattern.get("template"), bool):
         problems.append(f"{where}: template must be true or false")
     if not isinstance(pattern.get("variables", []), list):
@@ -330,7 +334,7 @@ def value_problems(files: Iterable[str], inventory: dict[str, Any], read: Reader
             continue
         regex = re.compile(scan)
         for path, pattern in _owned(files, inventory):
-            if not _scope_applies(variable, pattern):
+            if pattern.get("owner") == "celian" or not _scope_applies(variable, pattern):
                 continue
             holds = regex.search(read(path)) is not None
             names = name in pattern.get("variables", [])
