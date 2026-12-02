@@ -71,12 +71,14 @@ def _validate(spec: str, schema_path: Path, catalog_path: Path) -> int:
     checked = validate_spec(Path(spec), spec, schema)
     findings: list[Finding] = list(checked.findings)
     bricks = 0
+    warnings: list[str] = []
     if not has_errors(findings):
         resolution = resolve(checked.data, catalog, spec)
         findings.extend(resolution.findings)
         bricks = resolution.brick_count
-    for finding in findings:
-        print(finding.render(), file=sys.stderr)
+        warnings = [one.render() for one in resolution.open_fields]
+    for line in [*(finding.render() for finding in findings), *warnings]:
+        print(line, file=sys.stderr)
     if has_errors(findings):
         return EXIT_REFUSED
     print(f"ok: {spec}: valid, {bricks} bricks resolved")

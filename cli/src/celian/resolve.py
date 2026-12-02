@@ -8,17 +8,22 @@ name comes from the spec. A case that no rule classifies is refused
 
 The result is all or nothing: one refusal and no brick comes out, so that
 `generate` never starts from a half-resolved spec.
+
+An open field that does not block never refuses. The resolution lists it
+(`Resolution.open_fields`), and `celian validate` prints one warning per field.
+The generated README takes the same list as "to do before the first apply"
+(step 7 or 8 of spec 002, to be wired there).
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from celian.catalog import Catalog, Companion, Entry, Option, PendingItem
 from celian.combinations import combination_findings
-from celian.findings import Finding, Severity, error, has_errors
+from celian.findings import Finding, error, has_errors
 
 TARGET_ORDER = ("local", "gcp")
 HOSTING_KIND = {"managed": "managed", "self-hosted": "oss"}
@@ -42,9 +47,29 @@ class ResolvedBrick:
 
 
 @dataclass(frozen=True)
+class OpenField:
+    """An open field of the retained option that does not stop the resolution.
+
+    The generated README lists these under "to do before the first apply".
+    `companion` names the companion that carries the field, if any.
+    """
+
+    brick: str
+    target: str
+    field: str
+    owner: str
+    reason: str | None = None
+    companion: str | None = None
+
+    def render(self) -> str:
+        return f"warning: {self.brick} on {self.target}: {self.field} open, owner {self.owner}"
+
+
+@dataclass(frozen=True)
 class Resolution:
     bricks: tuple[ResolvedBrick, ...]
     findings: tuple[Finding, ...]
+    open_fields: tuple[OpenField, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -62,6 +87,7 @@ class _Demand:
     mode: str | None  # hosting mode on gcp, for a brick the spec declares
     declared: bool
     path: str
+    profile: str | None = None
 
     @property
     def label(self) -> str:
@@ -79,13 +105,21 @@ def resolve(spec: Mapping[str, Any], catalog: Catalog, shown: str) -> Resolution
         return Resolution((), (error(shown, "/components", "unclassified", message),))
     declared = _declared_bricks(components, catalog, shown, findings)
     bricks: list[ResolvedBrick] = []
+    open_fields: list[OpenField] = []
     for demand in _demands(spec, declared):
-        brick, found = _resolve_one(demand, catalog, shown)
+        brick, found, opened = _resolve_one(demand, catalog, shown)
         findings.extend(found)
+        open_fields.extend(opened)
         if brick is not None:
             bricks.append(brick)
     ordered = tuple(sorted(findings, key=_order))
-    return Resolution(() if has_errors(ordered) else tuple(bricks), ordered)
+    if has_errors(ordered):
+        return Resolution((), ordered)
+    return Resolution(tuple(bricks), ordered, tuple(sorted(set(open_fields), key=_field_order)))
+
+
+def _field_order(one: OpenField) -> tuple[int, str, str, str]:
+    return (TARGET_ORDER.index(one.target), one.brick, one.companion or "", one.field)
 
 
 def _order(finding: Finding) -> tuple[str, str, str, str]:
@@ -124,7 +158,7 @@ def _demands(spec: Mapping[str, Any], declared: list[str]) -> list[_Demand]:
         index = spec["targets"].index(target)
         for brick in _deduced(target, profile):
             demands.append(_Demand(brick, target, None, False, f"/targets/{index}"))
-    return demands
+    return [replace(one, profile=profile) for one in demands]
 
 
 def _declared_demand(brick: str, target: str, hosting: Mapping[str, Any]) -> _Demand:
@@ -149,29 +183,29 @@ def _deduced(target: str, profile: str | None) -> list[str]:
 
 def _resolve_one(
     demand: _Demand, catalog: Catalog, shown: str
-) -> tuple[ResolvedBrick | None, list[Finding]]:
+) -> tuple[ResolvedBrick | None, list[Finding], list[OpenField]]:
     entry = catalog.get(demand.brick)
     if entry is None:
-        return None, [_refuse(shown, demand, "no-entry", "the catalog has no entry for this brick")]
+        refused = _refuse(shown, demand, "no-entry", "the catalog has no entry for this brick")
+        return None, [refused], []
     if demand.declared and demand.target == "gcp" and demand.mode is None:
         message = f"{demand.label}: the spec gives no hosting mode"
-        return None, [error(shown, demand.path, "unclassified", message)]
+        return None, [error(shown, demand.path, "unclassified", message)], []
     if not demand.declared and entry.declared_by == "spec":
         message = "a brick the target brings along is declared by the spec in the catalog"
-        return None, [_refuse(shown, demand, "unclassified", message)]
+        return None, [_refuse(shown, demand, "unclassified", message)], []
     chosen = _choose(entry, demand, shown)
     if isinstance(chosen, Finding):
-        return None, [chosen]
+        return None, [chosen], []
     index, option = chosen
     mode = _mode_of(option, demand.target)
     if mode is None:
         message = f"a {option.kind!r} option cannot serve this target"
-        return None, [_refuse(shown, demand, "unclassified", message)]
+        return None, [_refuse(shown, demand, "unclassified", message)], []
     refusals = _refusals(option, demand, shown)
     if refusals:
-        return None, refusals
-    warnings = _warnings(option, demand, shown)
-    return _brick(demand, mode, index, option), warnings
+        return None, refusals, []
+    return _brick(demand, mode, index, option), [], _open_fields(option, demand)
 
 
 def _choose(entry: Entry, demand: _Demand, shown: str) -> tuple[int, Option] | Finding:
@@ -236,6 +270,11 @@ def _refusals(option: Option, demand: _Demand, shown: str) -> list[Finding]:
     return found
 
 
+def _needed(companion: Companion, demand: _Demand) -> bool:
+    """Whether the combination needs the companion (ADR-022, E5b-3)."""
+    return companion.profiles is None or demand.profile in companion.profiles
+
+
 def _blocking(option: Option, demand: _Demand, shown: str) -> list[Finding]:
     found: list[Finding] = []
     stopping = [item for item in option.pending if item.blocking]
@@ -244,24 +283,31 @@ def _blocking(option: Option, demand: _Demand, shown: str) -> list[Finding]:
         found.append(_refuse(shown, demand, "pending", message))
     for companion in option.companions:
         stopping = [item for item in companion.pending if item.blocking]
-        if stopping:
+        if stopping and _needed(companion, demand):
             message = f"companion {companion.service} has open fields that block: {_names(stopping)}"
             found.append(_refuse(shown, demand, "pending", message))
     return found
 
 
-def _warnings(option: Option, demand: _Demand, shown: str) -> list[Finding]:
-    found: list[Finding] = []
-    soft = [item for item in option.pending if not item.blocking]
-    if soft:
-        message = f"open fields that do not block: {_names(soft)}"
-        found.append(_warn(shown, demand, message))
+def _open_fields(option: Option, demand: _Demand) -> list[OpenField]:
+    """Every open field left on a resolved option, none of which stops it.
+
+    A blocking field of a companion that the combination does not need is
+    listed too: it warns instead of refusing.
+    """
+    found = [_open(item, demand) for item in option.pending]
     for companion in option.companions:
-        soft = [item for item in companion.pending if not item.blocking]
-        if soft:
-            message = f"companion {companion.service} has open fields that do not block: {_names(soft)}"
-            found.append(_warn(shown, demand, message))
+        items = [
+            item
+            for item in companion.pending
+            if not item.blocking or not _needed(companion, demand)
+        ]
+        found.extend(_open(item, demand, companion.service) for item in items)
     return found
+
+
+def _open(item: PendingItem, demand: _Demand, companion: str | None = None) -> OpenField:
+    return OpenField(demand.brick, demand.target, item.topic, item.owner, item.reason, companion)
 
 
 def _names(items: list[PendingItem]) -> str:
@@ -270,10 +316,6 @@ def _names(items: list[PendingItem]) -> str:
 
 def _refuse(shown: str, demand: _Demand, rule: str, message: str) -> Finding:
     return error(shown, demand.path, rule, f"{demand.label}: {message}")
-
-
-def _warn(shown: str, demand: _Demand, message: str) -> Finding:
-    return Finding(Severity.WARNING, shown, demand.path, "pending", f"{demand.label}: {message}")
 
 
 def _brick(demand: _Demand, mode: str, index: int, option: Option) -> ResolvedBrick:

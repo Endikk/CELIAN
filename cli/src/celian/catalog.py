@@ -48,9 +48,16 @@ class PendingItem:
 
 @dataclass(frozen=True)
 class Companion:
+    """A component run along with the service of an option.
+
+    `profiles` lists the profiles of the spec that need it; None means that
+    every combination running the option needs it (ADR-022).
+    """
+
     service: str
     version: str
     pending: tuple[PendingItem, ...] = ()
+    profiles: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -173,7 +180,13 @@ def _option(data: Mapping[str, Any]) -> Option:
 
 
 def _companion(data: Mapping[str, Any]) -> Companion:
-    return Companion(data["service"], data["version"], _pending(data.get("pending", [])))
+    profiles = data.get("profiles")
+    return Companion(
+        data["service"],
+        data["version"],
+        _pending(data.get("pending", [])),
+        tuple(profiles) if profiles is not None else None,
+    )
 
 
 def _pending(items: list[Mapping[str, Any]]) -> tuple[PendingItem, ...]:
