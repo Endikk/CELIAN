@@ -37,11 +37,14 @@ Toutes données par la CLI, aucune posée (RS-03). Noms proposés, finalisés pa
 | `project_name`, `project_description` | `str` | `project` |
 | `owners` | `yaml` (liste) | `project.owners` |
 | `targets` | `yaml` (liste) | `targets` |
-| `profile` | `str` | `profile`, absent sans `local` |
-| `gcp_project_id`, `gcp_region` | `str` | `gcp`, absents sans `gcp` |
-| `kubernetes_minor`, `postgres_major`, `cache_engine_line` | `str` | valeurs de `platform.yaml` (data-model, « Valeurs partagées »), tenues par la CLI à partir du catalogue et du blueprint |
+| `profile` | `str` | `profile`, absent sans `local` (défaut vide) |
+| `gcp_project_id`, `gcp_region` | `str` | `gcp`, absents sans `gcp` (défaut vide) |
+| `repository` | `str` | `project.repository`, obligatoire sous `gcp` (D1 du 2026-12-02), absent sinon (défaut vide) |
 | `resolved` | `yaml` | l'option du catalogue retenue pour chaque brique et chaque cible (nom du service, mode) |
-| `c4_context`, `c4_containers_local`, `c4_containers_gcp` | `str` | texte Mermaid de `contracts/c4-architecture.md` |
+| `open_fields` | `yaml` | `Resolution.open_fields` : les champs ouverts, pour le `README.md` du projet (défaut liste vide) |
+| `c4_context`, `c4_containers_local`, `c4_containers_gcp` | `str` | texte Mermaid de `contracts/c4-architecture.md` (défaut vide) |
+
+`kubernetes_minor`, `postgres_major` et `cache_engine_line` ne sont pas des questions : ce sont des constantes du blueprint que Renovate met à jour avec leurs digests (RS-02, [inventaire](../golden-inventory.md), section « Les valeurs de `platform.yaml` restent des constantes »). La CLI donne encore `postgres_major` et `cache_engine_line` comme données, que le blueprint ne lit pas : écart E8-3.
 
 ## Ce qui reste au projet, ce que le blueprint tient (RS-05, FR-013)
 
@@ -49,19 +52,24 @@ Toutes données par la CLI, aucune posée (RS-03). Noms proposés, finalisés pa
 | --- | --- | --- |
 | `src/` (API, front, tests) | le projet : l'application d'exemple, que l'utilisateur remplace | oui |
 | `.github/CODEOWNERS` | le projet | oui |
-| `README.md` | à trancher par l'inventaire (T052) : mélange du texte du projet et de celui du blueprint | à trancher |
-| `celian.spec.yaml` | le projet, écrit par la CLI (copie de la spec) | oui |
+| `README.md` | le projet : fichier court (nom, description de la spec, démarrage, « À faire avant le premier apply » avec `open_fields`, lien vers `docs/blueprint.md`), D5 du 2026-12-02 | oui, motif `/README.md` |
+| `docs/blueprint.md` | le blueprint : le texte du README du golden, plus la liste `open_fields` ; une ligne dit que les renvois à des ADR, specs et RS désignent les documents de CELIAN (D6) | non |
+| `celian.spec.yaml` | le projet, écrit par la CLI (copie de la spec) | oui, motif `/celian.spec.yaml` |
 | `celian.lock.yaml` | le blueprint, écrit par la CLI : SHA du blueprint, options résolues ; dépend du commit, absent du golden repo | non |
-| `k8s/`, `policy/`, `security/`, `tests/`, `Taskfile.yml`, `platform.yaml`, `renovate.json`, hooks, `.github/workflows/` | le blueprint | non |
-| `local/`, `gcp/` | le blueprint | non |
+| `security/scan-exceptions.yaml`, `gcp/k8s/values/` | le projet : décisions et valeurs que l'équipe écrit (D4 : premier rendu avec la liste vide) | oui |
+| `k8s/`, `policy/`, `security/` hors exceptions, `tests/`, `Taskfile.yml`, `platform.yaml`, `renovate.json`, `.betterleaks.toml`, hooks, `.github/workflows/` | le blueprint (D3 : une modification locale de `renovate.json`, de `Taskfile.yml` ou de `.betterleaks.toml` passe par la fusion de `copier update`, voir E8-5) | non |
+| `local/`, `gcp/` (dont `gcp/k8s/bootstrap/root-sync.yaml`, rendu depuis `project.repository`, D1) | le blueprint | non |
 | `docs/architecture.md` | le blueprint, régénéré à chaque génération | non |
+| `tests/export/x01-standalone-copy.sh`, `copier.yml`, `blueprints/saas-b2b-inventory.yaml` | `celian` : fichiers de CELIAN, jamais rendus, ni gabarits, ni variables (D7 du 2026-12-02) ; l'étape 12 sort `x01` de `golden/saas-b2b/` | sans objet |
 
-Un test classe chaque fichier du rendu complet dans l'une des deux listes et échoue sur un fichier qui n'est dans aucune. L'épreuve de la mise à jour, qui dit si cette découpe tient (R-11), est en phase 4.
+L'inventaire est la source des deux listes : `blueprints/saas-b2b-inventory.yaml` classe chaque fichier du golden (`owner`) et liste sous `rendered_only` les fichiers qu'un rendu a et que le golden n'a pas. `_skip_if_exists` de `copier.yml` en est la liste « projet », un fichier de racine précédé d'une barre oblique (syntaxe de gitignore : sans elle, `README.md` attraperait `gcp/README.md`). Un test (T066) classe chaque fichier du rendu complet dans l'une des deux listes, échoue sur un fichier qui n'est dans aucune, et vérifie qu'un fichier est sauté exactement quand le projet le possède. L'épreuve de la mise à jour, qui dit si cette découpe tient (R-11), est en phase 4.
 
 ## Jobs et réglages du projet généré (FR-020)
 
 Le rendu porte, dans `.github/workflows/`, les jobs sur kind du golden repo qui lui manquent (`e2e-lite`, `gcp-on-kind`), et un script de réglages du dépôt qui pose la relecture obligatoire des propriétaires, décrit en code comme celui de CELIAN et lancé par l'utilisateur avec ses droits. Les deux sont décidés par l'ADR de la phase (T099), avec la question de coût pour [FINOPS].
 
 ## Cibles absentes (FR-012)
+
+Un fichier marqué `only_profile` dans l'inventaire se rend seulement si la cible `local` est visée et que le profil correspond (D8 du 2026-12-02) : un rendu `gcp` seul n'en rend aucun, un rendu `lite` n'en rend aucun de `standard`.
 
 Un rendu `local` seul n'a ni `gcp/`, ni tâche, ni job, ni ligne de README, ni composant de kustomize qui la nomme. Un rendu `gcp` seul n'a ni `local/`, ni rien qui le nomme. Un rendu à une seule cible n'a pas de test de parité (contrat de la spec 001). Les fichiers communs qui se branchent sur la cible (`Taskfile.yml`, `README.md`, `.github/workflows/*`, les compositions de `k8s/overlays/`) sont des fichiers `.jinja` : la liste de ces fichiers est la sortie de l'inventaire (T052) et la mesure de la dette de gabarit.

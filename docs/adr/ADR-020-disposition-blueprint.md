@@ -121,3 +121,14 @@ Cette décision se rouvre si l'un de ces faits se présente :
 | <https://git-scm.com/docs/git-maintenance> | 2026-12-02 | `maintenance.auto` vaut vrai par défaut, la maintenance se détache en arrière-plan, `maintenance.loose-objects.auto` vaut 100 par défaut |
 | `specs/002-blueprint-spec-cli/research.md`, RS-01 à RS-05 | 2026-12-01 | Lectures de la documentation et du code de Copier par [ARCHI] |
 | Essais `tests/blueprint/trial/` | 2026-12-02 | Les résultats du tableau « Ce que les essais ont établi », relevés par `pre-commit run blueprint-tests` |
+
+## Notes de mise en oeuvre
+
+### 2026-12-02, étape 8 (décisions du DSI)
+
+Ces notes précisent la décision sans la changer.
+
+- Propriétaire `celian`. Un fichier de CELIAN que le rendu ne contient jamais (le script `tests/export/x01-standalone-copy.sh`, `copier.yml`, l'inventaire) porte le propriétaire `celian` dans `blueprints/saas-b2b-inventory.yaml` : ni gabarit, ni variable, ni `_skip_if_exists`. L'étape 12 sort `x01` de `golden/saas-b2b/` (D7).
+- Les questions de `copier.yml` perdent `kubernetes_minor`, `postgres_major` et `cache_engine_line`, constantes du blueprint (RS-02) ; elles gagnent `repository` et `open_fields`. La liste est dans `contracts/blueprint-layout.md`.
+- Le README est scindé (D5) : `README.md` court au projet, `docs/blueprint.md` au blueprint. `_skip_if_exists` est la liste « projet » de l'inventaire, un fichier de racine précédé d'une barre oblique : sans elle, un nom sans barre se lit à toute profondeur (gitignore, `pathspec`, `copier/_main.py` de la version 9.19.1, lu le 2026-12-02).
+- Le blueprint garde `renovate.json`, `Taskfile.yml` et `.betterleaks.toml` (D3). Ce que `copier update` fait d'une modification locale de ces fichiers se prouve en phase 4 (R-11).

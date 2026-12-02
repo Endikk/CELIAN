@@ -24,10 +24,10 @@ Deux règles s'y ajoutent : `[combination]` (couple de cibles et de profil hors 
 
 Fait `validate`, puis rend le blueprint.
 
-1. Contrôles avant tout rendu : `validate` passe ; la destination n'existe pas, ou existe vide ; Copier et Jinja2 sont au plancher ou au-dessus (ADR-002, condition 1) ; le blueprint est celui du dépôt de CELIAN (condition 3) ; aucun `_tasks`, `_migrations` ni `_jinja_extensions` dans le `copier.yml` ni dans le modèle (condition 6).
+1. Contrôles avant tout rendu : `validate` passe ; la destination n'existe pas, ou existe vide ; Copier et Jinja2 sont au plancher ou au-dessus (ADR-002, condition 1) ; le blueprint est celui du dépôt de CELIAN (condition 3) ; aucun `_tasks`, `_migrations` ni `_jinja_extensions` dans le `copier.yml` ni dans le modèle (condition 6), ni `_templates_suffix` ni `!include` dans le `copier.yml` (gardes ajoutées à la condition 6, écart E7-4, gardées par la décision D11 du DSI du 2026-12-02 : le suffixe est toujours `.jinja`, pour que chaque gabarit soit lu par la garde, et un fichier inclus lui échapperait).
 2. `--blueprint-ref` est un SHA de commit complet de 40 caractères ; par défaut, le SHA de `HEAD` du dépôt qui porte la CLI. Une étiquette, une branche ou un SHA abrégé est refusé.
 3. Réglages de Copier : la CLI crée un fichier de réglages sans liste `trust` dans un dossier temporaire et le désigne par `COPIER_SETTINGS_PATH` pour la durée de l'appel (condition 7). L'appel est `run_copy` avec `unsafe` à faux ; jamais `--trust` (condition 5).
-4. Données : la CLI donne à Copier le nom du projet, les cibles, le profil, le projet et la région GCP, les propriétaires, les valeurs de `platform.yaml` que le catalogue ou le blueprint fixent, et pour chaque brique l'option résolue. Elle donne aussi les deux blocs Mermaid de `contracts/c4-architecture.md`.
+4. Données : la CLI donne à Copier le nom du projet, les cibles, le profil, le projet et la région GCP, le dépôt (`project.repository`, obligatoire sous `gcp`), les propriétaires, les valeurs de `platform.yaml` que le catalogue ou le blueprint fixent, et pour chaque brique l'option résolue. Elle donne aussi les deux blocs Mermaid de `contracts/c4-architecture.md`.
 5. Elle copie la spec validée telle quelle, octet pour octet, dans le projet (`celian.spec.yaml` à la racine), et écrit `celian.lock.yaml` : SHA du blueprint, version du schéma, option résolue de chaque brique et sa date de vérification (ENF-06, H15). Ces deux fichiers servent la traçabilité ; `celian.lock.yaml` dépend du commit du blueprint, comme `.copier-answers.yml`.
 6. Elle initialise le dépôt Git du projet et n'y fait pas de commit : le premier commit conforme est une affaire de la phase 5. Elle affiche la durée de chaque étape (FR-019).
 
@@ -35,7 +35,7 @@ La CLI ne lance jamais `tofu`, `gcloud`, `kubectl` ni `docker` ; elle n'ouvre au
 
 ## Codes de sortie de `generate`
 
-Les mêmes que `validate`. Un échec de Copier est une erreur de code 2 avec le message de Copier, sans trace de pile.
+Confirmés par le DSI le 2026-12-02 (D9) : 0 la génération a eu lieu ; 1 la spec est refusée (schéma, règle, résolution), rien n'est écrit ; 2 tout le reste (environnement sous son plancher, garde, destination, schéma ou catalogue illisible, échec de Copier, de Git ou du disque). Un échec de Copier est une erreur de code 2 avec le message de Copier, sans trace de pile.
 
 ## Ce que la CLI ne fait pas en phase 3
 

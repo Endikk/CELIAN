@@ -11,7 +11,7 @@
 | Motifs de l'inventaire | 111, dont 90 listes explicites de fichiers particuliers et 21 globs larges |
 | Fichiers gabarits (donc `.jinja` dans le blueprint) | 164, soit 21,7 % des fichiers |
 | Gabarits par couche | 83 communs, 62 `local`, 19 `gcp` |
-| Gabarits par propriétaire | 146 au blueprint, 18 au projet (11 fichiers de `src/`, `CODEOWNERS`, 5 de `gcp/k8s/` et `security/scan-exceptions.yaml`) ; `x01` reste à CELIAN |
+| Gabarits par propriétaire | 147 au blueprint, 17 au projet (11 fichiers de `src/`, `CODEOWNERS`, 4 de `gcp/k8s/values/` et `security/scan-exceptions.yaml`) ; `x01` reste à CELIAN. `root-sync.yaml` est passé au blueprint le 2026-12-02 (D1, E8-10) |
 | Gabarits qui portent une syntaxe Jinja de leur cru (`{{`, `{%`, `{#`) donc `{% raw %}` | 20 |
 | Gabarits qui portent un digest d'image | 13, tous des fichiers de test |
 | Fichiers qui n'existent que pour une cible (`when_targets`) | 47 : 30 `gcp`, 14 `local`, 3 qui veulent les deux |
@@ -132,3 +132,40 @@ Trois tests nouveaux dans `tests/blueprint/test_inventory.py` ont échoué avant
 - `security/scan-exceptions.yaml` au projet : le premier rendu embarque la liste vide du golden, donc aucune exception de CELIAN ne passe au projet. Confirmer que c'est voulu.
 - `gcp/k8s/values/kustomization.yaml` : le garder entier au projet, ou séparer la liste des fichiers du texte du blueprint ?
 - `x01` et le golden : le script est cité dans au moins dix fichiers du golden (relevé borné à dix) (`README.md`, `s17`, `s23`, `s26`, `s32`, `.gitignore`, `.markdownlint-cli2.yaml`, entre autres). Ces renvois devront disparaître d'un rendu.
+
+## Décisions du DSI du 2026-12-02
+
+Prises avant l'étape 8, sur les questions de l'inventaire, de la relecture [ARCHI] et des étapes 7 et 11. [DEV] applique celles de l'étape 8 et dit ce qui reste. Les faits externes ont été relus le 2026-12-02.
+
+| Décision | Contenu | État |
+| --- | --- | --- |
+| D1 | `project.repository` obligatoire sous la cible `gcp` ; `gcp/k8s/bootstrap/root-sync.yaml` revient au blueprint, rendu entièrement depuis la spec | appliquée : schéma (si/alors), exemples amendés, `repository` dans les données de Copier, inventaire |
+| D2 | `project.name` de 4 à 20 caractères sous `gcp` | appliquée : schéma et trois exemples invalides ; vérification ci-dessous |
+| D3 | `renovate.json`, `Taskfile.yml` et `.betterleaks.toml` restent au blueprint | gardée ; RS-05 ne prouve pas l'effet d'une modification locale, voir ci-dessous (E8-5) |
+| D4 | `security/scan-exceptions.yaml` au projet, premier rendu avec la liste vide | gardée : le fichier est dans `_skip_if_exists` |
+| D5 | README scindé : `README.md` court au projet, `docs/blueprint.md` au blueprint | structure faite : inventaire (`rendered_as`, `rendered_only`) et tests ; les fichiers eux-mêmes sont portés par les agents du portage (T072), le texte de T109 vient avec |
+| D6 | Les renvois à CELIAN restent tels quels en phase 3 | `docs/blueprint.md` dit en une ligne que les ADR, specs, RS et écarts désignent les documents de <https://github.com/Endikk/CELIAN> (test de T063). Dette notée pour la phase 4 |
+| D7 | `x01-standalone-copy.sh` (propriétaire `celian`) n'est pas porté | le contrat et l'ADR-020 reçoivent le propriétaire `celian` ; l'étape 12 sort le script de `golden/saas-b2b/` |
+| D8 | `only_profile` : un fichier marqué se rend seulement si `local` est visée et que le profil correspond ; un rendu `gcp` seul n'en rend aucun | écrite dans le contrat et dans l'inventaire, testée (`renders` de `tests/blueprint/inventory_render.py`) |
+| D9 | Codes de sortie de `generate` : 1 spec refusée, 2 tout le reste | écrits dans `contracts/cli.md` |
+| D10 | Plancher de Copier 9.19.1, comme le code | note datée dans l'ADR-002, décision inchangée |
+| D11 | Les gardes `!include` et `_templates_suffix` (E7-4) sont gardées | écrites dans `contracts/cli.md` et testées sur le vrai `copier.yml` |
+| D12 | `app_namespace` : `gcp/tofu/terraform.tfvars.example` gabarit, `name` et `app_namespace` égaux au nom du projet ; l'étiquette `owner` reste saisie | étape 10, rien ici |
+| D13 | « GitHub » et « Google Cloud » restent des constantes de `c4.py` ; titres des diagrammes en sections Markdown (E11-2) ; [ARCHI] complète la table du contrat C4 (E11-1) | étape 11, rien ici |
+| D14 | Hôte public sur GCP (`localhost` gardé) et registre des images sur GCP | hors de l'étape 8 ; deux risques à présenter à la GATE 3 |
+
+### D2, les noms dérivés tiennent-ils dans 63 caractères
+
+Source : <https://kubernetes.io/docs/concepts/overview/working-with-objects/names/>, lue le 2026-12-02 : un nom d'étiquette DNS tient en 63 caractères au plus (minuscules, chiffres, tiret, début alphabétique, fin alphanumérique) et un sous-domaine DNS en 253. <https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/>, lue le 2026-12-02 : le nom d'une clé d'étiquette et une valeur d'étiquette tiennent en 63 caractères, le préfixe d'une clé en 253.
+
+Mesure : `grep -rhoE` des formes qui contiennent `saas-b2b` dans `golden/saas-b2b/`, triées par longueur, le 2026-12-02. Le suffixe le plus long qui nomme un objet Kubernetes est `-require-requests` (17 caractères, politique d'admission), soit 57 caractères pour un nom de 40. Les autres suffixes d'objets : `-control-plane` (14, nom de nœud de kind, 54 pour 40), `-sync-cluster` (13), `-mirror` (7). Les noms de secrets (`<nom>-cache-auth-username`, 20 caractères de suffixe) sont des identifiants de Secret Manager, pas des noms Kubernetes : leur limite n'est pas lue ici, et sous `gcp` le nom ne dépasse pas 20 caractères. Résultat : 57 sur 63, le maximum général de 40 caractères est gardé, aucun abaissement.
+
+Ce que la mesure ne couvre pas : les noms que les étapes 9 et 10 feront apparaître dans le blueprint. Le suffixe d'un nom d'objet Kubernetes de plus de 23 caractères dépasserait 63 avec un nom de 40 : [OPS] le vérifie à chaque couche (E8-4). Les limites de Docker et de kind pour un nom de conteneur ou de cluster ne sont pas relues.
+
+### D5, ce qui est fait et ce qui reste
+
+L'inventaire garde le fichier du golden `README.md` au blueprint avec `rendered_as: docs/blueprint.md`, et liste sous `rendered_only` les fichiers qu'un rendu a et que le golden n'a pas : `README.md` (projet), `docs/blueprint.md`, `docs/architecture.md` (étape 11), `celian.spec.yaml`, `celian.lock.yaml`, `.copier-answers.yml`. Le rendu de `README.md` court est écrit par le portage (T072) : titre, description de la spec, démarrage, section « À faire avant le premier apply » avec `open_fields`, lien vers `docs/blueprint.md`. `docs/blueprint.md` reprend le texte du README du golden et la liste `open_fields`. Le test T109 (README du projet) reste à écrire en rouge par l'agent de l'étape 8 qui porte les fichiers racine.
+
+### Propriétaires, liste de `_skip_if_exists`
+
+`_skip_if_exists` de `copier.yml` est la liste « projet » de l'inventaire : les chemins des motifs `owner: project`, puis les fichiers de rendu que le projet possède (`README.md`, `celian.spec.yaml`), un fichier de racine précédé d'une barre oblique. Copier lit ces motifs avec la syntaxe de gitignore (`pathspec`, `copier/_main.py` de la version 9.19.1 installée, lue le 2026-12-02) : sans la barre, `README.md` attraperait aussi `gcp/README.md`. Le test T066 compare la liste à l'inventaire et vérifie qu'un fichier est sauté exactement quand le projet le possède.
