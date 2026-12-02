@@ -196,6 +196,15 @@ blueprint (ADR-020). Chaque choix structurant
 passe par un benchmark (`docs/benchmarks/BENCH-XXX-sujet.md`, grille de la
 section 8 du brief), puis par un ADR (`docs/adr/ADR-XXX-sujet.md`).
 
+Depuis la phase 3, le golden repo ne s'édite plus à la main. Toute
+modification du blueprint se suit de
+`pre-commit run golden-render --hook-stage manual`, et les deux se committent
+ensemble ; le job CI `golden-render` refuse un golden qui ne correspond pas au
+rendu. La CLI se lance par `celian validate <spec>`, qui vérifie la spec sans
+rien écrire, et `celian generate <spec> <dossier>`, qui rend le projet
+(`--blueprint-ref` fixe le SHA du blueprint). Codes de sortie de `generate` :
+1 spec refusée, 2 tout le reste (D9).
+
 ### Rythme de livraison
 
 Décision de Lucas du 2026-12-01, pour aller vite sans rien relâcher sur la
@@ -267,7 +276,7 @@ schema/            JSON Schema de la spec projet et du catalogue, exemples
 catalog/           un fichier YAML par brique : services par cible, licence,
                    gouvernance, statut, date (ADR-009)
 golden/            projets de référence construits à la main, puis rendu du
-                   blueprint (ADR-020)
+                   blueprint par scripts/golden/render.sh (ADR-020)
 copier.yml         modèle Copier (_subdirectory: blueprints/saas-b2b, ADR-020)
 blueprints/        racine de rendu du modèle : saas-b2b/, avec local/ et gcp/
                    en dossiers conditionnels
