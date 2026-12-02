@@ -991,6 +991,12 @@ patterns:
     owner: blueprint
     template: false
     why: Shell steps behind the local tasks.
+  - paths: ['local/k8s/standard/kustomization.yaml']
+    layer: local
+    owner: blueprint
+    template: false
+    only_profile: standard
+    why: 'The standard composition of the local target: the lite composition plus Keycloak and Mailpit (identity and mail). A lite render holds neither, so it must not hold the file that composes them (T074, E9-1).'
   - paths: ['local/**']
     layer: local
     owner: blueprint

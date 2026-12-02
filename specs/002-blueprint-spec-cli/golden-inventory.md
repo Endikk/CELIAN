@@ -15,7 +15,7 @@
 | Gabarits qui portent une syntaxe Jinja de leur cru (`{{`, `{%`, `{#`) donc `{% raw %}` | 20 |
 | Gabarits qui portent un digest d'image | 9, tous des fichiers de test (13 à l'étape 6 ; quatre ont donné leurs digests à un fichier de données, E8-33) |
 | Fichiers qui n'existent que pour une cible (`when_targets`) | 47 : 30 `gcp`, 14 `local`, 3 qui veulent les deux |
-| Fichiers du profil `standard` seulement | 42 |
+| Fichiers du profil `standard` seulement | 43 |
 | Fichiers qui nomment le projet sans devenir gabarit | 11, dont 4 manifestes à qui l'inventaire demande une extraction |
 
 La règle de couche suit le chemin à la racine : `local/` donne `local`, `gcp/` donne `gcp`, le reste est commun. Le dossier `k8s/overlays/local/` est donc commun par son chemin, et l'inventaire le marque `when_targets: [local]`.
@@ -71,7 +71,7 @@ Un digest n'est valable que pour sa version, et la règle RS-02 interdit un dige
 
 Un deuxième groupe est entièrement propre à une cible, bien que son chemin soit commun. Il n'existe que si la cible est choisie, donc il ne porte pas la variable : `.github/workflows/gcp-plan.yml` et les cas de test `s17-plan-cases/` et `s17-workflow-cases/` pour `gcp` (30 fichiers avec `k8s/overlays/prod/`) ; `.github/workflows/e2e.yml`, `k8s/overlays/local/`, `s32-cases/` et `s34-cases/` pour `local` (14 fichiers) ; `policy/layer_parity*.rego` et `tests/static/s07-parity.sh` pour les deux cibles ensemble (3 fichiers, car un rendu à une seule cible n'a pas de test de parité, contrat de disposition).
 
-Le profil n'est pas une variable du golden : `PROFILE=lite task up` le choisit au démarrage, et les deux profils vivent dans le même arbre (`local/k8s/lite/`, `local/k8s/standard/`). La spec le fixe pourtant (`profile`), et la brique `identity`, la brique `test-mail` et GitOps ne se rendent qu'en `standard` (contrat de la spec v1). L'inventaire marque donc 42 fichiers `only_profile: standard` : `local/identity/`, `local/mail/`, `local/gitops/`, `local/flux/`, `local/vendor/flux/`, les politiques et scripts de ces briques, et leurs tests `e15`, `e29`, `e31` à `e33`, `s10`, `s28`, `s33`, `s35`, `s41`. Un rendu `lite` ne les contient pas. Que le blueprint les retire à la génération ou qu'il garde les deux profils et laisse `task up` choisir reste à décider à l'étape 9 : la liste est prête pour l'un et l'autre.
+Le profil n'est pas une variable du golden : `PROFILE=lite task up` le choisit au démarrage, et les deux profils vivent dans le même arbre (`local/k8s/lite/`, `local/k8s/standard/`). La spec le fixe pourtant (`profile`), et la brique `identity`, la brique `test-mail` et GitOps ne se rendent qu'en `standard` (contrat de la spec v1). L'inventaire marque donc 43 fichiers `only_profile: standard` : `local/identity/`, `local/mail/`, `local/gitops/`, `local/flux/`, `local/vendor/flux/`, les politiques et scripts de ces briques, et leurs tests `e15`, `e29`, `e31` à `e33`, `s10`, `s28`, `s33`, `s35`, `s41`. Un rendu `lite` ne les contient pas. Que le blueprint les retire à la génération ou qu'il garde les deux profils et laisse `task up` choisir reste à décider à l'étape 9 : la liste est prête pour l'un et l'autre.
 
 ## Classification du `README.md`
 
