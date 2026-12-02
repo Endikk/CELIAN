@@ -1,6 +1,6 @@
 # Feuille de route
 
-Mise à jour le 01/12/2026, fin de session 7. Le DSI tient ce fichier à jour à
+Mise à jour le 02/12/2026, phase 3 en cours. Le DSI tient ce fichier à jour à
 la fin de chaque session.
 
 ## Phase en cours : 3, template Copier et spec v1
@@ -34,6 +34,116 @@ auto-hébergée sur `gcp` se décrit au catalogue en phase 3 et se teste en phas
 4 ; le blueprint reste dans le dépôt de CELIAN (`_subdirectory`), un second
 dépôt seulement si l'essai échoue ; « passe sa CI » veut dire les jobs sans
 cloud du golden lancés sur le dépôt rendu, dans la CI de CELIAN.
+
+### Les étapes de la phase 3
+
+La spec 002 (`specs/002-blueprint-spec-cli/`, PR #125) découpe la phase en
+quatorze étapes. Les agents les avancent par vagues, chacune sur ses fichiers :
+
+| Vague | Étapes | Contenu |
+| --- | --- | --- |
+| 1 | 1 à 5b | socle de la CLI, essais de Copier et ADR-020, schéma de la spec v1, `celian validate`, catalogue complété, résolution de la spec |
+| 2a | 6, 7, module C4 | inventaire du golden repo, `celian generate`, module de génération du C4 |
+| 2b | 8, 9, 10, preuve C4 | couches commune, `local` et `gcp` du blueprint, diagrammes C4 dans le rendu |
+| 2c | 12, 13 | golden repo égal au rendu du blueprint, génération croisée, ADR-023 |
+| après | 14 | mesures, documentation, clôture, GATE 3 |
+
+### Fait (phase 3), état au 02/12/2026
+
+- Spec 002 : spécification, plan et tâches (PR #125).
+- Connexion de l'application (PR #126, décision de Lucas du 01/12/2026) : le
+  front se connecte par Keycloak (ADR-019 proposé, BENCH-017), l'API vérifie
+  les jetons et chaque note appartient à son sujet, `task access` imprime les
+  adresses et les identifiants locaux dans le terminal, visite guidée dans le
+  README du golden repo. Le correctif de la fin de PR (profil complet de
+  l'utilisateur de test, suppression du client de test par son propre
+  identifiant) est noté E-LOGIN-19 et E-LOGIN-20.
+- Vague 1 (PR #127) : CLI `celian validate`, schéma de la spec v1 (ADR-021),
+  catalogue en version 2 (ADR-022), disposition du blueprint (ADR-020). Relue
+  par [SECU] le 02/12/2026.
+- Correctif de la chaîne d'images (PR #128) : busybox monté à 1.37.0-r32 dans
+  l'image du front (CVE-2026-140044).
+
+### En cours en local (non poussé)
+
+Les agents commitent sans pousser ; le DSI pousse et ouvre les PR en fin de
+lot. Ce qui suit est l'état connu aujourd'hui, à confirmer à l'intégration.
+
+- Vague 2a : inventaire du golden repo (`blueprints/saas-b2b-inventory.yaml`,
+  755 fichiers puis 759 à l'étape 8), `celian generate`, module C4.
+- Vague 2b : couches du blueprint (commune, `local`, `gcp`) et diagrammes C4
+  dans le rendu.
+- Vague 2c : le golden repo devient le rendu du blueprint (il ne s'édite plus à
+  la main), génération croisée des cibles et des profils, ADR-023.
+
+### Décisions du DSI du 2026-12-02
+
+Prises avant l'étape 8 sur les questions de l'inventaire, de la relecture
+[ARCHI] et des étapes 7 et 11. Texte complet dans
+`specs/002-blueprint-spec-cli/golden-inventory.md`. Elles attendent la
+confirmation de Lucas à la GATE 3.
+
+- D1 : `project.repository` obligatoire sous la cible `gcp` ; `root-sync.yaml`
+  revient au blueprint, rendu depuis la spec.
+- D2 : `project.name` de 4 à 20 caractères sous `gcp`. Les noms dérivés tiennent
+  dans 63 caractères (57 pour un nom de 40), mesure du 2026-12-02.
+- D3 : `renovate.json`, `Taskfile.yml` et `.betterleaks.toml` restent au
+  blueprint. L'effet d'une modification locale sous `copier update` n'est pas
+  prouvé (E8-5, risque R-11).
+- D4 : `security/scan-exceptions.yaml` au projet, premier rendu avec la liste
+  vide.
+- D5 : README scindé, `README.md` court au projet, `docs/blueprint.md` au
+  blueprint.
+- D6 : les renvois à CELIAN (ADR, specs, RS, écarts) restent tels quels en
+  phase 3 ; une ligne de `docs/blueprint.md` renvoie au dépôt public. Dette
+  pour la phase 4.
+- D7 : `x01-standalone-copy.sh` (propriétaire `celian`) n'est pas porté dans les
+  projets ; l'étape 12 le sort de `golden/saas-b2b/`.
+- D8 : un fichier `only_profile` se rend seulement si `local` est visée et que le
+  profil correspond ; un rendu `gcp` seul n'en contient aucun.
+- D9 : codes de sortie de `generate` : 1 spec refusée, 2 tout le reste.
+- D10 : plancher de Copier 9.19.1, comme le code (note datée dans l'ADR-002).
+- D11 : les gardes sur `!include` et `_templates_suffix` sont gardées et testées.
+- D12 : `gcp/tofu/terraform.tfvars.example` gabarit, `name` et `app_namespace`
+  égaux au nom du projet ; l'étiquette `owner` reste saisie.
+- D13 : « GitHub » et « Google Cloud » restent des constantes du module C4 ;
+  titres des diagrammes en sections Markdown ; [ARCHI] complète la table du
+  contrat C4.
+- D14 : hôte public sur GCP (`localhost` gardé) et registre des images sur GCP,
+  hors de l'étape 8 ; deux risques présentés à la GATE 3 (R-47).
+
+Décision de l'ADR-022, du même jour : aucun champ `pending` du catalogue n'est
+bloquant (36 champs, dont dix reclassés). `celian validate` avertit d'une ligne
+par champ ouvert et le README généré les liste sous « À faire avant le premier
+apply » (T109, test en rouge). Les trois champs de sécurité les plus lourds :
+zot en root si l'essai non root échoue, racine de Keycloak inscriptible,
+`auth-policy` du cache sur `gcp` (R-48).
+
+### Questions pour la GATE 3
+
+1. Champs non bloquants de l'ADR-022 : confirmer la lecture assouplie du
+   principe IV (un champ ouvert avertit, le README le liste). Si Lucas refuse,
+   tout champ ouvert bloque de nouveau et les cinq exemples de spec ne
+   passent plus.
+2. Build de setuptools sans empreinte (E1-3) : `--build-constraint` avec
+   empreintes, ou limite acceptée jusqu'à la publication du paquet.
+3. Job `cli` : le rendre obligatoire dans le ruleset.
+4. Attribut `profiles` d'un compagnon (E5b-14) : valider cet ajout au schéma,
+   que la décision du 2026-12-02 ne nommait pas.
+5. `auth-policy` du cache sur `gcp` : champ ouvert, à fermer avant un `apply`
+   réel (R-48).
+6. D14 : hôte public et registre d'images sur GCP. Sans champ de domaine dans la
+   spec, un projet GCP rendu n'est pas joignable de l'extérieur (R-47).
+7. T041 : le temps de relecture d'une entrée de catalogue n'est pas mesuré.
+   Quelqu'un chronomètre une relecture pour de bon avant de conclure sur la
+   condition de révision de l'ADR-009.
+8. T088 : Lucas ouvre `docs/architecture.md` du golden repo sur GitHub une fois
+   la branche poussée et dit si les diagrammes C4 s'affichent (R-49).
+9. ADR-023 : proposé à l'étape 12, à valider.
+10. `golden-render` dans le ruleset : Lucas lance
+    `scripts/github/apply-settings.sh` (droits admin) pour le rendre requis.
+
+Les points 9 et 10 dépendent des étapes 12 et 13 : à confirmer à l'intégration.
 
 ## Phase 2, terminée le 01/12/2026
 
