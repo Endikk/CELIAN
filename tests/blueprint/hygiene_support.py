@@ -9,9 +9,13 @@ Rules:
 - a `.jinja` file holds at least one variable (`{{`) or one condition (`{%`);
 - the suffix never sits inside a condition of a file name, and a folder never
   carries it;
-- neither `copier.yml` nor a `.jinja` file names `_tasks`, `_migrations` or
-  `_jinja_extensions`, nor sets `_templates_suffix` or uses `!include`;
-- no `.jinja` file holds an image digest (RS-02, S23).
+- `copier.yml`, read as a YAML tree by `celian.copier_config`, sets no
+  top-level key that starts with `_` outside the white list and carries no
+  non-standard tag (so no `!include`); no `.jinja` file names `_tasks`,
+  `_migrations` or `_jinja_extensions`;
+- the blueprint folder holds no link and no submodule (ADR-002, condition 6);
+- no `.jinja` file holds an image digest (`sha256:` and 64 hexadecimal
+  characters), except the lines named in ALLOWED_DIGEST_LINES (RS-02, S23).
 """
 
 from __future__ import annotations
@@ -19,12 +23,34 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from celian.copier_config import read_config, special_entries
+from celian.gitrun import run_git
+
 SUFFIX = ".jinja"
+CONDITION = "ADR-002, condition 6"
 SYNTAX = re.compile(r"\{\{|\{%")
 EXECUTABLE = re.compile(r"(^|[^A-Za-z0-9_])(_tasks|_migrations|_jinja_extensions)([^A-Za-z0-9_]|$)", re.MULTILINE)
-SUFFIX_KEY = re.compile(r"^_templates_suffix\s*:", re.MULTILINE)
-INCLUDE = re.compile(r"!include\b")
-DIGEST = re.compile(r"@sha256:[0-9a-f]{64}")
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+KUSTOMIZE_TEST = "policy/kustomize_sources_test.rego.jinja"
+SCAN_REPORT_CASES = (
+    "tests/scan-reports/cases/arm64-missing/report.json.jinja",
+    "tests/scan-reports/cases/built-image-clean/report.json.jinja",
+    "tests/scan-reports/cases/built-image-high/report.json.jinja",
+    "tests/scan-reports/cases/empty-report/report.json.jinja",
+    "tests/scan-reports/cases/eosl-image/report.json.jinja",
+)
+IMAGE_ID_LINE = '"ImageID": "sha256:' + "2" * 64 + '",'
+# The lines of a template that may hold a digest, by file and by stripped text
+# (S23 does not read them): the two test inputs of the Kustomize source policy
+# (a "digest" field of a kustomization, not an image reference that Renovate
+# reads) and the image id of the five Trivy report fixtures (E8-13, E8-35).
+ALLOWED_DIGEST_LINES = frozenset(
+    {
+        (KUSTOMIZE_TEST, 'accepted([kustomization({"images": [{"name": "ghcr.io/fluxcd/source-controller", "newTag": "v1.10.2", "digest": "sha256:1405a9e460833df9aff920664243c0df271f42be05e0bf38db31d2b7e9ebbaab"}]})])'),
+        (KUSTOMIZE_TEST, 'denied_with([kustomization({"images": [{"name": "app", "newName": "example.invalid/app", "digest": "sha256:1405a9e460833df9aff920664243c0df271f42be05e0bf38db31d2b7e9ebbaab"}]})], "key \\"newName\\"")'),
+        *((case, IMAGE_ID_LINE) for case in SCAN_REPORT_CASES),
+    }
+)
 
 
 def template_files(root: Path) -> list[Path]:
@@ -57,11 +83,8 @@ def name_problems(root: Path) -> list[str]:
 
 
 def execution_problems(config: str, root: Path) -> list[str]:
-    problems = [f"copier.yml names {match.group(2)}" for match in EXECUTABLE.finditer(config)]
-    if SUFFIX_KEY.search(config):
-        problems.append("copier.yml sets _templates_suffix")
-    if INCLUDE.search(config):
-        problems.append("copier.yml uses !include")
+    """The `copier.yml` is read as a YAML tree by the CLI reader (a regex on its text misses an escaped key or a `%TAG` tag)."""
+    problems = [f"copier.yml {problem}" for problem in read_config(config).problems]
     for path in template_files(root):
         problems.extend(
             f"{path.relative_to(root)} names {match.group(2)}" for match in EXECUTABLE.finditer(_text(path))
@@ -69,12 +92,20 @@ def execution_problems(config: str, root: Path) -> list[str]:
     return problems
 
 
+def special_entry_problems(repo: Path, folder: str) -> list[str]:
+    """Links and submodules under `folder`, from the index (`git ls-files -s -z`, as the guard reads `git ls-tree -r -z`)."""
+    listing = run_git(repo, "ls-files", "-s", "-z", "--", folder)
+    return [f"{path}: a {kind} ({CONDITION})" for kind, path in special_entries(listing)]
+
+
 def digest_problems(root: Path) -> list[str]:
-    return [
-        f"{path.relative_to(root)}: a {SUFFIX} file holds an image digest"
-        for path in template_files(root)
-        if DIGEST.search(_text(path))
-    ]
+    problems: list[str] = []
+    for path in template_files(root):
+        relative = path.relative_to(root).as_posix()
+        lines = _text(path).splitlines()
+        if any(DIGEST.search(line) and (relative, line.strip()) not in ALLOWED_DIGEST_LINES for line in lines):
+            problems.append(f"{relative}: a {SUFFIX} file holds an image digest")
+    return problems
 
 
 def all_problems(config: str, root: Path) -> list[str]:

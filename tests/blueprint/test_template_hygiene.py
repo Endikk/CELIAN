@@ -131,7 +131,7 @@ def test_a_digest_in_a_template_is_reported_and_in_a_plain_file_is_not(tmp_path:
 
 def test_all_problems_gathers_every_rule(tmp_path: Path) -> None:
     _write(tmp_path, "plain.txt.jinja", f"x{DIGEST} _tasks\n")
-    assert len(all_problems("", tmp_path)) == 3
+    assert len(all_problems("project_name:\n  type: str\n", tmp_path)) == 3
 
 
 # Part 3: what a search in the raw text of copier.yml misses.
