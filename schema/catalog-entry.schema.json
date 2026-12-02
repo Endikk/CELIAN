@@ -270,6 +270,13 @@
         },
         "sources": { "$ref": "#/$defs/sources" },
         "decisions": { "$ref": "#/$defs/decisions" },
+        "profiles": {
+          "description": "Version 2 (ADR-022, E5b-3): the profiles of the spec that need this companion. Absent: every combination that runs the option needs it. Present: an open field that blocks refuses only these profiles, and only warns for the others.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["lite", "standard"] }
+        },
         "pending": {
           "type": "array",
           "maxItems": 20,
