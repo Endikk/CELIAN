@@ -1,0 +1,15 @@
+_subdirectory: blueprints/mini
+_skip_if_exists:
+  - "src/**"
+
+project_name:
+  type: str
+
+targets:
+  type: yaml
+
+owners:
+  type: yaml
+
+resolved:
+  type: yaml

@@ -1,0 +1,93 @@
+# Catalog entry. Format and procedure: catalog/README.md.
+# Schema: schema/catalog-entry.schema.json (version 2, ADR-022).
+# Decisions: docs/adr/ADR-012-postgres-local.md (local and gcp), and
+# docs/adr/ADR-009-catalogue.md (format). The spec declares the brick with the
+# abstract value postgres.
+schema_version: 2
+id: database
+abstract_value: postgres
+summary: Base de données relationnelle du projet généré, sur le PC comme sur le cloud.
+declared_by: spec
+targets:
+  local:
+    type: oss
+    service: PostgreSQL, image officielle Docker dans un StatefulSet
+    version: "18.7"
+    license: PostgreSQL
+    governance:
+      model: community
+      body: PostgreSQL Global Development Group
+      detail: Projet communautaire sans fondation ; image tenue par le programme d'images officielles de Docker.
+    status: active
+    last_release_on: "2026-11-19"
+    verified_on: "2026-12-01"
+    standards: [postgresql-protocol]
+    decisions:
+      adr: [ADR-012]
+      bench: [BENCH-011]
+    sources:
+      - url: https://www.postgresql.org/support/versioning/
+        read_on: "2026-12-01"
+        establishes: PostgreSQL 18 maintenu jusqu'au 2030-11-14 ; version mineure courante 18.7 ; PostgreSQL 19.0 publiée le 2026-11-19.
+      - url: https://github.com/postgres/postgres/blob/master/COPYRIGHT
+        read_on: "2026-12-01"
+        establishes: Licence PostgreSQL, permissive, sans frais ni accord écrit (lu par gh api, fichier COPYRIGHT) ; GitHub classe le dépôt en NOASSERTION, donc l'identifiant est celui de la liste blanche.
+      - url: https://github.com/docker-library/docs/blob/master/postgres/README.md
+        read_on: "2026-12-01"
+        establishes: Image officielle `postgres`, script d'initialisation lancé seulement sur un répertoire de données vide, variables `_FILE`.
+    notes: >-
+      Image figée par condensat dans le blueprint (ADR-004, ADR-016), postgres:18.7-trixie. Version 18.7 servie, datée du 2026-11-12 par ADR-012, date non relue sur la source. Les deux champs ouverts de ADR-012 sont levés dans le golden repo : variante trixie (golden/saas-b2b/local/data/statefulset.yaml) et readOnlyRootFilesystem (même fichier, ligne 82).
+  gcp:
+    - type: managed
+      service: Cloud SQL for PostgreSQL
+      version: "18"
+      provider: google
+      governance:
+        model: single-vendor
+        body: Google
+        detail: Service géré propriétaire de Google Cloud, sous les conditions du fournisseur.
+      status: active
+      verified_on: "2026-12-01"
+      standards: [postgresql-protocol]
+      decisions:
+        adr: [ADR-008, ADR-012]
+        bench: [BENCH-008]
+      sources:
+        - url: https://docs.cloud.google.com/sql/docs/postgres/db-versions
+          read_on: "2026-12-01"
+          establishes: PostgreSQL 18 par défaut, mineure 18.6, début du support régulier le 2025-09-25 (la page ne date pas la mineure) ; PostgreSQL 19 absent de la page.
+        - url: https://docs.cloud.google.com/sql/docs/postgres/release-notes
+          read_on: "2026-12-01"
+          establishes: PostgreSQL 18 disponible en GA le 2025-11-20 (preview le 2025-10-03) ; mise à niveau vers 18.6 le 2026-11-03.
+      choose_when: Quand l'équipe ne veut pas exploiter la base elle-même et accepte le service géré de Google.
+      validation: covered
+      offered: true
+      notes: >-
+        Ligne 18 de ADR-012, majeure commune aux deux cibles (condition 5). La date de 18.6 du README du golden repo (2026-11-20) est contredite par la page (2026-11-03), écart E5a-1.
+    - type: oss
+      service: CloudNativePG
+      version: "1.30.2"
+      license: Apache-2.0
+      governance:
+        model: foundation
+        body: CNCF
+        detail: Projet accepté à la CNCF le 2025-01-21, niveau Incubating depuis le 2026-11-02.
+      status: active
+      last_release_on: "2026-11-17"
+      verified_on: "2026-12-01"
+      standards: [postgresql-protocol]
+      decisions:
+        adr: [ADR-012]
+        bench: [BENCH-011]
+      sources:
+        - url: https://github.com/cloudnative-pg/cloudnative-pg
+          read_on: "2026-12-01"
+          establishes: Licence Apache-2.0, dépôt non archivé, dernier push le 2026-12-01 (gh api).
+        - url: https://www.cncf.io/projects/cloudnativepg/
+          read_on: "2026-12-01"
+          establishes: Accepté à la CNCF le 2025-01-21, Incubating depuis le 2026-11-02.
+      choose_when: Quand la portabilité compte plus que l'exploitation géré, et que l'équipe sait opérer un opérateur Kubernetes.
+      validation: not-covered
+      offered: false
+      notes: >-
+        Non retenu par ADR-012 pour la cible local (Secrets, perte de données à la suppression du Cluster). Option gcp auto-hébergée sans validation dans la matrice, donc jamais proposée (principe I).

@@ -1,0 +1,14 @@
+# Invalid example: a catalog service name as the value of a brick field
+# expect: /components/gateway enum
+schema_version: 1
+project:
+  name: demo-service-name
+  description: Cas invalide minimal.
+  owners: ["@celian-owners"]
+targets: [local]
+profile: lite
+components:
+  database: postgres
+  cache: redis
+  gateway: Envoy Gateway
+  secrets: kubernetes-secret

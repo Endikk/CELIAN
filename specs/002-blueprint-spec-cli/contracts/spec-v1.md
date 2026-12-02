@@ -45,11 +45,11 @@ Les valeurs ci-dessus sont des exemples. Les identifiants `project_id` et les pr
 | `schema_version` | oui | `1` | constante ; une version inconnue est refusée avec un message qui la nomme |
 | `project.name` | oui | nom du projet, devient le nom du dépôt, des espaces de noms et des préfixes | `^[a-z][a-z0-9-]{1,38}[a-z0-9]$`, 3 à 40 caractères ; aucun `..`, aucune barre |
 | `project.description` | oui | une ligne | 1 à 200 caractères, sans saut de ligne |
-| `project.owners` | oui | propriétaires du code, pour `CODEOWNERS` | 1 à 10 éléments uniques ; motif d'un compte ou d'une équipe GitHub, à relever sur la documentation de GitHub (T013) |
-| `targets` | oui | cibles du projet | sous-ensemble non vide et sans doublon de `local`, `gcp` ; toute autre valeur est refusée avec la raison « hors matrice du MVP » |
+| `project.owners` | oui | propriétaires du code, pour `CODEOWNERS` | 1 à 10 éléments uniques, de 100 caractères au plus ; `@compte` ou `@organisation/equipe` : `^@(?=[^/]{1,39}(?:/\|$))[A-Za-z0-9]+(-[A-Za-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*)?$`, avec 39 caractères au plus pour le nom du compte ou de l'organisation ; l'adresse e-mail est refusée (RS-15) |
+| `targets` | oui | cibles du projet | sous-ensemble non vide et sans doublon de `local`, `gcp` ; toute autre valeur est refusée avec la raison « outside the MVP matrix » |
 | `profile` | si `local` ∈ `targets` | `lite` ou `standard` | interdit sinon (H8) |
-| `gcp.project_id` | si `gcp` ∈ `targets` | identifiant du projet GCP | motif à relever sur la documentation de Google Cloud (T013), jamais de mémoire ; interdit sans `gcp` |
-| `gcp.region` | si `gcp` ∈ `targets` | région | motif strict (lettres, chiffres, tiret), borné ; interdit sans `gcp` |
+| `gcp.project_id` | si `gcp` ∈ `targets` | identifiant du projet GCP | `^[a-z][a-z0-9-]{4,28}[a-z0-9]$` (6 à 30 caractères), sans `google` ni `ssl` (RS-15) ; interdit sans `gcp` |
+| `gcp.region` | si `gcp` ∈ `targets` | région | `^[a-z]+-[a-z]+[0-9]{1,2}$`, 30 caractères au plus, déduit du tableau des régions et non écrit par la source (RS-15) ; interdit sans `gcp` |
 | `components.database` | oui | `postgres` | énumération fermée ; le catalogue en tire l'entrée `database` |
 | `components.cache` | oui | `redis` | énumération fermée (condition 2 de l'ADR-001) ; l'entrée `cache` la sert par Valkey |
 | `components.gateway` | oui | `gateway-api` | énumération fermée |
@@ -86,7 +86,7 @@ La CLI les applique après le schéma, dans la même passe de rapport.
 | la raison ne finit pas par un saut de ligne, même si le motif du schéma le laisse passer (RS-06) | ADR-009 |
 | fichier de 64 Kio au plus, UTF-8, sans alias, sans clé de fusion, sans clé en double | ADR-001, condition 1 |
 
-La taille de 64 Kio est une borne de départ, à confirmer par la mesure de la tâche T028.
+Borne de lecture : 65 536 octets (64 Kio), fixée à la tâche T028 le 2026-12-02. Mesure : le plus gros des 29 exemples du dépôt est `golden.yaml`, 976 octets (`wc -c`). Estimation, non mesurée sur un fichier : en additionnant les bornes du schéma (dix propriétaires de 100 caractères, une description et quatre raisons de 200 caractères, les clés), un fichier sans commentaire reste sous 4 Kio. La borne laisse donc une marge de 16 contre 1 au pire cas du schéma. Un fichier plus gros est refusé avant l'analyse, par la règle `file-size`.
 
 ## Messages d'erreur
 
@@ -94,4 +94,6 @@ Chaque erreur tient sur une ligne : `error: <fichier>: <chemin JSON>: [<règle>]
 
 ## Exemples du dépôt
 
-Rangés dans `schema/examples/`. Chaque fichier invalide commence par un commentaire `# expect:` qui liste les chemins d'erreur attendus, un par ligne ; le test compare. Cas minimaux à couvrir : cible hors matrice, version absente, version inconnue, clé inconnue, nom de projet hors motif, nom de projet de trop de caractères, `..` dans le nom, `gcp` sans projet, `gcp` sans région, `local` sans profil, profil sans `local`, `hosting` sans `gcp`, `gcp` sans `hosting`, mode inconnu, raison vide, raison sur deux lignes, raison qui finit par un saut de ligne, service du catalogue comme valeur de brique, brique manquante dans `hosting`, une spec à trois erreurs, alias YAML, clé en double.
+Rangés dans `schema/examples/`. Chaque fichier invalide commence par des commentaires `# expect: <chemin> <mot-clé>`, un par erreur attendue (la racine est `/`, le mot-clé est celui de python-jsonschema) ; le test compare la liste triée, sans rien en plus. Cas minimaux à couvrir : cible hors matrice, version absente, version inconnue, clé inconnue, nom de projet hors motif, nom de projet de trop de caractères, `..` dans le nom, `gcp` sans projet, `gcp` sans région, `local` sans profil, profil sans `local`, `hosting` sans `gcp`, `gcp` sans `hosting`, mode inconnu, raison vide, raison sur deux lignes, raison qui finit par un saut de ligne, service du catalogue comme valeur de brique, brique manquante dans `hosting`, une spec à trois erreurs, alias YAML, clé en double.
+
+Étape 3 : les cas que le schéma refuse seul sont rangés (23 fichiers invalides, 6 valides). L'alias YAML, la clé en double et la raison qui finit par un saut de ligne n'y sont pas, parce que le schéma ne les refuse pas : ils arrivent avec le chargeur strict et `celian validate` (écart E3-1). Les interdictions conditionnelles s'écrivent `not: {}` pour que l'erreur porte le chemin du champ (écart E3-4).

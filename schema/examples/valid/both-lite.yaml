@@ -1,0 +1,29 @@
+# Valid example: a PC and GCP, lite profile (the profile only concerns local).
+schema_version: 1
+project:
+  name: demo-both
+  description: Projet sur un PC et sur GCP, profil léger en local.
+  owners: ["@celian-owners"]
+targets: [gcp, local]
+profile: lite
+gcp:
+  project_id: celian-demo-both
+  region: europe-west1
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret
+hosting:
+  database:
+    mode: managed
+    reason: Seule option couverte par la matrice.
+  cache:
+    mode: managed
+    reason: Seule option couverte par la matrice.
+  gateway:
+    mode: managed
+    reason: Seule option couverte par la matrice.
+  secrets:
+    mode: managed
+    reason: Seule option couverte par la matrice.

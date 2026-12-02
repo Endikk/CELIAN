@@ -1,0 +1,14 @@
+# Invalid example: a project name outside the pattern
+# expect: /project/name pattern
+schema_version: 1
+project:
+  name: Saas_B2B
+  description: Cas invalide minimal.
+  owners: ["@celian-owners"]
+targets: [local]
+profile: lite
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret

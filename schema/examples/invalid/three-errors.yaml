@@ -1,0 +1,31 @@
+# Invalid example: three errors that come out in one pass
+# expect: /hosting/database/mode enum
+# expect: /project/name pattern
+# expect: /targets/1 enum
+schema_version: 1
+project:
+  name: Bad_Name
+  description: Cas invalide minimal.
+  owners: ["@celian-owners"]
+targets: [gcp, aws]
+gcp:
+  project_id: celian-invalid-case
+  region: europe-west9
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret
+hosting:
+  database:
+    mode: serverless
+    reason: Seule option couverte.
+  cache:
+    mode: managed
+    reason: Seule option couverte.
+  gateway:
+    mode: managed
+    reason: Seule option couverte.
+  secrets:
+    mode: managed
+    reason: Seule option couverte.

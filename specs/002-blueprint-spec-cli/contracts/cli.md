@@ -14,7 +14,11 @@ Lit la spec, la valide contre le schéma, applique les règles de `contracts/spe
 
 Le catalogue par défaut est `catalog/` du dépôt qui porte la CLI. `--catalog` le remplace pour les tests.
 
-Un refus de la résolution porte sa règle : `[pending]` (champ ouvert bloquant sur l'option, H14 ; un champ ouvert non bloquant sort en avertissement), `[status]` (statut autre que `active`), `[not-covered]` (option que la matrice ne couvre pas), `[not-offered]` (option non proposée), `[no-entry]` (aucune entrée pour la cible), `[abstract-value]` (valeur que l'entrée ne sert pas).
+Paquet installé hors du dépôt (E1-15) : les défauts de `--schema` et de `--catalog` se calculent depuis le dépôt et ne servent pas, la CLI ne les devine pas ailleurs. L'appelant passe `--schema` et `--catalog`. Le schéma d'entrée de catalogue n'a pas d'option : il se lit sous le nom `catalog-entry.schema.json` dans le dossier du `--schema` donné (dans le dépôt, `schema/` porte les deux). S'il y manque, code 2 et un message qui nomme son chemin.
+
+Un refus de la résolution porte sa règle : `[pending]` (champ ouvert bloquant sur l'option, H14 ; un champ ouvert non bloquant sort en avertissement, voir plus bas), `[status]` (statut autre que `active`), `[not-covered]` (option que la matrice ne couvre pas), `[not-offered]` (option non proposée), `[no-entry]` (aucune entrée pour la cible), `[abstract-value]` (valeur que l'entrée ne sert pas).
+
+Deux règles s'y ajoutent : `[combination]` (couple de cibles et de profil hors des cinq lignes du data-model, ou `hosting` sans `gcp`) et `[unclassified]` (échec fermé : un cas qu'aucune autre règle ne classe). La résolution est tout ou rien : une erreur, et aucune brique ne sort. `N` compte les briques distinctes, pas les couples brique et cible. Un champ ouvert non bloquant de l'option retenue sort en `warning: <brique> on <cible>: <champ> open, owner <porteur>` sur la sortie d'erreur, une ligne par champ, sans changer le code ; la résolution expose la même liste (`open_fields`) au README du projet généré (« à faire avant le premier apply », étape 7 ou 8). Un champ bloquant d'un compagnon refuse seulement les profils qui en ont besoin (`profiles`, ADR-022), les autres reçoivent l'avertissement. Les messages de la CLI sont en anglais. Chemin d'une erreur : `/hosting/<brique>/mode` sur `gcp`, `/components/<brique>` sur `local`, `/targets/<i>` pour une brique que la cible apporte. Écarts E5b-3 à E5b-6.
 
 ## `celian generate <spec> <destination> [--blueprint-ref SHA]`
 

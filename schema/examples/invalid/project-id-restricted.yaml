@@ -1,0 +1,29 @@
+# Invalid example: a GCP project ID with a restricted string
+# expect: /gcp/project_id not
+schema_version: 1
+project:
+  name: demo-restricted-id
+  description: Cas invalide minimal.
+  owners: ["@celian-owners"]
+targets: [gcp]
+gcp:
+  project_id: my-google-app
+  region: europe-west9
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret
+hosting:
+  database:
+    mode: managed
+    reason: Seule option couverte.
+  cache:
+    mode: managed
+    reason: Seule option couverte.
+  gateway:
+    mode: managed
+    reason: Seule option couverte.
+  secrets:
+    mode: managed
+    reason: Seule option couverte.

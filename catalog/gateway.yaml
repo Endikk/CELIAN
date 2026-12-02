@@ -1,11 +1,10 @@
 # Catalog entry. Format and procedure: catalog/README.md.
 # Schema: schema/catalog-entry.schema.json. Decision: docs/adr/ADR-005-gateway.md.
-# The id and declared_by are provisional: ADR-005 leaves both to phase 3, with
-# the spec schema.
-schema_version: 1
+schema_version: 2
 id: gateway
 summary: Point d'entrée HTTP et HTTPS du projet généré, qui expose l'API et le front par Gateway API.
 declared_by: spec
+abstract_value: gateway-api
 targets:
   local:
     type: oss
@@ -68,6 +67,8 @@ targets:
       - topic: gateway-class
         owner: OPS
         note: Classe GKE à fixer avec FINOPS ; gke-l7-global-external-managed a servi dans BENCH-004. La couche gcp du golden repo la laisse aux manifests de l'étape 14.
+        blocking: false
+        blocking_reason: "Le golden repo pose la classe gke-l7-global-external-managed (S07, test e16) ; FINOPS confirme le choix sans changer le rendu."
     notes: >-
       Activation dans la couche OpenTofu : gateway_api_config avec channel =
       CHANNEL_STANDARD (RS-16). Chaque Gateway crée sur GKE un équilibreur de

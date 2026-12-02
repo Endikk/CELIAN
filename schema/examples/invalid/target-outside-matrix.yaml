@@ -1,0 +1,14 @@
+# Invalid example: a target outside the MVP matrix
+# expect: /targets/1 enum
+schema_version: 1
+project:
+  name: demo-aws
+  description: Cas invalide minimal.
+  owners: ["@celian-owners"]
+targets: [local, aws]
+profile: lite
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret

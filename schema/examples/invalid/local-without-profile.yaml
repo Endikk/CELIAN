@@ -1,0 +1,13 @@
+# Invalid example: local without a profile
+# expect: / required
+schema_version: 1
+project:
+  name: demo-no-profile
+  description: Cas invalide minimal.
+  owners: ["@celian-owners"]
+targets: [local]
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret

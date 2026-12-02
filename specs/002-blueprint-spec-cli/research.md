@@ -71,6 +71,8 @@
 
 **Surveillance.** R-24 : revérification de python-jsonschema le 2027-01-07 ; sans nouvelle release, le validateur tombe sous le critère. Alternative la plus crédible relevée le 2026-12-01 : jsonschema-rs, MIT, 2020-12 déclaré, release du jour. Aucun essai de conformité n'a été lu (Bowtie).
 
+**Résultat de T015 (2026-12-01).** Prouvé : python-jsonschema 4.26.0 évalue `pattern` par `re.search` (`jsonschema/_keywords.py`, fonction `pattern`, lue dans l'environnement du hook `cli-tests`), et le test `tests/spec/test_pattern_newline.py` constate qu'une chaîne `abc\n` passe le motif `^[a-z]+$`, alors que `abc` suivi d'une espace et `abc\n\n` échouent. La lecture ECMA 262 est donc réfutée pour ce validateur. Un motif qui se termine par `(?![\s\S])` à la place de `$` refuse le saut de ligne final (même test). Conséquence : le schéma de la spec garde `$` (contrat), et le refus d'un saut de ligne final reste dans le chargeur strict et dans les règles de `celian validate` (T022, T024, T026). Le test garde son rôle : si une mise à jour de python-jsonschema change la réponse, il échoue.
+
 ## RS-07 Le chargeur YAML
 
 **Décision.** `yaml.safe_load` après une passe structurelle sur l'arbre de nœuds, comme `scripts/catalog/catalog_yaml.py` : clés en double, alias, clés de fusion refusés, chaîne qui finit par un saut de ligne refusée, taille du fichier bornée, UTF-8 exigé. Un module de la CLI le reprend. La reprise duplique la logique du catalogue : l'écart est noté (E4-1), et un test rejoue le corpus de refus du catalogue sur le chargeur de la CLI, pour que les deux ne divergent pas en silence.
@@ -92,11 +94,46 @@
 
 ## RS-09 Paquet, Python et verrou
 
-**Décision.** Un paquet standard (`pyproject.toml`, disposition `src/`), sans import ni appel d'uv (ADR-003, condition 1). Version minimale de Python : 3.12, valeur proposée par l'ADR-003 (condition 2). Dépendances directes : Copier (9.19.1, plafond `<10`), Jinja2 (3.1.6 au moins), PyYAML (5.4 au moins), python-jsonschema (4.26.0). Un verrou avec empreintes fige l'arbre complet, installé en CI par `pip install --require-hashes`.
-
-**Non vérifié.** La version de Python que livrent macOS et les distributions visées (ADR-003 en fait un prérequis de la confirmation). L'outil qui produit le verrou à empreintes : la décision de [DEV] revient à T003, avec la source officielle de l'outil, lue et datée. Les versions de PyPI et leur âge de 7 jours (principe VI) se vérifient à la même tâche.
+**Décision.** Un paquet standard (`pyproject.toml`, disposition `src/`), sans import ni appel d'uv (ADR-003, condition 1). Version minimale de Python : 3.12, valeur proposée par l'ADR-003 (condition 2). Dépendances directes : Copier (9.19.1, plafond `<10`), Jinja2 (3.1.6 au moins), PyYAML (5.4 au moins), python-jsonschema (4.26.0). Un verrou avec empreintes fige l'arbre complet, installé en CI par `uv pip install --require-hashes` (le paquet ne le lance pas : uv reste hors de `cli/src/`).
 
 **Raison.** Le verrou fige l'arbre pour la CI et pour le poste, et ne rend pas uv obligatoire à l'exécution.
+
+### Vérifié le 2026-12-01 par [DEV] (T001 à T003)
+
+**Python, plancher 3.12 confirmé (T001).**
+
+- Fins de support, <https://devguide.python.org/versions/>, lu le 2026-12-01 : 3.10 en fin de vie depuis le 2026-10-01 ; 3.11, fin en 2027-10 ; 3.12, sortie le 2023-10-02, fin en 2028-10 ; 3.13, fin en 2029-10 ; 3.14, fin en 2030-10 ; 3.15, sortie le 2026-10-09, fin en 2031-10. La page précise que les dates en italique sont planifiées et peuvent bouger.
+- Runner GitHub Ubuntu 24.04, image 20261122.23.1 : Python 3.11.18, 3.12.16, 3.13.18, 3.14.10 et 3.15.2 (`images/ubuntu/Ubuntu2404-Readme.md` du dépôt actions/runner-images, lu par `gh api` le 2026-12-01). La liste de l'ADR-003 (3.11 à 3.15.2) tient. Le même fichier annonce que le label `ubuntu-latest` passera sur Ubuntu 26.04 en novembre 2026 (issue 14748) : `ci.yml` épingle déjà Python par `UV_PYTHON`, donc le changement ne touche pas le job `cli`, mais il se relit à la prochaine mise à jour des runners.
+- Distributions : Ubuntu 24.04 (noble) livre python3 3.12.3 (<https://packages.ubuntu.com/noble/python3>, lu le 2026-12-01) ; Debian stable (trixie) livre 3.13.5 (<https://packages.debian.org/stable/python3>, lu le 2026-12-01). Fedora et Arch : non vérifiés.
+- macOS : aucune source d'Apple lue. Observation locale du 2026-12-01 : `/usr/bin/python3 -V` répond 3.9.6, sous le plancher. Un Mac a donc besoin d'un Python 3.12 au moins par Homebrew, python.org ou uv ; c'est un prérequis de la documentation d'installation (phase 5, ADR-003), et `celian` sort en code 2 sous le plancher (FR-017).
+- Les cinq dépendances directes déclarent `requires_python >= 3.10` sur PyPI (lu le 2026-12-01) : le plancher 3.12 ne les gêne pas.
+
+**Décision : 3.12 au moins.** Il couvre Ubuntu 24.04 et Debian stable, laisse 3.11 de côté malgré son support jusqu'en 2027-10 (le plancher monterait en 2027 sinon), et correspond à la version que `ci.yml` épingle déjà.
+
+**Dépendances directes (T002).** Métadonnées JSON de PyPI, `https://pypi.org/pypi/<paquet>/<version>/json`, lues le 2026-12-01.
+
+| Paquet | Version | Publiée | Âge au 2026-12-01 | Licence |
+| --- | --- | --- | --- | --- |
+| copier | 9.19.1 | 2026-10-13 | 49 jours | MIT |
+| jinja2 | 3.1.6 | 2025-03-05 | plus d'un an | BSD-3-Clause (champ vide sur PyPI ; `gh api repos/pallets/jinja`) |
+| pyyaml | 6.0.4 | 2026-11-20 | 11 jours | MIT |
+| jsonschema | 4.26.0 | 2026-01-07 | 328 jours | MIT |
+| pytest | 9.2.0 | 2026-10-27 | 35 jours | MIT |
+
+Copier 9.19.1 exige jinja2 >= 3.1.6, pyyaml >= 5.3.1, pydantic >= 2.4.2, plumbum, questionary, pathspec, platformdirs, packaging, pygments, colorama, dunamai, funcy et jinja2-ansible-filters (même source). Bornes retenues dans `cli/pyproject.toml` : `copier >= 9.19.1, < 10` (ADR-002, condition 2), `jinja2 >= 3.1.6`, `pyyaml >= 5.4` (ADR-001, condition 1), `jsonschema >= 4.26.0`, et `pytest == 9.2.0` dans l'extra `test`. PyYAML 6.0.4 a 11 jours, plus que les 7 du principe VI. Le build-system demande `setuptools >= 77.0.3` (borne basse du guide <https://packaging.python.org/en/latest/guides/writing-pyproject-toml/>, lu le 2026-12-01) ; setuptools écrit les expressions SPDX dans `project.license` depuis la 77.0.0 (<https://setuptools.pypa.io/en/latest/userguide/pyproject_config.html>, lu le 2026-12-01). La borne basse suffit : le build-system n'est pas figé par le verrou, et ni pip ni uv ne vérifient d'empreinte sur les dépendances de construction (limite relevée, voir E1-3).
+
+Les versions transitives du verrou sont celles que le résolveur retient avec `UV_EXCLUDE_NEWER=2026-11-24T00:00:00Z`, soit aucun fichier publié depuis moins de 7 jours au 2026-12-01 ; la licence de chacune n'a pas été relue une à une (E1-2).
+
+**Outil du verrou à empreintes (T003).** Décision de [DEV], relecture [SECU] attendue (T108).
+
+- `uv pip compile`, qui écrit un fichier au format requirements avec `--generate-hashes`. Options lues dans `uv pip compile --help` d'uv 0.12.23 (Homebrew, 2026-10-03), le 2026-12-01 : `--generate-hashes` « Include distribution hashes in the output file » ; `--universal` « single requirements.txt output file that is compatible with all operating systems, architectures, and Python implementations » ; `--only-binary` « Only use pre-built wheels; don't build source distributions » ; `--python-version` ; `--exclude-newer`, avec la variable `UV_EXCLUDE_NEWER`. La page de référence en ligne était trop longue pour être relue en entier : l'aide du binaire fait foi.
+- Installation en CI : `uv pip install --require-hashes -r cli/requirements.lock` (<https://docs.astral.sh/uv/pip/compile/>, lu le 2026-12-01 : « To check runtime dependencies with `uv pip install` or `uv pip sync`, use `--require-hashes` »). La CI n'utilise pas pip. Pour qui n'a pas uv, `pip install --require-hashes -r cli/requirements.lock` donne la même garantie : pip exige alors un `==` et des empreintes pour chaque exigence, dépendances comprises (<https://pip.pypa.io/en/stable/topics/secure-installs/>, lu le 2026-12-01).
+- Le fichier est du texte lisible par pip : uv le régénère et l'installe en CI, jamais dans le code du paquet : pas d'import ni d'appel d'uv dans `cli/src/` (ADR-003, condition 1). Sans uv, `pip-compile` de pip-tools produit le même format ; non évalué ici.
+- Renovate : le gestionnaire `pip-compile` accepte `uv pip compile`, lit la commande dans l'en-tête du fichier (donc pas de `--no-header`), exige un `managerFilePatterns` explicite, et prend `pyproject.toml` comme source par le gestionnaire `pep621` (<https://docs.renovatebot.com/modules/manager/pip-compile/> et <https://docs.renovatebot.com/modules/manager/pep621/>, lues le 2026-12-01). La date limite ne passe donc pas dans la commande : `UV_EXCLUDE_NEWER` se pose à la génération, sinon l'en-tête figerait la date.
+- Clés de `renovate.json` posées par T008, lues le 2026-12-01 dans `docs/usage/configuration-options.md` du dépôt renovatebot/renovate (dernière release 45.11.1, publiée le 2026-12-01, lue par `gh api`) : `rangeStrategy` « `replace` = Replace the range with a newer one if the new version falls outside it, and update nothing otherwise », utilisable dans une règle `packageRules` ; `groupName` et `allowedVersions` existent aussi, mais la politique S23 du golden repo les refuse hors de sa liste (E1-4).
+- Commande de génération, lancée depuis la racine du dépôt : `UV_EXCLUDE_NEWER=2026-11-24T00:00:00Z uv pip compile cli/pyproject.toml --extra test --generate-hashes --universal --python-version 3.12 --only-binary :all: -o cli/requirements.lock`.
+
+**Non vérifié, à lever.** Fedora et Arch ; la licence des dépendances transitives ; une source d'Apple pour le Python de macOS ; le comportement de Renovate quand il régénère le verrou (il relit l'en-tête sans `UV_EXCLUDE_NEWER`, donc la règle des 7 jours repose alors sur son propre `minimumReleaseAge`).
 
 ## RS-10 Évolution du schéma d'entrée du catalogue
 
@@ -104,7 +141,7 @@
 
 **Le champ `abstract_value`.** Le fichier d'une brique porte le nom de la brique (`database`), la spec porte le type (`postgres`). Rien ne relie les deux aujourd'hui. Une entrée déclarée par la spec nomme donc la valeur qu'elle sert, et la résolution refuse une valeur que l'entrée ne sert pas. Une entrée déclarée par la cible n'en porte pas.
 
-**Standards à sourcer (principe VIII).** `jwt`, `openid-connect` et `smtp` entrent dans le tableau de `catalog/README.md` avec une source officielle lue le jour de la PR. Les ADR citent des pistes (RFC 5321 pour `smtp`, lue le 2026-11-24) ; la tâche T030 relit chaque source.
+**Standards à sourcer (principe VIII).** `jwt`, `openid-connect` et `smtp` entrent dans le tableau de `catalog/README.md` avec une source officielle lue le jour de la PR. Les ADR citent des pistes (RFC 5321 pour `smtp`, lue le 2026-11-24) ; la tâche T030 relit chaque source. Sources relues le 2026-12-01 et inscrites dans `catalog/README.md` : RFC 7519 (<https://www.rfc-editor.org/info/rfc7519>), RFC 5321 (<https://www.rfc-editor.org/info/rfc5321>), OpenID Connect Core 1.0 (<https://openid.net/specs/openid-connect-core-1_0.html>).
 
 **Écarté.** Garder la version 1 en ajoutant des champs facultatifs : `absent` change la règle « `gcp` est managé, ou libre avec raison », qui est une forme et non un champ. Faire porter la valeur abstraite par le nom du fichier : `postgres.yaml` contredit `declared_by` et l'exemple de l'ADR-009 (`<id>` est le nom de la brique).
 
@@ -131,13 +168,28 @@ Cinq combinaisons : `local` avec `lite`, `local` avec `standard`, `local` et `gc
 - Écart 220 (spec 001) : la relecture obligatoire des propriétaires du code est un réglage du dépôt généré, que `scripts/github/apply-settings.sh` ne couvre pas. Décision proposée : le projet généré reçoit un script de réglages, sur le modèle de celui de CELIAN, que l'utilisateur lance avec ses droits ; le README le dit. L'ADR de la phase le tranche ; l'alternative est un texte seul.
 - Écart 221 (spec 001) : le projet généré n'a aucun job sur kind. Décision proposée : un job `e2e-lite` et `gcp-on-kind` dans les workflows du projet généré, au sens de ceux de CELIAN, sur un runner GitHub, ce qui consomme des minutes d'un dépôt qui peut être privé (R-16). Question à [FINOPS] dans l'ADR.
 
+## RS-15 Identifiant GCP, région et propriétaires du code
+
+Relevé le 2026-12-01 par [DEV] (T013). Les `pattern` de `contracts/spec-v1.md` en découlent. Chaque ligne dit si la règle est écrite par la source ou déduite.
+
+**Identifiant de projet GCP.** Source : <https://docs.cloud.google.com/resource-manager/docs/creating-managing-projects>, lue le 2026-12-01 (l'ancienne adresse `cloud.google.com` redirige vers celle-ci). Règles citées : « It must be 6 to 30 characters in length. », « It can only contain lowercase letters, numbers, and hyphens. », « It must start with a letter. », « It cannot end with a hyphen. », « It cannot be in use or previously used; this includes deleted projects. », « It cannot contain restricted strings such as `google` and `ssl`. », « After project creation, the project ID is permanent. » Motif retenu : `^[a-z][a-z0-9-]{4,28}[a-z0-9]$`, qui traduit les quatre premières règles (6 à 30 caractères, minuscules, chiffres et tiret, début par une lettre, fin sans tiret), et un refus de `google` et `ssl` dans le schéma. La liste des chaînes réservées est introduite par « such as » : elle n'est pas close, le schéma n'en connaît que deux. L'unicité ne se vérifie pas hors de Google.
+
+**Région GCP.** Source : <https://docs.cloud.google.com/compute/docs/regions-zones>, lue le 2026-12-01. La page ne définit pas le motif d'un nom de région. Elle dit : « A standard zone name contains two parts: the region and the zone in the region », avec l'exemple `us-central1-a` pour la zone `a` de la région `us-central1`. Les noms du tableau (europe-west9 et europe-west10, us-central1, northamerica-northeast1, me-central2, australia-southeast1, africa-south1, asia-southeast3 entre autres) ont tous la forme lettres, tiret, lettres, chiffres. Motif retenu, déduit de ce tableau et non écrit par la source : `^[a-z]+-[a-z]+[0-9]{1,2}$`, borné à 30 caractères. Une région future d'une autre forme serait refusée jusqu'à une nouvelle version du schéma : l'échec est sûr. Le schéma ne dit pas si la région existe, ni si le catalogue la couvre.
+
+**Compte GitHub.** Source : <https://docs.github.com/en/enterprise-cloud@latest/admin/managing-iam/iam-configuration-reference/username-considerations-for-external-authentication>, lue le 2026-12-01. « Usernames for user accounts on GitHub can only contain alphanumeric characters and dashes (`-`). », « normalized usernames also can't start or end with a dash. They also can't contain two consecutive dashes. », « must not exceed 39 characters ». La page traite l'authentification externe d'Enterprise Cloud (limite de 30 caractères avec résidence des données) : la lecture pour un compte GitHub ordinaire est une déduction. Motif retenu : `@` puis `[A-Za-z0-9]+(-[A-Za-z0-9]+)*`, 39 caractères au plus (anticipation par regard avant, valable en ECMA 262 comme en Python).
+
+**Équipe GitHub.** Source : <https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners>, lue le 2026-12-01. Un propriétaire s'écrit « the standard `@username` or `@org/team-name` format » ; une équipe doit être visible et avoir le droit d'écriture, et les comptes et équipes doivent avoir un accès `write` explicite au dépôt. Une adresse e-mail est acceptée par GitHub (« an email address that has been added to their account »), mais le schéma la refuse : elle exposerait une adresse personnelle dans un dépôt public, et GitHub la refuse pour un compte géré. Le nom de l'organisation : aucune page lue ne donne sa règle, le schéma reprend celle d'un compte (déduction). Le `slug` d'une équipe : <https://docs.github.com/en/rest/teams/teams>, lue le 2026-12-01, dit que GitHub le tire du nom (« replaces special characters in the name string, changes all words to lowercase, and replaces spaces with a - separator », exemple `My TEam Näme` devenu `my-team-name`), sans donner les caractères permis ni la longueur. Motif retenu, restrictif et non sourcé : `[a-z0-9]+(-[a-z0-9]+)*`. Un slug avec un point ou un tiret bas serait refusé à tort : ce risque est connu, il se lèvera sur un cas réel.
+
+**Non vérifié.** La règle de nom d'une organisation, les caractères permis d'un slug d'équipe et sa longueur maximale, la liste complète des chaînes réservées d'un identifiant GCP, l'existence d'une région. La borne de 100 caractères d'un propriétaire est un choix défensif de [DEV], non un fait de GitHub. La page « creating a team » ne dit rien du slug (lue le 2026-12-01).
+
 ## Points non vérifiés, avec leur porteur
 
 | Point | Porteur | Tâche |
 | --- | --- | --- |
 | `data` imbriqué et clé hors question dans `run_copy` | [DEV] | T010 |
 | Contenu de `_commit` pour un commit sans étiquette, relu par `copier update` | [DEV], phase 4 | T010 |
-| `pattern` de python-jsonschema face à un saut de ligne final | [DEV] | T015 |
+| `pattern` de python-jsonschema face à un saut de ligne final : levé le 2026-12-01 (RS-06), `$` l'accepte | [DEV] | T015 |
+| Règle de nom d'une organisation GitHub, caractères et longueur d'un slug d'équipe, chaînes réservées complètes d'un identifiant GCP (RS-15) | [DEV] | T013 |
 | Version de Python de macOS et des distributions visées | [DEV] | T001 |
 | Outil du verrou à empreintes, âge de 7 jours de chaque version | [DEV], [SECU] | T003 |
 | Affichage du C4 par la version de Mermaid de GitHub | Lucas | T088 |

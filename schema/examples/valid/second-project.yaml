@@ -1,0 +1,30 @@
+# Valid example: a second project with another name, for the second generation of FR-012.
+# A service name in free text is accepted (H9): it changes nothing in the generation.
+schema_version: 1
+project:
+  name: second-project
+  description: Second projet de la même matrice, avec Envoy Gateway cité en texte libre.
+  owners: ["@celian-owners"]
+targets: [local, gcp]
+profile: standard
+gcp:
+  project_id: celian-second-project
+  region: europe-west9
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret
+hosting:
+  database:
+    mode: managed
+    reason: Seule option couverte par la matrice.
+  cache:
+    mode: managed
+    reason: Seule option couverte par la matrice.
+  gateway:
+    mode: managed
+    reason: Le catalogue propose Envoy Gateway en local, la seule option couverte.
+  secrets:
+    mode: managed
+    reason: Seule option couverte par la matrice.

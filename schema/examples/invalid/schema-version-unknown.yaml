@@ -1,0 +1,14 @@
+# Invalid example: a schema version that does not exist
+# expect: /schema_version const
+schema_version: 2
+project:
+  name: demo-v2
+  description: Cas invalide minimal.
+  owners: ["@celian-owners"]
+targets: [local]
+profile: lite
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret

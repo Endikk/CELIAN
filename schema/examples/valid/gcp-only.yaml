@@ -1,0 +1,28 @@
+# Valid example: GCP only. No profile (H8), a gcp block and a hosting entry per brick.
+schema_version: 1
+project:
+  name: demo-gcp
+  description: Projet pour GCP seulement, sans environnement local.
+  owners: ["@celian-owners"]
+targets: [gcp]
+gcp:
+  project_id: celian-demo-gcp
+  region: us-central1
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret
+hosting:
+  database:
+    mode: managed
+    reason: Seule option couverte par la matrice.
+  cache:
+    mode: managed
+    reason: Seule option couverte par la matrice.
+  gateway:
+    mode: managed
+    reason: Seule option couverte par la matrice.
+  secrets:
+    mode: managed
+    reason: Seule option couverte par la matrice.

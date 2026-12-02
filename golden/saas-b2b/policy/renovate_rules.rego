@@ -14,6 +14,9 @@
 #   (ADR-005, updates, point 2);
 # - no other entry, manager or top setting decides the branch of an update,
 #   so that nothing splits those two pairs;
+# - in CELIAN only, the Python package of cli/ keeps Copier below 10 and Jinja2
+#   at 3.1.6 or above, and the lock, the pyproject.toml of cli/ and the pins
+#   of the Python hooks share one group (spec 002, T008);
 # - Task and conftest, pinned in tests/tools/install.sh next to
 #   platform.yaml, and kind, pinned in local/scripts/lib/preflight-checks.sh,
 #   keep their custom manager; the node image of local/kind/cluster.yaml,
@@ -305,7 +308,7 @@ deny contains msg if {
 	is_object(rule)
 	"allowedVersions" in object.keys(rule)
 	not guard_entry(rule)
-	msg := sprintf("%s: packageRules[%v] sets allowedVersions; only the postgres, node, cache, kubectl, Betterleaks and API runtime image entries set it, with no other key than %s, and only regexes or their own names as patterns", [label_versions, i, concat(", ", guard_keys)])
+	msg := sprintf("%s: packageRules[%v] sets allowedVersions; only the postgres, node, cache, kubectl, Betterleaks and API runtime image entries set it, and in CELIAN the Copier and Jinja2 ones, with no other key than %s, and only regexes or their own names as patterns", [label_versions, i, concat(", ", guard_keys)])
 }
 
 # An entry that turns updates off is refused in package renovate_delay,
@@ -574,6 +577,146 @@ deny contains msg if {
 	value := rule.allowedVersions
 	value != expected_betterleaks
 	msg := sprintf("%s: packageRules[%v] sets allowedVersions %v for Betterleaks; only %s is allowed", [label_betterleaks, i, value, expected_betterleaks])
+}
+
+# The Python package of cli/ (spec 002, T008; ADR-002, condition 2). Only CELIAN
+# has one: the golden repo and the projects generated from it have none. The
+# layout of CELIAN is the one where platform.yaml sits in a folder, as
+# tools_prefix says. There, four entries are required and written to the
+# letter, apart from their description: Copier stays below 10, Jinja2 stays at
+# 3.1.6 or above, and the lock, the pyproject.toml of cli/ and the pins of the
+# Python hooks of .pre-commit-config.yaml move in one group, so that the three
+# places that hold the same versions change in one PR. In a project, none of
+# them is accepted.
+#
+# Syntax read in the documentation of Renovate on 2026-12-02: allowedVersions
+# takes "a version range or regex pattern" in the syntax of the versioning
+# (https://docs.renovatebot.com/configuration-options/), and the pep440
+# versioning takes the ranges of PEP 440 (https://docs.renovatebot.com/modules/versioning/pep440/),
+# where < and >= are comparison operators (https://peps.python.org/pep-0440/).
+# The depType pre-commit-python for the additional_dependencies of a hook is
+# read on https://docs.renovatebot.com/modules/manager/pre-commit/ (2026-12-02);
+# no run of Renovate proves it here.
+label_cli := "S23 (FR-013; spec 002, T008; ADR-002, condition 2)"
+
+copier_names := {"copier"}
+
+jinja2_names := {"jinja2"}
+
+expected_copier := "<10"
+
+expected_jinja2 := ">=3.1.6"
+
+cli_guard_keys := {"description", "matchPackageNames", "allowedVersions"}
+
+celian_layout if {
+	is_string(tools_prefix)
+	tools_prefix != ""
+}
+
+cli_guard(rule, names, expected) if {
+	celian_layout
+	plain(rule, cli_guard_keys, names)
+	every name in names {
+		catches(rule, name)
+	}
+	rule.allowedVersions == expected
+}
+
+copier_entry(rule) if cli_guard(rule, copier_names, expected_copier)
+
+jinja2_entry(rule) if cli_guard(rule, jinja2_names, expected_jinja2)
+
+guard_entry(rule) if copier_entry(rule)
+
+guard_entry(rule) if jinja2_entry(rule)
+
+cli_lock_group := {
+	"matchManagers": ["pep621", "pip-compile"],
+	"matchFileNames": ["cli/pyproject.toml", "cli/requirements.lock"],
+	"groupName": "celian cli",
+}
+
+cli_hooks_group := {
+	"matchManagers": ["pre-commit"],
+	"matchDepTypes": ["pre-commit-python"],
+	"groupName": "celian cli",
+}
+
+cli_group(rule, expected) if {
+	celian_layout
+	is_object(rule)
+	object.remove(rule, {"description"}) == expected
+}
+
+group_entry(rule) if cli_group(rule, cli_lock_group)
+
+group_entry(rule) if cli_group(rule, cli_hooks_group)
+
+copier_rule_found if {
+	some rule in rules
+	copier_entry(rule)
+}
+
+jinja2_rule_found if {
+	some rule in rules
+	jinja2_entry(rule)
+}
+
+cli_lock_group_found if {
+	some rule in rules
+	cli_group(rule, cli_lock_group)
+}
+
+cli_hooks_group_found if {
+	some rule in rules
+	cli_group(rule, cli_hooks_group)
+}
+
+deny contains msg if {
+	is_object(config)
+	celian_layout
+	not copier_rule_found
+	msg := sprintf("%s: no packageRules entry keeps Copier on allowedVersions %s, the ceiling of ADR-002, condition 2, with matchPackageNames catching %s, no other key than %s, and only regexes or these names as patterns", [label_cli, expected_copier, concat(", ", copier_names), concat(", ", cli_guard_keys)])
+}
+
+deny contains msg if {
+	some i, rule in rules
+	is_object(rule)
+	catches_any(rule, copier_names)
+	value := rule.allowedVersions
+	value != expected_copier
+	msg := sprintf("%s: packageRules[%v] sets allowedVersions %v for Copier; only %s is allowed", [label_cli, i, value, expected_copier])
+}
+
+deny contains msg if {
+	is_object(config)
+	celian_layout
+	not jinja2_rule_found
+	msg := sprintf("%s: no packageRules entry keeps Jinja2 on allowedVersions %s, the floor of ADR-002, condition 2, with matchPackageNames catching %s, no other key than %s, and only regexes or these names as patterns", [label_cli, expected_jinja2, concat(", ", jinja2_names), concat(", ", cli_guard_keys)])
+}
+
+deny contains msg if {
+	some i, rule in rules
+	is_object(rule)
+	catches_any(rule, jinja2_names)
+	value := rule.allowedVersions
+	value != expected_jinja2
+	msg := sprintf("%s: packageRules[%v] sets allowedVersions %v for Jinja2; only %s is allowed", [label_cli, i, value, expected_jinja2])
+}
+
+deny contains msg if {
+	is_object(config)
+	celian_layout
+	not cli_lock_group_found
+	msg := sprintf("%s: no packageRules entry puts the lock and the pyproject.toml of cli/ in one group, to the letter apart from its description: %v", [label_cli, cli_lock_group])
+}
+
+deny contains msg if {
+	is_object(config)
+	celian_layout
+	not cli_hooks_group_found
+	msg := sprintf("%s: no packageRules entry puts the pins of the hooks in the group of cli/, to the letter apart from its description: %v", [label_cli, cli_hooks_group])
 }
 
 # Envoy Gateway: the charts and the controller image in one group.

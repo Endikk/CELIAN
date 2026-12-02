@@ -1,7 +1,7 @@
 # Catalog entry. Format and procedure: catalog/README.md.
 # Schema: schema/catalog-entry.schema.json. Decision: docs/adr/ADR-010-gitops.md.
 # The id is provisional: ADR-010 confirms it in phase 3, with the spec schema.
-schema_version: 1
+schema_version: 2
 id: gitops
 summary: Synchronisation du dépôt du projet généré vers son cluster, d'une base Kustomize et d'un overlay par environnement.
 declared_by: target
@@ -36,9 +36,13 @@ targets:
       - topic: flux-source
         owner: Lucas
         note: Ce que lit Flux sur le PC, source servie dans le cluster ou dépôt distant (ADR-010, question 1).
+        blocking: false
+        blocking_reason: "Le golden repo livre Flux avec sa liaison suspendue et sans source (décision de Lucas du 2026-11-21) ; la source réelle reste à choisir."
       - topic: flux-controllers
         owner: OPS
         note: Flux réduit à ses quatre contrôleurs par défaut ou complet (ADR-010, question 4).
+        blocking: false
+        blocking_reason: "Le golden repo livre les quatre contrôleurs (source, kustomize, helm, notification) ; l'ADR-010 reste à confirmer par OPS."
     notes: >-
       La version reste 2.10.0, celle de l'ADR-010 : 2.10.1, publiée le
       2026-11-20, ne passe le délai de 7 jours du principe VI que le
@@ -79,15 +83,23 @@ targets:
       - topic: configmanagement-api
         owner: OPS
         note: API de service de la fonction de flotte configmanagement, qu'aucune page lue ne nomme ; la fonction l'active seule (RS-16).
+        blocking: false
+        blocking_reason: "Le golden repo n'active pas cette API à part, la fonction de flotte l'active seule d'après RS-16 ; le premier apply accordé par Lucas le confirme."
       - topic: metrics-export
         owner: OPS
         note: Coupure de l'export des métriques de Config Sync (ADR-010, condition 7), aucun attribut de config_sync ne la porte en 8.12.0, à lire sur GKE.
+        blocking: false
+        blocking_reason: "Le golden repo laisse la coupure en commentaire dans config_sync.tf ; elle se lit sur GKE au premier apply accordé par Lucas."
       - topic: x86-nodes
         owner: OPS
         note: Garantie de nœuds x86 pour Config Sync en Autopilot, non vérifiée.
+        blocking: false
+        blocking_reason: "Le golden repo vise Autopilot sans réglage de nœuds ; la garantie x86 se vérifie sur GKE au premier apply accordé par Lucas."
       - topic: pod-billing
         owner: FINOPS
         note: Facturation des pods de Config Sync en Autopilot (ADR-010, question 5).
+        blocking: false
+        blocking_reason: "Question de coût, sans effet sur le rendu ; FINOPS la chiffre pour le budget du projet."
     notes: >-
       Flotte : bloc fleet du cluster, puis google_gke_hub_feature et
       google_gke_hub_feature_membership. Version figée par configmanagement

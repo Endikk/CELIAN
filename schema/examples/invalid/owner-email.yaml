@@ -1,0 +1,14 @@
+# Invalid example: an e-mail address as an owner
+# expect: /project/owners/0 pattern
+schema_version: 1
+project:
+  name: demo-owner-email
+  description: Cas invalide minimal.
+  owners: ["someone@example.invalid"]
+targets: [local]
+profile: lite
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret

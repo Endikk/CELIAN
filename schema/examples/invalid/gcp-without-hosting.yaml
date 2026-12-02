@@ -1,0 +1,16 @@
+# Invalid example: gcp without hosting
+# expect: / required
+schema_version: 1
+project:
+  name: demo-no-hosting
+  description: Cas invalide minimal.
+  owners: ["@celian-owners"]
+targets: [gcp]
+gcp:
+  project_id: celian-invalid-case
+  region: europe-west9
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret

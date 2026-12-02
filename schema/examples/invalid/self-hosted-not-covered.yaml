@@ -1,0 +1,30 @@
+# Invalid example: self-hosted asks for an option that the validation matrix does not cover
+# stage: resolution
+# expect: /hosting/database/mode not-covered
+schema_version: 1
+project:
+  name: demo-self-hosted
+  description: Cas invalide de résolution, base auto-hébergée non couverte.
+  owners: ["@celian-owners"]
+targets: [gcp]
+gcp:
+  project_id: celian-self-hosted
+  region: europe-west9
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret
+hosting:
+  database:
+    mode: self-hosted
+    reason: Cas d'essai, aucune option auto-hébergée n'est couverte.
+  cache:
+    mode: managed
+    reason: Seule option couverte.
+  gateway:
+    mode: managed
+    reason: Seule option couverte.
+  secrets:
+    mode: managed
+    reason: Seule option couverte.

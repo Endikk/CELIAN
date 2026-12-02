@@ -2,11 +2,12 @@
 
 Usage, from the repository root:
 
-    python scripts/catalog/check_catalog.py [--today YYYY-MM-DD] [PATH ...]
+    python scripts/catalog/check_catalog.py [--today YYYY-MM-DD] [--list-expiry] [PATH ...]
 
 PATH is a catalog folder or an entry file; the default is catalog/. Today is
 the UTC date unless --today injects one, for the tests. Every problem is
-printed as "severity: file: JSON path: [rule] message". The exit code is 1
+printed as "severity: file: JSON path: [rule] message". --list-expiry prints instead
+the dates that expire, sorted (catalog_expiry.py). The exit code is 1
 when there is at least one error; warnings alone exit 0.
 
 Before any entry: the schema, then accepted-licenses.yaml; a problem in
@@ -23,11 +24,13 @@ from __future__ import annotations
 import argparse
 import re
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import Any
 
+from catalog_expiry import expiry_rows
 from catalog_findings import ROOT_PATH, Finding, Severity, error, has_errors
 from catalog_licenses import load_accepted_licenses
 from catalog_rules import RuleContext, duplicate_id_findings, entry_findings
@@ -187,7 +190,20 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         default=None,
         help="reference date, YYYY-MM-DD (default: today in UTC)",
     )
+    parser.add_argument(
+        "--list-expiry",
+        action="store_true",
+        help=(
+            "instead of the findings, list every date that expires, sorted: expiry date, "
+            "entry, path, rule, date. An invalid catalog prints its findings and no list"
+        ),
+    )
     return parser.parse_args(argv)
+
+
+def _valid_entries(files: Sequence[Path]) -> list[Mapping[str, Any]]:
+    """The entries of a catalog that passed the check, read again for the expiry list."""
+    return [load_entry(path, _shown(path)).data for path in files]
 
 
 def _summary(report: Report) -> str:
@@ -204,6 +220,10 @@ def _summary(report: Report) -> str:
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parse_args(argv)
     report = check(args.paths, Settings.defaults(today=args.today or utc_today()))
+    if args.list_expiry and not has_errors(report.findings):
+        for row in expiry_rows(_valid_entries(report.files)):
+            print(row.render())
+        return 0
     for finding in report.findings:
         print(finding.render())
     print(_summary(report))

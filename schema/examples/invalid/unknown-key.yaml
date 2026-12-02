@@ -1,0 +1,15 @@
+# Invalid example: an unknown key at the root
+# expect: / additionalProperties
+schema_version: 1
+project:
+  name: demo-unknown-key
+  description: Cas invalide minimal.
+  owners: ["@celian-owners"]
+targets: [local]
+profile: lite
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret
+region_backup: europe-west1

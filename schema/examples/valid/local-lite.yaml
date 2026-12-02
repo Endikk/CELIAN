@@ -1,0 +1,13 @@
+# Valid example: a PC only, lite profile. No gcp block, no hosting.
+schema_version: 1
+project:
+  name: demo-local
+  description: Projet de démonstration sur un PC, profil léger.
+  owners: ["@celian-owners"]
+targets: [local]
+profile: lite
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret

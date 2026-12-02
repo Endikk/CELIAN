@@ -68,3 +68,59 @@ jobs:
         run: |
           printf '%s\n' "$PR_TITLE" > "$RUNNER_TEMP/pr-title.txt"
           uvx "pre-commit@${PRE_COMMIT_VERSION}" run commitlint --hook-stage commit-msg --commit-msg-filename "$RUNNER_TEMP/pr-title.txt"
+
+  # The celian CLI (spec 002, T007). Installs cli/requirements.lock with every
+  # hash required, nothing else, then runs the tests of the CLI, the spec, the
+  # blueprint and the generation matrix. The pre-commit job already runs the
+  # cli-tests and blueprint-tests hooks on pinned copies of the same packages.
+  cli:
+    name: cli
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+
+      # UV_PYTHON (3.12, the floor of ADR-003) picks the interpreter of the
+      # venv. --require-hashes refuses a package without a matching hash,
+      # --only-binary builds nothing, --no-deps leaves the lock the only
+      # source of versions.
+      - name: Install the lock
+        run: |
+          uv venv "$RUNNER_TEMP/venv"
+          uv pip install --python "$RUNNER_TEMP/venv/bin/python" --require-hashes --only-binary :all: --no-deps -r cli/requirements.lock
+
+      - name: Test the CLI, the spec, the blueprint and the matrix
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q tests/cli tests/spec tests/blueprint tests/matrix
+
+      # The spec-check hook of pre-commit, on the installed lock: every example
+      # of schema/examples/ goes to `celian validate` and its result is compared
+      # with the one announced (T029).
+      - name: Run the spec examples through celian validate
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q tests/cli/test_validate.py -k example
+
+      # The package installs on top of the lock. Its entry point resolves the
+      # golden spec against the real catalog (exit 0, E5b-2), refuses an
+      # invalid one (exit 1), and `generate` still answers "not delivered yet"
+      # with exit code 2 until step 7. The installed package cannot find the
+      # catalog by itself (E4-8), so it is passed. The entry schema is read
+      # next to --schema (E1-15).
+      - name: Install the package and call the entry point
+        run: |
+          uv pip install --python "$RUNNER_TEMP/venv/bin/python" --no-deps ./cli
+          celian="$RUNNER_TEMP/venv/bin/celian"
+          "$celian" validate --schema schema/spec.schema.json --catalog catalog \
+            schema/examples/valid/golden.yaml
+          set +e
+          "$celian" validate --schema schema/spec.schema.json --catalog catalog \
+            schema/examples/invalid/three-errors.yaml
+          code=$?
+          test "$code" -eq 1 || exit 1
+          "$celian" generate
+          code=$?
+          test "$code" -eq 2
