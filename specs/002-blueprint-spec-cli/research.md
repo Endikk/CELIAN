@@ -92,6 +92,8 @@
 
 **Écarté.** Structurizr ou PlantUML : un outil de plus à figer, et GitHub ne les rend pas. Un SVG généré : binaire à versionner, non diffable.
 
+**Revérification du 2026-12-02 (T085, `cli/src/celian/c4.py`).** Source : <https://mermaid.js.org/syntax/c4.html>, lue le 2026-12-02 par résumé de la page, non relue mot à mot. Confirmé : les formes d'appel de `Person`, `System`, `System_Ext`, `Container`, `ContainerDb`, `Container_Ext`, `ContainerDb_Ext`, `Container_Boundary` et `Rel`, avec `Container_Boundary(alias, "libellé") {` fermé par `}`. Le paramètre technologie d'un conteneur est optionnel. `title` n'apparaît que dans les exemples, sans forme définie : le module ne l'emploie pas (E11-2). Les mots-clés employés sont tous dans la liste permise ci-dessus.
+
 ## RS-09 Paquet, Python et verrou
 
 **Décision.** Un paquet standard (`pyproject.toml`, disposition `src/`), sans import ni appel d'uv (ADR-003, condition 1). Version minimale de Python : 3.12, valeur proposée par l'ADR-003 (condition 2). Dépendances directes : Copier (9.19.1, plafond `<10`), Jinja2 (3.1.6 au moins), PyYAML (5.4 au moins), python-jsonschema (4.26.0). Un verrou avec empreintes fige l'arbre complet, installé en CI par `uv pip install --require-hashes` (le paquet ne le lance pas : uv reste hors de `cli/src/`).
