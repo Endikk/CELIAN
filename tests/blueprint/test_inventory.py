@@ -113,12 +113,11 @@ def test_files_reserved_by_codeowners_belong_to_the_project(
 
 
 # Files that hold decisions of the project, not of the blueprint. A copier
-# update that rewrote them would drop a security exception or a repository
-# address that the user wrote (ARCHI review of T054, points 1 to 3).
-PROJECT_DECISIONS = (
-    "security/scan-exceptions.yaml",
-    "gcp/k8s/bootstrap/root-sync.yaml",
-)
+# update that rewrote them would drop a security exception that the user wrote
+# (ARCHI review of T054, points 1 and 3). root-sync.yaml left this list on
+# 2026-12-02: the repository is mandatory under gcp (D1), so the blueprint
+# renders the file entirely from the spec.
+PROJECT_DECISIONS = ("security/scan-exceptions.yaml",)
 
 
 def test_files_that_hold_decisions_of_the_project_belong_to_the_project(
@@ -362,3 +361,13 @@ def test_a_template_may_keep_a_value_it_does_not_name() -> None:
         variables={"project_name": NAME, "gcp_project_id": pid},
     )
     assert len(value_problems(["a.rego"], bare, text.__getitem__)) == 1
+
+
+def test_the_repository_makes_root_sync_a_file_of_the_blueprint(
+    files: list[str], inventory: dict[str, Any]
+) -> None:
+    """D1 of 2026-12-02: project.repository is required under gcp, root-sync.yaml is rendered from the spec."""
+    path = "gcp/k8s/bootstrap/root-sync.yaml"
+    pattern = inventory["patterns"][classify(files, inventory)[path]]
+    assert pattern["owner"] == "blueprint"
+    assert "repository" in pattern["variables"]
