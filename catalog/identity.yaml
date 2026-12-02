@@ -56,7 +56,7 @@ targets:
         owner: OPS
         note: readOnlyRootFilesystem à essayer avec un emptyDir (condition 3 de ADR-013).
         blocking: false
-        blocking_reason: Le pod tourne sans ce durcissement, qui reste à essayer.
+        blocking_reason: "Décision du DSI du 2026-12-02 (ADR-022, à valider par Lucas) : racine de Keycloak inscriptible, un intrus dans le pod peut y écrire ; porteur OPS. Repris dans le README généré."
     notes: Une réplique sur local. Les réglages propres au PC (HTTP en clair, en-têtes de proxy) restent listés au README.
   gcp:
     type: managed
