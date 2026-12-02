@@ -2,7 +2,7 @@
 
 Cette page décrit le blueprint SaaS B2B de CELIAN qui a généré ce projet : une API .NET réduite à deux contrôles de santé et à un exemple de notes, un front React, Postgres et un cache Valkey, pour {% if 'local' in targets and 'gcp' in targets %}deux cibles : un cluster kind sur le poste et GCP{% elif 'local' in targets %}une cible : un cluster kind sur le poste{% else %}une cible : GCP{% endif %}. Le blueprint tient cette page à jour (`copier update`) : n'y écrivez pas, le `README.md` du projet est fait pour ça.
 
-Les renvois à des ADR, à des specs, à des recherches (RS) et à des écarts (E suivi d'un numéro) désignent les documents de CELIAN, https://github.com/Endikk/CELIAN. Ils ne sont pas dans ce dépôt.
+Les renvois à des ADR, à des specs, à des recherches (RS) et à des écarts (E suivi d'un numéro) désignent les documents de CELIAN, <https://github.com/Endikk/CELIAN>. Ils ne sont pas dans ce dépôt.
 
 ## Champs ouverts
 
@@ -11,7 +11,6 @@ Le catalogue de CELIAN laisse ces champs ouverts pour les options retenues. Ils 
 {% for one in open_fields %}- `{{ one.brick }}` sur `{{ one.target }}` : `{{ one.field }}`, porteur {{ one.owner }}
 {% endfor %}{% if not open_fields %}Aucun champ ne reste ouvert pour les options retenues.
 {% endif %}
-
 ## État
 
 {% if 'local' in targets %}Le profil lite démarre de bout en bout. `task up` crée le cluster kind, le miroir de registres, la plate-forme Envoy Gateway, la base, le cache, l'API et le front, puis attend que tout réponde. Le profil standard y ajoute Flux, dont la liaison est suspendue (voir « Profils lite et standard »). `task reload`, `task down`, `task app:down` et `task mirror:purge` sont livrés.{% endif %}{% if 'gcp' in targets %}{% if 'local' in targets %} {% endif %}La cible GCP est du code OpenTofu vérifié sans identifiant cloud, et rien ne la déploie.{% endif %}

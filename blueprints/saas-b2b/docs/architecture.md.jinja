@@ -6,19 +6,16 @@ Ce fichier décrit {{ project_name }} avec des diagrammes C4 en Mermaid, qui s'a
 
 ```mermaid
 {{ c4_context | trim }}
-```
-{% if c4_containers_local | trim %}
+```{% if c4_containers_local | trim %}
 
 ## Conteneurs, cible local
 
 ```mermaid
 {{ c4_containers_local | trim }}
-```
-{% endif %}{% if c4_containers_gcp | trim %}
+```{% endif %}{% if c4_containers_gcp | trim %}
 
 ## Conteneurs, cible gcp
 
 ```mermaid
 {{ c4_containers_gcp | trim }}
-```
-{% endif %}
+```{% endif %}
