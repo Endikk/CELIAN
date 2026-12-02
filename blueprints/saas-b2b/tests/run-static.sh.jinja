@@ -44,6 +44,10 @@ CDPATH='' cd -- "$root"
 
 {% if 'local' in targets and 'gcp' in targets %}control_dirs="tests/static local/tests/static gcp/tests/static local/tests/preflight"
 policy_dirs="policy local/policy gcp/policy"
+{% elif 'local' in targets %}control_dirs="tests/static local/tests/static local/tests/preflight"
+policy_dirs="policy local/policy"
+{% else %}control_dirs="tests/static gcp/tests/static"
+policy_dirs="policy gcp/policy"
 {% endif %}ran=0
 skipped=0
 failed=0

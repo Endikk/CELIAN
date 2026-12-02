@@ -1081,8 +1081,8 @@ rendered_only:
   - path: docs/architecture.md
     layer: common
     owner: blueprint
-    required: true
-    why: C4 diagrams regenerated at each generation, one container diagram per target the spec names (T086, step 11). Written as a template (architecture.md.jinja) from the three blocks of the CLI, not in the golden repo until step 12.
+    required: false
+    why: C4 diagrams regenerated at each generation, one container diagram per target the spec names (T086, step 11). Written as a template (architecture.md.jinja) from the three blocks of the CLI. The golden repo does not hold it until it is regenerated (T094), so the file is not required.
   - path: celian.spec.yaml
     layer: common
     owner: project
