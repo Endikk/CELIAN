@@ -1,6 +1,6 @@
 # Feuille de route
 
-Mise à jour le 02/12/2026, phase 3 en cours. Le DSI tient ce fichier à jour à
+Mise à jour le 03/12/2026, phase 3 en cours. Le DSI tient ce fichier à jour à
 la fin de chaque session.
 
 ## Phase en cours : 3, template Copier et spec v1
@@ -75,6 +75,12 @@ lot. Ce qui suit est l'état connu aujourd'hui, à confirmer à l'intégration.
   dans le rendu.
 - Vague 2c : le golden repo devient le rendu du blueprint (il ne s'édite plus à
   la main), génération croisée des cibles et des profils, ADR-023.
+- Correctifs de la relecture [SECU] de la CLI : liens symboliques et
+  sous-modules refusés dans le blueprint, `_subdirectory` contrôlé, liste
+  fermée des tags YAML de `copier.yml`, profondeur YAML bornée.
+
+Le tout est intégré sur `feat/phase3-wave2b`, poussée en une PR à la fin du
+lot avec le golden repo régénéré.
 
 ### Décisions du DSI du 2026-12-02
 
@@ -119,6 +125,26 @@ apply » (T109, test en rouge). Les trois champs de sécurité les plus lourds :
 zot en root si l'essai non root échoue, racine de Keycloak inscriptible,
 `auth-policy` du cache sur `gcp` (R-48).
 
+Six autres décisions, prises le même jour pendant la vague 2, sur les blocages
+de l'étape 9 (E9-10, E9-11) et la relecture [SECU] de la vague 2c. Texte
+complet dans le même fichier, confirmation attendue à la GATE 3 :
+
+- D15 : Renovate suit le blueprint (`blueprints/saas-b2b/`) et ignore
+  `golden/**`. Le golden se régénère à la main dans la PR de Renovate, et
+  `golden-render` reste rouge tant qu'il ne l'est pas.
+- D16 : `local/vendor/envoy-gateway/gateway-helm.yaml` reste un fichier
+  constant du blueprint, avec ses digests. Le nom du projet y devient un jeton
+  neutre fixe, remplacé au moment de l'apply. Ni `NamespaceSelector` (ADR-005)
+  ni inclusion de fichier.
+- D17 : `image-inventory.sh`, `s02-vendor-sums.sh`, `s25-inventory.sh` et
+  `s43-auth-mode.sh` deviennent des gabarits à blocs `gcp`. Un rendu `local`
+  seul ne porte aucune trace de `gcp/`.
+- D18 : le nommage `{% if 'local' in targets and profile == 'standard' %}` est
+  accepté pour les fichiers `only_profile`.
+- D19 : l'expéditeur SMTP de Keycloak devient `keycloak@idp.invalid`.
+- D20 : un projet généré ne nomme ni Lucas, ni les rôles internes de CELIAN,
+  ni « décision du DSI ». Un test le vérifie sur le blueprint.
+
 ### Questions pour la GATE 3
 
 1. Champs non bloquants de l'ADR-022 : confirmer la lecture assouplie du
@@ -141,9 +167,20 @@ zot en root si l'essai non root échoue, racine de Keycloak inscriptible,
    la branche poussée et dit si les diagrammes C4 s'affichent (R-49).
 9. ADR-023 : proposé à l'étape 12, à valider.
 10. `golden-render` dans le ruleset : Lucas lance
-    `scripts/github/apply-settings.sh` (droits admin) pour le rendre requis.
-
-Les points 9 et 10 dépendent des étapes 12 et 13 : à confirmer à l'intégration.
+    `scripts/github/apply-settings.sh` (droits admin) pour le rendre requis,
+    seulement une fois le golden régénéré sur `main` (T094).
+11. D15 : accepter un `golden-render` rouge dans chaque PR de Renovate jusqu'à
+    la régénération manuelle, ou demander une régénération automatique.
+12. `_src_path` : `.copier-answers.yml` d'un projet généré garde le chemin
+    local du blueprint (ADR-020). À régler en phase 4, avec la source publiée.
+13. Contrôle des digests (E7-24) : une liste blanche nominative de sept lignes
+    (deux dans le rego, cinq `ImageID` des rapports de scan). À confirmer.
+14. Garde sur `copier.yml` : une date en clair y est désormais refusée, parce
+    que YAML la lit comme un horodatage hors de la liste fermée des tags.
+15. Consigne Python des agents : trois écarts pendant la vague 2 (un
+    `python3 -` lancé par erreur, tué avant toute exécution ; un appel direct
+    à `read_config` par [QA] ; une configuration pre-commit improvisée hors du
+    dépôt pour lire les rendus). Aucun n'a touché au dépôt ni au réseau.
 
 ## Phase 2, terminée le 01/12/2026
 
