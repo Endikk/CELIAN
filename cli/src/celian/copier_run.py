@@ -89,6 +89,8 @@ def copier_data(
     }
     if "profile" in spec:
         data["profile"] = spec["profile"]
+    if "repository" in project:
+        data["repository"] = project["repository"]
     if "gcp" in targets:
         gcp = spec["gcp"]
         data["gcp_project_id"] = gcp["project_id"]
