@@ -208,7 +208,7 @@ def test_the_settings_script_is_valid_bash(target: str) -> None:
 def test_the_settings_script_passes_shellcheck(target: str) -> None:
     binary = shutil.which("shellcheck")
     if binary is None:
-        pytest.skip("shellcheck is not on PATH here; the hook of pre-commit that runs it covers files of the repository only (E13-8)")
+        pytest.skip("shellcheck is not on PATH here; the hook of pre-commit that runs it covers files of the repository only (E13-9)")
     script = rendered(ALL[target]) / SETTINGS_SCRIPT
     done = subprocess.run([binary, "-s", "bash", str(script)], capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stdout + done.stderr

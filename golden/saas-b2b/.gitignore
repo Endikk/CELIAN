@@ -35,3 +35,11 @@ dist/
 *.tfstate.*
 *.tfplan
 crash.log
+
+# OpenTofu variable files and cloud credentials: a session on GCP leaves them
+# next to the code (principle IX). The example file stays versioned.
+*.tfvars
+!*.tfvars.example
+*credentials*.json
+*service-account*.json
+*-key.json
