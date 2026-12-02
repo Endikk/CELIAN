@@ -7,7 +7,7 @@
 # description of the API, src/Api/openapi.json (OpenAPI 3.1, kept equal to
 # the code by U01, research RS-03), and on the list of contract routes,
 # tests/static/s20-contract-routes.yaml. When the golden repo sits in CELIAN,
-# at golden/saas-b2b/, the list must also match the headings of the
+# at golden/<name>/, the list must also match the headings of the
 # contract, specs/001-golden-repo-saas-b2b/contracts/http-api.md; a
 # standalone copy (X01) has no such file. Step 4 adds the front part (T029).
 set -euo pipefail
@@ -43,7 +43,7 @@ contract_routes() {
 
 celian_root="$(CDPATH='' cd -- "$root/../.." && pwd)"
 contract="$celian_root/specs/001-golden-repo-saas-b2b/contracts/http-api.md"
-if [ "$celian_root/golden/saas-b2b" = "$root" ] && [ -f "$contract" ]; then
+if [ "$celian_root/golden/$(basename "$root")" = "$root" ] && [ -f "$contract" ]; then
   listed="$(listed_routes)"
   documented="$(contract_routes "$contract")"
   if [ -z "$documented" ]; then

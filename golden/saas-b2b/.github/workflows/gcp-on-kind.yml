@@ -5,7 +5,7 @@ name: gcp-on-kind
 # The cluster reads the commit under test from this repository, anonymously
 # over HTTPS (spec.git.auth none), so it never reaches a cloud: no credential,
 # no secret, and test S17 refuses one. Same job as gcp-on-kind of CELIAN
-# (.github/workflows/golden-saas-b2b.yml), adapted to the root of this project.
+# (the golden workflow of CELIAN), adapted to the root of this project.
 #
 # A workflow of its own, away from gcp-plan.yml: that one holds id-token: write
 # for the plan, and a job that creates a cluster must sit beside no cloud

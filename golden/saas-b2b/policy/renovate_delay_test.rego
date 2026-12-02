@@ -50,7 +50,7 @@ test_s23_accepts_the_delay_of_the_constitution if {
 }
 
 test_s23_accepts_a_renovate_json_under_a_folder if {
-	accepted([{"path": "golden/saas-b2b/renovate.json", "contents": valid_config}])
+	accepted([{"path": "project/renovate.json", "contents": valid_config}])
 }
 
 # Shape of the input.

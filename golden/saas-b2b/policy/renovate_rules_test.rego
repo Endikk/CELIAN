@@ -123,7 +123,7 @@ golden_tools_manager := {
 }
 
 # The same manager in CELIAN, where platform.yaml is
-# blueprints/saas-b2b/platform.yaml (D15 of the inventory, spec 002).
+# blueprints/<name>/platform.yaml (D15 of the inventory, spec 002).
 celian_tools_manager := with_value(golden_tools_manager, "managerFilePatterns", [
 	"/^blueprints/saas-b2b/tests/tools/install\\.sh(\\.jinja)?$/",
 	sprintf("/^blueprints/saas-b2b/%s/scripts/lib/preflight-checks\\.sh(\\.jinja)?$/", [celian_local_dir]),
@@ -903,7 +903,7 @@ test_s23_rejects_a_betterleaks_rule_that_misses_the_name if {
 
 # The package of cli/ (spec 002, T008; E1-4). CELIAN has a Python package, the
 # golden repo and the projects generated from it have none. In CELIAN, that is
-# when platform.yaml sits under blueprints/saas-b2b/, the policy requires four
+# when platform.yaml sits under blueprints/<name>/, the policy requires four
 # entries: the ceiling of Copier below 10 (ADR-002, condition 2), the floor of
 # Jinja2 at 3.1.6 (the same condition), and one group for the lock, the
 # pyproject.toml of cli/ and the pins of the hooks. In a project, none of them
@@ -1043,7 +1043,7 @@ test_s23_rejects_a_cli_group_name_on_an_entry_with_a_package_name if {
 }
 
 # The Renovate of CELIAN follows the blueprint (D15, spec 002): its custom
-# managers name the files of blueprints/saas-b2b/, with the condition in the
+# managers name the files of blueprints/<name>/, with the condition in the
 # name of a layer folder or of a workflow, and the suffix .jinja. golden/** is
 # ignored. A project keeps the plain paths and none of these.
 

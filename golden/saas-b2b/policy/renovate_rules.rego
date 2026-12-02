@@ -34,7 +34,7 @@
 # and the validator run by X01 are its only checks. The Renovate of CELIAN
 # reads the renovate.json of CELIAN, and applies it to the files of golden/:
 # that file carries the same entries, and scripts/renovate/check-renovate.sh
-# runs this package on it, against golden/saas-b2b/platform.yaml. Neither
+# runs this package on it, against golden/<name>/platform.yaml. Neither
 # check can tell whether a manager of Renovate finds each image; the steps
 # that write those files give Renovate a way to find them.
 package renovate_rules
@@ -739,7 +739,7 @@ deny contains msg if {
 # kind moves with its node image, in the group above. Their custom manager
 # is written once, to the letter apart from its description; its paths
 # follow the one of platform.yaml, so that the renovate.json of CELIAN names
-# the files under blueprints/saas-b2b/.
+# the files under blueprints/<name>/.
 tools_prefix := trim_suffix(file.path, "platform.yaml") if {
 	count(platform_files) == 1
 	some file in platform_files
@@ -748,7 +748,7 @@ tools_prefix := trim_suffix(file.path, "platform.yaml") if {
 escaped_prefix := replace(tools_prefix, ".", "\\.")
 
 # In CELIAN the files that the custom managers read are the ones of the
-# blueprint, blueprints/saas-b2b/ (D15, spec 002): the folder of a layer is
+# blueprint, blueprints/<name>/ (D15, spec 002): the folder of a layer is
 # named by a Jinja condition, so is a workflow that only some targets carry,
 # and a file that holds a variable ends in .jinja. A pattern then holds the
 # condition with its braces escaped; the pieces are joined here so that the

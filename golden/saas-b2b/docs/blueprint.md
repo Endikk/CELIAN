@@ -44,7 +44,7 @@ Le catalogue de CELIAN laisse ces champs ouverts pour les options retenues. Ils 
 
 Le profil lite démarre de bout en bout. `task up` crée le cluster kind, le miroir de registres, la plate-forme Envoy Gateway, la base, le cache, l'API et le front, puis attend que tout réponde. Le profil standard y ajoute Flux, dont la liaison est suspendue (voir « Profils lite et standard »). `task reload`, `task down`, `task app:down` et `task mirror:purge` sont livrés. La cible GCP est du code OpenTofu vérifié sans identifiant cloud, et rien ne la déploie.
 
-Ce qui manque encore est signalé dans le texte, avec l'étape de la [spécification](../../specs/001-golden-repo-saas-b2b/spec.md) qui le livre.
+Ce qui manque encore est signalé dans le texte, avec l'étape de la spécification (`spec.md` de la spécification 001 de CELIAN) qui le livre.
 
 ## Prérequis de `task up`
 
@@ -122,7 +122,7 @@ Depuis la racine du dépôt, `task up` enchaîne : contrôles préalables, clust
 
 Le premier démarrage demande le réseau : il tire les images, que le miroir sert ensuite. Sur le poste de mesure (Mac arm64, OrbStack, Docker 29.8.2, kind 0.33.0, mesure du 2026-11-26), un premier `task up` avec le cache de construction du moteur et l'image de nœud déjà présents a duré 85 s, un démarrage à chaud 25 s, et le volume du miroir pesait 301,2 MB. Un poste sans cache de construction n'est pas mesuré. Les durées ne sont pas une promesse : elles dépendent du poste, du réseau et des registres. Sur une connexion lente, `task up` suit les tirages tant que des octets arrivent et ne s'arrête qu'après 300 s sans progrès, ou à 3600 s au plus par étape, en nommant l'étape, l'image et le registre. Relancé, il garde le conteneur du miroir, donc ce que celui-ci a déjà reçu.
 
-Même poste, profil standard, premier relevé du 2026-12-01, avant le correctif du démarrage à froid : le premier démarrage a demandé quatre `task up` et 2 515 s jusqu'au premier succès. Les trois premiers s'étaient arrêtés sur la limite fixe de 300 s d'une étape, la connexion ne dépassant pas 6,1 Mbit/s sur ghcr.io et docker.io (borne haute de l'interface, qui surestime : E17-13). Ces arrêts et la coupure du miroir à chaque `task up` (E17-1, E17-2) sont corrigés : l'attente suit désormais le tirage et le miroir en marche est gardé. Le détail est dans le [rapport de démo](../../specs/001-golden-repo-saas-b2b/demo-report.md).
+Même poste, profil standard, premier relevé du 2026-12-01, avant le correctif du démarrage à froid : le premier démarrage a demandé quatre `task up` et 2 515 s jusqu'au premier succès. Les trois premiers s'étaient arrêtés sur la limite fixe de 300 s d'une étape, la connexion ne dépassant pas 6,1 Mbit/s sur ghcr.io et docker.io (borne haute de l'interface, qui surestime : E17-13). Ces arrêts et la coupure du miroir à chaque `task up` (E17-1, E17-2) sont corrigés : l'attente suit désormais le tirage et le miroir en marche est gardé. Le détail est dans le rapport de démo (`demo-report.md` de la spécification 001 de CELIAN).
 
 Seconde série du 2026-12-01, avec le correctif du démarrage à froid, mêmes outils, poste de développement (caches du moteur et de construction présents, Wi-Fi) : chaque démarrage à froid tient en un seul `task up`. Profil lite : 262 s et 225 s à froid, 54 s et 63 s à chaud, volume du miroir de 301,2 MB, nœud à 1 234 Mio au plus. Profil standard : 813 s et 940 s à froid, 88 s à chaud, volume de 820 MB, nœud à 2 151 Mio au plus. Le critère de 15 minutes tient donc une fois sur deux au standard sur cette connexion. Le miroir tire à 4,6 à 9,7 Mbit/s même quand la ligne en donne davantage : la durée suit la chaîne des synchronisations de zot (E17-13). Sur un moteur plafonné à 2 979 Mio, le contrôle préalable retient le lite de lui-même et `task up` aboutit en 68 s ; aucun essai n'a eu lieu sur un vrai portable de 8 Gio.
 
@@ -201,7 +201,7 @@ Si une étape ne donne pas ce qui est dit, la section « Dépannage » plus bas 
 
 ## Commandes
 
-Une tâche qui manipule un secret n'affiche ni ses commandes ni ses valeurs, sauf `task access`, voir le contrat (`specs/001-golden-repo-saas-b2b/contracts/task-cli.md`). Une erreur tient en une phrase qui dit ce qui manque et quoi faire, avec un code de sortie non nul. Aucune commande ne contacte un cluster cloud ni un service payant.
+Une tâche qui manipule un secret n'affiche ni ses commandes ni ses valeurs, sauf `task access`, voir le contrat (`contracts/task-cli.md` de la spécification 001 de CELIAN). Une erreur tient en une phrase qui dit ce qui manque et quoi faire, avec un code de sortie non nul. Aucune commande ne contacte un cluster cloud ni un service payant.
 
 | Commande | Effet |
 | --- | --- |
@@ -240,7 +240,7 @@ Les données de la base survivent à `task reload` et au retrait d'un pod. Elles
 
 ## Couches et cibles
 
-Une couche de cible tient dans un seul dossier. Tout ce qui est hors de `local/` et de `gcp/` appartient à la couche commune, identique sur les deux cibles. Le détail est dans le [contrat des couches](../../specs/001-golden-repo-saas-b2b/contracts/layers.md).
+Une couche de cible tient dans un seul dossier. Tout ce qui est hors de `local/` et de `gcp/` appartient à la couche commune, identique sur les deux cibles. Le détail est dans le contrat des couches (`contracts/layers.md` de la spécification 001 de CELIAN).
 
 | Chemin | Couche | Contenu |
 | --- | --- | --- |
@@ -361,7 +361,7 @@ Le dépôt porte ses propres conventions Git : Conventional Commits vérifiés p
 
 Les cinq jobs `check`, `unit`, `e2e-lite`, `e2e-standard` et `scan-images` ne portent ni `if:` ni `continue-on-error` : chacun tourne à chaque PR et la fait échouer s'il échoue, et le contrôle S32 le vérifie. kind, kubectl, Task, conftest et Trivy viennent de `tests/tools/install.sh`, chacun vérifié contre sa somme SHA-256 de `tests/tools/SHA256SUMS`, sans action tierce ; kind et kubectl ne s'installent que sous Linux amd64, le runner. Aucun workflow ne s'exécute avec `pull_request_target` ni `workflow_run`, aucun ne lance un téléchargement par un tube vers un shell, et seul `release-please.yml` écrit, avec ses trois droits (S17).
 
-Dans CELIAN, le workflow `golden-saas-b2b.yml` lance en plus `envoy-render` et `export`, et ses propres `gcp-on-kind`, `unit`, `e2e-lite`, `e2e-standard` et `scan-images`, qui installent kind par le catalogue de CELIAN. Sur un projet privé, les jobs sur kind créent chacun un cluster à froid à chaque PR et à chaque `push` sur `main`, et consomment des minutes de CI ; ce coût n'est pas encore chiffré.
+Dans CELIAN, le workflow du golden repo lance en plus `envoy-render` et `export`, et ses propres `gcp-on-kind`, `unit`, `e2e-lite`, `e2e-standard` et `scan-images`, qui installent kind par le catalogue de CELIAN. Sur un projet privé, les jobs sur kind créent chacun un cluster à froid à chaque PR et à chaque `push` sur `main`, et consomment des minutes de CI ; ce coût n'est pas encore chiffré.
 
 Les réglages du dépôt ne passent pas par un workflow : un workflow qui les poserait demanderait un secret d'administration dans le dépôt. `scripts/github/apply-settings.sh` les pose, et la personne qui maintient le projet le lance une fois, avec ses droits d'administration, après avoir créé le dépôt et poussé le premier commit (ADR-023 de CELIAN). Il règle la fusion en squash seule, les permissions des workflows en lecture, l'approbation des contributeurs externes et le ruleset de `.github/rulesets/main.json`, qui exige la relecture des propriétaires de `.github/CODEOWNERS`. Les contrôles requis du ruleset sont `pre-commit`, `secrets (full history)`, `check` et `unit`, avec `e2e-lite`, `e2e-standard` et `scan-images` : un job qui peut sauter ou attendre une personne n'y figure pas. Le ruleset garde `required_approving_review_count` à 0, comme celui de CELIAN : l'effet de la relecture des propriétaires sur un dépôt à une seule personne n'est pas établi, voir l'ADR-023.
 
@@ -408,4 +408,4 @@ Dans ce shell, `ps` montre l'API en PID 1 et `ls /proc/1/root/app` ses fichiers,
 
 ## Pour aller plus loin
 
-La [spécification](../../specs/001-golden-repo-saas-b2b/spec.md), le plan et les tâches sont dans `specs/001-golden-repo-saas-b2b/` de CELIAN, avec les contrats de [commandes](../../specs/001-golden-repo-saas-b2b/contracts/task-cli.md), de [couches](../../specs/001-golden-repo-saas-b2b/contracts/layers.md), de [Secrets](../../specs/001-golden-repo-saas-b2b/contracts/secrets.md) et d'[API](../../specs/001-golden-repo-saas-b2b/contracts/http-api.md). Les décisions sont dans les ADR de CELIAN, `docs/adr/`.
+La spécification (`spec.md` de la spécification 001 de CELIAN), le plan et les tâches sont dans le dossier de la spécification 001 de CELIAN, avec les contrats de commandes (`contracts/task-cli.md` de la spécification 001 de CELIAN), de couches (`contracts/layers.md` de la spécification 001 de CELIAN), de Secrets (`contracts/secrets.md` de la spécification 001 de CELIAN) et d'API (`contracts/http-api.md` de la spécification 001 de CELIAN). Les décisions sont dans les ADR de CELIAN, `docs/adr/`.
