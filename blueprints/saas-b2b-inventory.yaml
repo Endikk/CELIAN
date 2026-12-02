@@ -592,7 +592,6 @@ patterns:
     owner: blueprint
     template: true
     variables: [project_name]
-    digest_extraction: 'The digests are test data that no pinning tool reads: if S23 reads them in the render, move them to a plain test-data file next to the template.'
     why: 'Names the project: namespace, prefix, image host or client id.'
   - paths:
       - 'policy/kustomize_sources.rego'
@@ -640,7 +639,6 @@ patterns:
     owner: blueprint
     template: true
     variables: [targets]
-    digest_extraction: 'The digests are test data that no pinning tool reads: if S23 reads them in the render, move them to a plain test-data file next to the template.'
     neutralize: 'The value is the CELIAN path golden/saas-b2b, not the project name: the render has no golden/ folder, so the text is reworded.'
     why: 'Names a layer path, so the lines of an absent target drop out of a one-target render. The value is the CELIAN path golden/saas-b2b, not the project name: the render has no golden/ folder, so the text is reworded.'
   - paths:
@@ -664,17 +662,23 @@ patterns:
     layer: common
     owner: blueprint
     template: true
-    variables: [project_name, targets]
-    digest_extraction: 'The digests are test data that no pinning tool reads: if S23 reads them in the render, move them to a plain test-data file next to the template.'
-    why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
+    variables: [project_name]
+    why: 'Names the project: namespace, prefix, image host or client id. The test files that named a layer path now use the path of the project, so no line drops out of a one-target render.'
   - paths:
       - 'policy/scan_exceptions_test.rego'
     layer: common
     owner: blueprint
-    template: true
-    variables: [targets]
-    digest_extraction: 'The digests are test data that no pinning tool reads: if S23 reads them in the render, move them to a plain test-data file next to the template.'
-    why: 'Names a layer path, so the lines of an absent target drop out of a one-target render.'
+    template: false
+    why: 'The fixture path of the exception file is security/scan-exceptions.yaml, common to both targets (step 8): no variable left. Its digest lives in scan_exceptions_digests_test.rego.'
+  - paths:
+      - 'policy/image_digests_digests_test.rego'
+      - 'policy/platform_values_digests_test.rego'
+      - 'policy/scan_decision_digests_test.rego'
+      - 'policy/scan_exceptions_digests_test.rego'
+    layer: common
+    owner: blueprint
+    template: false
+    why: 'Image digests of the test data of the policy tests that are templates, kept in a plain file of the same package: a digest never lives in a .jinja file (RS-02, step 8).'
   - paths:
       - 'renovate.json'
     layer: common
@@ -870,7 +874,6 @@ patterns:
       - 'tests/static/s32-cases/if-e2e-lite.yml'
       - 'tests/static/s32-cases/if-scan-images.yml'
       - 'tests/static/s32-cases/kind-sum/SHA256SUMS'
-      - 'tests/static/s32-cases/kind-sum/catalog.yaml'
       - 'tests/static/s34-cases/no-parts.txt'
       - 'tests/static/s34-cases/part-starts-with-dependent-test.txt'
       - 'tests/static/s34-cases/test-in-no-part.txt'
@@ -881,6 +884,14 @@ patterns:
     template: false
     when_targets: [local]
     why: 'Exists only in a render that has the local target.'
+  - paths:
+      - 'tests/static/s32-cases/kind-sum/catalog.yaml'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [targets]
+    when_targets: [local]
+    why: 'Exists only in a render that has the local target. Its gcp block, a copy of the layout of the catalog, names the gcp layer, so it drops out of a local-only render.'
   - paths:
       - 'tests/static/s32-generated-ci.sh'
     layer: common

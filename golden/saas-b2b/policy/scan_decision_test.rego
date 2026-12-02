@@ -20,8 +20,6 @@ fixed_policy := {
 	},
 }
 
-example_app := "docker.io/example/app:1.0@sha256:1111111111111111111111111111111111111111111111111111111111111111"
-
 example_vulnerability(id, severity) := {
 	"VulnerabilityID": id,
 	"PkgName": "libexample",
@@ -59,7 +57,7 @@ example_entry := {
 	"expires": "2027-02-20",
 }
 
-example_exceptions(entries) := {"path": "local/security/scan-exceptions.yaml", "contents": {"exceptions": entries}}
+example_exceptions(entries) := {"path": "security/scan-exceptions.yaml", "contents": {"exceptions": entries}}
 
 example_high := example_report(example_app, [example_vulnerability("CVE-2099-0001", "HIGH")])
 
@@ -227,13 +225,13 @@ test_u03_passes_a_report_without_results_when_it_names_the_os if {
 
 # The image of an exception is the repository of the scanned reference.
 test_u03_matches_a_registry_with_a_port if {
-	name := "registry.example.com:5000/team/app:2.0@sha256:2222222222222222222222222222222222222222222222222222222222222222"
+	name := example_app_with_a_registry_port
 	entry := object.union(example_entry, {"image": "registry.example.com:5000/team/app"})
 	passes([example_report(name, [example_vulnerability("CVE-2099-0001", "HIGH")]), example_exceptions([entry])])
 }
 
 test_u03_matches_a_reference_without_tag if {
-	name := "docker.io/example/app@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+	name := example_app_without_tag
 	passes([example_report(name, [example_vulnerability("CVE-2099-0001", "HIGH")]), example_exceptions([example_entry])])
 }
 
@@ -279,8 +277,6 @@ test_u03_refuses_a_missing_date_of_the_day if {
 # Decision of the DSI of 2026-11-25 (FR-021, FR-022): the scan blocks what
 # goes to production, and reports the third-party images that run on the
 # local cluster only. An image that no class holds blocks (closed on failure).
-local_tool := "docker.io/example/local-tool:3.1@sha256:3333333333333333333333333333333333333333333333333333333333333333"
-
 built_api := "saas-b2b.invalid/api:local"
 
 test_u03_reported_image_with_a_high_finding_passes if {
@@ -314,7 +310,7 @@ test_u03_refuses_every_image_when_the_policy_has_no_classes if {
 }
 
 test_u03_a_reported_entry_does_not_cover_a_longer_repository if {
-	name := "docker.io/example/local-tool-extra:1.0@sha256:4444444444444444444444444444444444444444444444444444444444444444"
+	name := local_tool_extra
 	files := [example_report(name, [example_vulnerability("CVE-2099-0001", "HIGH")]), example_exceptions([])]
 	denied_with(files, "docker.io/example/local-tool-extra: CVE-2099-0001 (HIGH)")
 }

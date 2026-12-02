@@ -1,0 +1,105 @@
+# Public tasks of the SaaS B2B golden repo (spec 001, contracts/task-cli.md).
+# No logic here: each task delegates to a Taskfile of its layer,{% if 'local' in targets %} local/tasks/{% endif %}
+# {% if 'gcp' in targets %}or gcp/tasks/, {% endif %}or to a script. A task not delivered yet fails with a
+# sentence that says so.
+{% if 'local' in targets %}#
+# Inventory of the commands that create or remove a container, a network, a
+# volume or a cluster (ADR-011, condition 11), reviewed by [SECU]. One line
+# per command and file, checked by S04 (local/tests/static/s04-taskfile.sh).
+# Each removal is preceded by a check of the name and the label, and of the
+# image for a container: nothing that is not the project's is removed.
+#   local/scripts/cluster.sh: kind create cluster
+#   local/scripts/cluster.sh: kind delete cluster
+#   local/scripts/mirror.sh: docker volume create
+#   local/scripts/mirror.sh: docker container rm
+#   local/scripts/mirror.sh: docker run
+#   local/scripts/mirror.sh: docker volume rm
+#   local/scripts/app.sh: docker build
+#   local/scripts/app.sh: docker tag
+#   local/scripts/app.sh: kind load docker-image
+{% endif %}# Outside the inventory: `task test` builds the test stages of the API and
+# front images with `docker build`, keeping the build cache and no image
+# (tests/unit/u01-api.sh, tests/unit/u02-front.sh).
+# Outside the inventory: the job scan-images of the CI builds the runtime
+# stage of the API and front images with `docker build`, under the tag
+# {{ project_name }}.invalid/<name>:scan, and removes that tag alone with `docker rmi`
+# (tests/scan/scan-images.sh; S26 reads its calls through a fake docker).
+{% if 'local' in targets %}# Outside the inventory: `task test:images` only reads (docker container ls,
+# docker container inspect, docker image inspect, kubectl get pods), and its scan
+# takes the images that run under their own tag (tests/scan/scan-images.sh
+# --running-images): it builds none, tags none and removes none.
+{% endif %}version: '3'
+
+includes:
+{% if 'local' in targets %}  # Helpers of the public tasks below, hidden from `task --list`.
+  local:
+    taskfile: ./local/tasks/local.yml
+    internal: true
+{% endif %}{% if 'gcp' in targets %}  # gcp:validate, gcp:policy and gcp:scan: the checks of the three OpenTofu roots,
+  # without any credential. `task check` runs them too.
+  gcp:
+    taskfile: ./gcp/tasks/gcp.yml
+{% endif %}
+tasks:
+{% if 'local' in targets %}  up:
+    desc: Start or resume the local environment.
+    cmds:
+      - task: local:up
+
+  access:
+    desc: Print the addresses of the started environment and its local credentials (Mailpit, Keycloak console), read from the cluster; nothing is written to a file.
+    silent: true
+    cmds:
+      - task: local:access
+
+  down:
+    desc: Remove the local cluster and the mirror container; keep the mirror volume.
+    cmds:
+      - task: local:down
+
+  app:down:
+    desc: Keep the cluster, remove the mirror container and the namespace of the application with its database.
+    cmds:
+      - task: local:app-down
+
+  mirror:purge:
+    desc: Remove the mirror volume; the next task up needs the network.
+    cmds:
+      - task: local:mirror-purge
+
+  reload:
+    desc: Rebuild and redeploy the API and the front, without touching the data.
+    cmds:
+      - task: local:reload
+
+{% endif %}  check:
+    desc: Run the static checks, OpenTofu layer included, and the simulated preflight checks, without a cluster or a cloud credential.
+    cmds:
+      - bash tests/run-static.sh
+
+  test:
+    desc: Run the unit tests of the API, the front and the scan decision.
+    cmds:
+      # U03, the decision of the image scan on example reports, at a fixed
+      # date: conftest only, no network.
+      - bash tests/unit/u03-scan-decision.sh
+      # U01, in the build image of the API: Docker, and no .NET SDK.
+      - bash tests/unit/u01-api.sh
+      # U02, in the build image of the front: Docker, and no Node.js.
+      - bash tests/unit/u02-front.sh
+
+{% if 'local' in targets %}  test:e2e:
+    desc: Run the tests on kind of the current profile; the cluster is created, then deleted.
+    cmds:
+      - task: local:test-e2e
+
+  test:offline:
+    desc: Run the tests without a public registry of the current profile; the cluster is created, then deleted. Needs the network for its first starts.
+    cmds:
+      - task: local:test-offline
+
+  test:images:
+    desc: 'Check the images of the started environment, in the current profile (the images that run are in the inventory, each built image has its SBOM, the inventory is scanned); needs the network for the vulnerability database.'
+    cmds:
+      - task: local:test-images
+{% endif -%}

@@ -1,0 +1,28 @@
+# {{ project_name }}
+
+{{ project_description }}
+
+Ce projet a été généré par CELIAN à partir de `celian.spec.yaml`, qui reste la source de vérité : le catalogue de CELIAN en a tiré les services de chaque cible, et le blueprint SaaS B2B a rendu ce dépôt. Cette page est la vôtre, elle n'est pas écrasée à la mise à jour. Le texte du blueprint est dans [docs/blueprint.md](docs/blueprint.md).
+
+## Démarrer
+
+{% if 'local' in targets %}Depuis la racine du dépôt, sur un poste qui a Docker, kind, kubectl et Task :
+
+```text
+task up
+```
+
+`task up` crée le cluster local et démarre l'application. `task check` joue les contrôles statiques, `task test` les tests unitaires, `task down` retire le cluster.
+{% endif %}{% if 'gcp' in targets %}{% if 'local' in targets %}
+{% endif %}La couche GCP est du code OpenTofu : le guide pas à pas est dans [gcp/README.md](gcp/README.md). Rien ne la déploie à votre place.
+{% endif %}
+## À faire avant le premier apply
+
+Chaque ligne est un champ que le catalogue de CELIAN laisse ouvert pour une brique et une cible. Il ne bloque pas la génération, mais personne n'a encore tranché : le porteur le ferme, ou accepte le risque par écrit, avant le premier apply sur la cible nommée.
+
+{% for one in open_fields %}- `{{ one.brick }}` sur `{{ one.target }}` : `{{ one.field }}` est ouvert, porteur {{ one.owner }}{% if one.reason %}. {{ one.reason | trim | replace("\n", " ") }}{% endif %}
+{% endfor %}{% if not open_fields %}Aucun champ ne reste ouvert pour les options retenues.
+{% endif %}
+## Pour aller plus loin
+
+[docs/blueprint.md](docs/blueprint.md) décrit le blueprint : prérequis, commandes, profils, sécurité, intégration continue et dépannage.

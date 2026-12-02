@@ -10,7 +10,7 @@ schema_version: 1
 project:
   name: saas-b2b
   description: Projet de référence du blueprint SaaS B2B de CELIAN.
-  owners: ["@celian-owners"]
+  owners: ["@Endikk"]
   repository: celian-owners/saas-b2b
 targets: [local, gcp]
 profile: standard
@@ -37,7 +37,7 @@ hosting:
     reason: Seule option couverte par la matrice, la synchronisation du cluster.
 ```
 
-Les valeurs ci-dessus sont des exemples. Les identifiants `project_id`, les propriétaires et le dépôt sont fictifs, le domaine `example` n'existe pas, aucun secret n'entre dans la spec (US-012). Les raisons de l'exemple disent « seule option couverte » parce que le catalogue n'offre qu'elle (H2).
+Les valeurs ci-dessus sont des exemples. Les identifiants `project_id` et le dépôt sont fictifs, et le propriétaire de l'exemple du golden est celui du golden repo (`@Endikk`), pour que son rendu égale `CODEOWNERS` (E8-22). Le domaine `example` n'existe pas, et aucun secret n'entre dans la spec (US-012). Les raisons de l'exemple disent « seule option couverte » parce que le catalogue n'offre qu'elle (H2).
 
 ## Champs
 

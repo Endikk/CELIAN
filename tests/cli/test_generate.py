@@ -73,7 +73,7 @@ def test_the_render_comes_from_the_blueprint_and_the_spec(
     }
     local, hosted = bricks[("database", "local")], bricks[("database", "gcp")]
     assert (out / "resolved.txt").read_text(encoding="utf-8") == (
-        f"{local.service} {hosted.service} @celian-owners\n"
+        f"{local.service} {hosted.service} @Endikk\n"
     )
 
 
@@ -282,7 +282,7 @@ def test_the_project_values_reach_the_templates(tmp_path: Path) -> None:
     text = (tmp_path / "out" / "project.txt").read_text(encoding="utf-8")
     assert text == (
         "Projet de référence du blueprint SaaS B2B de CELIAN.|standard|celian-golden-example"
-        "|europe-west9|@celian-owners\n"
+        "|europe-west9|@Endikk\n"
     )
 
 

@@ -91,8 +91,6 @@ test_s21_names_its_requirements_in_each_message if {
 
 # The kind configuration of the local layer (T041).
 
-node_image(tag) := sprintf("kindest/node:%s@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed", [tag])
-
 with_kind(images) := [
 	{"path": "platform.yaml", "contents": valid_values},
 	{"path": "local/kind/cluster.yaml", "contents": {"nodes": [{"role": "control-plane", "image": image} | some image in images]}},
@@ -206,8 +204,6 @@ postgres_statefulset(image) := {
 	"spec": {"template": {"spec": {"containers": [{"name": "postgres", "image": image}]}}},
 }
 
-pg18 := "docker.io/library/postgres:18.7-trixie@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a"
-
 with_postgres(image) := [
 	{"path": "platform.yaml", "contents": valid_values},
 	{"path": "local/data/statefulset.yaml", "contents": postgres_statefulset(image)},
@@ -218,7 +214,6 @@ test_s21_accepts_a_postgres_image_on_the_platform_major if {
 }
 
 test_s21_rejects_a_postgres_image_on_another_major if {
-	pg19 := "docker.io/library/postgres:19.1-trixie@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a"
 	denied_with(with_postgres(pg19), "runs the major 19, platform.yaml says postgres_major 18")
 }
 
@@ -227,7 +222,7 @@ test_s21_rejects_a_postgres_image_by_tag if {
 }
 
 test_s21_rejects_a_postgres_image_on_a_major_tag if {
-	denied_with(with_postgres("docker.io/library/postgres:18-trixie@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a"), "has no <major>.<minor> tag and digest")
+	denied_with(with_postgres(pg18_major_tag), "has no <major>.<minor> tag and digest")
 }
 
 test_s21_rejects_a_statefulset_without_postgres_image if {
@@ -251,8 +246,6 @@ test_s21_rejects_a_missing_cache_engine_line if {
 test_s21_rejects_a_cache_engine_line_with_a_patch_number if {
 	denied_with(combined("platform.yaml", object.union(valid_values, {"cache_engine_line": "9.1.4"})), "cache_engine_line in platform.yaml is '9.1.4'")
 }
-
-cache_image(tag) := sprintf("docker.io/valkey/valkey:%s@sha256:56729e68bdda139cbd3f6a2538683dc3523325fc5711ea1a379938f1b37893f0", [tag])
 
 pod_with(path, init_image, image) := {"path": path, "contents": {
 	"kind": "Deployment",

@@ -6,14 +6,14 @@
 
 | Mesure | Valeur |
 | --- | --- |
-| Fichiers du golden repo | 755 (la tâche T051 en annonçait 718 : écart E6-1) |
+| Fichiers du golden repo | 759 (755 à l'étape 6, puis quatre fichiers de données de digests à l'étape 8, E8-33 ; la tâche T051 en annonçait 718 : écart E6-1) |
 | Couche commune, `local/`, `gcp/` | 336, 166, 253 |
 | Motifs de l'inventaire | 111, dont 90 listes explicites de fichiers particuliers et 21 globs larges |
 | Fichiers gabarits (donc `.jinja` dans le blueprint) | 164, soit 21,7 % des fichiers |
 | Gabarits par couche | 83 communs, 62 `local`, 19 `gcp` |
 | Gabarits par propriétaire | 147 au blueprint, 17 au projet (11 fichiers de `src/`, `CODEOWNERS`, 4 de `gcp/k8s/values/` et `security/scan-exceptions.yaml`) ; `x01` reste à CELIAN. `root-sync.yaml` est passé au blueprint le 2026-12-02 (D1, E8-10) |
 | Gabarits qui portent une syntaxe Jinja de leur cru (`{{`, `{%`, `{#`) donc `{% raw %}` | 20 |
-| Gabarits qui portent un digest d'image | 13, tous des fichiers de test |
+| Gabarits qui portent un digest d'image | 9, tous des fichiers de test (13 à l'étape 6 ; quatre ont donné leurs digests à un fichier de données, E8-33) |
 | Fichiers qui n'existent que pour une cible (`when_targets`) | 47 : 30 `gcp`, 14 `local`, 3 qui veulent les deux |
 | Fichiers du profil `standard` seulement | 42 |
 | Fichiers qui nomment le projet sans devenir gabarit | 11, dont 4 manifestes à qui l'inventaire demande une extraction |
@@ -143,7 +143,7 @@ Prises avant l'étape 8, sur les questions de l'inventaire, de la relecture [ARC
 | D2 | `project.name` de 4 à 20 caractères sous `gcp` | appliquée : schéma et trois exemples invalides ; vérification ci-dessous |
 | D3 | `renovate.json`, `Taskfile.yml` et `.betterleaks.toml` restent au blueprint | gardée ; RS-05 ne prouve pas l'effet d'une modification locale, voir ci-dessous (E8-5) |
 | D4 | `security/scan-exceptions.yaml` au projet, premier rendu avec la liste vide | gardée : le fichier est dans `_skip_if_exists` |
-| D5 | README scindé : `README.md` court au projet, `docs/blueprint.md` au blueprint | structure faite : inventaire (`rendered_as`, `rendered_only`) et tests ; les fichiers eux-mêmes sont portés par les agents du portage (T072), le texte de T109 vient avec |
+| D5 | README scindé : `README.md` court au projet, `docs/blueprint.md` au blueprint | appliquée (étape 8, T072, T109) : `README.md.jinja` et `docs/blueprint.md.jinja`, test T109 |
 | D6 | Les renvois à CELIAN restent tels quels en phase 3 | `docs/blueprint.md` dit en une ligne que les ADR, specs, RS et écarts désignent les documents de <https://github.com/Endikk/CELIAN> (test de T063). Dette notée pour la phase 4 |
 | D7 | `x01-standalone-copy.sh` (propriétaire `celian`) n'est pas porté | le contrat et l'ADR-020 reçoivent le propriétaire `celian` ; l'étape 12 sort le script de `golden/saas-b2b/` |
 | D8 | `only_profile` : un fichier marqué se rend seulement si `local` est visée et que le profil correspond ; un rendu `gcp` seul n'en rend aucun | écrite dans le contrat et dans l'inventaire, testée (`renders` de `tests/blueprint/inventory_render.py`) |
