@@ -83,11 +83,17 @@ public sealed class SigningKeyProviderTests : IDisposable
         using var cancellation = new CancellationTokenSource();
         var impatient = provider.EnsureKeysAsync(TestAuth.Kid, cancellation.Token);
 
+        // The gate stays closed until the impatient caller has been seen giving up. Opening it
+        // right after the cancellation raced: SemaphoreSlim removes a cancelled waiter on a
+        // later continuation, and a release that came first handed it the semaphore, so the
+        // caller finished without an exception (CI run 46767939091).
         await cancellation.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => impatient);
+        Assert.Empty(provider.GetKeys(TestAuth.Kid));
+
         _server.Gate.SetResult();
         await first;
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => impatient);
         Assert.Single(provider.GetKeys(TestAuth.Kid));
         Assert.Equal(1, _server.Calls);
     }
