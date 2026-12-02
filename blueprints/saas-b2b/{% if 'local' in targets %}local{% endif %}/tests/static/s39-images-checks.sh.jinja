@@ -31,6 +31,9 @@ CDPATH='' cd -- "$root"
 images_dir="local/tests/images"
 e25="$images_dir/e25-running-images.sh"
 e26="$images_dir/e26-sbom.sh"
+# The fixture names the node of the cluster @@CLUSTER@@: the project name is put in
+# when a scenario is built, so that the file holds no variable and can keep its
+# digests (RS-02).
 fixture_pods="$images_dir/fixtures/node-pods.txt"
 problems=0
 
@@ -120,7 +123,7 @@ build_scenario() {
   local profile="$1" dir="$2" ref repo digest i=0 name tag id node="" mirror=""
   mkdir -p "$dir/engine"
   bash local/scripts/image-inventory.sh "$profile" >"$dir/inventory"
-  cp "$fixture_pods" "$dir/pods"
+  sed -e 's/@@CLUSTER@@/{{ project_name }}/g' "$fixture_pods" >"$dir/pods"
   while IFS= read -r ref; do
     [ -n "$ref" ] || continue
     case "$ref" in

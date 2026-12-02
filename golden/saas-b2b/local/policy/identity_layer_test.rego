@@ -1,10 +1,6 @@
 # Tests of S33 (identity_layer.rego), run by `conftest verify`.
 package identity_layer
 
-image := "quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3"
-
-pg_image := "docker.io/library/postgres:18.7-trixie@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a"
-
 container_security := {
 	"allowPrivilegeEscalation": false,
 	"capabilities": {"drop": ["ALL"]},
@@ -70,7 +66,7 @@ valid_statefulset := {
 
 # The SMTP server of the realm app, as the setup Job sets it: the Service
 # mailpit, port 1025, no authentication, no TLS, a sender on a reserved domain.
-smtp_json := `{"host":"mailpit","port":"1025","from":"keycloak@saas-b2b.invalid","fromDisplayName":"SaaS B2B local","auth":"false","ssl":"false","starttls":"false"}`
+smtp_json := `{"host":"mailpit","port":"1025","from":"keycloak@idp.invalid","fromDisplayName":"SaaS B2B local","auth":"false","ssl":"false","starttls":"false"}`
 
 job_script(smtp) := sprintf("kcadm.sh update realms/master -s bruteForceProtected=true\nkcadm.sh update realms/app -s 'smtpServer=%s'", [smtp])
 
@@ -256,7 +252,7 @@ test_s33_rejects_an_image_by_tag_alone if {
 }
 
 test_s33_rejects_two_images if {
-	ops := [{"op": "replace", "path": "/spec/template/spec/containers/0/image", "value": "quay.io/keycloak/keycloak:26.8.1@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3"}]
+	ops := [{"op": "replace", "path": "/spec/template/spec/containers/0/image", "value": image_older}]
 	denied_with(with_patch(valid_job, ops), "different images")
 }
 
@@ -614,15 +610,15 @@ test_s33_rejects_a_smtp_password if {
 }
 
 test_s33_rejects_a_smtp_sender_on_a_real_domain if {
-	smtp_denied_with(replace(smtp_json, "saas-b2b.invalid", "example.com"), "the SMTP sender of the realm app")
+	smtp_denied_with(replace(smtp_json, "idp.invalid", "example.com"), "the SMTP sender of the realm app")
 }
 
 test_s33_rejects_a_smtp_sender_without_a_domain if {
-	smtp_denied_with(replace(smtp_json, "keycloak@saas-b2b.invalid", "keycloak"), "the SMTP sender of the realm app")
+	smtp_denied_with(replace(smtp_json, "keycloak@idp.invalid", "keycloak"), "the SMTP sender of the realm app")
 }
 
 test_s33_accepts_a_smtp_sender_on_localhost if {
-	accepted(with_patch(valid_job, job_command(job_script(replace(smtp_json, "saas-b2b.invalid", "localhost")))))
+	accepted(with_patch(valid_job, job_command(job_script(replace(smtp_json, "idp.invalid", "localhost")))))
 }
 
 # Every other way to set the SMTP server, or a second place that mentions it, is

@@ -44,7 +44,7 @@ expect_output "by tag and digest"
 expect_no_change
 
 run_mirror_case "image of another repository: refused" \
-  -- up "docker.io/library/registry:3@sha256:9d3de83ac2099e6f4843045b4c9b65b7e8baf40f92d28f54906dee9d4d390fd7"
+  -- up "$MIRROR_TEST_OTHER_IMAGE"
 expect_refused
 expect_output "ghcr.io/project-zot/zot"
 expect_no_change
@@ -97,7 +97,7 @@ fi
 run_mirror_case "first start, for an image that changes" -- up "$MIRROR_TEST_IMAGE"
 expect_ok
 rerun_mirror_case "second start, image changed: recreated, and said" \
-  -- up "ghcr.io/project-zot/zot:v2.1.24@sha256:3333333333333333333333333333333333333333333333333333333333333333"
+  -- up "$MIRROR_TEST_NEXT_IMAGE"
 expect_ok
 expect_output "recreated"
 expect_output "image changed"

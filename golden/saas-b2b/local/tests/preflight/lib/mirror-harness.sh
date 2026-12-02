@@ -21,6 +21,13 @@ PROJECT="$SANDBOX/project"
 # The zot image of the tests: a tag and a digest, as the Taskfile passes it.
 # shellcheck disable=SC2034 # used by the tests that source this file
 MIRROR_TEST_IMAGE="ghcr.io/project-zot/zot:v2.1.23@sha256:9d3de83ac2099e6f4843045b4c9b65b7e8baf40f92d28f54906dee9d4d390fd7"
+# The other images of the tests of P06, kept here so that P06 holds no digest (RS-02).
+# shellcheck disable=SC2034 # used by the tests that source this file
+MIRROR_TEST_OLD_IMAGE="ghcr.io/project-zot/zot:v2.1.22@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+# shellcheck disable=SC2034 # used by the tests that source this file
+MIRROR_TEST_NEXT_IMAGE="ghcr.io/project-zot/zot:v2.1.24@sha256:3333333333333333333333333333333333333333333333333333333333333333"
+# shellcheck disable=SC2034 # used by the tests that source this file
+MIRROR_TEST_OTHER_IMAGE="docker.io/library/registry:3@sha256:9d3de83ac2099e6f4843045b4c9b65b7e8baf40f92d28f54906dee9d4d390fd7"
 
 if [ ! -f "$PREFLIGHT_ROOT/$MIRROR_SCRIPT_REL" ]; then
   printf '%s is missing: the mirror of task up is not written yet (spec 001, T049).\n' "$MIRROR_SCRIPT_REL"
@@ -107,7 +114,7 @@ exec_mirror() {
   printf -- '--- process\n' >>"$CALLS"
   STATUS=0
   OUTPUT="$(CDPATH='' cd -- "$SANDBOX" && env -i HOME="$SANDBOX/home" PATH="$SANDBOX/bin" \
-    FAKE_LOG="$CALLS" ${vars[@]+"${vars[@]}"} \
+    FAKE_LOG="$CALLS" FAKE_MIRROR_OLD_IMAGE="$MIRROR_TEST_OLD_IMAGE" ${vars[@]+"${vars[@]}"} \
     "$BASH" "$PROJECT/$MIRROR_SCRIPT_REL" "$@" 2>&1)" || STATUS=$?
   expect_nothing_created
 }

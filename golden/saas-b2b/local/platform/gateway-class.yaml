@@ -12,5 +12,5 @@ spec:
   parametersRef:
     group: gateway.envoyproxy.io
     kind: EnvoyProxy
-    name: saas-b2b
+    name: local
     namespace: envoy-gateway-system

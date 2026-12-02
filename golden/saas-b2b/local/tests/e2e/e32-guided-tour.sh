@@ -32,7 +32,7 @@ set -uo pipefail
 readonly REALM_APP="app"
 readonly TOKEN_PATH="/realms/master/protocol/openid-connect/token"
 readonly MAIL_MESSAGES="/mail/api/v1/messages"
-readonly SENDER="keycloak@saas-b2b.invalid"
+readonly SENDER="keycloak@idp.invalid"
 readonly MAIL_WAIT_SECONDS=60
 readonly MAIL_PAUSE_SECONDS=2
 readonly ADDRESS_BASE="http://$E2E_HOST:$E2E_GATEWAY_HTTP_PORT"

@@ -60,7 +60,7 @@ wait_ready() {
   wait_rollout "$CACHE_NAMESPACE" deployment/cache "$ROLLOUT_WAIT_SECONDS" cache ||
     die "the Deployment cache is not available: no progress for $ROLLOUT_WAIT_SECONDS s, or the pull messages above. Run task up again; if it ends the same way, task down, then task up."
   remove_probe || die "the previous probe Job could not be removed; the messages of kubectl are above."
-  kube create -f "$PROBE_FILE" >/dev/null || die "the probe Job was not created; the messages of kubectl are above."
+  kube_ns create -f "$PROBE_FILE" >/dev/null || die "the probe Job was not created; the messages of kubectl are above."
   deadline=$((SECONDS + PROBE_SECONDS))
   while :; do
     status="$(kube_ns get job "$PROBE_JOB" --output 'jsonpath={.status.succeeded}/{.status.failed}')" ||

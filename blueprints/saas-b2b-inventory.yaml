@@ -286,13 +286,6 @@ patterns:
     variables: [project_name]
     why: 'Names the project: namespace, prefix, image host or client id.'
   - paths:
-      - 'local/data/cache/probe/job.yaml'
-    layer: local
-    owner: blueprint
-    template: false
-    neutralize: 'The manifest holds an image digest and the project name: move the name to the namespace transformer or a patch of the parent kustomization, so that the file stays plain and keeps its digest (RS-02).'
-    why: 'Placed apart from its neighbours. The manifest holds an image digest and the project name: move the name to the namespace transformer or a patch of the parent kustomization, so that the file stays plain and keeps its digest (RS-02).'
-  - paths:
       - 'local/flux/kustomization.yaml'
     layer: local
     owner: blueprint
@@ -343,8 +336,7 @@ patterns:
     owner: blueprint
     template: false
     only_profile: standard
-    neutralize: 'The manifest holds an image digest and the project name: move the name to the namespace transformer or a patch of the parent kustomization, so that the file stays plain and keeps its digest (RS-02).'
-    why: 'Belongs to the standard profile of the local target (identity, mail or Flux). The manifest holds an image digest and the project name: move the name to the namespace transformer or a patch of the parent kustomization, so that the file stays plain and keeps its digest (RS-02).'
+    why: 'Belongs to the standard profile of the local target (identity, mail or Flux). The manifest holds an image digest and no project name: the Job has no namespace, and task up gives it with --namespace (E9-6).'
   - paths:
       - 'local/k8s/component/app-config.yaml'
     layer: local
@@ -380,13 +372,6 @@ patterns:
     variables: [project_name]
     why: 'Names the project: namespace, prefix, image host or client id.'
   - paths:
-      - 'local/platform/envoy-proxy.yaml'
-    layer: local
-    owner: blueprint
-    template: false
-    neutralize: 'The manifest holds an image digest and the project name: move the name to the namespace transformer or a patch of the parent kustomization, so that the file stays plain and keeps its digest (RS-02).'
-    why: 'Placed apart from its neighbours. The manifest holds an image digest and the project name: move the name to the namespace transformer or a patch of the parent kustomization, so that the file stays plain and keeps its digest (RS-02).'
-  - paths:
       - 'local/platform/gateway-class.yaml'
     layer: local
     owner: blueprint
@@ -401,7 +386,6 @@ patterns:
     owner: blueprint
     template: true
     variables: [project_name]
-    digest_extraction: 'The digests are test data that no pinning tool reads: if S23 reads them in the render, move them to a plain test-data file next to the template.'
     why: 'Names the project: namespace, prefix, image host or client id.'
   - paths:
       - 'local/policy/envoy_render.rego'
@@ -425,6 +409,8 @@ patterns:
     why: 'Names the project: namespace, prefix, image host or client id. Belongs to the standard profile of the local target (identity, mail or Flux).'
   - paths:
       - 'local/policy/flux_suspended.rego'
+      - 'local/policy/identity_layer_digests_test.rego'
+      - 'local/policy/mail_layer_digests_test.rego'
     layer: local
     owner: blueprint
     template: false
@@ -438,7 +424,6 @@ patterns:
     template: true
     variables: [project_name]
     only_profile: standard
-    digest_extraction: 'The digests are test data that no pinning tool reads: if S23 reads them in the render, move them to a plain test-data file next to the template.'
     why: 'Names the project: namespace, prefix, image host or client id. Belongs to the standard profile of the local target (identity, mail or Flux).'
   - paths:
       - 'local/policy/kind_config_test.rego'
@@ -474,7 +459,6 @@ patterns:
     variables: [project_name]
     why: 'Names the project: namespace, prefix, image host or client id.'
   - paths:
-      - 'local/tests/e2e/e03-loopback.sh'
       - 'local/tests/e2e/e22-foreign-container.sh'
       - 'local/tests/e2e/lib/e2e.sh'
       - 'local/tests/e2e/lib/guard.sh'
@@ -511,6 +495,7 @@ patterns:
   - paths:
       - 'local/tests/e2e/e15-flux-rights.sh'
       - 'local/tests/e2e/e31-mail.sh'
+      - 'local/tests/e2e/e32-guided-tour.sh'
       - 'local/tests/static/s10-flux-binding.sh'
       - 'local/tests/static/s28-flux-suspended.sh'
       - 'local/tests/static/s33-identity-layer.sh'
@@ -531,7 +516,6 @@ patterns:
     raw: true
     why: 'Names the project: namespace, prefix, image host or client id. Belongs to the standard profile of the local target (identity, mail or Flux).'
   - paths:
-      - 'local/tests/e2e/e32-guided-tour.sh'
       - 'local/tests/e2e/e33-api-token.sh'
     layer: local
     owner: blueprint
@@ -540,14 +524,12 @@ patterns:
     only_profile: standard
     why: 'Names the project: namespace, prefix, image host or client id. Belongs to the standard profile of the local target (identity, mail or Flux).'
   - paths:
-      - 'local/tests/images/fixtures/node-pods.txt'
       - 'local/tests/offline/lib/offline.sh'
       - 'local/tests/preflight/p06-mirror-config.sh'
     layer: local
     owner: blueprint
     template: true
     variables: [project_name]
-    digest_extraction: 'The digests are test data that no pinning tool reads: if S23 reads them in the render, move them to a plain test-data file next to the template.'
     why: 'Names the project: namespace, prefix, image host or client id.'
   - paths:
       - 'local/tests/preflight/fakes/mirror/docker'
@@ -556,7 +538,6 @@ patterns:
     template: true
     variables: [project_name]
     raw: true
-    digest_extraction: 'The digests are test data that no pinning tool reads: if S23 reads them in the render, move them to a plain test-data file next to the template.'
     why: 'Names the project: namespace, prefix, image host or client id.'
   - paths:
       - 'local/vendor/envoy-gateway/gateway-crds-helm.yaml'
