@@ -34,7 +34,7 @@
 # Authentication (ADR-019, ADR-013): the API checks the tokens of Google. AUTH_MODE is
 # Enforce, and only Enforce passes S31. AUTH_AUDIENCE is the identifier of the project
 # and AUTH_ISSUER is https://securetoken.google.com/ followed by that same project:
-# write the project in both after the first apply. PROJECT_ID is a placeholder that no
+# write the project in both after the first apply. celian-golden-example is a placeholder that no
 # token carries, so the API refuses every token until it is replaced. AUTH_KEYS_URI is
 # the address of the certificates that ADR-013 retains (the page of Firebase on the
 # verification of ID tokens, read on 2026-11-24), and AUTH_KEYS_FORMAT x509 names their
@@ -57,7 +57,7 @@ data:
   CACHE_TLS_MODE: VerifyCA
   CACHE_TLS_CA_FILE: /run/config/ca/cache-ca.pem
   AUTH_MODE: Enforce
-  AUTH_ISSUER: https://securetoken.google.com/PROJECT_ID
-  AUTH_AUDIENCE: PROJECT_ID
+  AUTH_ISSUER: https://securetoken.google.com/celian-golden-example
+  AUTH_AUDIENCE: celian-golden-example
   AUTH_KEYS_URI: https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com
   AUTH_KEYS_FORMAT: x509

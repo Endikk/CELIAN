@@ -23,7 +23,7 @@ CDPATH='' cd -- "$root" || exit 2
 layer="local/mail"
 lite="local/k8s/lite"
 standard="local/k8s/standard"
-readme="README.md"
+readme="docs/blueprint.md"
 # The line of the gap, as the catalog writes it for the absent target
 # (ADR-014, "Entrée au catalogue"): the README carries it as it stands.
 gap_line="Aucun serveur de mails de test sur GCP"
@@ -97,7 +97,8 @@ if [ -n "$gcp_dirs" ]; then
     exit 1
   fi
 fi
-if ! grep -q -F -e "$gap_line" "$readme"; then
+# The gap of the gcp target is listed where there is a gcp target.
+if [ -d gcp ] && ! grep -q -F -e "$gap_line" "$readme"; then
   echo "S35 (ADR-014, condition 13): $readme does not list the gap of the gcp target, the line \"$gap_line\"." >&2
   exit 1
 fi

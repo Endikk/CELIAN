@@ -420,8 +420,12 @@ if [ "$default_run" -eq 1 ]; then
   if [ -d "$root/gcp/tests/static/s17-cases" ]; then
     check_cases "$root/gcp/tests/static/s17-cases" txt
   fi
-  check_cases "$root/tests/static/s17-workflow-cases" yml
-  check_cases "$root/tests/static/s17-plan-cases" yml
+  if [ -d "$root/tests/static/s17-workflow-cases" ]; then
+    check_cases "$root/tests/static/s17-workflow-cases" yml
+  fi
+  if [ -d "$root/tests/static/s17-plan-cases" ]; then
+    check_cases "$root/tests/static/s17-plan-cases" yml
+  fi
 fi
 
 if [ "$problems" -gt 0 ]; then

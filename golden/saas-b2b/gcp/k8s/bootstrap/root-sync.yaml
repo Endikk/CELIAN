@@ -32,7 +32,7 @@ metadata:
 spec:
   sourceFormat: unstructured
   git:
-    repo: ssh://git@github.com/OWNER/REPO.git
+    repo: ssh://git@github.com/celian-owners/saas-b2b.git
     branch: main
     dir: gcp/k8s/prod
     auth: ssh

@@ -1,0 +1,11 @@
+# Example values for the OpenTofu root of this folder, written by the blueprint.
+# OpenTofu does not read this file. Copy these lines to plan.tfvars on your
+# workstation, outside the repository, as gcp/README.md says, then run
+# `tofu plan -var-file=plan.tfvars`. Never keep the values in a tfvars file of
+# the repository.
+# Keep name and app_namespace equal to the project name: the namespace that
+# gcp/k8s/bootstrap/namespace.yaml creates. A different value breaks the access
+# of the application to its secrets, without a message. The owner label and the
+# other inputs are yours to set, on the command line or in your own file.
+name          = "saas-b2b"
+app_namespace = "saas-b2b"

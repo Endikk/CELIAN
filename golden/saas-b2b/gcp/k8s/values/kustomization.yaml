@@ -7,7 +7,7 @@
 #
 # They ship as placeholders that fail closed: a host under .invalid never
 # resolves, an empty CA bundle stops the API at start, a project named
-# PROJECT_ID reads no secret. S31 accepts the placeholders and the real values
+# celian-golden-example reads no secret. S31 accepts the placeholders and the real values
 # and refuses the dangerous ones (TLS modes, loopback hosts, a private key in
 # a CA bundle, a version that is not a number).
 #

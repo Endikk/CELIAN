@@ -20,7 +20,7 @@ L'état de `bootstrap/` reste en local, dans `terraform.tfstate` à côté de se
 
 ### 1. Le projet et la facturation (manuel)
 
-Créez le projet, dans la console ou avec `gcloud projects create <PROJECT_ID>`. L'identifiant fait de 6 à 30 caractères, en minuscules, chiffres et tirets, commence par une lettre et ne finit pas par un tiret. Il ne change plus après la création. Source : <https://docs.cloud.google.com/resource-manager/docs/creating-managing-projects>, lue le 2026-12-01.
+Créez le projet, dans la console ou avec `gcloud projects create <celian-golden-example>`. L'identifiant fait de 6 à 30 caractères, en minuscules, chiffres et tirets, commence par une lettre et ne finit pas par un tiret. Il ne change plus après la création. Source : <https://docs.cloud.google.com/resource-manager/docs/creating-managing-projects>, lue le 2026-12-01.
 
 Liez ensuite un compte de facturation au projet, dans la console : la page de Google ne donne pour cela que le chemin de la console, et un projet sans compte de facturation actif n'utilise aucun service (<https://docs.cloud.google.com/billing/docs/how-to/modify-project>, lue le 2026-12-01). Ce dépôt ne le fait pas pour vous.
 
@@ -39,7 +39,7 @@ Commande de la page <https://docs.cloud.google.com/docs/authentication/set-up-ad
 La fédération de la CI se fonde sur l'identifiant numérique du dépôt et de son propriétaire, jamais sur leur nom, qu'un tiers peut reprendre après un renommage. Lisez-les une fois :
 
 ```bash
-gh api repos/<OWNER>/<REPO> --jq '.id, .owner.id'
+gh api repos/celian-owners/saas-b2b --jq '.id, .owner.id'
 ```
 
 La commande affiche deux nombres, l'identifiant du dépôt puis celui du propriétaire. La forme de la réponse est celle de l'API de GitHub, lue le 2026-12-01 sur un dépôt public.
@@ -48,9 +48,9 @@ La commande affiche deux nombres, l'identifiant du dépôt puis celui du propri�
 
 ```bash
 cd gcp/bootstrap
-export TF_VAR_project_id=<PROJECT_ID>
-export TF_VAR_region=<REGION>
-export TF_VAR_name=<NAME>
+export TF_VAR_project_id=<celian-golden-example>
+export TF_VAR_region=europe-west9
+export TF_VAR_name=saas-b2b
 export TF_VAR_github_repository_id=<ID DU DEPOT>
 export TF_VAR_github_repository_owner_id=<ID DU PROPRIETAIRE>
 export TF_VAR_github_environment=gcp-plan
@@ -58,7 +58,7 @@ tofu init -lockfile=readonly
 tofu plan
 ```
 
-`<NAME>` est le nom court du projet, le même que dans `tofu/`. `<REGION>` est la région de la pile : le bucket et l'anneau de clés y sont créés. Lisez le plan : il doit ajouter les API, le bucket, l'anneau et la clé, le pool, le fournisseur et le compte de plan, leurs droits, et ne rien détruire. Quand il est conforme, vous lancez l'apply vous-même :
+`saas-b2b` est le nom court du projet, le même que dans `tofu/`. `europe-west9` est la région de la pile : le bucket et l'anneau de clés y sont créés. Lisez le plan : il doit ajouter les API, le bucket, l'anneau et la clé, le pool, le fournisseur et le compte de plan, leurs droits, et ne rien détruire. Quand il est conforme, vous lancez l'apply vous-même :
 
 ```bash
 tofu apply
@@ -94,9 +94,9 @@ gh variable set GCP_PLAN_SERVICE_ACCOUNT --body "<plan_service_account>"
 Syntaxe de `gh variable set` : <https://cli.github.com/manual/gh_variable_set>, lue le 2026-12-01. Ce sont des variables, pas des secrets : le workflow n'utilise aucun secret, et GitHub montre leur valeur à qui lit le dépôt. `TOFU_VARS` est le texte du fichier de variables de `tofu/`. Un exemple, sans valeur réelle :
 
 ```hcl
-project_id                        = "<PROJECT_ID>"
-region                            = "<REGION>"
-name                              = "<NAME>"
+project_id                        = "<celian-golden-example>"
+region                            = "europe-west9"
+name                              = "saas-b2b"
 state_encryption_key              = "<state_encryption_key>"
 database_tier                     = "<tier validé avec l'équipe du projet>"
 database_disk_autoresize_limit_gb = <limite en Go>
@@ -214,7 +214,7 @@ Le test réel de la synchronisation des secrets (ADR-007, condition 3) reste à 
 
 ## La CI : un plan sur PR, jamais d'apply
 
-`gcp-plan.yml` lance `tofu init` puis `tofu plan -lock=false` sur une PR, sous l'identité du compte `<NAME>-plan` obtenue par la fédération : GitHub remet au job un jeton OIDC de courte durée, le fournisseur de `bootstrap/` l'échange, et aucune clé de compte de service n'existe nulle part. Le fournisseur n'accepte que :
+`gcp-plan.yml` lance `tofu init` puis `tofu plan -lock=false` sur une PR, sous l'identité du compte `saas-b2b-plan` obtenue par la fédération : GitHub remet au job un jeton OIDC de courte durée, le fournisseur de `bootstrap/` l'échange, et aucune clé de compte de service n'existe nulle part. Le fournisseur n'accepte que :
 
 - le dépôt et son propriétaire, par leur identifiant numérique ;
 - l'événement `pull_request` : un push, une exécution planifiée ou manuelle n'obtient rien ;

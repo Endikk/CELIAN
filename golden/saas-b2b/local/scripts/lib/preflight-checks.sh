@@ -76,7 +76,7 @@ readonly DOCKER_TIMEOUT_SECONDS=10
 readonly LOOPBACK="127.0.0.1"
 # Longest value from outside that a message shows (printable).
 readonly PRINTABLE_MAX=200
-readonly README_REF='README.md, section "Prérequis de task up"'
+readonly README_REF='docs/blueprint.md, section "Prérequis de task up"'
 readonly MIB=1048576
 
 preflight_lib_dir="${BASH_SOURCE[0]}"

@@ -40,7 +40,7 @@ expect_refused
 expect_output "the container engine declares 1900 MiB"
 expect_output "the lite profile needs 2048 MiB"
 expect_output "148 MiB more"
-expect_output "README.md"
+expect_output "docs/blueprint.md"
 
 run_case "one byte under 2048 MiB: refused, 1 MiB missing" FAKE_DOCKER_MEM_TOTAL=$((2048 * MIB - 1))
 expect_refused
