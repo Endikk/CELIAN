@@ -80,7 +80,7 @@ expect_only_call docker "$context_call"
 run_case "no docker command" --without docker
 expect_refused
 expect_output "no container engine found: the docker command is not on PATH"
-expect_output "README.md"
+expect_output "docs/blueprint.md"
 expect_output "Nothing was created"
 
 run_case "engine stopped" FAKE_DOCKER_STATE=stopped

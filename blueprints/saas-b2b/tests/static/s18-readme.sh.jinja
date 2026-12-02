@@ -2,7 +2,8 @@
 # control: S18
 # carries: FR-018; ADR-004, conditions 5, 6 and 8; ADR-006, condition 5; ADR-011, conditions 3 and 12
 #
-# The README of the golden repo keeps what it promises. It is read against
+# The blueprint page of the project (docs/blueprint.md, the text of the former
+# README of the golden repo, D5) keeps what it promises. It is read against
 # the files that hold the facts, so that a version, a threshold, a port or a
 # task cannot change in one place and stay old in the other:
 # - the table of tools gives, for Docker Engine, kind, kubectl, Task and Git,
@@ -50,17 +51,17 @@ else
   bash "$here/s18-cases/cases.sh"
 fi
 
-readme="$root/README.md"
+readme="$root/docs/blueprint.md"
 checks="$root/local/scripts/lib/preflight-checks.sh"
 problems=0
 
 report() {
   problems=$((problems + 1))
-  printf 'README.md: %s\n' "$1"
+  printf 'docs/blueprint.md: %s\n' "$1"
 }
 
-for file in "$readme" "$checks" "$root/platform.yaml" "$root/Taskfile.yml" \
-  "$root/local/tasks/local.yml" "$root/tests/tools/install.sh"; do
+for file in "$readme" {% if 'local' in targets %}"$checks" {% endif %}"$root/platform.yaml" "$root/Taskfile.yml" \
+{% if 'local' in targets %}  "$root/local/tasks/local.yml" {% endif %}"$root/tests/tools/install.sh"; do
   if [ ! -f "$file" ]; then
     printf '%s is missing: the README is checked against it.\n' "$file" >&2
     exit 1
@@ -124,7 +125,12 @@ heading_line() {
   return 1
 }
 
-# ---- the section that the refusals of task up name -----------------------
+# True when text $1 holds the fixed string $2.
+has() {
+  grep -q -F -- "$2" <<<"$1"
+}
+
+{% if 'local' in targets %}# ---- the section that the refusals of task up name -----------------------
 ref="$(awk -F'section "' '/^readonly README_REF=/ { split($2, part, "\""); print part[1]; exit }' "$checks")"
 if [ -z "$ref" ]; then
 {% if 'local' in targets %}  report "README_REF is not found in local/scripts/lib/preflight-checks.sh: the refusals of task up name no section."
@@ -150,11 +156,6 @@ for pair in "kind_version:KIND_VERSION" "engine_min:DOCKER_ENGINE_LINUX_MIN" \
     report "${pair##*:} is not found in the files that hold it: the README cannot be compared."
   fi
 done
-
-# True when text $1 holds the fixed string $2.
-has() {
-  grep -q -F -- "$2" <<<"$1"
-}
 
 tools_table="$(section '### Outils' | grep '^|' | tail -n +3 || true)"
 if [ -z "$tools_table" ]; then
@@ -286,28 +287,28 @@ if [ -n "$https_port" ]; then
   has "$https_lines" 'auto-signé' ||
     report "no line gives the HTTPS port $https_port with its self-signed certificate (\"auto-signé\")."
 fi
-
+{% endif %}
 # ---- differences between the targets, secrets, teardown -------------------
-for headline in '## Écarts entre les cibles' '## Sécurité' '## Dépannage' '### Démontage en deux temps'; do
+for headline in {% if 'local' in targets and 'gcp' in targets %}'## Écarts entre les cibles' {% endif %}{% if 'local' in targets %}'## Sécurité' '## Dépannage' {% endif %}{% if 'gcp' in targets %}'### Démontage en deux temps'{% endif %}; do
   has_heading "$headline" || report "no section \"$headline\"."
 done
-differences="$(section '## Écarts entre les cibles')"
+{% if 'local' in targets and 'gcp' in targets %}differences="$(section '## Écarts entre les cibles')"
 for word in db-superuser DATABASE_SSL_MODE cloudsqlsuperuser; do
   has "$differences" "$word" ||
     report "the differences between the targets do not mention $word (ENF-02)."
 done
-clear_lines="$(section '## Sécurité' | grep -i -F 'en clair' || true)"
+{% endif %}{% if 'local' in targets %}clear_lines="$(section '## Sécurité' | grep -i -F 'en clair' || true)"
 has "$clear_lines" 'Secret' ||
   report 'the section on security does not say that the Secrets of the local cluster are in clear text ("en clair").'
 restart_lines="$(grep -F 'redémarrage du nœud' "$readme" || true)"
 has "$restart_lines" 'ne promet' ||
   report 'the README does not say that it promises nothing on the data after a restart of the node.'
-teardown="$(section '### Démontage en deux temps')"
+{% endif %}{% if 'gcp' in targets %}teardown="$(section '### Démontage en deux temps')"
 for word in deletion_protection 'tofu destroy' facturation personne; do
   has "$teardown" "$word" ||
     report "the teardown in two steps does not mention \"$word\"."
 done
-offers="$(awk '
+{% endif %}offers="$(awk '
   /^```/ { fence = !fence; next }
   fence && $0 ~ /^[ \t]*(tofu|terraform)[ \t]+(apply|destroy|import)/ { print NR }
 ' "$readme")"
@@ -324,10 +325,10 @@ task_names() {
   ' "$1"
 }
 all_tasks="$(task_names "$root/Taskfile.yml" "")"
-if [ -f "$root/gcp/tasks/gcp.yml" ]; then
+{% if 'gcp' in targets %}if [ -f "$root/gcp/tasks/gcp.yml" ]; then
   all_tasks="$all_tasks
-{% if 'gcp' in targets %}$(task_names "$root/gcp/tasks/gcp.yml" "gcp:")"
-{% endif %}fi
+$(task_names "$root/gcp/tasks/gcp.yml" "gcp:")"
+fi{% endif %}
 for name in $all_tasks; do
   grep -q -E -- "task $name([^a-z0-9:_-]|\$)" "$readme" || report "the public task \"task $name\" is not in the README."
 done
@@ -336,12 +337,12 @@ for workflow in "$root"/.github/workflows/*.yml; do
   grep -q -F "$(basename "$workflow")" "$readme" ||
     report "the workflow $(basename "$workflow") is not in the README."
 done
-refused="$(grep -o -E '(KIND_EXPERIMENTAL_[A-Z_]+|DOCKER_HOST|DOCKER_CONTEXT)' "$checks" | LC_ALL=C sort -u)"
+{% if 'local' in targets %}refused="$(grep -o -E '(KIND_EXPERIMENTAL_[A-Z_]+|DOCKER_HOST|DOCKER_CONTEXT)' "$checks" | LC_ALL=C sort -u)"
 troubleshooting="$(section '## Dépannage')"
 for variable in $refused; do
   has "$troubleshooting" "$variable" ||
     report "the troubleshooting does not mention $variable, which the preflight checks refuse."
-done
+done{% endif %}
 
 # ---- marks, links, typography ----------------------------------------------
 while IFS=: read -r number text; do
