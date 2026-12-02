@@ -574,9 +574,18 @@ def test_companion_profiles_are_accepted(
     assert errors(findings) == []
 
 
-@pytest.mark.parametrize("profiles", [[], ["lite", "lite"], ["pro"], "standard"])
+@pytest.mark.parametrize(
+    ("profiles", "where"),
+    [
+        ([], "profiles"),
+        (["lite", "lite"], "profiles"),
+        (["pro"], "profiles/0"),
+        ("standard", "profiles"),
+    ],
+)
 def test_companion_profiles_must_be_a_set_of_known_profiles(
     profiles: Any,
+    where: str,
     minimal_entry: dict[str, Any],
     write_entry: WriteEntry,
     settings: Settings,
@@ -585,4 +594,4 @@ def test_companion_profiles_must_be_a_set_of_known_profiles(
 
     findings = run_check([write_entry(entry)], settings)
 
-    assert error_paths(findings) == {"targets/local/companions/0/profiles"}
+    assert error_paths(findings) == {f"targets/local/companions/0/{where}"}
