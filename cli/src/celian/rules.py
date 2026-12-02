@@ -38,8 +38,8 @@ def _special(failure: ValidationError, path: tuple[Any, ...]) -> str | None:
     if failure.validator == "enum" and path[:1] == ("targets",):
         covered = ", ".join(str(value) for value in failure.validator_value)
         return (
-            f"{failure.instance!r} est hors matrice du MVP: "
-            f"seules les cibles {covered} sont couvertes"
+            f"{failure.instance!r} is outside the MVP matrix: "
+            f"only the targets {covered} are covered"
         )
     if failure.validator == "not":
         return _forbidden(failure, path)

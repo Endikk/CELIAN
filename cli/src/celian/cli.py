@@ -53,7 +53,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "validate":
         return _validate(args.spec, args.schema, args.catalog)
-    print(f"celian {args.command}: pas encore livrée", file=sys.stderr)
+    print(f"celian {args.command}: not delivered yet", file=sys.stderr)
     return EXIT_ENVIRONMENT
 
 
