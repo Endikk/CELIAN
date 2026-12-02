@@ -1,0 +1,17 @@
+# The Service of Keycloak on the local layer (ADR-013, conditions 3 and 5): port
+# 8080 alone, the one that the HTTPRoute and the pods of the API reach. The
+# port 9000 of the health checks and the metrics is in no Service (S33); the
+# kubelet reaches it on the pod for the probes.
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  labels:
+    app.kubernetes.io/name: keycloak
+spec:
+  selector:
+    app.kubernetes.io/name: keycloak
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

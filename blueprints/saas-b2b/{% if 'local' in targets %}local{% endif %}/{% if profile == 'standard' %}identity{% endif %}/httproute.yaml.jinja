@@ -1,0 +1,37 @@
+# The paths of Keycloak on the Gateway of the application (ADR-013, condition 5;
+# answer of Lucas to question 2): /realms and /resources, the public paths that
+# the documentation of Keycloak lists, and /admin, the console of
+# administration, which the gateway gives like the rest since it listens on
+# 127.0.0.1 alone (FR-003). Never /metrics, /health nor the root: the route of
+# the front keeps them. PathPrefix matches path element by element, so /realms
+# never takes /realmsx. /.well-known is not routed: the front is served at the
+# root, and a test must show the need first.
+#
+# This route is a local object that names a host: the HTTPRoutes of the common
+# layer name none, and the component of the local target gives them localhost
+# by a patch; this one, outside that composition, names it itself, so that the
+# gateway answers no other Host for these paths either (tasks.md, gaps 45 and
+# 141). Gateway API picks the longest prefix: /realms goes here, / to the front.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: keycloak
+spec:
+  hostnames:
+    - localhost
+  parentRefs:
+    - name: {{ project_name }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /realms
+        - path:
+            type: PathPrefix
+            value: /resources
+        - path:
+            type: PathPrefix
+            value: /admin
+      backendRefs:
+        - name: keycloak
+          port: 8080
