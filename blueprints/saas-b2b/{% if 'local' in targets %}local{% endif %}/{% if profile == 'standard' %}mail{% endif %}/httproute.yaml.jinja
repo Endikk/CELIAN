@@ -1,0 +1,29 @@
+# The route of the web interface and the API of Mailpit (ADR-014, conditions 5
+# and 14), on the one Gateway of the application, under the prefix /mail: the
+# API of the example holds /api and the front holds /, and the API of Mailpit
+# lives under /api/v1/, so Mailpit serves itself under /mail/ (MP_WEBROOT).
+# PathPrefix matches path element by element, so /mail never takes /mailing.
+# No path rewrite: Mailpit answers under its own prefix.
+#
+# This route exists on the local layer only: a wanted gap from the common
+# layer, which ADR-005 (condition 5) admits through ADR-014 and a line of the
+# README. The common routes get their host from the component of the local
+# target; this one is outside it, so it names localhost itself. The Gateway
+# is the only way in from the machine, on 127.0.0.1 (ADR-005).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: mail
+spec:
+  parentRefs:
+    - name: {{ project_name }}
+  hostnames:
+    - localhost
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /mail
+      backendRefs:
+        - name: mailpit
+          port: 8025
