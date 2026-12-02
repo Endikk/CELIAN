@@ -43,7 +43,7 @@ Une cible est de type `oss` (composant libre que le projet généré fait tourne
 | `decisions.adr` | oui | oui | ADR qui a fait entrer le service, `ADR-004` par exemple |
 | `decisions.bench` | facultatif | facultatif | BENCH qui fonde l'ADR. Un service managé imposé par le principe III peut ne pas en avoir |
 | `artifacts` | facultatif | interdit | Condensat SHA-256 d'un binaire téléchargé, par plateforme (`darwin-arm64`, `darwin-amd64`, `linux-amd64`, `linux-arm64`), avec sa source et sa date |
-| `companions` | facultatif | interdit | Version 2 : composants que la cible fait tourner avec son service, le miroir de registres de `local` par exemple (ADR-011). Chacun porte `service`, `version`, `license`, `governance`, `status`, `last_release_on`, `verified_on`, `sources`, `decisions`, et facultativement `pending` et `notes`. Il passe les mêmes contrôles que l'entrée, à son propre chemin |
+| `companions` | facultatif | interdit | Version 2 : composants que la cible fait tourner avec son service, le miroir de registres de `local` par exemple (ADR-011). Chacun porte `service`, `version`, `license`, `governance`, `status`, `last_release_on`, `verified_on`, `sources`, `decisions`, et facultativement `pending`, `notes` et `profiles` (les profils `lite` et `standard` qui ont besoin du composant ; absent, toute combinaison qui fait tourner l'option en a besoin, ADR-022). Il passe les mêmes contrôles que l'entrée, à son propre chemin |
 | `pending` | facultatif | facultatif | Champs encore ouverts : `topic`, `owner` (tag de rôle ou `Lucas`), `note`, et en version 2 `blocking` et `blocking_reason` (voir « Champ inconnu ») |
 | `notes` | facultatif | facultatif | Remarque libre, 500 caractères au plus |
 | `choose_when` | `gcp` seulement, alors obligatoire | `gcp` seulement, obligatoire en liste | Critères de choix de l'option, une ligne en français |
@@ -95,9 +95,9 @@ Une cible qui a des `pending` est une entrée valide du catalogue. Le contrôle 
 
 Depuis la version 2 (décision du DSI sur H14, à confirmer par Lucas dans l'ADR-022), chaque champ ouvert dit s'il bloque l'usage de l'option :
 
-- `blocking: true`, valeur par défaut quand la clé manque : le champ empêche la résolution de l'option, et aucun blueprint ne peut encore s'en servir (principe IV) ;
+- `blocking: true`, valeur par défaut quand la clé manque : le champ empêche la résolution de l'option, et aucun blueprint ne peut encore s'en servir (principe IV). Le catalogue n'en porte plus aucun depuis la décision du DSI du 2026-12-02 (ADR-022) ;
 - `blocking: false` : l'option reste utilisable, et `blocking_reason` dit en une ligne pourquoi le champ n'y change rien. La clé est obligatoire avec `false` et refusée sinon ;
-- la résolution refuse un champ bloquant (`[pending]`) et avertit pour un champ non bloquant.
+- la résolution refuse un champ bloquant (`[pending]`) et avertit pour un champ non bloquant : `celian validate` écrit `warning: <brique> on <cible>: <champ> open, owner <porteur>`. Le champ bloquant d'un compagnon ne refuse que les profils qui en ont besoin (`profiles`).
 
 ### Type `absent` (version 2)
 

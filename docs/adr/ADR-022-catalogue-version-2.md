@@ -2,7 +2,7 @@
 
 | Champ | Valeur |
 | --- | --- |
-| Statut | proposé |
+| Statut | proposé, à valider par Lucas |
 | Date | 2026-12-01 |
 | Auteur | [ARCHI], rédigé par [DEV] à l'étape 5a |
 | Décideur | Lucas, en attente |
@@ -33,10 +33,20 @@ Le schéma d'entrée passe en version 2. Une entrée en version 1 reste valide s
 
 1. `abstract_value` : la valeur de la spec que l'entrée sert (`postgres`, `redis`, `gateway-api`, `kubernetes-secret`). Obligatoire quand `declared_by` vaut `spec`, refusé sinon. Le fichier porte le nom de la brique, la spec porte la valeur.
 2. Le type de cible `absent`, permis sur `gcp` seulement et pour une brique `declared_by: target` seulement, avec `reason` et `readme_gap` obligatoires (ADR-014).
-3. `companions` sur une cible `oss` : les composants que la cible fait tourner avec son service, contrôlés comme l'entrée à leur propre chemin (ADR-011, avis retenu).
+3. `companions` sur une cible `oss` : les composants que la cible fait tourner avec son service, contrôlés comme l'entrée à leur propre chemin (ADR-011, avis retenu). Un attribut facultatif `profiles` dit quels profils en ont besoin.
 4. Le modèle de gouvernance `individual` : une personne sans organisation derrière le projet.
 5. Trois standards : `jwt`, `openid-connect`, `smtp`, chacun avec sa source dans `catalog/README.md`.
 6. `blocking` et `blocking_reason` sur chaque champ ouvert (`pending`). `blocking: true`, valeur par défaut quand la clé manque, empêche la résolution de l'option. `blocking: false` demande `blocking_reason`, une ligne qui dit pourquoi le champ ne change rien à l'usage ; la clé est refusée avec `true` ou absente. La résolution refuse une option à champ bloquant (`[pending]`) et avertit pour les autres. Le contrôle du catalogue compte les deux.
+
+### Règle du 2026-12-02 : un champ ouvert qui n'arrête pas le golden repo n'arrête pas la génération
+
+Le DSI a tranché le 2026-12-02 les points 2 et 3 ci-dessous, sur la preuve de l'étape 5b : avec les champs bloquants du 2026-12-01, la CLI refusait `[pending]` les cinq specs valides du dépôt (E5b-1), alors que le golden repo tourne déjà avec ces trous. La décision attend la confirmation de Lucas.
+
+1. Dix champs passent à `blocking: false`, avec une raison écrite dans l'entrée : `cache` sur `gcp` (`token-producer`, `auth-policy`, `psc-ports`), `identity` sur `local` (`quay-via-zot`, `chemin-interne-api`, `networkpolicy-kind`), `identity` sur `gcp` (`parcours-reel`, `ressources-opentofu`, `acces-noeuds-prives`) et `mirror-layout` du compagnon zot de `kubernetes-cluster`. Le catalogue n'a plus aucun champ bloquant : 36 champs non bloquants.
+2. En échange, un champ ouvert ne disparaît pas. `celian validate` affiche une ligne par champ ouvert de l'option retenue : `warning: <brique> on <cible>: <champ> open, owner <porteur>`. Le code de sortie ne change pas. La résolution expose la même liste (`Resolution.open_fields`), que le README du projet généré reprendra sous « à faire avant le premier apply » (tâche de l'étape 7 ou 8).
+3. Un champ bloquant sur un compagnon bloque seulement les combinaisons qui ont besoin de ce compagnon, pas la cible entière. Le compagnon porte un attribut facultatif `profiles` (`lite`, `standard`) : absent, toute combinaison qui fait tourner l'option a besoin du compagnon (le miroir de registres sert tous les profils, ADR-011) ; présent, seuls les profils listés sont refusés, les autres reçoivent l'avertissement. Un champ bloquant de l'option elle-même refuse toujours.
+
+Le schéma ajoute donc `profiles` à `companion` (`schema/catalog-entry.schema.json`, tests dans `tests/catalog/test_schema_v2.py`).
 
 ### Ce que l'ADR change aux ADR existants
 
@@ -54,7 +64,7 @@ Le schéma d'entrée passe en version 2. Une entrée en version 1 reste valide s
 
 ### Négatives
 
-- Une lecture moins stricte du principe IV : une option à champ non bloquant est utilisable. Les 26 champs non bloquants portent une raison écrite, mais aucun porteur ne les a tous relus (E5a-3, E5a-19).
+- Une lecture moins stricte du principe IV : une option à champ non bloquant est utilisable. Les 36 champs non bloquants portent une raison écrite, mais aucun porteur ne les a tous relus (E5a-3, E5a-19, E5a-26). Les dix reclassés le 2026-12-02 l'ont été par décision du DSI, sans relecture de leur porteur.
 - Le schéma v2 n'interdit pas à une entrée en version 1 d'employer `absent`, `companions`, `individual` ou `blocking` (E5a-5). Seul `abstract_value` suit la version.
 - Les échéances se concentrent en deux fenêtres de deux semaines par an (T041, [`catalog-review-load.md`](../../specs/002-blueprint-spec-cli/catalog-review-load.md)).
 
@@ -69,11 +79,11 @@ Aucun. `local` et `gcp` restent les deux seules clés de `targets` ; une cible h
 ## Points que Lucas doit trancher
 
 1. Confirmer H14 : un champ ouvert dit s'il bloque, la résolution refuse les bloquants.
-2. Un blocage sur un composant bloque-t-il toute la cible ? Le contrôle affiche aujourd'hui « no blueprint may use this target yet » pour toute la cible `local` de `kubernetes-cluster`, à cause du seul champ `mirror-layout` de zot (E5a-24). Trancher : le blocage touche la cible, ou seulement le composant.
-3. Les champs bloquants que le golden repo semble avoir levés. `identity` porte trois champs bloquants sur `local` (`quay-via-zot`, `chemin-interne-api`, `networkpolicy-kind`) et trois sur `gcp` ; `cache` en porte trois sur `gcp`. Le golden repo utilise Keycloak et zot sur `local`. Avec la règle de refus, la cible `local` ne se résoudrait pas pour `identity` ni pour `kubernetes-cluster`, ce que le critère SC-008 (« 0 champ ouvert bloquant sur une option que le golden repo utilise ») interdit. Chaque champ se ferme avec sa source ou se reclasse après relecture par son porteur.
+2. Un blocage sur un composant bloque-t-il toute la cible ? Tranché par le DSI le 2026-12-02 (règle ci-dessus, attribut `profiles`), à confirmer. Le contrôle affichait aujourd'hui « no blueprint may use this target yet » pour toute la cible `local` de `kubernetes-cluster`, à cause du seul champ `mirror-layout` de zot (E5a-24). Trancher : le blocage touche la cible, ou seulement le composant.
+3. Les champs bloquants que le golden repo semble avoir levés. Tranché par le DSI le 2026-12-02 : les dix champs passent à `blocking: false`, à confirmer. `identity` porte trois champs bloquants sur `local` (`quay-via-zot`, `chemin-interne-api`, `networkpolicy-kind`) et trois sur `gcp` ; `cache` en porte trois sur `gcp`. Le golden repo utilise Keycloak et zot sur `local`. Avec la règle de refus, la cible `local` ne se résoudrait pas pour `identity` ni pour `kubernetes-cluster`, ce que le critère SC-008 (« 0 champ ouvert bloquant sur une option que le golden repo utilise ») interdit. Chaque champ se ferme avec sa source ou se reclasse après relecture par son porteur.
 4. Le modèle de gouvernance d'un chart maintenu par un projet de fondation (E5a-13) : `foundation` pour le chart `valkey`, ou une valeur de plus.
 5. L'identité : `declared_by: target` (tâche) ou `spec` (ADR-013).
-6. Un commit rouge fait avec `--no-verify` parce que le hook refuse un test rouge (E5a-22) : ce chemin reste-t-il permis pour un rouge local ?
+6. Un commit rouge fait avec `--no-verify` parce que le hook refuse un test rouge (E5a-22). Décision du DSI du 2026-12-02, à confirmer : `--no-verify` est interdit, parce qu'il saute aussi le scan de secrets ; seul `SKIP=<hook de test visé>` est permis pour un rouge local.
 
 ## Conformité à la constitution
 
@@ -84,7 +94,7 @@ Vérifiée contre la [constitution](../../.specify/memory/constitution.md) en ve
 | I. Rien sans test automatique | respecté | schéma, contrôle et sortie `--list-expiry` ont des tests (`tests/catalog/`) ; les entrées de données passent `catalog-check` |
 | II. Spec abstraite, catalogue concret | respecté | `abstract_value` porte la valeur de la spec, le nom du service vit au catalogue |
 | III. Managé sur le cloud, open source ailleurs | respecté | `local` n'accepte que `oss`, `gcp` liste managé et auto-hébergé, `absent` dit qu'aucun service ne tourne |
-| IV. Catalogue traçable | lecture assouplie, à confirmer | un champ non bloquant n'empêche plus l'usage ; chaque champ garde son porteur et sa raison |
+| IV. Catalogue traçable | lecture assouplie, à confirmer | un champ non bloquant n'empêche plus l'usage ; chaque champ garde son porteur et sa raison, et `celian validate` l'affiche en avertissement |
 | V. Gouvernance ouverte d'abord | respecté | `individual` rend visible un projet à mainteneur unique au lieu de le ranger en `community` |
 | VI. Récent mais éprouvé | respecté | aucune entrée ne touche un critère éliminatoire au 2026-12-01 |
 | VII. Une commande pour démarrer | sans objet | pas de changement du démarrage |
@@ -115,3 +125,4 @@ Aucun fait technique nouveau n'entre dans cet ADR : les faits des entrées sont 
 | `catalog/README.md` (dépôt) | 2026-12-01 | Règles de l'entrée, des champs ouverts, du type `absent` et des standards |
 | `scripts/catalog/check_catalog.py --list-expiry`, via `pre-commit` | 2026-12-01 | 68 sources, 21 vérifications, 13 contrôles de release, première échéance le 2027-05-19 |
 | `specs/002-blueprint-spec-cli/spec.md`, H14 (dépôt) | 2026-12-01 | Recommandation retenue sur les champs ouverts |
+| `specs/002-blueprint-spec-cli/tasks.md`, E5a-24, E5a-27, E5b-1 à E5b-3 (dépôt) | 2026-12-02 | Constat de l'étape 5b : la CLI refusait les cinq specs du dépôt, d'où la règle du 2026-12-02 |
