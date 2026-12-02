@@ -237,3 +237,29 @@ def test_the_hosting_mode_of_each_brick_picks_the_managed_option_of_the_catalog(
         assert on_gcp[brick]["mode"] == "managed"
         assert on_gcp[brick]["service"] == managed[0].service
         assert RESOURCE_OF[brick] in tofu, f"{brick}: gcp/tofu holds no {RESOURCE_OF[brick]}"
+
+
+VAR_FILE_OF_README = re.compile(r"-var-file=(?P<name>\S+)")
+TFVARS_README = "gcp/README.md"
+
+
+@pytest.mark.parametrize("case", sorted(CASES))
+def test_the_tfvars_example_tells_to_copy_it_under_the_name_of_the_readme(case: str) -> None:
+    """The README says `plan.tfvars`, outside the repository; the example says the same, never `terraform.tfvars`."""
+    spec, _targets, _profile = CASES[case]
+    built = _rendered_gcp(spec)
+    readme = built[TFVARS_README].decode("utf-8")
+    names = {match["name"] for match in VAR_FILE_OF_README.finditer(readme)}
+    assert len(names) == 1, f"the README of gcp/ gives {names} as the variable file"
+    (name,) = names
+    comments = [
+        line
+        for line in built[TFVARS_EXAMPLE].decode("utf-8").splitlines()
+        if line.strip().startswith("#")
+    ]
+    text = "\n".join(comments)
+    assert name in text, f"the example does not name {name}"
+    assert "outside the repository" in text, "the example does not say to keep the copy out of the repository"
+    assert "terraform.tfvars" not in text.replace("terraform.tfvars.example", ""), (
+        "the example tells to copy to terraform.tfvars, which OpenTofu loads unasked"
+    )
