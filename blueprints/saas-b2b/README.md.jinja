@@ -31,7 +31,7 @@ Une fois le dépôt créé sur GitHub et le premier commit poussé, lancez une f
 scripts/github/apply-settings.sh
 ```
 
-Le script pose la fusion en squash seule, les permissions des workflows en lecture, l'approbation des contributeurs externes et le ruleset de `.github/rulesets/main.json`, qui exige la relecture des propriétaires de `.github/CODEOWNERS`. Aucun workflow ne le lance et il ne contient aucun jeton : un workflow qui poserait ces réglages demanderait un secret d'administration dans le dépôt. Relancez-le après un `copier update`.
+Le script pose la fusion en squash seule, les permissions des workflows en lecture, l'approbation des contributeurs externes et le ruleset de `.github/rulesets/main.json`, qui demande la relecture des propriétaires de `.github/CODEOWNERS` (ce que cela garantit à zéro approbation est dit plus bas). Aucun workflow ne le lance et il ne contient aucun jeton : un workflow qui poserait ces réglages demanderait un secret d'administration dans le dépôt. Relancez-le après un `copier update`.
 
 Tant qu'il n'a pas tourné, rien n'impose la relecture des propriétaires. Sur un dépôt privé, GitHub peut refuser les rulesets selon l'offre : le script le dit et liste les règles à poser à la main. Si vous êtes le seul propriétaire et l'auteur de toutes les PR, vérifiez sur une PR d'essai que la relecture obligatoire ne vous bloque pas : GitHub ne documente pas ce cas, et CELIAN ne l'a pas testé.
 
