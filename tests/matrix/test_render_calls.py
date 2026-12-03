@@ -1,6 +1,6 @@
-"""No script of a render calls a file that the render lacks, reads a variable never assigned, or stays without a caller in tests/scan/ (spec 003, T022 and T023; FR-012; D28, RS-08).
+"""No script of a render calls a file that the render lacks, reads a variable never assigned, or stays without a caller in tests/scan/ (spec 003, T022, T023 and T038; FR-012; D28, RS-08).
 
-Four controls on each of the five combinations, rendered by the CLI:
+Five controls on each of the five combinations, rendered by the CLI:
 - a call in the position of a command (`bash <path>`, `sh <path>`,
   `source <path>`, `. <path>`) leads to a file of the render. The calls are
   read in every shell script (a *.sh file, or a file whose first line is a
@@ -30,7 +30,23 @@ Four controls on each of the five combinations, rendered by the CLI:
   https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md,
   read on 2026-12-03). Without shellcheck it is skipped, and the reason is
   printed; with CELIAN_MATRIX_TOOLS=1, which the static part of the matrix
-  sets, a missing shellcheck fails it.
+  sets, a missing shellcheck fails it;
+- the shellcheck hook of the render passes on the render, as the CI of the
+  project runs it (T038, E16-6): the arguments of the hook, and so its
+  severity, are read in the .pre-commit-config.yaml of the render, and the
+  files are those that `git add -A` would track and that pre-commit tags
+  `shell`. The hook of shellcheck-py adds no argument and keeps
+  `types: [shell]` (.pre-commit-hooks.yaml of
+  https://github.com/shellcheck-py/shellcheck-py at
+  745eface02aef23e168a8afb6b5737818efbea95, the rev of the render, read in the
+  cache of pre-commit on 2026-12-03). The `shell` tag follows identify 2.6.20,
+  installed with pre-commit on the workstation (identify.py, extensions.py and
+  interpreters.py, read on 2026-12-03): a name or an extension of its table,
+  or else an executable file whose shebang names a shell. identify reads the
+  shebang only when the name gives no tag at all; the test reads it whenever
+  the name gives no shell tag, so it may check more files than the hook,
+  never fewer. Same shellcheck of the PATH, same skip and same failure as the
+  control above.
 
 The messages name the combination, the file and the line (FR-015).
 """
@@ -83,6 +99,15 @@ TOOLS_REQUIRED = "CELIAN_MATRIX_TOOLS"
 SCAN_FOLDER = "tests/scan/"
 INSTALLER = "tests/tools/install.sh"
 SHELLCHECK_TIMEOUT_SECONDS = 300
+PRE_COMMIT_CONFIG = ".pre-commit-config.yaml"
+SHELLCHECK_REPO = "https://github.com/shellcheck-py/shellcheck-py"
+SHELLCHECK_HOOK = "shellcheck"
+# The keys of a hook that would change its files beyond `files` and `exclude`.
+UNREAD_HOOK_KEYS = ("types", "types_or", "exclude_types", "entry", "language")
+# What identify 2.6.20 tags `shell` (see the docstring).
+SHELL_EXTENSIONS = frozenset({"sh", "bash", "bats", "csh", "zsh"})
+SHELL_NAMES = frozenset({".bash_aliases", ".bash_profile", ".bashrc", ".envrc", "direnvrc", "PKGBUILD"})
+SHELL_INTERPRETERS = frozenset({"ash", "bash", "bats", "cbsd", "csh", "dash", "ksh", "sh", "tcsh", "zsh"})
 
 HERE = "@HERE@"
 SEPARATOR = r"(?:^|[;&|(`{]|\$\(|(?<=\s)--)"
@@ -450,12 +475,18 @@ def test_the_installer_offers_kind_only_with_the_local_target(name: str, tmp_pat
     assert done.returncode == 1 and "unknown tool kind" in done.stderr, done.stdout + done.stderr
 
 
-@pytest.mark.parametrize("name", ALL)
-def test_no_script_reads_a_variable_that_is_never_assigned(name: str) -> None:
+def _shellcheck() -> str:
+    """The shellcheck of the PATH; the test is skipped without it, unless CELIAN_MATRIX_TOOLS=1."""
     binary = shutil.which("shellcheck")
     if binary is None and os.environ.get(TOOLS_REQUIRED) != "1":
         pytest.skip("shellcheck is not on the PATH; the static part of the matrix sets CELIAN_MATRIX_TOOLS=1 and needs it")
     assert binary is not None, f"{TOOLS_REQUIRED}=1 and shellcheck is not on the PATH"
+    return binary
+
+
+@pytest.mark.parametrize("name", ALL)
+def test_no_script_reads_a_variable_that_is_never_assigned(name: str) -> None:
+    binary = _shellcheck()
     root = _project(name)
     scripts = _shell_scripts(root)
 
@@ -471,6 +502,155 @@ def test_no_script_reads_a_variable_that_is_never_assigned(name: str) -> None:
     findings = [f"{name}: {line}" for line in done.stdout.splitlines() if line.strip()]
     assert done.returncode in (0, 1), done.stderr
     assert findings == [], "\n".join(findings)
+
+
+@dataclass(frozen=True)
+class Hook:
+    """The shellcheck hook of a .pre-commit-config.yaml: its arguments, and the filters of the top level and of the hook."""
+
+    args: tuple[str, ...]
+    files: tuple[str, str]
+    exclude: tuple[str, str]
+
+    def selects(self, name: str) -> bool:
+        """True when pre-commit gives `name` to the hook, its type aside (re.search, as pre-commit does)."""
+        return all(re.search(pattern, name) for pattern in self.files) and not any(
+            re.search(pattern, name) for pattern in self.exclude
+        )
+
+
+def shellcheck_hook(text: str) -> Hook:
+    """The shellcheck hook of the configuration `text`, with the `files` and `exclude` of the top level."""
+    document = yaml.safe_load(text) or {}
+    hooks = [
+        hook
+        for repo in document.get("repos") or []
+        if str(repo.get("repo", "")).rstrip("/") == SHELLCHECK_REPO
+        for hook in repo.get("hooks") or []
+        if hook.get("id") == SHELLCHECK_HOOK
+    ]
+    assert len(hooks) == 1, f"{PRE_COMMIT_CONFIG}: {len(hooks)} hooks {SHELLCHECK_HOOK} of {SHELLCHECK_REPO}, 1 expected"
+    hook = hooks[0]
+    unread = [key for key in UNREAD_HOOK_KEYS if key in hook]
+    assert unread == [], f"{PRE_COMMIT_CONFIG}: the hook {SHELLCHECK_HOOK} sets {unread}, which this test does not read"
+    return Hook(
+        args=tuple(str(item) for item in hook.get("args") or []),
+        files=(document.get("files") or "", hook.get("files") or ""),
+        exclude=(document.get("exclude") or "^$", hook.get("exclude") or "^$"),
+    )
+
+
+def _interpreter(path: Path) -> str:
+    """The program that the shebang of `path` names, as identify reads it, or ''."""
+    with path.open("rb") as handle:
+        first = handle.readline(200)
+    if not first.startswith(b"#!"):
+        return ""
+    words = first[2:].decode("utf-8", errors="replace").split()
+    if words[:2] == ["/usr/bin/env", "-S"]:
+        words = words[2:]
+    elif words[:1] == ["/usr/bin/env"]:
+        words = words[1:]
+    return words[0].rpartition("/")[2] if words else ""
+
+
+def is_shell_for_pre_commit(path: Path) -> bool:
+    """True when pre-commit tags `path` `shell`, as the docstring describes."""
+    extension = path.suffix[1:].lower()
+    if path.name in SHELL_NAMES or extension in SHELL_EXTENSIONS:
+        return True
+    if not os.access(path, os.X_OK):
+        return False
+    interpreter = _interpreter(path)
+    while interpreter and interpreter not in SHELL_INTERPRETERS:
+        interpreter = interpreter.rpartition(".")[0]
+    return bool(interpreter)
+
+
+def hook_files(root: Path, hook: Hook) -> list[str]:
+    """The files of `root` that `git add -A` would track and that the hook checks, sorted."""
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    ).stdout.split("\0")
+    return [
+        name
+        for name in sorted(set(listed) - {""})
+        if hook.selects(name)
+        and (root / name).is_file()
+        and not (root / name).is_symlink()
+        and is_shell_for_pre_commit(root / name)
+    ]
+
+
+@pytest.mark.parametrize("name", ALL)
+def test_the_shellcheck_hook_of_the_render_passes_on_the_render(name: str) -> None:
+    binary = _shellcheck()
+    root = _project(name)
+    hook = shellcheck_hook((root / PRE_COMMIT_CONFIG).read_text(encoding="utf-8"))
+    files = hook_files(root, hook)
+
+    done = subprocess.run(
+        [binary, *hook.args, *files],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=SHELLCHECK_TIMEOUT_SECONDS,
+        check=False,
+    )
+
+    assert files, f"{name}: the hook {SHELLCHECK_HOOK} finds no file in the render"
+    report = f"{name}: shellcheck, arguments of the hook {list(hook.args)}, {len(files)} files, exit {done.returncode}\n"
+    assert done.returncode == 0, report + done.stdout + done.stderr
+
+
+def test_the_hook_is_read_with_its_arguments_and_its_filters() -> None:
+    text = """
+exclude: ^vendor/
+repos:
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: 745eface02aef23e168a8afb6b5737818efbea95
+    hooks:
+      - id: shellcheck
+        args: [--severity=warning, -x]
+        exclude: ^tests/fixtures/
+"""
+
+    hook = shellcheck_hook(text)
+
+    assert hook.args == ("--severity=warning", "-x")
+    assert [name for name in ("vendor/a.sh", "tests/fixtures/b.sh", "tests/c.sh") if hook.selects(name)] == ["tests/c.sh"]
+    assert not shellcheck_hook(text.replace("exclude: ^vendor/", "files: ^src/")).selects("tests/c.sh")
+    with pytest.raises(AssertionError, match="types"):
+        shellcheck_hook(text.replace("args: [--severity=warning, -x]", "types: [file]"))
+    with pytest.raises(AssertionError, match="0 hooks"):
+        shellcheck_hook("repos: []\n")
+
+
+def test_the_hook_takes_the_files_that_pre_commit_tags_shell(tmp_path: Path) -> None:
+    contents = {
+        "a.sh": ("echo a\n", 0o644),
+        "b.bash": ("echo b\n", 0o644),
+        ".envrc": ("export A=1\n", 0o644),
+        "fakes/docker": ("#!/usr/bin/env bash\necho fake\n", 0o755),
+        "fakes/kind": ("#!/bin/sh\necho fake\n", 0o755),
+        "tools/not-run": ("#!/usr/bin/env bash\necho not run\n", 0o644),
+        "tools/run.py": ("#!/usr/bin/env python3\nprint()\n", 0o755),
+        "tools/plain": ("no shebang\n", 0o755),
+    }
+    for name, (text, mode) in contents.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        path.chmod(mode)
+
+    tagged = sorted(name for name in contents if is_shell_for_pre_commit(tmp_path / name))
+
+    assert tagged == [".envrc", "a.sh", "b.bash", "fakes/docker", "fakes/kind"]
 
 
 def test_a_call_is_read_in_the_position_of_a_command_only() -> None:
