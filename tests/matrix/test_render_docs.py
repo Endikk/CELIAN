@@ -5,7 +5,7 @@ between backticks, among the jobs that depend on the targets and the profile,
 must be a job of a workflow of the render: a project without the local target
 has no scan-images job, and must not be told it has one (RS-08). The paragraphs
 that start with "Dans CELIAN" describe the CI of CELIAN, not of the project,
-and are left out.
+and are left out, as is a job named "de CELIAN" in the text.
 """
 
 from __future__ import annotations
@@ -48,7 +48,8 @@ COMBINATIONS = {
 
 # The jobs that exist or not depending on the targets and the profile.
 JOBS_BY_COMBINATION = ("scan-images", "e2e-lite", "e2e-standard", "offline-standard", "gcp-on-kind")
-SPAN = re.compile(r"`([a-z0-9-]+)`")
+# A job named "de CELIAN" is the job of CELIAN, not of the project.
+SPAN = re.compile(r"`([a-z0-9-]+)`(?! de CELIAN)")
 
 
 def _jobs(root: Path) -> set[str]:
