@@ -429,6 +429,7 @@ if [ "$default_run" -eq 1 ]; then
   found=0
   for case_file in "$cases"/*.txt "$cases"/*.toml; do
     [ -f "$case_file" ] || continue
+    case "${case_file##*/}" in accept-*) continue ;; esac
     found=$((found + 1))
     expect="$(awk -v key='# expect: ' 'NR > 10 { exit } index($0, key) == 1 { print substr($0, length(key) + 1); exit }' "$case_file")"
     if [ -z "$expect" ]; then
@@ -442,6 +443,13 @@ if [ "$default_run" -eq 1 ]; then
   if [ "$found" -eq 0 ]; then
     report "$cases" 0 "holds no failing case"
   fi
+  # Each accept-*.toml is a good exception list: this script must take it.
+  for case_file in "$cases"/accept-*.toml; do
+    [ -f "$case_file" ] || continue
+    if ! out="$(bash "${BASH_SOURCE[0]}" "$case_file" 2>&1)"; then
+      report "$case_file" 0 "refused, yet it is an accepted case: $(printf "%s\n" "$out" | head -n 1)"
+    fi
+  done
 fi
 
 if [ "$problems" -gt 0 ]; then
