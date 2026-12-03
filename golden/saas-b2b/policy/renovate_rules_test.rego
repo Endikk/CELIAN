@@ -206,7 +206,7 @@ as_celian_bare(renovate) := object.union(renovate, {"regex": celian_regex_object
 # In CELIAN the template .pre-commit-config.yaml.jinja holds Jinja tags in the
 # middle of its YAML, which no default manager reads, and the three workflows
 # that only some targets carry have a name that ends in a tag. Two more entries
-# read them (E14-3, SECU review of 2026-12-03): a custom manager for the hooks,
+# read them (E14-3, security review of 2026-12-03): a custom manager for the hooks,
 # and the file patterns of the github-actions manager, with its default ones.
 celian_precommit_expression := `repo: https://github\.com/(?<depName>[^/\s]+/[^/\s]+)\s+rev: (?<currentDigest>[a-f0-9]{40})\s+# frozen: (?<currentValue>\S+)`
 
@@ -1139,7 +1139,7 @@ test_s23_does_not_ask_a_project_for_the_top_level_ignore_paths if {
 	not object.get(valid_config, "ignorePaths", false)
 }
 
-# The pins that no default manager reads (E14-3, SECU review of 2026-12-03).
+# The pins that no default manager reads (E14-3, security review of 2026-12-03).
 
 test_s23_rejects_celian_without_the_precommit_manager if {
 	renovate := with_cli_rules(config_for(valid_rules, celian_managers))

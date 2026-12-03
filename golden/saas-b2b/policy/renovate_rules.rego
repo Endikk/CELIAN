@@ -848,7 +848,7 @@ known_manager(manager) if {
 	object.remove(manager, {"description"}) == local_manager
 }
 
-# In CELIAN only (E14-3, SECU review of 2026-12-03): the template
+# In CELIAN only (E14-3, security review of 2026-12-03): the template
 # .pre-commit-config.yaml.jinja holds Jinja tags in the middle of its YAML,
 # which the pre-commit manager cannot parse, so a custom manager reads each
 # `rev: <SHA of 40> # frozen: <tag>` that follows a GitHub `repo:` line, and
