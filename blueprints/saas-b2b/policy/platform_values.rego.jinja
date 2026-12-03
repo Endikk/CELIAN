@@ -79,6 +79,7 @@ deny contains msg if {
 kind_files contains file if {
 	some file in input
 {% if 'local' in targets %}	regex.match(`(^|/)local/kind/cluster\.yaml$`, file.path)
+{% else %}	false
 {% endif %}}
 
 platform_minor := value if {
@@ -200,6 +201,7 @@ attribute_set(attribute) if {
 postgres_files contains file if {
 	some file in input
 {% if 'local' in targets %}	regex.match(`(^|/)local/data/statefulset\.yaml$`, file.path)
+{% else %}	false
 {% endif %}}
 
 postgres_images contains [file.path, image] if {
@@ -249,6 +251,7 @@ deny contains msg if {
 cache_files contains file if {
 	some file in input
 {% if 'local' in targets %}	regex.match(`(^|/)local/data/cache/.+\.ya?ml$`, file.path)
+{% else %}	false
 {% endif %}	is_object(file.contents)
 	is_object(object.get(file.contents, ["spec", "template", "spec"], null))
 }
