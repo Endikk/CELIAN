@@ -232,7 +232,7 @@ def _first_argument(rest: str) -> str | None:
         elif char == ")" and depth > 0:
             depth -= 1
             word += char
-        elif char.isspace() or char in ";|&)" and depth == 0:
+        elif depth == 0 and (char.isspace() or char in ";|&)"):
             if word:
                 words.append(word)
                 word = ""
@@ -487,6 +487,7 @@ def test_a_call_is_read_in_the_position_of_a_command_only() -> None:
         (10, r'n="$(grep -n "^ *- bash local/a/\(steps.sh run c -- bash local/a/\)\{0,1\}c.sh up" f)"'),
         (11, "files=\"$(git ls-files -- . ':(exclude)gcp/policy/testdata')\""),
         (12, "printf '%s\\n' 'then bash tests/x.sh'"),
+        (13, 'bash $(dirname $0)/lib/c.sh'),
     ]
     assigned = {
         "here": "$(CDPATH='' cd -- $(dirname -- ${BASH_SOURCE[0]}) && pwd)",
@@ -505,6 +506,7 @@ def test_a_call_is_read_in_the_position_of_a_command_only() -> None:
         (7, None),
         (8, None),
         (9, "tests/scan/g.sh"),
+        (13, "tests/static/lib/c.sh"),
     ]
 
 
