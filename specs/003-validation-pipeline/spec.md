@@ -41,7 +41,7 @@ seule.
 **Acceptance Scenarios**:
 
 1. **Given** les rendus `local-lite`, `local-standard` et `both-lite`, **When** la CI les démarre, **Then** chacun passe un démarrage court : la commande unique de démarrage du projet aboutit, chaque pod attendu est prêt, et l'API répond sur sa route de santé.
-2. **Given** le rendu `gcp-only`, **When** la CI le vérifie, **Then** sa couche `gcp` passe le même contrôle sur kind que celle du golden repo (E16).
+2. **Given** le rendu `gcp-only`, **When** la CI le vérifie, **Then** sa couche `gcp` est prouvée identique, fichier par fichier et aux valeurs de la spec près, à celle du golden repo, qui passe E16 sur kind (décision de Lucas du 2026-12-03, sur la recherche R1).
 3. **Given** le golden repo (`both-standard`), **When** la CI tourne, **Then** il garde son test de bout en bout complet, sans changement de couverture.
 4. **Given** un démarrage court qui échoue, **When** la personne lit la sortie, **Then** elle y trouve la combinaison, l'étape (démarrage, pod, route de santé) et le nom du pod ou de la route en cause.
 
@@ -112,7 +112,7 @@ chaque appel de script, et vérifie que la cible existe dans le rendu.
 
 **Acceptance Scenarios**:
 
-1. **Given** le rendu `gcp-only`, **When** le test des dépendances tourne, **Then** aucun fichier rendu n'appelle un script absent du rendu (E14-11).
+1. **Given** chacun des cinq rendus, **When** le test des appels tourne, **Then** aucun script rendu n'appelle un fichier absent du rendu, aucun ne lit une variable jamais affectée, et chaque script de `tests/scan/` a un appelant (E14-11, recherche R3).
 2. **Given** chacun des cinq rendus, **When** le test des liens tourne, **Then** aucun lien relatif ne pointe vers un fichier absent du rendu ; un renvoi vers un document de CELIAN (ADR, spec, écart) pointe vers le dépôt public de CELIAN à un commit fixé, ou disparaît (D6).
 3. **Given** un projet généré, **When** on lit son `.copier-answers.yml`, **Then** `_src_path` a la forme que la mise à jour accepte et ne contient aucun chemin du poste de génération.
 
@@ -144,7 +144,7 @@ fichier du blueprint est suivie jusqu'au bout.
 
 - Un runner manque de mémoire pour démarrer `local-standard` : l'échec doit le dire (pod évincé, mémoire), pas se faire passer pour une erreur du blueprint.
 - Une partie de la matrice dépasse son délai : le verdict regroupé la compte comme un échec, avec son nom.
-- Le blueprint N+1 supprime un fichier que l'équipe a modifié en N : la mise à jour le signale comme conflit, pas comme une suppression silencieuse.
+- Le blueprint N+1 supprime un fichier que l'équipe a modifié en N : Copier l'efface sans le signaler (recherche R2, lu dans son code). La CLI compare au contenu d'avant et le liste comme conflit, avec la commande qui le ramène.
 - N et N+1 sont le même commit : la mise à jour ne change rien et le dit.
 - `_commit` a la forme de `git describe` et non celle d'un SHA (E2-6) : la forme acceptée par le contrôle se décide au plan, sans affaiblir la condition 4.
 - `_src_path` est un chemin local qui existe sur le poste, mais hors du clone de CELIAN : refus.
@@ -157,20 +157,21 @@ fichier du blueprint est suivie jusqu'au bout.
 
 - **FR-001**: Chacune des cinq combinaisons DOIT continuer à se générer par la CLI et à passer les contrôles statiques de son rendu, comme dans la phase 3.
 - **FR-002**: Les rendus `local-lite`, `local-standard` et `both-lite` DOIVENT passer un démarrage court sur un cluster kind jetable : la commande unique de démarrage aboutit, chaque pod attendu est prêt, l'API répond sur sa route de santé (décision de Lucas du 2026-12-03).
-- **FR-003**: Le rendu `gcp-only` DOIT passer le contrôle E16 de la couche `gcp` sur kind, comme le golden repo (décision de Lucas du 2026-12-03).
-- **FR-004**: La couche `gcp` de `both-lite` DOIT soit passer E16, soit être prouvée identique, fichier par fichier, à une couche qui le passe.
+- **FR-003**: La couche `gcp` du rendu `gcp-only` DOIT être prouvée identique, fichier par fichier et aux valeurs de la spec près, à celle du golden repo, qui passe E16 sur kind. Le contrôle `gcp-on-kind` qui porte E16 DOIT être exigé par le ruleset (décision de Lucas du 2026-12-03 : preuve d'identité plutôt qu'E16 sur `gcp-only`).
+- **FR-004**: La couche `gcp` de `both-lite` DOIT être prouvée identique de la même manière.
 - **FR-005**: Le golden repo DOIT garder son test de bout en bout complet sur les deux profils et son contrôle `gcp-on-kind`.
 - **FR-006**: Un job unique DOIT rendre le verdict de toute la matrice. Il échoue quand une partie échoue, est annulée, dépasse son délai ou manque, et nomme la partie. Un test du dépôt prouve ces cas, sur le modèle de `tests/ci/e2e-split-test.sh`.
 - **FR-007**: Le fichier `.github/rulesets/main.json` DOIT exiger ce verdict. Lucas applique le fichier avec `scripts/github/apply-settings.sh` ; un agent compare ensuite le ruleset en ligne au fichier.
 - **FR-008**: La CLI DOIT offrir une commande de mise à jour d'un projet généré. Elle refuse un dépôt avec des changements non commités, un `_src_path` qui ne désigne pas le blueprint de CELIAN et un `_commit` qui n'est pas un commit de ce blueprint. Elle n'accorde jamais de confiance au gabarit (ADR-002, conditions 4, 5 et 7).
-- **FR-009**: Après une mise à jour, la CLI DOIT lister les fichiers en conflit, lus par Git et par la recherche des marqueurs de conflit, et rendre un code de sortie d'échec s'il en reste, quel que soit le code de sortie de Copier (ADR-002, condition 9).
+- **FR-009**: Après une mise à jour, la CLI DOIT lister les fichiers en conflit, lus par Git et par la recherche des marqueurs de conflit, ainsi que les fichiers modifiés par l'équipe que N+1 supprime. S'il en reste, elle rend un code de sortie propre à ce cas, distinct d'un refus, quel que soit le code de sortie de Copier (ADR-002, condition 9).
 - **FR-010**: La CI DOIT rejouer une mise à jour de N à N+1 sur un projet généré puis modifié : au moins un fichier du projet et un fichier resté au blueprint (D3). Elle vérifie la conservation hors conflit, la liste des conflits et les contrôles statiques après la mise à jour.
 - **FR-011**: Le `_src_path` écrit dans un projet généré DOIT avoir la forme que la mise à jour accepte, et ne contenir aucun chemin du poste de génération (question 12 de la GATE 3).
-- **FR-012**: Dans aucun des cinq rendus, un fichier ne DOIT appeler un script absent du rendu (E14-11). Un test le vérifie sur chaque rendu.
+- **FR-012**: Dans aucun des cinq rendus, un script ne DOIT appeler un fichier absent du rendu, lire une variable jamais affectée, ni rester sans appelant dans `tests/scan/` (E14-11). Un test le vérifie sur chaque rendu.
 - **FR-013**: Dans aucun des cinq rendus, un lien relatif ne DOIT pointer vers un fichier absent. Un renvoi vers un document de CELIAN pointe vers le dépôt public à un commit fixé, ou disparaît (D6). Un test le vérifie sur chaque rendu.
 - **FR-014**: L'installation de l'app Renovate DOIT être précédée d'un verdict écrit de [SECU] sur les droits qu'elle demande. Lucas l'installe lui-même, et lui seul coche le tableau de bord (ADR-016).
 - **FR-015**: Chaque échec de la matrice DOIT nommer la combinaison, le contrôle et le fichier, le pod ou la route en cause.
 - **FR-016**: Aucune partie de cette phase ne DOIT créer de ressource cloud, demander un identifiant GCP, ni utiliser une machine payante (constitution, principe X).
+- **FR-017**: Un projet rendu en profil `lite` DOIT démarrer en `lite` quelle que soit la mémoire du poste, et chacune de ses commandes de tâche ne DOIT appeler que des scripts présents dans son rendu. Aujourd'hui, au-delà de 3584 Mio déclarés, il choisit `standard` et appelle un script que son rendu ne contient pas (recherches R1 et R3, vérifié par le DSI dans `preflight-checks.sh`).
 
 ### Key Entities *(include if feature involves data)*
 
@@ -185,7 +186,7 @@ fichier du blueprint est suivie jusqu'au bout.
 
 ### Measurable Outcomes
 
-- **SC-001**: Sur `main`, le verdict de la matrice est vert, et il couvre les cinq combinaisons : statique pour les cinq, démarrage court pour trois, E16 pour `gcp-only`, bout en bout complet pour le golden repo. C'est la condition de la GATE 4.
+- **SC-001**: Sur `main`, le verdict de la matrice est vert, et il couvre les cinq combinaisons : statique pour les cinq, démarrage court pour trois, preuve d'identité de la couche `gcp` pour `both-lite` et `gcp-only`, épreuve de mise à jour. Les contrôles du golden repo exigés à côté (`e2e-lite`, `e2e-standard`, `gcp-on-kind`) sont verts aussi. C'est la condition de la GATE 4.
 - **SC-002**: Le ruleset en ligne de `main` exige le verdict de la matrice, et il est identique au fichier du dépôt sur la liste des contrôles exigés.
 - **SC-003**: Un défaut injecté dans un seul fichier conditionnel fait échouer la matrice sur la combinaison qui le contient. Le test des cas du verdict passe : partie rouge, annulée, absente.
 - **SC-004**: Dans l'épreuve de mise à jour de N à N+1, aucune modification de l'équipe hors conflit n'est perdue, chaque conflit est listé, et les contrôles statiques repassent.
@@ -199,7 +200,7 @@ fichier du blueprint est suivie jusqu'au bout.
 
 - **H1, les runners**. Le démarrage court tourne sur les mêmes runners standard de GitHub que les jobs `e2e-lite-part` et `e2e-standard-part` du golden repo, qui démarrent déjà kind avec les deux profils. Aucune machine payante n'est ajoutée.
 - **H2, N et N+1**. N et N+1 sont deux commits du dépôt de CELIAN, par exemple la base de la PR et sa tête. L'épreuve ne demande pas de publier le blueprint. Le choix exact se fait au plan, avec la forme acceptée de `_commit` (E2-6) et de `_src_path` (ADR-020).
-- **H3, la couche `gcp` de `both-lite`**. D8 ne rend les fichiers propres à un profil que dans la couche `local`. La couche `gcp` de `both-lite` est donc attendue identique à celle du golden repo, ce que FR-004 vérifie au lieu de le supposer.
+- **H3, la couche `gcp` de `both-lite` et de `gcp-only`**. Aucune expression de la couche `gcp` ni de `k8s/` ne lit `profile`, et les noms conditionnels ne testent que les cibles (recherche R1, lu et non exécuté). Les deux couches sont donc attendues identiques à celle du golden repo, aux valeurs de la spec près, ce que FR-003 et FR-004 vérifient au lieu de le supposer.
 - **H4, Renovate**. Si Lucas n'installe pas l'app, US5 et SC-008 restent ouverts sans bloquer la GATE 4.
 - Le catalogue (T033, T041, T042 et T043 de la spec 002) avance en lot parallèle, hors de cette spec (décision de Lucas du 2026-12-03).
 - Sont hors de cette spec : la boucle de correction par l'agent et le nombre de tentatives (US-007, phase 5), l'entretien et le plugin (phase 5), le workflow planifié de mise à jour dans le projet généré (question de [FINOPS] dans l'ADR-002), AWS, Azure et l'on-prem.
