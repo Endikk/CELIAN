@@ -67,6 +67,8 @@ expect_code "the workflow itself" true .github/workflows/golden-saas-b2b.yml
 expect_code "a script named like a document" true scripts/ci/notes.md.sh
 expect_code "a Taskfile" true golden/saas-b2b/Taskfile.yml
 expect_code "a test of the e2e suite" true golden/saas-b2b/local/tests/e2e/e01-up-from-scratch.sh
+expect_code "markdown that the blueprint renders" true "blueprints/saas-b2b/.github/pull_request_template.md"
+expect_code "the README of the blueprints folder, never rendered" false blueprints/README.md
 
 # No path at all: the diff could not be read, so the tests run.
 got="$(printf '' | bash "$changed_code" 2>&1)" || got="the script failed: $got"
