@@ -331,4 +331,6 @@ Au lancement, sept agents dans sept worktrees :
 
 ### Étape 23
 
+- E23-1. CI de #133 (run 47223037290), jobs `cli` et `pre-commit` : `test_second_project` (SC-006) trouve `saas-b2b` dans `docs/blueprint.md` du second projet. La cause est le lien absolu de D27 vers `specs/001-golden-repo-saas-b2b` de CELIAN : un nom de dossier de CELIAN, pas un nom du projet. Correction : le scan retire les liens vers l'arbre de CELIAN à un commit de 40 caractères, et un test prouve qu'un `saas-b2b` placé ailleurs, ou dans un lien sans SHA, reste trouvé. Leçon : `test_second_project` manquait aux tests visés de l'intégration, qui ne couvraient que les tests nommés par les étapes.
+
 ### Étape 24
