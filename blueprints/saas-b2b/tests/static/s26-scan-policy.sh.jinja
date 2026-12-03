@@ -57,8 +57,8 @@ e27="tests/scan/e27-pulled-images.sh"
 {% if 'local' in targets %}inventory="local/scripts/image-inventory.sh"
 classes="tests/scan/image-classes.sh"
 {% endif %}trivy_floor="0.71.1"
-pass_line="no blocking image carries a vulnerability at or above the threshold without a valid exception"
-problems=0
+{% if 'local' in targets %}pass_line="no blocking image carries a vulnerability at or above the threshold without a valid exception"
+{% endif %}problems=0
 
 report() {
   problems=$((problems + 1))
@@ -135,10 +135,10 @@ for file in .github/workflows/*.yml .github/workflows/*.yaml; do
   [ -f "$file" ] && workflows+=("$file")
 done
 celian_root="$(CDPATH='' cd -- "$root/../.." && pwd)"
-in_celian=0
-if [ "$celian_root/golden/$(basename "$root")" = "$root" ] && [ -f "$celian_root/.github/workflows/golden-$(basename "$root").yml" ]; then
-  in_celian=1
-  for file in "$celian_root"/.github/workflows/*.yml "$celian_root"/.github/workflows/*.yaml; do
+{% if 'local' in targets %}in_celian=0
+{% endif %}if [ "$celian_root/golden/$(basename "$root")" = "$root" ] && [ -f "$celian_root/.github/workflows/golden-$(basename "$root").yml" ]; then
+{% if 'local' in targets %}  in_celian=1
+{% endif %}  for file in "$celian_root"/.github/workflows/*.yml "$celian_root"/.github/workflows/*.yaml; do
     [ -f "$file" ] && workflows+=("$file")
   done
 fi
