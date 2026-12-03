@@ -6,7 +6,9 @@ beyond importing the package from cli/src.
 
 from __future__ import annotations
 
+import ast
 import re
+import sys
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -152,3 +154,34 @@ def test_hook_pins_are_the_lock_versions(hook_id: str) -> None:
     blocks = _lock_blocks()
     assert pins, f"hook {hook_id} pins no dependency"
     assert {name: version for name, (version, _) in blocks.items()} == pins
+
+
+# Import names that differ from the name of their distribution.
+DISTRIBUTION_OF = {"yaml": "pyyaml"}
+
+
+def test_every_imported_package_is_declared() -> None:
+    """E17-6 (spec 003): a third-party package that cli/src imports is a direct
+    dependency of cli/pyproject.toml, not a dependency of Copier by chance."""
+    imported: set[str] = set()
+    for path in sorted(SOURCES.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported.update(alias.name.partition(".")[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                imported.add(node.module.partition(".")[0])
+    third_party = {
+        name
+        for name in imported
+        if name not in sys.stdlib_module_names and name not in {"__future__", "celian"}
+    }
+    declared = {
+        _normalize(Requirement(text).name) for text in _project()["dependencies"]
+    }
+    missing = sorted(
+        name
+        for name in third_party
+        if _normalize(DISTRIBUTION_OF.get(name, name)) not in declared
+    )
+    assert missing == []
