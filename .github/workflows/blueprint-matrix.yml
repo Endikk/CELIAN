@@ -320,6 +320,39 @@ jobs:
       - name: Start the render on kind
         run: bash scripts/ci/boot-render.sh "$RUNNER_TEMP/render" both-lite
 
+  # The update trial (FR-010, SC-004, research RS-06): `celian update` of a
+  # project generated from golden.yaml, from HEAD^1 to HEAD, then from HEAD to
+  # a commit N+1 that conflicts on purpose, made in a clone by
+  # scripts/ci/update-trial.sh, which then runs tests/run-static.sh of the
+  # project. The whole history: N and HEAD^1 must be in the clone that Copier
+  # reproduces, and a shallow clone skews the version that refuses a
+  # downgrade. The composite action installs the lock and the tools of the
+  # static checks and renders nothing (spec ""): the trial renders N and N+1.
+  update:
+    name: matrix-update
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: ""
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Update a generated project from N to N+1
+        env:
+          CELIAN_PYTHON: ${{ runner.temp }}/venv/bin/python
+        run: bash scripts/ci/update-trial.sh golden.yaml
+
   # The check that the ruleset of main requires for the matrix (D24,
   # contracts/matrix-verdict.md). It stands for every part, runs whatever
   # happens to them (if: always(): a part that fails or is skipped never leaves
@@ -340,6 +373,7 @@ jobs:
       - boot-local-lite
       - boot-local-standard
       - boot-both-lite
+      - update
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -362,6 +396,7 @@ jobs:
           BOOT_LOCAL_LITE: ${{ needs.boot-local-lite.result }}
           BOOT_LOCAL_STANDARD: ${{ needs.boot-local-standard.result }}
           BOOT_BOTH_LITE: ${{ needs.boot-both-lite.result }}
+          UPDATE: ${{ needs.update.result }}
         run: |
           bash scripts/ci/matrix-verdict.sh "$CHANGES_RESULT" "$CODE" \
             "matrix-static (local-lite)=$STATIC_LOCAL_LITE" \
@@ -371,4 +406,5 @@ jobs:
             "matrix-static (gcp-only)=$STATIC_GCP_ONLY" \
             "matrix-boot (local-lite)=$BOOT_LOCAL_LITE" \
             "matrix-boot (local-standard)=$BOOT_LOCAL_STANDARD" \
-            "matrix-boot (both-lite)=$BOOT_BOTH_LITE"
+            "matrix-boot (both-lite)=$BOOT_BOTH_LITE" \
+            "matrix-update=$UPDATE"

@@ -101,6 +101,12 @@ jobs:
         working-directory: .
         run: bash tests/ci/matrix-verdict-test.sh
 
+      # scripts/ci/update-trial.sh, the part matrix-update, with a stand-in for
+      # the CLI that acts out contracts/cli-update.md of spec 003 (T020).
+      - name: Test the update trial of the blueprint matrix
+        working-directory: .
+        run: bash tests/ci/update-trial-test.sh
+
   # U01 and U02: unit tests of the API and of the front, each in its build
   # image (research RS-06). The runner's Docker builds the test stages of
   # src/Api/Dockerfile and src/front/Dockerfile; neither .NET SDK nor
