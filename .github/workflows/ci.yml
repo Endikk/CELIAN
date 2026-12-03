@@ -261,8 +261,13 @@ jobs:
 
       # Folders of the layers, parity file, refusal of a combination outside
       # the table. The static run is the step above, on the render of the CLI.
+      # The calls of the render and its shellcheck SC2154 (spec 003, T023):
+      # CELIAN_MATRIX_TOOLS=1 makes a missing shellcheck fail instead of skip;
+      # the runner image provides it (test_render_calls.py says where it was read).
       - name: Run the matrix tests of the combination
+        env:
+          CELIAN_MATRIX_TOOLS: "1"
         run: |
           "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q \
-            tests/matrix/test_matrix_combinations.py \
+            tests/matrix/test_matrix_combinations.py tests/matrix/test_render_calls.py \
             -k "${{ matrix.name }} and not path_tests"
