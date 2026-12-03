@@ -14,6 +14,7 @@ import yaml
 from celian.gitrun import run_git
 from hygiene_support import (
     ALLOWED_DIGEST_LINES,
+    KUSTOMIZE_TEST,
     all_problems,
     digest_problems,
     execution_problems,
@@ -209,7 +210,7 @@ def test_a_short_hash_is_not_a_digest(tmp_path: Path) -> None:
 
 
 def test_the_two_named_test_inputs_are_allowed_and_no_other_line_is(tmp_path: Path) -> None:
-    name = "policy/kustomize_sources_test.rego.jinja"
+    name = KUSTOMIZE_TEST
     allowed = sorted(line for path, line in ALLOWED_DIGEST_LINES if path == name)
     assert len(allowed) == 2
     _write(tmp_path, name, "{{ project_name }}\n" + "\n".join(f"\t{line}  " for line in allowed) + "\n")
@@ -218,6 +219,6 @@ def test_the_two_named_test_inputs_are_allowed_and_no_other_line_is(tmp_path: Pa
     assert digest_problems(tmp_path) == ["policy/other.rego.jinja: a .jinja file holds an image digest"]
     _write(tmp_path, name, "{{ project_name }}\n" + allowed[0] + "\n" + 'x := "sha256:' + "c" * 64 + '"\n')
     assert digest_problems(tmp_path) == [
-        "policy/kustomize_sources_test.rego.jinja: a .jinja file holds an image digest",
         "policy/other.rego.jinja: a .jinja file holds an image digest",
+        f"{KUSTOMIZE_TEST}: a .jinja file holds an image digest",
     ]

@@ -31,7 +31,7 @@ CONDITION = "ADR-002, condition 6"
 SYNTAX = re.compile(r"\{\{|\{%")
 EXECUTABLE = re.compile(r"(^|[^A-Za-z0-9_])(_tasks|_migrations|_jinja_extensions)([^A-Za-z0-9_]|$)", re.MULTILINE)
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
-KUSTOMIZE_TEST = "policy/kustomize_sources_test.rego.jinja"
+KUSTOMIZE_TEST = "policy/{% if 'local' in targets %}kustomize_sources_test.rego{% endif %}.jinja"
 SCAN_REPORT_CASES = (
     "tests/scan-reports/cases/arm64-missing/report.json.jinja",
     "tests/scan-reports/cases/built-image-clean/report.json.jinja",

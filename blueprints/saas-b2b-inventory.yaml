@@ -907,9 +907,8 @@ patterns:
       - 'tests/static/s30-app-workloads.sh'
     layer: common
     owner: blueprint
-    template: true
-    variables: [targets]
-    why: 'Renders the overlay of the common layer that the targets leave: local, or prod in a gcp-only render (T096).'
+    template: false
+    why: 'Renders the overlay of the common layer that the targets leave, local or else prod, chosen when it runs: a template would name targets and hold no value of it (T096, E14-13).'
   - paths:
       - 'tests/static/s07-parity.sh'
     layer: common
