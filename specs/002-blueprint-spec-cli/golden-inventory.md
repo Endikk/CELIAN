@@ -159,6 +159,7 @@ Prises avant l'étape 8, sur les questions de l'inventaire, de la relecture [ARC
 | D18 | Nom d'un fichier `only_profile` : `{% if 'local' in targets and profile == 'standard' %}nom{% endif %}` ; un dossier déjà sous `local/` garde `{% if profile == 'standard' %}` | déjà la forme du blueprint (E9-6), rien à changer |
 | D19 | Expéditeur SMTP de test `keycloak@idp.invalid` | acceptée, appliquée en E9-9 |
 | D20 | Le projet généré ne nomme ni Lucas, ni les rôles internes de CELIAN, ni « décision du DSI » comme consigne : formule neutre (« la personne qui lance le premier apply », « l'équipe du projet »). Les renvois documentaires à CELIAN de D6 restent. `_src_path` de `.copier-answers.yml` : question de phase 4 (ADR-020), inchangé | appliquée à l'intégration de la vague 2 (E11-13 à E11-15) : le blueprint et le golden changent ensemble, sans reste |
+| D21 | Les exceptions de `.betterleaks.toml` peuvent nommer un dossier conditionnel de Copier, sans aucun joker : `{`, `}`, `%`, `'`, `=` et espace littéraux, antislash seulement devant `.`, `{` ou `}`, un seul fichier par exception | appliquée en E14-8 (règle S37 du blueprint et du golden, `.betterleaks.toml` racine) |
 
 ### D2, les noms dérivés tiennent-ils dans 63 caractères
 

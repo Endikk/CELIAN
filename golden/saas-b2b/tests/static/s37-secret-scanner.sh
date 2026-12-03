@@ -143,7 +143,11 @@ check_toml() {
           p = parts[i]
           sub(/^\047\047\047/, "", p)
           sub(/\047\047\047$/, "", p)
-          if (p !~ /^\^[A-Za-z0-9_\/.\\-]+\$$/ || p ~ /\\\\[^.]/) ok = 0
+          # Literal characters only, so a Copier conditional folder can be named
+          # in full; a backslash may only escape ".", "{" or "}".
+          rest_p = p
+          gsub(/\\[.{}]/, "", rest_p)
+          if (p !~ /^\^[A-Za-z0-9_\/.\\{}% \047=-]+\$$/ || rest_p ~ /\\/) ok = 0
         }
         if (ok) has_paths = 1
         else print NR ": paths must be one file each, a regex of the form ^dir/file\\.ext$ in triple single quotes, no wildcard: " line
