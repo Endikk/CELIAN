@@ -144,6 +144,11 @@ complet dans le même fichier, confirmation attendue à la GATE 3 :
 - D19 : l'expéditeur SMTP de Keycloak devient `keycloak@idp.invalid`.
 - D20 : un projet généré ne nomme ni Lucas, ni les rôles internes de CELIAN,
   ni « décision du DSI ». Un test le vérifie sur le blueprint.
+- D21 (03/12/2026) : une exception de `.betterleaks.toml` peut nommer un
+  dossier conditionnel de Copier par son chemin exact (`{`, `}`, `%`, `'`,
+  `=`, espace), jamais par un joker. S37 l'accepte. Les deux données de test
+  concernées sont déjà dans l'historique de la branche, que le scan lit en
+  entier, et on ne réécrit pas l'historique.
 
 ### Questions pour la GATE 3
 
@@ -177,10 +182,12 @@ complet dans le même fichier, confirmation attendue à la GATE 3 :
     (deux dans le rego, cinq `ImageID` des rapports de scan). À confirmer.
 14. Garde sur `copier.yml` : une date en clair y est désormais refusée, parce
     que YAML la lit comme un horodatage hors de la liste fermée des tags.
-15. Consigne Python des agents : trois écarts pendant la vague 2 (un
-    `python3 -` lancé par erreur, tué avant toute exécution ; un appel direct
-    à `read_config` par [QA] ; une configuration pre-commit improvisée hors du
-    dépôt pour lire les rendus). Aucun n'a touché au dépôt ni au réseau.
+15. Consigne Python des agents : quatre écarts pendant la vague 2 (deux
+    `python3 -` lancés par erreur, à vide ; un appel direct à `read_config` par
+    [QA] ; une configuration pre-commit improvisée hors du dépôt pour lire les
+    rendus). Aucun n'a touché au dépôt ni au réseau.
+16. D21 : confirmer qu'un chemin exact vers un dossier conditionnel de Copier
+    suffit comme exception de scan, plutôt qu'une réécriture de l'historique.
 
 ## Phase 2, terminée le 01/12/2026
 
