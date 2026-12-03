@@ -241,3 +241,81 @@ jobs:
           "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q \
             tests/matrix/test_matrix_combinations.py \
             -k "gcp-only and not path_tests"
+
+  # The boot parts (FR-002, research RS-01): the render of one combination with
+  # the local target, then its single start command on kind, without PROFILE,
+  # by scripts/ci/boot-render.sh: every pod ready, GET /api/healthz 200 through
+  # the gateway, then task down. One cluster per job: the ports of the gateway
+  # are fixed. Task comes from the installer of the golden repo, kind and
+  # kubectl from the composite action. Each start builds the API and the front
+  # and pulls images from public registries: a network failure fails the part,
+  # and nothing retries it blindly (research, open points). The 30 minutes are
+  # an order of magnitude (research RS-01), to replace by the measure of SC-007.
+  boot-local-lite:
+    name: matrix-boot (local-lite)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: local-lite.yaml
+          tools: task
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Start the render on kind
+        run: bash scripts/ci/boot-render.sh "$RUNNER_TEMP/render" local-lite
+
+  boot-local-standard:
+    name: matrix-boot (local-standard)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: local-standard.yaml
+          tools: task
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Start the render on kind
+        run: bash scripts/ci/boot-render.sh "$RUNNER_TEMP/render" local-standard
+
+  boot-both-lite:
+    name: matrix-boot (both-lite)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: both-lite.yaml
+          tools: task
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Start the render on kind
+        run: bash scripts/ci/boot-render.sh "$RUNNER_TEMP/render" both-lite
