@@ -42,7 +42,7 @@ paths = ['''^golden/saas-b2b/local/policy/identity_layer\.rego$''']
 [[allowlists]]
 description = "Template of the same fixture: the blueprint holds identity_layer.rego as a template, byte for byte (T077)"
 targetRules = ["generic-password"]
-paths = ['''^blueprints/saas-b2b/.*policy/.*identity_layer\.rego.*\.jinja$''']
+paths = ['''^blueprints/saas-b2b/\{% if 'local' in targets %\}local\{% endif %\}/policy/\{% if 'local' in targets and profile == 'standard' %\}identity_layer\.rego\{% endif %\}\.jinja$''']
 
 [[allowlists]]
 description = "Fixture: URL of an example repository with a fake credential, input of a policy test"
