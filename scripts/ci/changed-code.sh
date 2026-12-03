@@ -2,9 +2,10 @@
 # Tells whether a pull request changes more than documentation. Reads the
 # paths it changes on stdin, one per line, and prints code=true or code=false
 # (the line goes to $GITHUB_OUTPUT in the job changes of
-# .github/workflows/golden-saas-b2b.yml). The tests on kind are skipped for
-# code=false: the required job e2e-lite still runs and passes in seconds, since a
-# required check that a filter skips would stay pending (research RS-17).
+# .github/workflows/golden-saas-b2b.yml and of .github/workflows/blueprint-matrix.yml).
+# The tests on kind and the parts of the matrix are skipped for code=false: the
+# required jobs e2e-lite and blueprint-matrix still run and pass in seconds, since
+# a required check that a filter skips would stay pending (research RS-17).
 #
 # Documentation is everything under docs/ or specs/, and every *.md file, but
 # golden/saas-b2b/README.md, which S18 reads: a change there is a change of code.

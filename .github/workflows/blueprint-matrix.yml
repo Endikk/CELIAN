@@ -1,0 +1,243 @@
+name: blueprint-matrix
+
+# The validation matrix of the blueprint (spec 003, D24, research RS-04): each
+# combination of targets and profile rendered by the celian CLI, then checked.
+# One explicit job per part, no strategy.matrix: a matrix job gives needs a
+# single result for all its entries, and the verdict must name the part that
+# failed (FR-006). The steps that the parts share live in the composite action
+# .github/actions/render-combination.
+#
+# No path filter: a required check whose workflow does not start stays pending
+# and blocks the merge (spec 001, research RS-17). The job changes lets a pull
+# request of documentation alone skip the parts, with the rule of
+# scripts/ci/changed-code.sh. Not on the edited event of ci.yml: a new title
+# would start the matrix again. tests/ci/matrix-workflow-test.sh keeps this
+# shape.
+#
+# Principle X: no cloud credential, no plan, apply or destroy, no repository
+# created; the token of every job reads the repository only.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  # The kubectl of the jobs of golden-saas-b2b.yml, copied: S06 and S09 render
+  # Kustomizations with it. Same rule as there: Renovate proposes
+  # KUBECTL_VERSION, and the sum is written by hand. Given to the composite
+  # action as inputs.
+  # renovate: datasource=github-releases depName=kubernetes/kubernetes
+  KUBECTL_VERSION: v1.36.6
+  KUBECTL_SHA256: 29818b6729dc9262b692307470d0558d027725e738be5dd47c760261868a2634
+
+concurrency:
+  group: blueprint-matrix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Whether the pull request changes more than documentation, as the job
+  # changes of golden-saas-b2b.yml says it. A pull request is checked out as a
+  # merge commit: its first parent is the base, so the diff of the two is what
+  # the pull request changes, and two commits of history are enough. Without
+  # that merge commit, or on a push, the answer is code=true.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Tell code from documentation
+        id: classify
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ] && git rev-parse --verify --quiet 'HEAD^2' >/dev/null; then
+            git -c core.quotePath=false diff --name-only --no-renames 'HEAD^1' HEAD > "$RUNNER_TEMP/changed-files"
+            bash scripts/ci/changed-code.sh < "$RUNNER_TEMP/changed-files" >> "$GITHUB_OUTPUT"
+          else
+            echo 'code=true' >> "$GITHUB_OUTPUT"
+          fi
+
+  # The static parts (spec 002, T097; FR-001): the render of one combination by
+  # the CLI, then the path tests of the render with no cluster (kind is
+  # installed as a binary only, and never started), the parity control, which
+  # exists with two targets only, and the matrix tests of the combination. The
+  # path tests run once, here, on the render of the CLI: pytest skips its own
+  # copy of them (E13-16). The combinations are those of
+  # tests/matrix/test_matrix_combinations.py.
+  static-local-lite:
+    name: matrix-static (local-lite)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: local-lite.yaml
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Run the path tests on the render
+        working-directory: ${{ runner.temp }}/render
+        run: bash tests/run-static.sh
+
+      - name: Check that the parity control is absent with one target
+        working-directory: ${{ runner.temp }}/render
+        run: test ! -e tests/static/s07-parity.sh
+
+      - name: Run the matrix tests of the combination
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q \
+            tests/matrix/test_matrix_combinations.py \
+            -k "local-lite and not path_tests"
+
+  static-local-standard:
+    name: matrix-static (local-standard)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: local-standard.yaml
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Run the path tests on the render
+        working-directory: ${{ runner.temp }}/render
+        run: bash tests/run-static.sh
+
+      - name: Check that the parity control is absent with one target
+        working-directory: ${{ runner.temp }}/render
+        run: test ! -e tests/static/s07-parity.sh
+
+      - name: Run the matrix tests of the combination
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q \
+            tests/matrix/test_matrix_combinations.py \
+            -k "local-standard and not path_tests"
+
+  static-both-lite:
+    name: matrix-static (both-lite)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: both-lite.yaml
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Run the path tests on the render
+        working-directory: ${{ runner.temp }}/render
+        run: bash tests/run-static.sh
+
+      - name: Check that the parity control exists with two targets
+        working-directory: ${{ runner.temp }}/render
+        run: test -f tests/static/s07-parity.sh
+
+      - name: Run the matrix tests of the combination
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q \
+            tests/matrix/test_matrix_combinations.py \
+            -k "both-lite and not path_tests"
+
+  static-both-standard:
+    name: matrix-static (both-standard)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: golden.yaml
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Run the path tests on the render
+        working-directory: ${{ runner.temp }}/render
+        run: bash tests/run-static.sh
+
+      - name: Check that the parity control exists with two targets
+        working-directory: ${{ runner.temp }}/render
+        run: test -f tests/static/s07-parity.sh
+
+      - name: Run the matrix tests of the combination
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q \
+            tests/matrix/test_matrix_combinations.py \
+            -k "both-standard and not path_tests"
+
+  static-gcp-only:
+    name: matrix-static (gcp-only)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: gcp-only.yaml
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Run the path tests on the render
+        working-directory: ${{ runner.temp }}/render
+        run: bash tests/run-static.sh
+
+      - name: Check that the parity control is absent with one target
+        working-directory: ${{ runner.temp }}/render
+        run: test ! -e tests/static/s07-parity.sh
+
+      - name: Run the matrix tests of the combination
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q \
+            tests/matrix/test_matrix_combinations.py \
+            -k "gcp-only and not path_tests"

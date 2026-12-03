@@ -81,6 +81,14 @@ jobs:
         working-directory: .
         run: bash tests/ci/e2e-split-test.sh
 
+      # The shape of blueprint-matrix.yml and of its composite action: one job
+      # per part, each one skipped on documentation alone, no paths filter, every
+      # action pinned (spec 003, T004). Here, beside the test of the split of
+      # e2e-lite, because static is a required check.
+      - name: Test the shape of the blueprint matrix workflow
+        working-directory: .
+        run: bash tests/ci/matrix-workflow-test.sh
+
   # U01 and U02: unit tests of the API and of the front, each in its build
   # image (research RS-06). The runner's Docker builds the test stages of
   # src/Api/Dockerfile and src/front/Dockerfile; neither .NET SDK nor
