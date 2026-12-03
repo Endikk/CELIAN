@@ -331,7 +331,7 @@ fi
 # task access prints credentials, so it is for a person at a terminal: nothing
 # that runs by itself calls it. stray_callers BASE [ROOT...] prints one line per
 # call of task access, of local:access or of access.sh in the root Taskfile and
-# under local/, gcp/, tests/ and .github/ of BASE, and under each ROOT, outside
+# under local/,{% if 'gcp' in targets %} gcp/,{% endif %} tests/ and .github/ of BASE, and under each ROOT, outside
 # E32, this control and the script itself, and outside comments. The wiring of
 # the task is the three lines that define it.
 callers_pattern='task access|task local:access|local:access|access\.sh'
@@ -358,7 +358,7 @@ stray_callers() {
   done < <(
     CDPATH='' cd -- "$base" || exit 2
     targets=""
-    for target in Taskfile.yml local gcp tests .github "$@"; do
+    for target in Taskfile.yml local{% if 'gcp' in targets %} gcp{% endif %} tests .github "$@"; do
       [ -e "$target" ] && targets="$targets $target"
     done
     # shellcheck disable=SC2086 # the targets are paths without a space

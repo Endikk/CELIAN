@@ -8,7 +8,10 @@
 #      Docker Engine 28.0.0 or later on Linux;
 #   3. openssl and awk are on PATH: they make the key and the certificate of
 #      the Secret gateway-tls (research RS-10; tasks.md, gap 80);
-#   4. the memory that the engine declares picks the profile;
+#   4. the memory that the engine declares picks the profile, among the
+#      profiles that the project holds: a project rendered with the lite
+#      profile retains lite whatever the memory, and refuses PROFILE=standard
+#      before any call (RENDER_PROFILE of lib/local-env.sh; spec 003, D23);
 #   5. the host ports are free on 127.0.0.1, unless the kind cluster of the
 #      project exists: its node then holds them, and must publish each on
 #      127.0.0.1 (research RS-20).
@@ -88,7 +91,8 @@ esac
 # the path would come out on two lines.
 PLATFORM_FILE="$(CDPATH='' cd -- "$preflight_lib_dir/../../.." && pwd)/platform.yaml"
 readonly PLATFORM_FILE
-# CLUSTER_NAME and NODE_LABEL, the names of the kind cluster of the project.
+# CLUSTER_NAME and NODE_LABEL, the names of the kind cluster of the project,
+# and RENDER_PROFILE, the profile that the project was rendered with.
 # shellcheck disable=SC1091 # local-env.sh is checked on its own
 . "$preflight_lib_dir/local-env.sh"
 # The port bindings of a node, "<address>:<port> " each, from the API of the
@@ -169,6 +173,9 @@ validate_inputs() {
     "" | lite | standard) ;;
     *) refuse "PROFILE=$(printable "$PROFILE") is not a profile: use PROFILE=lite or PROFILE=standard, or leave PROFILE unset." ;;
   esac
+  if [ "${PROFILE:-}" = standard ] && [ "$RENDER_PROFILE" != standard ]; then
+    refuse "PROFILE=standard: this project holds the lite profile alone, without Flux and the identity layer of the standard profile: leave PROFILE unset, or use PROFILE=lite ($README_REF)."
+  fi
   for port in "$@"; do
     case "$port" in
       "" | *[!0-9]*) refuse "\"$(printable "$port")\" is not a host port: give numbers from 1 to 65535." ;;
@@ -394,12 +401,19 @@ refuse_short_memory() {
   refuse "the container engine declares $((ENGINE_MEMORY / MIB)) MiB of memory, the $1 profile needs $2 MiB: give the engine $(((needed - ENGINE_MEMORY + MIB - 1) / MIB)) MiB more, in the settings of its virtual machine on macOS ($README_REF)."
 }
 
-# Sets PROFILE_RETAINED and announces it on stdout.
+# Sets PROFILE_RETAINED and announces it on stdout. A project rendered with
+# the lite profile retains lite whatever the memory: its tree has neither the
+# scripts nor the manifests of standard (validate_inputs refuses
+# PROFILE=standard there).
 choose_profile() {
   local declared=$((ENGINE_MEMORY / MIB)) reason
   case "${PROFILE:-}" in
     "")
-      if [ "$ENGINE_MEMORY" -ge $((STANDARD_MIN_MIB * MIB)) ]; then
+      if [ "$RENDER_PROFILE" != standard ]; then
+        [ "$ENGINE_MEMORY" -ge $((LITE_MIN_MIB * MIB)) ] || refuse_short_memory lite "$LITE_MIN_MIB"
+        PROFILE_RETAINED=lite
+        reason="the engine declares $declared MiB, $LITE_MIN_MIB MiB needed; this project holds the lite profile alone"
+      elif [ "$ENGINE_MEMORY" -ge $((STANDARD_MIN_MIB * MIB)) ]; then
         PROFILE_RETAINED=standard
         reason="the engine declares $declared MiB, $STANDARD_MIN_MIB MiB needed"
       elif [ "$ENGINE_MEMORY" -ge $((LITE_MIN_MIB * MIB)) ]; then
