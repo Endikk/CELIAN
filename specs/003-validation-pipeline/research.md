@@ -71,6 +71,31 @@ expression de la couche `gcp` ni de `k8s/` ne lit `profile` (R1, Q5).
 sauté par `if:` pour un contrôle exigé, sur la documentation de GitHub, lu et
 daté. `gcp-on-kind` dépend du filtre `changes` de `golden-saas-b2b.yml`.
 
+**Relevé de [QA], 2026-12-03 (T006), incomplet.**
+
+- Lecture de docs.github.com du 2026-12-03 : pas faite. L'agent [QA] de
+  l'étape 18 n'avait pas d'outil de lecture web, et `curl` et `wget` lui sont
+  interdits. Aucune citation de ce jour n'est donc écrite ici, et rien n'est
+  écrit de mémoire.
+- Dernière lecture datée dans le dépôt : le 2026-11-23, page
+  <https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks>,
+  relevé 3 de RS-17 de la spec 001 (`specs/001-golden-repo-saas-b2b/research.md:1309`,
+  `:1316`). Il dit, en paraphrase : un job sauté par sa condition `if` rend
+  « Success » ; un workflow sauté par un filtre de chemins laisse ses contrôles
+  « Pending ». La seule citation exacte gardée est « Avoid requiring workflows
+  that can be skipped. »
+- Fait lu dans le dépôt, qui corrige la phrase ci-dessus : `gcp-on-kind`
+  (`.github/workflows/golden-saas-b2b.yml:471-496`) n'a ni `needs` ni `if:`, et
+  le workflow n'a pas de filtre de chemins (`:9-13`). Le job tourne donc sur
+  chaque PR, documentation comprise, et ne dépend pas de `changes` (E18-5).
+- Conclusion provisoire, à confirmer par la lecture du jour : tel qu'écrit,
+  `gcp-on-kind` n'est jamais sauté, donc il ne laisse pas une PR de
+  documentation en attente et peut entrer au ruleset sur ce point. Une PR de
+  documentation paie alors E16 en entier, et un échec d'E16 (tirages de gcr.io
+  et docker.io sans miroir, R1, Q4) la bloque. Le statut d'un job sauté par
+  `if:` ne compte que si l'on ajoute `needs: changes` et un `if:` à
+  `gcp-on-kind` ; c'est ce point que la lecture du jour doit trancher.
+
 ## RS-04. Verdict de la matrice (D24)
 
 **Décision.** Un workflow dédié, `.github/workflows/blueprint-matrix.yml`. Ses
@@ -224,7 +249,7 @@ vient avant la GATE 6.
 
 | Point | Porteur | Tâche |
 | --- | --- | --- |
-| Statut d'un job sauté par `if:` pour un contrôle exigé | [QA] | avant l'entrée de `gcp-on-kind` au ruleset |
+| Statut d'un job sauté par `if:` pour un contrôle exigé : lecture du 2026-12-03 pas faite (T006, E18-4) | [QA], avec un outil de lecture web | avant d'ajouter `needs: changes` et un `if:` à `gcp-on-kind` |
 | `core.abbrev=no` sur les runners Linux | [DEV] | test rouge de RS-05 |
 | Suppression silencieuse par `_remove_old_files` | [DEV] | test rouge de RS-05 |
 | `HEAD^1` sur `pull_request` | [QA] | premier run de `matrix-update` |

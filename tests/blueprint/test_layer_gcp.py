@@ -1,13 +1,13 @@
 """The gcp layer of the blueprint renders the golden repo (spec 002, T079; FR-009, FR-012, FR-006; SC-004; US-006).
 
-Two specs are rendered by `celian.generate`: `gcp-only.yaml` (the case of the
-task) and `golden.yaml` (both targets, so that the layer is also proven next to
-`local`). In each render, `gcp/` holds the files that the inventory expects and
-no other, plus the rendered-only files of the layer. A file that is not a
-template equals the golden file byte for byte. A template equals the golden
-file once the golden values of its variables are replaced by those of the
-spec, with the expression that the inventory gives for each variable (the golden
-holds `saas-b2b`, `PROJECT_ID`, `<REGION>`, `OWNER/REPO`).
+Three specs are rendered by `celian.generate`: `gcp-only.yaml` (the case of the
+task), `golden.yaml` (both targets, so that the layer is also proven next to
+`local`) and `both-lite.yaml` (both targets with the lite profile, spec 003,
+T007, D25, H3: the gcp layer reads no profile). In each render, `gcp/` holds the
+files that the inventory expects and no other, plus the rendered-only files of
+the layer. A file that is not a template equals the golden file byte for byte.
+A template equals the golden file once the golden values of its variables are
+replaced by those of the spec (`spec_values.golden_text_for`).
 
 D12 of the DSI (2026-12-02): the blueprint writes `gcp/tofu/terraform.tfvars.example`,
 a template with `name` and `app_namespace` equal to the name of the project, so
@@ -33,23 +33,17 @@ import pytest
 import yaml
 from celian.catalog import load_catalog
 from inventory_render import rendered_only_of, renders
-from inventory_support import (
-    GOLDEN_ROOT,
-    REPO_ROOT,
-    classify,
-    golden_files,
-    load_inventory,
-    path_layer,
-    patterns_of,
-    variables_of,
-)
+from inventory_support import classify, golden_files, load_inventory, path_layer, patterns_of
 from render import CATALOG, EXAMPLES, rendered, tree
+from spec_values import golden_text_for, spec_values
 
 pytestmark = pytest.mark.usefixtures("isolated_environment")
 
 GCP_ONLY = EXAMPLES / "gcp-only.yaml"
 GOLDEN = EXAMPLES / "golden.yaml"
+BOTH_LITE = EXAMPLES / "both-lite.yaml"
 CASES = {
+    "both-lite": (BOTH_LITE, ["local", "gcp"], "lite"),
     "gcp-only": (GCP_ONLY, ["gcp"], None),
     "golden": (GOLDEN, ["local", "gcp"], "standard"),
 }
@@ -83,18 +77,6 @@ def _spec(path: Path) -> dict[str, Any]:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
-def _values(spec: dict[str, Any]) -> dict[str, str]:
-    """The value that each variable of the inventory takes in a render of this spec."""
-    project = spec["project"]
-    return {
-        "project_name": project["name"],
-        "owners": " ".join(project["owners"]),
-        "gcp_project_id": spec["gcp"]["project_id"],
-        "gcp_region": spec["gcp"]["region"],
-        "repository": project["repository"],
-    }
-
-
 def _gcp(paths: Any) -> set[str]:
     return {path for path in paths if path_layer(path) == "gcp"}
 
@@ -116,21 +98,6 @@ def _expected(
         and patterns[index].get("owner") != "celian"
         and renders(patterns[index], targets, profile)
     }
-
-
-def _golden_text_for(golden: str, pattern: dict[str, Any], values: dict[str, str], inventory: dict[str, Any]) -> bytes:
-    """The golden file, with the golden value of each variable of the pattern replaced by the spec's."""
-    data = (REPO_ROOT / GOLDEN_ROOT / golden).read_bytes()
-    if not pattern.get("template"):
-        return data
-    text = data.decode("utf-8")
-    variables = variables_of(inventory)
-    for name in pattern.get("variables", []):
-        if name not in values:
-            continue
-        replacement = values[name]
-        text = re.sub(variables[name]["scan"], lambda _match, value=replacement: value, text)
-    return text.encode("utf-8")
 
 
 @pytest.mark.parametrize("case", sorted(CASES))
@@ -157,11 +124,11 @@ def test_the_render_holds_no_gcp_file_that_the_inventory_does_not_know(
 def test_each_gcp_file_equals_the_golden_file(case: str, files: list[str], inventory: dict[str, Any]) -> None:
     spec, targets, profile = CASES[case]
     built = _rendered_gcp(spec)
-    values = _values(_spec(spec))
+    values = spec_values(_spec(spec))
     different = [
         path
         for path, (golden, pattern) in sorted(_expected(files, inventory, targets, profile).items())
-        if path in built and built[path] != _golden_text_for(golden, pattern, values, inventory)
+        if path in built and built[path] != golden_text_for(golden, pattern, values, inventory)
     ]
     assert different == [], f"{len(different)} differ, first: {different[:SHOWN]}"
 

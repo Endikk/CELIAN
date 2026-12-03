@@ -79,8 +79,11 @@ description: "Tâches de la fonctionnalité 003 : pipeline de validation bluepri
 - PR : `test(blueprint): prove the gcp layer of both-lite and gcp-only equals the golden one`
 
 - [ ] T006 [P] [US1] Lire sur docs.github.com le statut que rend un job sauté par `if:` pour un contrôle exigé par un ruleset, et l'écrire avec l'URL et la date dans RS-03 de `specs/003-validation-pipeline/research.md`, avec la conclusion : `gcp-on-kind` peut-il entrer au ruleset sans bloquer une PR de documentation ? Étape : 18. Porteur : [QA]. Trace : FR-003 ; RS-03.
-- [ ] T007 [P] [US1] Ajouter `both-lite` et `gcp-only` aux `CASES` de `tests/blueprint/test_layer_gcp.py` (lignes 52-55 au 2026-12-03) et étendre `tests/blueprint/test_layer_common.py` à `k8s/`. Si le test passe d'emblée, prouver qu'il échoue sur une différence injectée dans un fichier de la couche `gcp` d'un seul rendu, et le noter en E18. Étape : 18. Porteur : [QA]. Trace : FR-003, FR-004 ; D25, H3.
-- [ ] T008 [US1] Corriger dans le blueprint toute différence que T007 trouve hors des valeurs de la spec, ou noter en E18 qu'il n'y en a aucune. Dépend de : T007. Étape : 18. Porteur : [QA], avec [DEV] si le blueprint change. Trace : FR-003, FR-004.
+  Non cochée le 2026-12-03 : la page n'a pas été lue ce jour, faute d'outil de lecture web pour l'agent [QA] (E18-4). RS-03 garde un relevé incomplet : la lecture du 2026-11-23, et le fait que `gcp-on-kind` n'a ni `needs` ni `if:` (`golden-saas-b2b.yml:471-496`), donc n'est jamais sauté (E18-5).
+- [x] T007 [P] [US1] Ajouter `both-lite` et `gcp-only` aux `CASES` de `tests/blueprint/test_layer_gcp.py` (lignes 52-55 au 2026-12-03) et étendre `tests/blueprint/test_layer_common.py` à `k8s/`. Si le test passe d'emblée, prouver qu'il échoue sur une différence injectée dans un fichier de la couche `gcp` d'un seul rendu, et le noter en E18. Étape : 18. Porteur : [QA]. Trace : FR-003, FR-004 ; D25, H3.
+  Preuve : commit `41bfc1d`. `PYTEST_ADDOPTS="-k 'test_layer_gcp or test_layer_common'" pre-commit run blueprint-tests --all-files` : `38 passed, 367 deselected`. Vert d'emblée ; rouge prouvé par injection (E18-2).
+- [x] T008 [US1] Corriger dans le blueprint toute différence que T007 trouve hors des valeurs de la spec, ou noter en E18 qu'il n'y en a aucune. Dépend de : T007. Étape : 18. Porteur : [QA], avec [DEV] si le blueprint change. Trace : FR-003, FR-004.
+  Preuve : aucune différence hors des valeurs de la spec, blueprint inchangé (E18-3).
 
 ### Étape 19, partie B : démarrage court (RS-01)
 
@@ -220,6 +223,13 @@ Au lancement, sept agents dans sept worktrees :
 ### Étape 17
 
 ### Étape 18
+
+- E18-1. `gcp-only` était déjà dans les `CASES` de `test_layer_gcp.py` depuis la spec 002 (T079) : seul `both-lite` s'y ajoute. La couche `gcp/` de `gcp-only` était donc déjà prouvée fichier par fichier ; il manquait `k8s/`, que Config Sync applique par `gcp/k8s/prod`. La substitution des valeurs passe de `test_layer_gcp.py` à `tests/blueprint/spec_values.py`, partagé avec `test_layer_common.py`.
+- E18-2. Test vert d'emblée (`38 passed, 367 deselected`). Capacité d'échec prouvée sur des injections non committées, chacune retirée par `git checkout -- blueprints`. (a) `{% if profile == 'lite' %}# injected by T007, lite only` en fin de `gcp/k8s/bootstrap/root-sync.yaml.jinja` : seul `test_each_gcp_file_equals_the_golden_file[both-lite]` échoue, `1 differ, first: ['gcp/k8s/bootstrap/root-sync.yaml']`, `1 failed, 37 passed`. (b) `replicas` passé à 2 sans la cible `local` dans `k8s/base/api.yaml.jinja`, et la même ligne lite seulement dans `k8s/base/namespace.yaml.jinja` : seuls les cas `[gcp-only]` (`k8s/base/api.yaml`) et `[both-lite]` (`k8s/base/namespace.yaml`) de `test_each_k8s_file_equals_the_golden_file_with_the_values_of_the_spec` échouent, `2 failed, 36 passed`. Un premier essai de (a) laissait le saut de ligne hors de la condition et faisait échouer les trois rendus : faute de l'injection, pas du test.
+- E18-3. T008 : aucune différence réelle. Seule différence hors substitution de valeurs : dans `gcp-only`, `k8s/base/api.yaml` et `k8s/base/gateway.yaml` perdent le texte de commentaire qui nomme `local/` (variable `targets`, R1, Q5). Le test l'accepte pour un fichier qui porte `targets` dans un rendu sans `local`, et seulement sur des lignes de commentaire. Sans cette tolérance, le cas `[gcp-only]` échoue sur ces deux fichiers et eux seuls (`2 differ, first: ['k8s/base/api.yaml', 'k8s/base/gateway.yaml']`) : elle sert, et ne couvre rien d'autre.
+- E18-4. T006 non faite : l'agent [QA] de l'étape n'avait pas d'outil de lecture web, et `curl` et `wget` lui sont interdits. La page de GitHub reste à lire et à dater par un agent qui a cet outil, avant de donner un `if:` à `gcp-on-kind`.
+- E18-5. RS-03 disait que `gcp-on-kind` dépend du filtre `changes`. Faux au 2026-12-03 : le job n'a ni `needs` ni `if:` (`.github/workflows/golden-saas-b2b.yml:471-496`). Il tourne sur toute PR, documentation comprise, et ne reste jamais en attente ; un échec d'E16 bloquerait en revanche une PR de documentation. À trancher par le DSI pour T014 : l'exiger tel quel, ou lui ajouter le filtre `changes` avec `always()` dans un verdict, comme `e2e-lite`.
+- E18-6. Le docstring de `test_layer_gcp.py` disait que le golden tient `PROJECT_ID`, `<REGION>` et `OWNER/REPO` : faux depuis T094 (l'inventaire donne `celian-golden-example`, `europe-west9`, `celian-owners/saas-b2b`). Corrigé au passage, la liste vit dans `spec_values.py`.
 
 ### Étape 19
 
