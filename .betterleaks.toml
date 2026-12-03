@@ -92,3 +92,8 @@ paths = ['''^blueprints/saas-b2b/src/Api/Caching/CacheSettings\.cs\.jinja$''']
 description = "Template of the fixture: URL of an example repository with a fake credential, input of a policy test"
 targetRules = ["generic-credential-uri"]
 paths = ['''^blueprints/saas-b2b/\{% if 'gcp' in targets %\}gcp\{% endif %\}/policy/rootsync_test\.rego\.jinja$''']
+
+[[allowlists]]
+description = "Template of the fixture under its conditional name since the gcp-only render (E13-24): the same fake URL, input of a policy test"
+targetRules = ["generic-credential-uri"]
+paths = ['''^blueprints/saas-b2b/\{% if 'gcp' in targets %\}gcp\{% endif %\}/policy/\{% if 'local' in targets and 'gcp' in targets %\}rootsync_test\.rego\{% endif %\}\.jinja$''']

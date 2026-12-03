@@ -1,7 +1,7 @@
 # Feuille de route
 
-Mise à jour le 01/12/2026, fin de session 7. Le DSI tient ce fichier à jour à
-la fin de chaque session.
+Mise à jour le 03/12/2026, phase 3 livrée, GATE 3 en attente. Le DSI tient
+ce fichier à jour à la fin de chaque session.
 
 ## Phase en cours : 3, template Copier et spec v1
 
@@ -34,6 +34,164 @@ auto-hébergée sur `gcp` se décrit au catalogue en phase 3 et se teste en phas
 4 ; le blueprint reste dans le dépôt de CELIAN (`_subdirectory`), un second
 dépôt seulement si l'essai échoue ; « passe sa CI » veut dire les jobs sans
 cloud du golden lancés sur le dépôt rendu, dans la CI de CELIAN.
+
+### Les étapes de la phase 3
+
+La spec 002 (`specs/002-blueprint-spec-cli/`, PR #125) découpe la phase en
+quatorze étapes. Les agents les avancent par vagues, chacune sur ses fichiers :
+
+| Vague | Étapes | Contenu |
+| --- | --- | --- |
+| 1 | 1 à 5b | socle de la CLI, essais de Copier et ADR-020, schéma de la spec v1, `celian validate`, catalogue complété, résolution de la spec |
+| 2a | 6, 7, module C4 | inventaire du golden repo, `celian generate`, module de génération du C4 |
+| 2b | 8, 9, 10, preuve C4 | couches commune, `local` et `gcp` du blueprint, diagrammes C4 dans le rendu |
+| 2c | 12, 13 | golden repo égal au rendu du blueprint, génération croisée, ADR-023 |
+| après | 14 | mesures, documentation, clôture, GATE 3 |
+
+### Fait (phase 3), état au 03/12/2026
+
+- Spec 002 : spécification, plan et tâches (PR #125).
+- Connexion de l'application (PR #126, décision de Lucas du 01/12/2026) : le
+  front se connecte par Keycloak (ADR-019 proposé, BENCH-017), l'API vérifie
+  les jetons et chaque note appartient à son sujet, `task access` imprime les
+  adresses et les identifiants locaux dans le terminal, visite guidée dans le
+  README du golden repo. Le correctif de la fin de PR (profil complet de
+  l'utilisateur de test, suppression du client de test par son propre
+  identifiant) est noté E-LOGIN-19 et E-LOGIN-20.
+- Vague 1 (PR #127) : CLI `celian validate`, schéma de la spec v1 (ADR-021),
+  catalogue en version 2 (ADR-022), disposition du blueprint (ADR-020). Relue
+  par [SECU] le 02/12/2026.
+- Correctif de la chaîne d'images (PR #128) : busybox monté à 1.37.0-r32 dans
+  l'image du front (CVE-2026-140044).
+- Vague 2 (PR #130, fusionnée le 03/12/2026) : `celian generate`, blueprint
+  Copier en couches commune, `local` et `gcp`, diagrammes C4 en Mermaid dans
+  `docs/architecture.md` du rendu, inventaire du golden repo. Le golden repo
+  est désormais le rendu du blueprint, et le job `golden-render` refuse tout
+  écart. Génération croisée des cinq combinaisons de cibles et de profils
+  (job `blueprint-matrix`), CI du projet généré (ADR-023 proposé). Correctifs
+  de la relecture [SECU] de la CLI. La CI est verte sur les 31 jobs au HEAD
+  `7f029fd`, les cinq combinaisons comprises.
+- Trouvé en fin de vague et corrigé avant la fusion : trois motifs Renovate
+  qui ne trouvaient aucun fichier (E14-10), S37 et D21 (E14-8, E14-9), S21
+  et S23 en `gcp-only` (E13-25, E14-12), digests et texte neutre (E14-13).
+- Durées (T104) : le rendu prend de 3 à 6 s dans la CI, de 10 à 13 s sur le
+  poste ; SC-009 (moins de 60 s) tient.
+
+### En cours : GATE 3
+
+La phase 3 est livrée sur `main`. Il reste la GATE 3, que Lucas valide : le
+rapport, les questions ci-dessous, et deux gestes de sa part (l'affichage du
+C4 sur GitHub, T088, et `scripts/github/apply-settings.sh` pour rendre
+`golden-render` requis). Reste ouvert, sans bloquer la gate : T020, T033,
+T041, T043 et E14-11 (deux scripts de scan rendus sans effet en `gcp-only`,
+pour la phase 4).
+
+### Décisions du DSI du 2026-12-02
+
+Prises avant l'étape 8 sur les questions de l'inventaire, de la relecture
+[ARCHI] et des étapes 7 et 11. Texte complet dans
+`specs/002-blueprint-spec-cli/golden-inventory.md`. Elles attendent la
+confirmation de Lucas à la GATE 3.
+
+- D1 : `project.repository` obligatoire sous la cible `gcp` ; `root-sync.yaml`
+  revient au blueprint, rendu depuis la spec.
+- D2 : `project.name` de 4 à 20 caractères sous `gcp`. Les noms dérivés tiennent
+  dans 63 caractères (57 pour un nom de 40), mesure du 2026-12-02.
+- D3 : `renovate.json`, `Taskfile.yml` et `.betterleaks.toml` restent au
+  blueprint. L'effet d'une modification locale sous `copier update` n'est pas
+  prouvé (E8-5, risque R-11).
+- D4 : `security/scan-exceptions.yaml` au projet, premier rendu avec la liste
+  vide.
+- D5 : README scindé, `README.md` court au projet, `docs/blueprint.md` au
+  blueprint.
+- D6 : les renvois à CELIAN (ADR, specs, RS, écarts) restent tels quels en
+  phase 3 ; une ligne de `docs/blueprint.md` renvoie au dépôt public. Dette
+  pour la phase 4.
+- D7 : `x01-standalone-copy.sh` (propriétaire `celian`) n'est pas porté dans les
+  projets ; l'étape 12 le sort de `golden/saas-b2b/`.
+- D8 : un fichier `only_profile` se rend seulement si `local` est visée et que le
+  profil correspond ; un rendu `gcp` seul n'en contient aucun.
+- D9 : codes de sortie de `generate` : 1 spec refusée, 2 tout le reste.
+- D10 : plancher de Copier 9.19.1, comme le code (note datée dans l'ADR-002).
+- D11 : les gardes sur `!include` et `_templates_suffix` sont gardées et testées.
+- D12 : `gcp/tofu/terraform.tfvars.example` gabarit, `name` et `app_namespace`
+  égaux au nom du projet ; l'étiquette `owner` reste saisie.
+- D13 : « GitHub » et « Google Cloud » restent des constantes du module C4 ;
+  titres des diagrammes en sections Markdown ; [ARCHI] complète la table du
+  contrat C4.
+- D14 : hôte public sur GCP (`localhost` gardé) et registre des images sur GCP,
+  hors de l'étape 8 ; deux risques présentés à la GATE 3 (R-47).
+
+Décision de l'ADR-022, du même jour : aucun champ `pending` du catalogue n'est
+bloquant (36 champs, dont dix reclassés). `celian validate` avertit d'une ligne
+par champ ouvert et le README généré les liste sous « À faire avant le premier
+apply » (T109, test en rouge). Les trois champs de sécurité les plus lourds :
+zot en root si l'essai non root échoue, racine de Keycloak inscriptible,
+`auth-policy` du cache sur `gcp` (R-48).
+
+Six autres décisions, prises le même jour pendant la vague 2, sur les blocages
+de l'étape 9 (E9-10, E9-11) et la relecture [SECU] de la vague 2c. Texte
+complet dans le même fichier, confirmation attendue à la GATE 3 :
+
+- D15 : Renovate suit le blueprint (`blueprints/saas-b2b/`) et ignore
+  `golden/**`. Le golden se régénère à la main dans la PR de Renovate, et
+  `golden-render` reste rouge tant qu'il ne l'est pas.
+- D16 : `local/vendor/envoy-gateway/gateway-helm.yaml` reste un fichier
+  constant du blueprint, avec ses digests. Le nom du projet y devient un jeton
+  neutre fixe, remplacé au moment de l'apply. Ni `NamespaceSelector` (ADR-005)
+  ni inclusion de fichier.
+- D17 : `image-inventory.sh`, `s02-vendor-sums.sh`, `s25-inventory.sh` et
+  `s43-auth-mode.sh` deviennent des gabarits à blocs `gcp`. Un rendu `local`
+  seul ne porte aucune trace de `gcp/`.
+- D18 : le nommage `{% if 'local' in targets and profile == 'standard' %}` est
+  accepté pour les fichiers `only_profile`.
+- D19 : l'expéditeur SMTP de Keycloak devient `keycloak@idp.invalid`.
+- D20 : un projet généré ne nomme ni Lucas, ni les rôles internes de CELIAN,
+  ni « décision du DSI ». Un test le vérifie sur le blueprint.
+- D21 (03/12/2026) : une exception de `.betterleaks.toml` peut nommer un
+  dossier conditionnel de Copier par son chemin exact (`{`, `}`, `%`, `'`,
+  `=`, espace), jamais par un joker. S37 l'accepte. Les deux données de test
+  concernées sont déjà dans l'historique de la branche, que le scan lit en
+  entier, et on ne réécrit pas l'historique.
+
+### Questions pour la GATE 3
+
+1. Champs non bloquants de l'ADR-022 : confirmer la lecture assouplie du
+   principe IV (un champ ouvert avertit, le README le liste). Si Lucas refuse,
+   tout champ ouvert bloque de nouveau et les cinq exemples de spec ne
+   passent plus.
+2. Build de setuptools sans empreinte (E1-3) : `--build-constraint` avec
+   empreintes, ou limite acceptée jusqu'à la publication du paquet.
+3. Job `cli` : le rendre obligatoire dans le ruleset.
+4. Attribut `profiles` d'un compagnon (E5b-14) : valider cet ajout au schéma,
+   que la décision du 2026-12-02 ne nommait pas.
+5. `auth-policy` du cache sur `gcp` : champ ouvert, à fermer avant un `apply`
+   réel (R-48).
+6. D14 : hôte public et registre d'images sur GCP. Sans champ de domaine dans la
+   spec, un projet GCP rendu n'est pas joignable de l'extérieur (R-47).
+7. T041 : le temps de relecture d'une entrée de catalogue n'est pas mesuré.
+   Quelqu'un chronomètre une relecture pour de bon avant de conclure sur la
+   condition de révision de l'ADR-009.
+8. T088 : Lucas ouvre `docs/architecture.md` du golden repo sur GitHub une fois
+   la branche poussée et dit si les diagrammes C4 s'affichent (R-49).
+9. ADR-023 : proposé à l'étape 12, à valider.
+10. `golden-render` dans le ruleset : Lucas lance
+    `scripts/github/apply-settings.sh` (droits admin) pour le rendre requis,
+    seulement une fois le golden régénéré sur `main` (T094).
+11. D15 : accepter un `golden-render` rouge dans chaque PR de Renovate jusqu'à
+    la régénération manuelle, ou demander une régénération automatique.
+12. `_src_path` : `.copier-answers.yml` d'un projet généré garde le chemin
+    local du blueprint (ADR-020). À régler en phase 4, avec la source publiée.
+13. Contrôle des digests (E7-24) : une liste blanche nominative de sept lignes
+    (deux dans le rego, cinq `ImageID` des rapports de scan). À confirmer.
+14. Garde sur `copier.yml` : une date en clair y est désormais refusée, parce
+    que YAML la lit comme un horodatage hors de la liste fermée des tags.
+15. Consigne Python des agents : quatre écarts pendant la vague 2 (deux
+    `python3 -` lancés par erreur, à vide ; un appel direct à `read_config` par
+    [QA] ; une configuration pre-commit improvisée hors du dépôt pour lire les
+    rendus). Aucun n'a touché au dépôt ni au réseau.
+16. D21 : confirmer qu'un chemin exact vers un dossier conditionnel de Copier
+    suffit comme exception de scan, plutôt qu'une réécriture de l'historique.
 
 ## Phase 2, terminée le 01/12/2026
 

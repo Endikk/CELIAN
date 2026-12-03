@@ -1,6 +1,6 @@
 # Registre des risques
 
-Tenu par le DSI. Mis à jour le 2026-12-01. Probabilité et impact sont notés
+Tenu par le DSI. Mis à jour le 2026-12-02. Probabilité et impact sont notés
 faible, moyen ou fort : ce sont des jugements, pas des mesures. Un risque se
 ferme quand sa mitigation est en place et vérifiée.
 
@@ -52,6 +52,11 @@ ferme quand sa mitigation est en place et vérifiée.
 | R-42 | Droit sur les budgets accordé hors du dépôt | Faible | Moyen | SECU | Ouvert |
 | R-43 | Chaque option d'hébergement multiplie la matrice de validation | Forte | Moyen | QA, ARCHI | Ouvert |
 | R-44 | Tout pod du cluster atteint le cache de GCP | Moyenne | Moyen | OPS, SECU | Ouvert, condition d'entrée de la GATE 2 |
+| R-45 | Double maintenance du golden repo et du blueprint | Forte | Moyen | DEV, QA | Ouvert jusqu'à l'étape 12 |
+| R-46 | Digest d'image dans un fichier gabarit | Moyenne | Moyen | DEV, SECU | Ouvert |
+| R-47 | Projet GCP rendu sans hôte public ni registre d'images | Forte | Moyen | ARCHI, OPS | Ouvert, à présenter à la GATE 3 |
+| R-48 | Champs de sécurité ouverts acceptés par l'ADR-022 | Moyenne | Moyen | OPS, SECU | Ouvert, à confirmer à la GATE 3 |
+| R-49 | Diagrammes C4 en Mermaid non affichés par GitHub | Moyenne | Faible | ARCHI, DEV | Ouvert, T088 |
 
 ## Détail
 
@@ -369,6 +374,16 @@ Constat de BENCH-002 (2026-11-19) : Copier 9.19.1 rend le code de sortie 0
 même quand un conflit reste à résoudre. La CLI et la matrice ne doivent pas
 s'y fier : elles vérifient `git diff --name-only --diff-filter=U` et cherchent
 les marqueurs de conflit.
+
+Constat de la phase 3 (2026-12-02, décision D3 du DSI). `renovate.json`,
+`Taskfile.yml` et `.betterleaks.toml` restent au blueprint : un `copier update`
+y écrasera ou y fera entrer en conflit ce que l'utilisateur ajoute. RS-05 ne
+prouve pas l'effet d'une modification locale d'un fichier du blueprint (E8-5).
+`_skip_if_exists` protège la liste « projet » de l'inventaire (par exemple
+`security/scan-exceptions.yaml`, `README.md`, `celian.spec.yaml`), pas ces trois
+fichiers. L'épreuve reste celle de la phase 4 : générer, modifier un fichier du
+blueprint, lancer `copier update`, vérifier les conflits. Porteur inchangé :
+[ARCHI].
 
 ### R-12. Dérive du périmètre
 
@@ -1262,3 +1277,107 @@ côté Secret Manager. Condition de levée : décision à la GATE 2 sur une
 NetworkPolicy de sortie limitée au pod de l'API et sur la règle de sortie du
 VPC (écarts 84 et 201 de `specs/001-golden-repo-saas-b2b/tasks.md`). C'est une
 condition d'entrée de la GATE 2. Porteurs : [OPS], [SECU].
+
+### R-45. Double maintenance du golden repo et du blueprint
+
+Ouvert le 2026-12-02 avec la phase 3. Tant que l'étape 12 de la spec 002 n'est
+pas fusionnée, deux arbres décrivent le même projet : le golden repo, écrit à
+la main dans `golden/saas-b2b/` (759 fichiers à l'étape 8), et le blueprint
+Copier, tiré de lui. Une correction du golden (la PR #128 sur busybox, un
+correctif de sécurité, un test) doit être portée au blueprint, sinon les deux
+divergent sans que rien le dise.
+
+Probabilité forte : les deux arbres bougent en parallèle pendant la phase, et
+les agents de plusieurs étapes y touchent. Impact moyen : un blueprint en retard
+génère des projets qui n'ont pas le correctif, sans fuite directe.
+
+Mitigation : l'inventaire (`blueprints/saas-b2b-inventory.yaml`) est tenu en
+phase avec le golden par le hook `blueprint-tests` : un fichier sans motif, un
+motif mort ou une valeur de variable laissée dans un fichier non gabarit font
+échouer le hook. À l'étape 12, le golden devient le rendu du blueprint, une CI
+le régénère et le compare, et il ne s'édite plus à la main. D'ici là, seuls les
+correctifs de sécurité touchent le golden. Condition de fermeture : étape 12
+fusionnée et comparaison verte sur `main` (à confirmer à l'intégration).
+Porteurs : [DEV] pour le portage, [QA] pour la comparaison.
+
+### R-46. Digest d'image dans un fichier gabarit
+
+Ouvert le 2026-12-02, à l'inventaire de l'étape 6. La règle RS-02 interdit un
+digest dans un fichier `.jinja`. Or l'inventaire relève des gabarits qui portent
+un digest : treize à l'étape 6, tous des fichiers de test, dont quatre ont donné
+leurs digests à un fichier de données à l'étape 8 (E8-33), et quatre manifestes
+qui cumulent un digest et le nom du projet, laissés non gabarits avec une
+extraction demandée (espace de noms posé par la kustomization parente, nouveau
+rendu du chart d'Envoy Gateway avec un espace de noms neutre).
+
+Probabilité moyenne : une extraction oubliée ou mal faite passe les tests de
+forme. Impact moyen : un digest dans un gabarit ou périmé échappe à Renovate,
+ou un tag et son digest cessent de s'accorder, donc une image non épinglée ou
+non à jour dans le projet généré.
+
+Mitigation : le champ `digest_extraction` de l'inventaire dit où le digest va ;
+S21 garde les fichiers d'accord sur `platform.yaml` ; la règle RS-02 interdit un
+digest dans un `.jinja` (le contrôle qui la tient est à confirmer à
+l'intégration). Les valeurs `kubernetes_minor`, `postgres_major` et
+`cache_engine_line` restent des constantes fixées par le commit du blueprint.
+Porteurs : [DEV], [SECU].
+
+### R-47. Projet GCP rendu sans hôte public ni registre d'images
+
+Ouvert le 2026-12-02, sur la relecture [ARCHI] de l'inventaire (points 13 et 14)
+et la décision D14 du DSI. La couche `gcp` garde `localhost` pour l'hôte des
+routes (README du golden, ligne 230), et l'hôte des images
+construites reste `<nom>.invalid` : aucun `images:` ni `newName` n'a été trouvé
+dans `k8s/overlays/prod/` ni dans `gcp/k8s/values/`. La spec v1 n'a ni champ de
+domaine ni champ de registre. Un projet rendu pour GCP démarre donc sans être
+joignable de l'extérieur, et l'utilisateur ne sait pas où écrire son registre.
+
+Probabilité forte : c'est l'état du golden, repris tel quel par le blueprint.
+Impact moyen : le critère d'acceptation (un dépôt qui se déploie sur le GCP de
+l'utilisateur) demande du travail manuel non décrit ; aucune fuite.
+
+Mitigation : D14 garde `localhost` en phase 3 et laisse l'hôte et le registre
+hors de l'étape 8. Le README du projet généré le liste sous « À faire avant le
+premier apply ». À la GATE 3, décider s'il faut un champ de domaine et un champ
+de registre dans la spec, ou une section de documentation. Porteurs : [ARCHI]
+pour la spec, [OPS] pour le registre.
+
+### R-48. Champs de sécurité ouverts acceptés par l'ADR-022
+
+Ouvert le 2026-12-02 avec l'ADR-022. Le DSI a reclassé dix champs ouverts du
+catalogue en non bloquants, pour que le golden repo, qui tourne avec ces trous,
+se rende (E5b-12). Trois portent un risque de sécurité : zot tourne en root si
+l'essai sous un UID non root échoue (`nonroot-uid`, [SECU] tranche) ; la racine
+du système de fichiers de Keycloak reste inscriptible, un intrus dans le pod
+peut y écrire (`root-fs-lecture`) ; la politique d'authentification du cache de
+Memorystore sur `gcp` reste ouverte (`auth-policy`, lié à R-44). La relecture
+[SECU] de la vague 1 (E5b-18) note qu'un `apply` peut partir sans garde si le
+README généré oublie la liste.
+
+Probabilité moyenne : la liste est lue par une personne, pas par la CLI.
+Impact moyen : un conteneur plus exposé que prévu en local, un cache moins
+protégé sur GCP après un `apply` réel.
+
+Mitigation : `celian validate` avertit d'une ligne par champ ouvert et ne change
+pas le code de sortie ; le README généré liste chaque champ sous « À faire avant
+le premier apply », sous test (T109, rouge d'abord). Condition de levée :
+l'essai non root de zot, l'essai de `readOnlyRootFilesystem` avec un `emptyDir`
+sur Keycloak, et la fermeture de `auth-policy` avant un `apply`. La lecture
+assouplie du principe IV attend la confirmation de Lucas à la GATE 3. Porteurs :
+[OPS] pour les essais, [SECU] pour l'avis.
+
+### R-49. Diagrammes C4 en Mermaid non affichés par GitHub
+
+Ouvert le 2026-12-02 avec l'étape 11 (hypothèse H10 de la spec 002). Le module C4
+génère les diagrammes en Mermaid depuis la spec et les écrit dans
+`docs/architecture.md`. Que GitHub affiche ces blocs n'est pas vérifié : T088
+demande à Lucas de l'ouvrir une fois la branche poussée par le DSI, et la
+réponse se consigne datée à RS-08 de `research.md`.
+
+Probabilité moyenne : le point n'a pas été vérifié sur une page réelle. Impact
+faible : le texte du diagramme reste lisible, seul le rendu graphique manque.
+
+Mitigation : si les diagrammes ne s'affichent pas, T089 les remplace par un
+`flowchart` de même contenu dans `cli/src/celian/c4.py`, adapte T084 et écrit le
+constat dans l'ADR-021. Porteurs : [ARCHI] pour le choix de forme, [DEV] pour le
+code, Lucas pour la vérification.
