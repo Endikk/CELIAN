@@ -4,7 +4,8 @@
 `nonroot-uid` do not block, so an apply could leave without a guard if the
 README forgot them. The list is mandatory in the README of the project, under
 the heading "À faire avant le premier apply", one line per entry with the
-brick, the target, the field and the owner. The test renders the real blueprint
+brick, the target, the field and the owner in its neutral wording (D20,
+tests/cli/test_neutral_open_fields.py). The test renders the real blueprint
 (copier.yml and blueprints/saas-b2b of the working tree) and fails when an entry
 of `Resolution.open_fields` is missing from that section.
 """
@@ -19,6 +20,7 @@ from types import ModuleType
 
 import pytest
 from celian.catalog import load_catalog
+from celian.neutral import neutral_owner
 from celian.resolve import OpenField, resolve
 from celian.strict_yaml import load_spec
 from celian_catalog_testing import REAL_CATALOG
@@ -57,7 +59,7 @@ def _section(readme: str) -> list[str]:
 
 
 def _has_line(section: list[str], one: OpenField) -> bool:
-    wanted = (one.brick, one.target, one.field, one.owner)
+    wanted = (one.brick, one.target, one.field, neutral_owner(one.owner))
     return any(all(re.search(rf"(?<![\w-]){re.escape(word)}(?![\w-])", line) for word in wanted) for line in section)
 
 
@@ -72,7 +74,7 @@ def test_the_readme_lists_every_open_field_of_the_resolution(helper: ModuleType,
     readme = (helper.rendered(EXAMPLES / name) / "README.md").read_text(encoding="utf-8")
 
     section = _section(readme)
-    missing = [f"{one.brick} {one.target} {one.field} {one.owner}" for one in expected if not _has_line(section, one)]
+    missing = [f"{one.brick} {one.target} {one.field} {neutral_owner(one.owner)}" for one in expected if not _has_line(section, one)]
     assert missing == [], f"README.md omits {len(missing)} open field(s): {missing}"
 
 
