@@ -6,9 +6,9 @@ Les renvois à des ADR, à des specs, à des recherches (RS) et à des écarts (
 
 ## Champs ouverts
 
-Le catalogue de CELIAN laisse ces champs ouverts pour les options retenues. Ils ne bloquent pas la génération. Le même relevé est dans le `README.md` du projet, avec le porteur de chaque champ.
+Le catalogue de CELIAN laisse ces champs ouverts pour les options retenues. Ils ne bloquent pas la génération. Le même relevé est dans le `README.md` du projet, avec la personne qui ferme chaque champ.
 
-{% for one in open_fields %}- `{{ one.brick }}` sur `{{ one.target }}` : `{{ one.field }}`, porteur {{ one.owner }}
+{% for one in open_fields %}- `{{ one.brick }}` sur `{{ one.target }}` : `{{ one.field }}`, à fermer par {{ one.owner }}
 {% endfor %}{% if not open_fields %}Aucun champ ne reste ouvert pour les options retenues.
 {% endif %}
 ## État

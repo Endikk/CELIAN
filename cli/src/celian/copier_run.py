@@ -24,6 +24,7 @@ from typing import Any
 from copier import run_copy
 
 from celian.c4 import c4_containers_gcp, c4_containers_local, c4_context
+from celian.neutral import neutral_owner, neutral_reason
 from celian.resolve import OpenField, Resolution, ResolvedBrick
 
 SETTINGS_TEXT = "defaults: {}\n"
@@ -142,8 +143,8 @@ def _open_field(one: OpenField) -> dict[str, str | None]:
         "brick": one.brick,
         "target": one.target,
         "field": one.field,
-        "owner": one.owner,
-        "reason": one.reason,
+        "owner": neutral_owner(one.owner),
+        "reason": neutral_reason(one.reason),
         "companion": one.companion,
     }
 

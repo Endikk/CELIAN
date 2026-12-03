@@ -16,6 +16,7 @@ from celian import cli
 from celian import generate as generate_module
 from celian.resolve import resolve
 from celian.catalog import load_catalog
+from celian.neutral import neutral_owner
 from celian.strict_yaml import load_spec
 from celian_catalog_testing import REAL_CATALOG
 from generate_testing import (
@@ -292,7 +293,7 @@ def test_open_fields_reach_copier_sorted_with_brick_target_field_and_owner(
     blueprint = make_blueprint(tmp_path, extra_files=WIRING)
     spec = load_spec(GOLDEN_SPEC, "golden").data
     expected = [
-        f"{one.brick} {one.target} {one.field} {one.owner}"
+        f"{one.brick} {one.target} {one.field} {neutral_owner(one.owner)}"
         for one in resolve(spec, load_catalog(REAL_CATALOG), "golden").open_fields
     ]
     assert any(line.startswith("cache gcp auth-policy ") for line in expected)
