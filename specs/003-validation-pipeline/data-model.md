@@ -10,7 +10,7 @@ Un couple de cibles et de profil, désigné par un exemple de spec valide.
 
 | Champ | Valeur | Source |
 | --- | --- | --- |
-| `name` | `local-lite`, `local-standard`, `both-lite`, `both-standard`, `gcp-only` | matrice de `blueprint-matrix`, `.github/workflows/ci.yml` |
+| `name` | `local-lite`, `local-standard`, `both-lite`, `both-standard`, `gcp-only` | parties de `.github/workflows/blueprint-matrix.yml` |
 | `spec` | fichier de `schema/examples/valid/` ; `both-standard` utilise `golden.yaml` | idem |
 | `targets` | `local`, `gcp` ou les deux | la spec de l'exemple |
 | `profile` | `lite` ou `standard` ; absent sans cible `local` (D8) | idem |

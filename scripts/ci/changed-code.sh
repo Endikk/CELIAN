@@ -8,7 +8,9 @@
 # a required check that a filter skips would stay pending (research RS-17).
 #
 # Documentation is everything under docs/ or specs/, and every *.md file, but
-# golden/saas-b2b/README.md, which S18 reads: a change there is a change of code.
+# golden/saas-b2b/README.md, which S18 reads, and every file of
+# blueprints/saas-b2b/, which the blueprint renders into a project (E19-4): a
+# change there is a change of code.
 # Anything else is code, the workflow itself included. With no path at all, the
 # diff could not be read: code=true.
 #
@@ -21,7 +23,7 @@ while IFS= read -r path || [ -n "$path" ]; do
   [ -n "$path" ] || continue
   seen=true
   case "$path" in
-    golden/saas-b2b/README.md) code=true ;;
+    golden/saas-b2b/README.md | blueprints/saas-b2b/*) code=true ;;
     docs/* | specs/* | *.md) ;;
     *) code=true ;;
   esac
