@@ -51,7 +51,7 @@ targets:
         owner: OPS
         note: NetworkPolicy à vérifier sous kind.
         blocking: false
-        blocking_reason: La politique réseau est une couche du blueprint, le choix du moteur n'en dépend pas.
+        blocking_reason: "E13 vérifie sous kind qu'un pod non admis n'atteint pas 6379 (condition 6 de l'ADR-015) ; le rendu n'en dépend pas, le champ se ferme sur E13."
       - topic: sizing-measure
         owner: FINOPS
         note: Demandes et limites mémoire à mesurer, avec la cause des 50,4 Mio de BENCH-014.
@@ -84,17 +84,17 @@ targets:
           owner: OPS
           note: Producteur de cache-auth sur gcp, lié à google_memorystore_auth_token, absent des releases du provider lues le 2026-11-30.
           blocking: false
-          blocking_reason: "Décision du DSI du 2026-12-02 (ADR-022, à valider par Lucas) : le golden repo tourne avec ce champ ouvert ; le README du projet généré le reprend dans « à faire avant le premier apply »."
+          blocking_reason: "Le secret cache-auth est déclaré sans version (cache_secret.tf), le rendu n'en dépend pas ; sur GKE, l'API n'a aucun jeton du cache avant google_memorystore_auth_token dans le provider."
         - topic: auth-policy
           owner: SECU
           note: Mode TOKEN_AUTH à fixer par google_memorystore_acl_policy avant tout apply.
           blocking: false
-          blocking_reason: "Décision du DSI du 2026-12-02 (ADR-022, à valider par Lucas) : le golden repo tourne avec ce champ ouvert ; le README du projet généré le reprend dans « à faire avant le premier apply »."
+          blocking_reason: "Le blueprint pose TOKEN_AUTH et TLS, que S15 exige ; aucune google_memorystore_acl_policy n'est écrite et son effet sous TOKEN_AUTH n'est pas vérifié, à trancher avant un apply réel."
         - topic: psc-ports
           owner: OPS
           note: Ports de Private Service Connect à fixer pour la connexion au mode sans cluster.
           blocking: false
-          blocking_reason: "Décision du DSI du 2026-12-02 (ADR-022, à valider par Lucas) : le golden repo tourne avec ce champ ouvert ; le README du projet généré le reprend dans « à faire avant le premier apply »."
+          blocking_reason: "La politique Private Service Connect du blueprint n'a aucun réglage de port (cache.tf) : le rendu n'a rien à fixer, les ports se relisent avant un apply réel."
         - topic: engine-version
           owner: OPS
           note: Valeur d'engine_version à confirmer, la décision 1 de l'ADR-015 fixe 9.1.

@@ -44,7 +44,7 @@ targets:
         owner: OPS
         note: Vérifier sous kind 0.33.0 que la NetworkPolicy n'admet que les émetteurs prévus et refuse toute sortie.
         blocking: false
-        blocking_reason: Contrôle de la matrice à l'étape 16 ; le choix de l'outil ne change pas.
+        blocking_reason: "E31 vérifie la NetworkPolicy sous kind en profil standard (condition 4 de l'ADR-014) ; le rendu n'en dépend pas, le champ se ferme sur E31."
       - topic: limites-memoire
         owner: FINOPS
         note: Demandes et limites du pod, MP_MAX_MESSAGES et MP_MAX_MESSAGE_SIZE, à fixer et à mesurer sur le golden repo.
@@ -54,7 +54,7 @@ targets:
         owner: DEV
         note: Vérifier que MP_WEBROOT=mail suit le préfixe pour /readyz et que le WebSocket de l'interface passe la gateway.
         blocking: false
-        blocking_reason: Contrôle de la matrice avant la livraison du profil standard ; l'option reste décrite par l'ADR-014.
+        blocking_reason: "E31 vérifie /mail/readyz et le WebSocket de l'interface à travers la passerelle, en profil standard ; le rendu n'en dépend pas, le champ se ferme sur E31."
       - topic: version-1-34-1
         owner: DEV
         note: Mesurer 1.34.1 avant de changer le condensat ; le blueprint reste sur 1.34.0, mesuré par BENCH-013.
