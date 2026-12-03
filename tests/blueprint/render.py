@@ -58,6 +58,11 @@ def _cleanup() -> None:
 atexit.register(_cleanup)
 
 
+def snapshot_of(project: Path) -> Path:
+    """The repository that `render` made next to `project` and rendered from."""
+    return project.parent / "celian"
+
+
 def snapshot_repository(folder: Path) -> tuple[Path, str]:
     """Copy what the working tree holds of the blueprint to a Git repository, and commit it."""
     repo = folder / "celian"

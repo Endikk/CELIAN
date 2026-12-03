@@ -95,12 +95,13 @@ def test_single_entry_point_named_celian() -> None:
     assert _project()["scripts"] == {"celian": "celian.cli:main"}
 
 
-def test_only_validate_and_generate_commands() -> None:
+def test_only_validate_generate_and_update_commands() -> None:
+    """U28 of research/r2-mise-a-jour.md (spec 003, T017): `update` joins the two commands."""
     from celian import cli
 
-    assert tuple(cli.COMMANDS) == ("validate", "generate")
+    assert tuple(cli.COMMANDS) == ("validate", "generate", "update")
     with pytest.raises(SystemExit) as excinfo:
-        cli.main(["update"])
+        cli.main(["upgrade"])
     assert excinfo.value.code == 2
 
 

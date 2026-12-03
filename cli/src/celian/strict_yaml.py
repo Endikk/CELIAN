@@ -44,6 +44,22 @@ class LoadedSpec:
 
 
 def load_spec(path: Path, shown: str) -> LoadedSpec:
+    return _load_file(path, shown, refuse_trailing_newlines=True)
+
+
+def load_document(path: Path, shown: str) -> LoadedSpec:
+    """The same pass for a file that a project carries and `celian update` reads back.
+
+    `.copier-answers.yml` and `celian.lock.yaml` come from the project, so from
+    any of its contributors (R-23): no alias, no merge key, no duplicate key,
+    no tag beyond those of yaml.safe_load. Their strings may end with a line
+    break (the C4 texts do), so that rule of the spec is left out (spec 003,
+    T018).
+    """
+    return _load_file(path, shown, refuse_trailing_newlines=False)
+
+
+def _load_file(path: Path, shown: str, *, refuse_trailing_newlines: bool) -> LoadedSpec:
     try:
         with path.open("rb") as handle:
             raw = handle.read(MAX_BYTES + 1)
@@ -55,7 +71,7 @@ def load_spec(path: Path, shown: str) -> LoadedSpec:
         text = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
         return _refused(shown, "file-encoding", f"not UTF-8: {exc.reason} at byte {exc.start}")
-    return _load_text(text, shown)
+    return _load_text(text, shown, refuse_trailing_newlines)
 
 
 def compose_document(text: str, shown: str) -> tuple[yaml.Node | None, tuple[Finding, ...]]:
@@ -78,7 +94,7 @@ def compose_document(text: str, shown: str) -> tuple[yaml.Node | None, tuple[Fin
     return roots[0], ()
 
 
-def _load_text(text: str, shown: str) -> LoadedSpec:
+def _load_text(text: str, shown: str, refuse_trailing_newlines: bool) -> LoadedSpec:
     root, refusals = compose_document(text, shown)
     if root is None:
         return LoadedSpec(None, refusals)
@@ -91,6 +107,8 @@ def _load_text(text: str, shown: str) -> LoadedSpec:
         return _refused(shown, "yaml-syntax", _one_line(exc))
     except RecursionError:
         return _refused(shown, "yaml-depth", DEPTH_MESSAGE)
+    if not refuse_trailing_newlines:
+        return LoadedSpec(data, ())
     newlines = tuple(trailing_newline_findings(data, shown))
     return LoadedSpec(None if newlines else data, newlines)
 
