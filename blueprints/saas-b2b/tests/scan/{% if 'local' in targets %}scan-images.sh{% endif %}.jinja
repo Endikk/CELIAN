@@ -2,12 +2,12 @@
 # Scans the images of the inventory of a profile for one platform, keeps the
 # SBOM of the images that the project builds, then decides with the policy of
 # the repository (spec 001, FR-020 to FR-022; research RS-22 to RS-24):
-{% if 'local' in targets %}# - the inventory comes from local/scripts/image-inventory.sh. The pulled
-{% endif %}#   images (node, mirror, Envoy Gateway, Postgres, cache) are read from their
+# - the inventory comes from local/scripts/image-inventory.sh. The pulled
+#   images (node, mirror, Envoy Gateway, Postgres, cache) are read from their
 #   registry, for the platform of the run. The images under {{ project_name }}.invalid,
 #   the API and the front, are built here, the way task up builds them: the
-{% if 'local' in targets %}#   Dockerfile, the build context and the stage come from local/scripts/app.sh
-{% endif %}#   (API_CONTEXT, API_DOCKERFILE, FRONT_CONTEXT, FRONT_DOCKERFILE,
+#   Dockerfile, the build context and the stage come from local/scripts/app.sh
+#   (API_CONTEXT, API_DOCKERFILE, FRONT_CONTEXT, FRONT_DOCKERFILE,
 #   IMAGE_STAGE), and the build runs for the platform of the run. Trivy reads
 #   the built image from the engine of the machine, under the tag
 #   {{ project_name }}.invalid/<name>:scan, which the script removes at the end;
@@ -69,9 +69,9 @@ root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root"
 
 policy_file="security/scan-policy.yaml"
-{% if 'local' in targets %}exception_files="security/scan-exceptions.yaml local/security/scan-exceptions.yaml"
+exception_files="security/scan-exceptions.yaml local/security/scan-exceptions.yaml"
 app_script="local/scripts/app.sh"
-{% endif %}# The images that the project builds sit under this host (research RS-07), and
+# The images that the project builds sit under this host (research RS-07), and
 # the scan builds them under a tag of its own.
 built_host="{{ project_name }}.invalid"
 scan_tag="scan"
@@ -151,8 +151,8 @@ if [ -n "$running_file" ] && [ ! -s "$running_file" ]; then
   fail "$running_file is missing or empty: --running-images lists the built images that the cluster runs, and a cluster that runs none has nothing to scan (FR-021)."
 fi
 
-{% if 'local' in targets %}refs="$(bash local/scripts/image-inventory.sh "$profile")" || fail "the inventory of the $profile profile fails (message above)."
-{% endif %}
+refs="$(bash local/scripts/image-inventory.sh "$profile")" || fail "the inventory of the $profile profile fails (message above)."
+
 work="$(mktemp -d)"
 built_tags=""
 # Removes the tags that this run made, and nothing else, then the directory of

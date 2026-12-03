@@ -859,19 +859,23 @@ patterns:
     why: 'Names the project: namespace, prefix, image host or client id.'
   - paths:
       - 'tests/scan/e27-pulled-images.sh'
+      - 'tests/scan/image-classes.sh'
+      - 'tests/static/fakes/docker'
+      - 'tests/static/fakes/trivy'
     layer: common
     owner: blueprint
-    template: true
-    variables: [targets]
-    why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
+    template: false
+    when_targets: [local]
+    why: 'Exists only in a render that has the local target: its callers (e2e.yml, task test:images, sections 5 to 7 of S26, S25) and the inventory of the images are local (E14-11; spec 003, D28).'
   - paths:
       - 'tests/scan/scan-images.sh'
     layer: common
     owner: blueprint
     template: true
-    variables: [project_name, targets]
+    variables: [project_name]
     raw: true
-    why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
+    when_targets: [local]
+    why: 'Names the project: namespace, prefix, image host or client id. Exists only in a render that has the local target: it reads the inventory of local/scripts/image-inventory.sh and the build of local/scripts/app.sh (E14-11; spec 003, D28).'
   - paths:
       - 'tests/static/s01-image-digests.sh'
     layer: common

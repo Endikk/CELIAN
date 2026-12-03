@@ -55,8 +55,8 @@ policy_file="security/scan-policy.yaml"
 scan="tests/scan/scan-images.sh"
 e27="tests/scan/e27-pulled-images.sh"
 {% if 'local' in targets %}inventory="local/scripts/image-inventory.sh"
-{% endif %}classes="tests/scan/image-classes.sh"
-trivy_floor="0.71.1"
+classes="tests/scan/image-classes.sh"
+{% endif %}trivy_floor="0.71.1"
 pass_line="no blocking image carries a vulnerability at or above the threshold without a valid exception"
 problems=0
 
@@ -71,7 +71,7 @@ code_lines() {
   sed -e 's/^[[:space:]]*#.*$//' -e 's/[[:space:]]#.*$//' "$1" | grep -n -v '^[[:space:]]*$' || true
 }
 
-for file in "$policy_file" "$scan" "$e27" {% if 'local' in targets %}"$inventory" {% endif %}"$classes" policy/scan_decision.rego tests/tools/install.sh tests/tools/SHA256SUMS; do
+for file in "$policy_file" {% if 'local' in targets %}"$scan" "$e27" "$inventory" "$classes" {% endif %}policy/scan_decision.rego tests/tools/install.sh tests/tools/SHA256SUMS; do
   if [ ! -f "$file" ]; then
     echo "$file is missing (spec 001, T115 to T117)." >&2
     exit 1
