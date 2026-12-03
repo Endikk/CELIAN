@@ -1,9 +1,18 @@
 # Feuille de route
 
-Mise à jour le 03/12/2026, phase 3 livrée, GATE 3 en attente. Le DSI tient
+Mise à jour le 03/12/2026, GATE 3 passée, phase 4 à planifier. Le DSI tient
 ce fichier à jour à la fin de chaque session.
 
-## Phase en cours : 3, template Copier et spec v1
+## Phase en cours : 4, pipeline de validation blueprint et cible
+
+GATE 3 passée le 03/12/2026 : Lucas a validé le rapport et les propositions
+des seize questions (« je valide ! »). Le plan court de la phase 4 se présente
+et se valide avant tout travail. Déjà connu pour cette phase : E14-11, le
+`_src_path` du projet généré (question 12), un job qui regroupe les cinq
+combinaisons de `blueprint-matrix` pour pouvoir l'exiger dans le ruleset
+(D22), et un premier passage réel de Renovate sur le blueprint.
+
+## Phase 3, terminée le 03/12/2026 (GATE 3)
 
 GATE 2 passée le 01/12/2026. Lucas a joué la démo avec le fil rouge du DSI (D01,
 mail de Keycloak reçu dans Mailpit), délégué au DSI les trois décisions
@@ -77,14 +86,37 @@ quatorze étapes. Les agents les avancent par vagues, chacune sur ses fichiers :
 - Durées (T104) : le rendu prend de 3 à 6 s dans la CI, de 10 à 13 s sur le
   poste ; SC-009 (moins de 60 s) tient.
 
-### En cours : GATE 3
+### GATE 3, passée le 03/12/2026
 
-La phase 3 est livrée sur `main`. Il reste la GATE 3, que Lucas valide : le
-rapport, les questions ci-dessous, et deux gestes de sa part (l'affichage du
-C4 sur GitHub, T088, et `scripts/github/apply-settings.sh` pour rendre
-`golden-render` requis). Reste ouvert, sans bloquer la gate : T020, T033,
-T041, T043 et E14-11 (deux scripts de scan rendus sans effet en `gcp-only`,
-pour la phase 4).
+Lucas a validé le rapport et les propositions des seize questions. Après la
+validation, le DSI a repassé sur ce qu'il demandait, et corrige trois points :
+
+- Question 8 (T088) : vérifiée par le DSI dans un navigateur le 03/12/2026.
+  Les trois diagrammes de `golden/saas-b2b/docs/architecture.md` s'affichent
+  sur `main` (contexte, cible `local`, cible `gcp`), sans erreur dans la
+  console. Défaut cosmétique : des libellés se chevauchent dans la boîte
+  Valkey du diagramme `local`, effet de la disposition automatique de Mermaid.
+- Question 13 : la liste blanche compte neuf lignes, et non sept. Les deux de
+  plus viennent de l'étape 11 (E11-16) : la couche vide de l'essai hors ligne,
+  une constante du format OCI, et le faux identifiant d'image du faux miroir
+  des tests de préparation. Aucune n'est une image que Renovate lit.
+- Question 15 : les écarts de la fin de vague manquaient. Le DSI a lancé un
+  `perl -pi` pour S21 (E13-25) et a réécrit un commit déjà poussé sur la
+  branche de #129 (amend puis `--force-with-lease`, avant la fusion en
+  squash). L'agent S23 a rendu `gcp-only` à la main avec awk pour prouver son
+  rouge, sans Python ; l'agent S37 a supprimé puis recréé le fichier `.git` de
+  son worktree (E14-8). Rien n'a touché au réseau ni à un secret.
+
+Questions 3 et 10, ce qui reste à Lucas : le ruleset en ligne date d'avant la
+PR #100. Il n'exige ni `e2e-standard`, ajouté au fichier par cette PR, ni
+`golden-render`, ni `cli`, que la PR de clôture de la GATE 3 ajoute au
+fichier. Lucas lance `scripts/github/apply-settings.sh` une fois cette
+dernière fusionnée.
+
+D22 (DSI, 03/12/2026) : `blueprint-matrix` n'entre pas dans le ruleset
+combinaison par combinaison. Le dépôt n'exige jamais un job de matrice partie
+par partie (`tests/ci/e2e-split-test.sh`). Un job qui regroupe les cinq
+combinaisons vient en phase 4, puis entre dans le ruleset.
 
 ### Décisions du DSI du 2026-12-02
 
@@ -711,8 +743,8 @@ choisir ») :
 | 0 | Installation et cadrage | DSI, PO | Vision, PRD, constitution validés | Terminée le 15/11/2026 |
 | 1 | Benchmarks BENCH-001 à 009, ADR, catalogue daté | BENCH, ARCHI | ADR validés | Terminée le 20/11/2026 (GATE 1) |
 | 2 | Golden repo SaaS B2B construit à la main | DEV, OPS, SECU | Démo du golden repo | Terminée le 01/12/2026 (GATE 2) |
-| 3 | Template Copier, JSON Schema de la spec v1, schéma C4 | ARCHI, DEV | Génération depuis un exemple de spec | En cours depuis le 01/12/2026 |
-| 4 | Pipeline de validation blueprint et cible | QA, OPS | Matrice verte | À venir |
+| 3 | Template Copier, JSON Schema de la spec v1, schéma C4 | ARCHI, DEV | Génération depuis un exemple de spec | Terminée le 03/12/2026 (GATE 3) |
+| 4 | Pipeline de validation blueprint et cible | QA, OPS | Matrice verte | À planifier |
 | 5 | Plugin Claude Code : entretien, génération, validation | ARCHI, DEV, PO | Projet généré de bout en bout | À venir |
 | 6 | Acceptation avec une personne extérieure, démo | QA, DOC, DSI | MVP livré | À venir |
 

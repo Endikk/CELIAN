@@ -58,6 +58,9 @@
             "context": "unit"
           },
           {
+            "context": "cli"
+          },
+          {
             "context": "scan-images"
           },
           {
