@@ -5,6 +5,12 @@ For the length of the call, `COPIER_SETTINGS_PATH` names a settings file in a
 temporary folder that holds no `trust` list: no setting of the machine can
 grant trust to a template (R-23). The variable is put back afterwards.
 
+The source given to Copier is the public address of CELIAN, which it writes
+as `_src_path`. Each call runs in the Git context of celian.git_context, which
+points that address at the clone, and with a cache of Copier of its own
+(`COPIER_CACHE_DIR`), removed afterwards: no mirror is shared with a `copier`
+run by hand (spec 003, T016; D26, RS-05).
+
 `copier_data` maps the spec and its resolution to the data of Copier, the list
 of contracts/blueprint-layout.md. Every value is given, so Copier asks nothing.
 The three C4 blocks (`c4_context`, `c4_containers_local`, `c4_containers_gcp`) come from
@@ -24,6 +30,7 @@ from typing import Any
 from copier import run_copy
 
 from celian.c4 import c4_containers_gcp, c4_containers_local, c4_context
+from celian.git_context import CELIAN_URL, copier_git_environment
 from celian.neutral import neutral_owner, neutral_reason
 from celian.resolve import OpenField, Resolution, ResolvedBrick
 
@@ -54,12 +61,34 @@ def isolated_settings() -> Iterator[Path]:
                 os.environ["COPIER_SETTINGS_PATH"] = previous
 
 
+@contextmanager
+def isolated_cache() -> Iterator[Path]:
+    """Point Copier at a cache folder of its own, then remove it and restore the variable."""
+    with tempfile.TemporaryDirectory(prefix="celian-copier-cache-") as folder:
+        previous = os.environ.get("COPIER_CACHE_DIR")
+        os.environ["COPIER_CACHE_DIR"] = folder
+        try:
+            yield Path(folder)
+        finally:
+            if previous is None:
+                os.environ.pop("COPIER_CACHE_DIR", None)
+            else:
+                os.environ["COPIER_CACHE_DIR"] = previous
+
+
+@contextmanager
+def copier_context(celian_root: Path) -> Iterator[None]:
+    """Settings without trust, a cache of its own and the Git context, for one call to Copier."""
+    with isolated_settings(), isolated_cache(), copier_git_environment(celian_root):
+        yield
+
+
 def render(source: Path, destination: Path, sha: str, data: Mapping[str, Any]) -> None:
-    """Render the commit `sha` of `source` into `destination`, which must not exist yet."""
-    with isolated_settings():
+    """Render the commit `sha` of the clone `source` into `destination`, which must not exist yet."""
+    with copier_context(source):
         try:
             run_copy(
-                str(source),
+                CELIAN_URL,
                 destination,
                 data=dict(data),
                 vcs_ref=sha,
@@ -69,8 +98,13 @@ def render(source: Path, destination: Path, sha: str, data: Mapping[str, Any]) -
                 unsafe=False,
             )
         except Exception as exc:  # noqa: BLE001 - Copier's own errors end as one line, code 2
-            detail = " ".join(str(exc).split())[:MESSAGE_LIMIT]
-            raise RenderFailed(f"{type(exc).__name__}: {detail}") from exc
+            raise RenderFailed(one_line(exc)) from exc
+
+
+def one_line(exc: Exception) -> str:
+    """The name and the message of an exception of Copier, on one line, without a stack trace."""
+    detail = " ".join(str(exc).split())[:MESSAGE_LIMIT]
+    return f"{type(exc).__name__}: {detail}"
 
 
 def copier_data(

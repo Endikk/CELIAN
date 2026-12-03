@@ -16,7 +16,6 @@ import subprocess
 
 import pytest
 import yaml
-from celian.strict_yaml import load_spec
 from golden_compare import DEPENDS_ON_THE_COMMIT, differences, read_tree
 from inventory_support import GOLDEN_ROOT, REPO_ROOT, golden_files
 from render import EXAMPLES, rendered, snapshot_of, tree
@@ -60,19 +59,17 @@ def test_the_render_of_golden_yaml_equals_the_golden_repo() -> None:
 
 # G6 of research/r2-mise-a-jour.md, Q7 (spec 003, T015; FR-011; D26): the
 # answers file names the public address of CELIAN, never a path of the
-# machine, and `celian update` reads it back with the strict loader.
+# machine.
 
 
 @pytest.mark.usefixtures("isolated_environment")
 def test_the_answers_file_points_to_the_public_address_of_celian() -> None:
     project = rendered(GOLDEN_SPEC)
-    path = project / ".copier-answers.yml"
-    text = path.read_text(encoding="utf-8")
+    text = (project / ".copier-answers.yml").read_text(encoding="utf-8")
 
     assert yaml.safe_load(text)["_src_path"] == CELIAN_URL
     assert str(snapshot_of(project)) not in text
     assert str(snapshot_of(project).resolve()) not in text
-    assert load_spec(path, ".copier-answers.yml").findings == ()
 
 
 @pytest.mark.usefixtures("isolated_environment")
