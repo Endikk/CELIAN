@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Stand-in for kubectl, used by tests/ci/boot-render-test.sh. It reads no
+# cluster: it writes its arguments to FAKE_LOG and, for get pods, prints
+# FAKE_PODS, the lines that the real command prints with the jsonpath of
+# scripts/ci/boot-render.sh: <namespace>/<name> <phase> <Ready status>.
+set -euo pipefail
+
+: "${FAKE_LOG:?}"
+printf 'kubectl %s\n' "$*" >>"$FAKE_LOG"
+case " $* " in
+  *" get pods "*)
+    [ -z "${FAKE_PODS:-}" ] || printf '%s\n' "$FAKE_PODS"
+    exit "${FAKE_KUBECTL_STATUS:-0}"
+    ;;
+  *)
+    echo "fake kubectl: only get pods is simulated" >&2
+    exit 2
+    ;;
+esac

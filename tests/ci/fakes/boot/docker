@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Stand-in for docker, used by tests/ci/boot-render-test.sh through the guard
+# of the render. container inspect and volume inspect find nothing, as on a new
+# runner, unless FAKE_DOCKER_EXISTS is 1.
+set -euo pipefail
+
+: "${FAKE_LOG:?}"
+printf 'docker %s\n' "$*" >>"$FAKE_LOG"
+case "${1:-} ${2:-}" in
+  "container inspect" | "volume inspect")
+    [ "${FAKE_DOCKER_EXISTS:-0}" = 1 ] && exit 0
+    exit 1
+    ;;
+esac
+echo "fake docker: only container inspect and volume inspect are simulated" >&2
+exit 2
