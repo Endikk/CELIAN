@@ -19,6 +19,14 @@
     "description": "cli/requirements.lock, written by uv pip compile from cli/pyproject.toml (research RS-09). The manager has no default file pattern and reads the command in the header of the file. The pins of the cli-tests and blueprint-tests hooks of .pre-commit-config.yaml follow the lock by hand, in the same PR: tests/cli/test_packaging.py fails when they differ.",
     "managerFilePatterns": ["/^cli/requirements\\.lock$/"]
   },
+  "github-actions": {
+    "description": "The three workflows of the blueprint that only some targets carry have a name that ends in a Jinja tag, which the default patterns of the manager do not select. A list replaces the default one, so the two default patterns of the manager are repeated (documentation of the manager read on 2026-12-03, https://docs.renovatebot.com/modules/manager/github-actions/), and a third reads the workflows of the blueprint named by a condition. tests/cli/test_renovate_patterns.py applies each pattern to git ls-files.",
+    "managerFilePatterns": [
+      "/(^|/)(workflow-templates|\\.(?:github|gitea|forgejo)/(?:workflows|actions))/.+\\.ya?ml$/",
+      "/(^|/)action\\.ya?ml$/",
+      "/^blueprints/saas-b2b/\\.github/workflows/\\{% if [^%]+ %\\}[\\w.-]+\\.ya?ml\\{% endif %\\}$/"
+    ]
+  },
   "ignorePaths": [
     "**/node_modules/**",
     "**/bower_components/**",
@@ -75,15 +83,24 @@
         "/^blueprints/saas-b2b/\\{% if 'local' in targets %\\}local\\{% endif %\\}/kind/cluster\\.yaml(\\.jinja)?$/",
         "/^blueprints/saas-b2b/\\{% if 'local' in targets %\\}local\\{% endif %\\}/tasks/.+\\.ya?ml(\\.jinja)?$/",
         "/^blueprints/saas-b2b/\\{% if 'local' in targets %\\}local\\{% endif %\\}/data/.+\\.ya?ml(\\.jinja)?$/",
-        "/^blueprints/saas-b2b/\\{% if 'local' in targets %\\}local\\{% endif %\\}/identity/.+\\.ya?ml(\\.jinja)?$/",
+        "/^blueprints/saas-b2b/\\{% if 'local' in targets %\\}local\\{% endif %\\}/\\{% if profile == 'standard' %\\}identity\\{% endif %\\}/.+\\.ya?ml(\\.jinja)?$/",
         "/^blueprints/saas-b2b/\\{% if 'local' in targets %\\}local\\{% endif %\\}/platform/.+\\.ya?ml(\\.jinja)?$/",
-        "/^blueprints/saas-b2b/\\{% if 'local' in targets %\\}local\\{% endif %\\}/flux/kustomization\\.ya?ml(\\.jinja)?$/",
-        "/^blueprints/saas-b2b/\\{% if 'local' in targets %\\}local\\{% endif %\\}/mail/.+\\.ya?ml(\\.jinja)?$/"
+        "/^blueprints/saas-b2b/\\{% if 'local' in targets %\\}local\\{% endif %\\}/\\{% if profile == 'standard' %\\}flux\\{% endif %\\}/kustomization\\.ya?ml(\\.jinja)?$/",
+        "/^blueprints/saas-b2b/\\{% if 'local' in targets %\\}local\\{% endif %\\}/\\{% if profile == 'standard' %\\}mail\\{% endif %\\}/.+\\.ya?ml(\\.jinja)?$/"
       ],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>docker) depName=(?<depName>\\S+)\\s+(?:image|[A-Z0-9_]+_IMAGE)\\s*:\\s*\\S+?:(?<currentValue>[^\\s@]+)@(?<currentDigest>sha256:[a-f0-9]+)",
         "# renovate: datasource=(?<datasource>docker) depName=(?<depName>\\S+)\\s+- name: \\S+\\s+newTag: (?<currentValue>\\S+)\\s+digest: (?<currentDigest>sha256:[a-f0-9]+)"
       ]
+    },
+    {
+      "customType": "regex",
+      "description": "The hooks pinned in the pre-commit template of the blueprint, blueprints/saas-b2b/.pre-commit-config.yaml.jinja: its Jinja tags in the middle of the YAML keep the pre-commit manager from parsing it, so each rev that is a SHA followed by a # frozen: tag, under a GitHub repo line, is read here and followed on its tags. A repo: local entry has no rev and is not read (D15 of spec 002; SECU review of 2026-12-03).",
+      "managerFilePatterns": ["/^blueprints/saas-b2b/\\.pre-commit-config\\.yaml\\.jinja$/"],
+      "matchStrings": [
+        "repo: https://github\\.com/(?<depName>[^/\\s]+/[^/\\s]+)\\s+rev: (?<currentDigest>[a-f0-9]{40})\\s+# frozen: (?<currentValue>\\S+)"
+      ],
+      "datasourceTemplate": "github-tags"
     }
   ],
   "packageRules": [

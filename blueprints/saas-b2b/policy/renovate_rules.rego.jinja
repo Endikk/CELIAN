@@ -762,6 +762,13 @@ layer_dir(name) := name if not blueprint_layout
 
 layer_dir(name) := concat("", ["\\{", "% if '", name, "' in targets %\\}", name, "\\{", "% endif %\\}"]) if blueprint_layout
 
+# The folders identity, flux and mail of the local layer exist only in the
+# standard profile, so in the blueprint their name is a second condition
+# (E14-3: a pattern without it matched no file).
+profile_dir(name) := name if not blueprint_layout
+
+profile_dir(name) := concat("", ["\\{", "% if profile == 'standard' %\\}", name, "\\{", "% endif %\\}"]) if blueprint_layout
+
 jinja_suffix := "" if not blueprint_layout
 
 jinja_suffix := "(\\.jinja)?" if blueprint_layout
@@ -817,10 +824,10 @@ local_manager := {
 		sprintf("/^%s%s/kind/cluster\\.yaml%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix]),
 		sprintf("/^%s%s/tasks/.+\\.ya?ml%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix]),
 		sprintf("/^%s%s/data/.+\\.ya?ml%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix]),
-		sprintf("/^%s%s/identity/.+\\.ya?ml%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix]),
+		sprintf("/^%s%s/%s/.+\\.ya?ml%s$/", [escaped_prefix, layer_dir("local"), profile_dir("identity"), jinja_suffix]),
 		sprintf("/^%s%s/platform/.+\\.ya?ml%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix]),
-		sprintf("/^%s%s/flux/kustomization\\.ya?ml%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix]),
-		sprintf("/^%s%s/mail/.+\\.ya?ml%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix]),
+		sprintf("/^%s%s/%s/kustomization\\.ya?ml%s$/", [escaped_prefix, layer_dir("local"), profile_dir("flux"), jinja_suffix]),
+		sprintf("/^%s%s/%s/.+\\.ya?ml%s$/", [escaped_prefix, layer_dir("local"), profile_dir("mail"), jinja_suffix]),
 	],
 	"matchStrings": [
 		`# renovate: datasource=(?<datasource>docker) depName=(?<depName>\S+)\s+(?:image|[A-Z0-9_]+_IMAGE)\s*:\s*\S+?:(?<currentValue>[^\s@]+)@(?<currentDigest>sha256:[a-f0-9]+)`,
@@ -839,6 +846,27 @@ local_manager_found if {
 known_manager(manager) if {
 	is_object(manager)
 	object.remove(manager, {"description"}) == local_manager
+}
+
+# In CELIAN only (E14-3, SECU review of 2026-12-03): the template
+# .pre-commit-config.yaml.jinja holds Jinja tags in the middle of its YAML,
+# which the pre-commit manager cannot parse, so a custom manager reads each
+# `rev: <SHA of 40> # frozen: <tag>` that follows a GitHub `repo:` line, and
+# never `repo: local`. Its datasource is fixed, like the others, so that no
+# template of the entry picks the registry.
+precommit_expression := `repo: https://github\.com/(?<depName>[^/\s]+/[^/\s]+)\s+rev: (?<currentDigest>[a-f0-9]{40})\s+# frozen: (?<currentValue>\S+)`
+
+precommit_manager := {
+	"customType": "regex",
+	"managerFilePatterns": [sprintf("/^%s\\.pre-commit-config\\.yaml\\.jinja$/", [escaped_prefix])],
+	"matchStrings": [precommit_expression],
+	"datasourceTemplate": "github-tags",
+}
+
+known_manager(manager) if {
+	blueprint_layout
+	is_object(manager)
+	object.remove(manager, {"description"}) == precommit_manager
 }
 
 known_manager(manager) if {
@@ -878,6 +906,45 @@ deny contains msg if {
 	is_string(tools_prefix)
 	not tools_manager_found
 	msg := sprintf("%s: no customManagers entry is the manager of %stests/tools/install.sh and %slocal/scripts/lib/preflight-checks.sh, to the letter apart from its description (regex, github-releases, extractVersion ^v, semver); without it, Renovate never updates Task, conftest and kind", [label_tools, tools_prefix, tools_prefix])
+}
+
+precommit_manager_found if {
+	some manager in object.get(config, "customManagers", [])
+	is_object(manager)
+	object.remove(manager, {"description"}) == precommit_manager
+}
+
+deny contains msg if {
+	is_object(config)
+	is_string(tools_prefix)
+	blueprint_layout
+	not precommit_manager_found
+	msg := sprintf("%s: no customManagers entry is the manager of %s.pre-commit-config.yaml.jinja, to the letter apart from its description (regex, github-tags, the rev with its # frozen: tag after a GitHub repo line); without it, Renovate never updates the hooks pinned in the template", [label_tools, tools_prefix])
+}
+
+# The github-actions manager reads the workflows of the blueprint whose name
+# ends in a Jinja tag. A list in managerFilePatterns replaces the default one,
+# so the two default patterns are kept (documentation of the manager, read on
+# 2026-12-03) and the pattern of the conditional workflows is added. The pieces
+# are joined so that the template does not read the braces as tags.
+github_actions_patterns := [
+	"/(^|/)(workflow-templates|\\.(?:github|gitea|forgejo)/(?:workflows|actions))/.+\\.ya?ml$/",
+	"/(^|/)action\\.ya?ml$/",
+	concat("", ["/^", escaped_prefix, "\\.github/workflows/\\{", "% if [^%]+ %\\}[\\w.-]+\\.ya?ml\\{", "% endif %\\}$/"]),
+]
+
+github_actions_found if {
+	value := object.get(config, "github-actions", null)
+	is_object(value)
+	object.remove(value, {"description"}) == {"managerFilePatterns": github_actions_patterns}
+}
+
+deny contains msg if {
+	is_object(config)
+	is_string(tools_prefix)
+	blueprint_layout
+	not github_actions_found
+	msg := sprintf("%s: github-actions must hold the default patterns of the manager and the workflows with a conditional name, and nothing else, description aside: %v; without the last one, Renovate never pins the actions of the workflows that only some targets carry", [label_tools, github_actions_patterns])
 }
 
 # config:recommended extends :ignoreModulesAndTests, whose ignorePaths hide
