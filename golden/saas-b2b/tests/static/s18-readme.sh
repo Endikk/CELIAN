@@ -289,7 +289,8 @@ if [ -n "$https_port" ]; then
 fi
 
 # ---- differences between the targets, secrets, teardown -------------------
-for headline in '## Écarts entre les cibles' '## Sécurité' '## Dépannage' '### Démontage en deux temps'; do
+headlines=('## Écarts entre les cibles' '## Sécurité' '## Dépannage' '### Démontage en deux temps')
+for headline in "${headlines[@]}"; do
   has_heading "$headline" || report "no section \"$headline\"."
 done
 differences="$(section '## Écarts entre les cibles')"
