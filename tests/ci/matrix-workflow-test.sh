@@ -239,6 +239,22 @@ boots="$(grep -c -E -e '^    name: matrix-boot \(' "$workflow" || true)"
 [ "$boots" -eq 3 ] ||
   fail "$boots boot parts, expected three: $BOOT_COMBINATIONS (FR-002)"
 
+# --- the update trial --------------------------------------------------------------
+
+# One part replays an update from N to N+1 (FR-010, research RS-06). It needs
+# the whole history: N and HEAD^1 must be in the clone that Copier reproduces,
+# and a shallow clone skews the version that refuses a downgrade.
+check_part "matrix-update"
+block="$part_block"
+if [ -n "$block" ]; then
+  block_has "$block" -x -F -e '          fetch-depth: 0' ||
+    fail "matrix-update does not fetch the whole history (fetch-depth: 0, research RS-06)"
+  block_has "$block" -x -F -e '          spec: ""' ||
+    fail "matrix-update asks the composite action for a render (spec: \"\" expected): the trial renders N and N+1 itself"
+  block_has "$block" -F -e 'bash scripts/ci/update-trial.sh' ||
+    fail "matrix-update does not run scripts/ci/update-trial.sh"
+fi
+
 # --- ci.yml ----------------------------------------------------------------------
 
 if job_block "$ci" blueprint-matrix | grep -q .; then
