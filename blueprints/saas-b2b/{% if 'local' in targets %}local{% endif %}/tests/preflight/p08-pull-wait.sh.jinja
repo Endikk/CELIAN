@@ -349,7 +349,7 @@ total="$(
 # 18. The waits of the scripts: each rollout wait of platform.sh, flux.sh,
 # app.sh, identity.sh and cache.sh goes through wait_rollout, with the name of
 # its step, and none calls kubectl rollout status on its own.
-for script in platform.sh flux.sh app.sh identity.sh cache.sh; do
+for script in platform.sh{% if profile == 'standard' %} flux.sh{% endif %} app.sh{% if profile == 'standard' %} identity.sh{% endif %} cache.sh; do
   cases=$((cases + 1))
   if grep -n -E '(^|[^_a-z])kube(_ns)?( .*)? rollout status' "$root/local/scripts/$script" >/dev/null; then
     fail "local/scripts/$script calls kubectl rollout status itself: use wait_rollout of lib/pull-wait.sh (T127)"

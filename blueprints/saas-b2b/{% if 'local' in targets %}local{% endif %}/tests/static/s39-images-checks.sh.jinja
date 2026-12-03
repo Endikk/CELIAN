@@ -202,7 +202,7 @@ expect_fail() {
 
 # The scenario of each profile passes: the real inventory, and the images of
 # the node image that kind writes in its pods.
-for profile in lite standard; do
+for profile in lite{% if profile == 'standard' %} standard{% endif %}; do
   base="$work/$profile"
   if ! build_scenario "$profile" "$base"; then
     report "the inventory of the $profile profile holds no node image or no mirror image: local/scripts/image-inventory.sh $profile"

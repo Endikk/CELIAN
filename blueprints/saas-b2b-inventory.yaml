@@ -1047,6 +1047,12 @@ patterns:
     owner: blueprint
     template: false
     why: Root files that do not carry a project value (hooks of commit, editor, ignore rules, release-please, shared platform values).
+  - paths: ['local/tests/preflight/p08-pull-wait.sh']
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [profile]
+    why: 'Reads the scripts of the layer, and flux.sh and identity.sh exist only in the standard profile: the template drops them from a lite render (T096).'
   - paths: ['local/tests/e2e/run.sh']
     layer: local
     owner: blueprint

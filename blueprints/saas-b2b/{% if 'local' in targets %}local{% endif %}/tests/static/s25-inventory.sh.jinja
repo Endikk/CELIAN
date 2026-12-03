@@ -88,7 +88,7 @@ while IFS= read -r ref; do
   fi
 done < <(printf '%s\n' "$out")
 
-# 2b. The inventory of the standard profile (step 12): everything that lite
+{% if profile == 'standard' %}# 2b. The inventory of the standard profile (step 12): everything that lite
 # lists, and the four controllers of Flux, each by tag and digest, from the
 # render of local/flux. The vendored manifest names them by tag alone, and
 # the three controllers that the decision of step 12 leaves out are in no
@@ -115,7 +115,8 @@ else
     fi
   done
 fi
-
+{% else %}out_standard="$out"
+{% endif %}
 # True when the inventory lists $1, written in full by the script.
 listed_in_output() {
   printf '%s\n' "$out" | grep -F -x -q -e "$1" -e "docker.io/$1" -e "docker.io/library/$1"
@@ -233,7 +234,7 @@ refused no-mirror-image "no MIRROR_IMAGE" lite
 make_fixture "$work/profiles"
 refused profiles "usage:" heavy
 
-# The standard profile adds the render of local/flux. The manifest that
+{% if profile == 'standard' %}# The standard profile adds the render of local/flux. The manifest that
 # local/vendor/flux/ holds names its images by tag, and never enters the
 # inventory itself: only the render, which sets the digests, does. Without
 # local/flux the standard profile is refused, since it cannot be what task up
@@ -261,7 +262,7 @@ fi
 make_fixture "$work/standard-without-flux"
 refused standard-without-flux "local/flux" standard
 
-{% if 'gcp' in targets %}# 4. The gcp profile lists the images of the renders of gcp/k8s/<composition>/,
+{% endif %}{% if 'gcp' in targets %}# 4. The gcp profile lists the images of the renders of gcp/k8s/<composition>/,
 # as written and without a digest requirement (the images built for gcp get
 # theirs when pushed). A Component is not rendered on its own, and a tree
 # without gcp/k8s lists nothing. S26 reads this list to refuse a reported

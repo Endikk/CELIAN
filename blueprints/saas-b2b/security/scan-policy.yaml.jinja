@@ -46,7 +46,7 @@ scan_policy:
 {% if 'local' in targets %}      # Valkey of the local layer (local/data/cache/): a third-party image, on
 {% endif %}      # the cluster of the machine only; gcp uses Memorystore (ADR-015).
       - docker.io/valkey/valkey
-{% if 'local' in targets %}      # The four controllers of Flux, standard profile (local/flux/): third-party
+{% if profile == 'standard' %}{% if 'local' in targets %}      # The four controllers of Flux, standard profile (local/flux/): third-party
 {% endif %}      # images, on the cluster of the machine only; gcp runs Config Sync (ADR-010).
       # They are the one reported group whose rights reach the whole cluster:
       # kustomize-controller and helm-controller are bound to cluster-admin by
@@ -74,7 +74,7 @@ scan_policy:
       # it on 2026-11-30, and does not report the advisories of Mailpit itself
       # (R-36; tasks.md, E16-8): the security reviewer reads its advisories every month.
       - docker.io/axllent/mailpit
-{% if 'local' in targets %}      # The images that the node image of kind preloads (local/security/
+{% endif %}{% if 'local' in targets %}      # The images that the node image of kind preloads (local/security/
 {% endif %}      # unlisted-images; research RS-24): Kubernetes control plane, DNS, network,
       # volume provisioner, all tools of the cluster of the machine. gcp runs the
       # managed control plane of GKE and none of them. Reported, like the node

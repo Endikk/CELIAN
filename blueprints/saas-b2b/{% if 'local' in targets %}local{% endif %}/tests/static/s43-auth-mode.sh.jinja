@@ -59,9 +59,15 @@ check_files() {
 }
 
 lite="$(kubectl kustomize local/k8s/lite)"
-standard="$(kubectl kustomize local/k8s/standard)"
+{% if profile == 'standard' %}standard="$(kubectl kustomize local/k8s/standard)"
 found="$(check_renders "$lite" "$standard"; check_files)"
-if [ -n "$found" ]; then
+{% else %}# A lite render holds no local/k8s/standard: only the lite side is read.
+lite_mode="$(value_of "$lite" AUTH_MODE)"
+found="$(check_files)"
+if [ "$lite_mode" != "Disabled" ]; then
+  found="AU31: the lite composition sets AUTH_MODE to \"$lite_mode\", Disabled expected: the lite profile has no identity provider (ADR-019).${found:+$'\n'$found}"
+fi
+{% endif %}if [ -n "$found" ]; then
   printf '%s\n' "$found" >&2
   exit 1
 fi
