@@ -44,14 +44,14 @@ protocole `file` seul, configuration Git du poste isolée, cache de Copier jetab
 ## Contrôles après
 
 1. Fichiers en conflit dans l'index (`--diff-filter=U`).
-2. Marqueurs de conflit (`<<<<<<<` suivi d'une espace, `>>>>>>>` suivi d'une espace) dans les seuls fichiers que la
+2. Marqueurs de conflit (`<<<<<<<` suivi d'une espace, `>>>>>>>` suivi d'une espace) dans les seuls fichiers non ignorés que la
    mise à jour a changés.
 3. Fichiers `*.rej`, ignorés compris.
 4. Fichiers que N+1 supprime alors que l'équipe les avait modifiés : la CLI rend N
    dans un dossier temporaire et compare au contenu d'avant. S'il diffère :
    `conflict: <fichier>: removed by the blueprint, changed by the project`, avec
    `git restore --source=HEAD -- <fichier>` pour le ramener.
-5. `blueprint_sha` de `celian.lock.yaml` réécrit, conflit ou non.
+5. `celian.lock.yaml` réécrit en entier à N+1, conflit ou non (E17-9, accepté par le DSI le 2026-12-03).
 
 ## Sorties
 

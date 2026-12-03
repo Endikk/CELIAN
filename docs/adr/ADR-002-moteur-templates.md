@@ -149,3 +149,15 @@ Ce que BENCH-002 établit se cite par lui ; ses propres sources sont dans sa sec
 ## Note du 2026-12-02 : plancher de Copier
 
 Décision D10 du DSI. La condition 2 de cet ADR figeait Copier en 9.19.1 et la condition 1 écrivait un plancher à 9.19.0. Le code a retenu 9.19.1 (`COPIER_FLOOR` de `cli/src/celian/environment.py`), version du verrou : la condition 1 se lit désormais « antérieur à 9.19.1 », ce qui relève le plancher de la condition 2 (« la version minimale suit le dernier avis de sécurité »). La décision de choisir Copier ne change pas.
+
+## Complément du 2026-12-03 : `celian update` (spec 003, D26)
+
+Décision D26 du DSI, sur la recherche R2 de la spec 003 et l'étape 17.
+
+`_src_path` vaut `https://github.com/Endikk/CELIAN.git`, jamais un chemin du poste. La condition 4 devient une égalité de chaînes, vérifiée avant le premier appel à Copier ; toute autre valeur est refusée, chemin local, `gh:`, barre finale ou valeur qui n'est pas une chaîne compris. `_commit` porte le SHA complet, sous l'une de trois formes : 40 caractères hexadécimaux, `vX.Y.Z`, `vX.Y.Z-<n>-g<40 hex>`. La CLI résout le commit dans son clone, l'égale au `blueprint_sha` de `celian.lock.yaml`, vérifie qu'il précède N+1, puis rejoue la condition 6 sur N et sur N+1.
+
+Chaque appel à Copier, par `generate` comme par `update`, tourne dans le contexte de `cli/src/celian/git_context.py` : `url.<clone>.insteadOf` sur l'adresse publique, `protocol.allow=never` sauf `protocol.file.allow=always`, `core.abbrev=no`, `gc.auto=0`, `maintenance.auto=false`, `GIT_CONFIG_GLOBAL=/dev/null` et `GIT_CONFIG_NOSYSTEM=1`. Les variables `GIT_*` héritées sont retirées de l'environnement de plumbum, et `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` de celui du processus. Le cache de Copier est jetable. Source : <https://git-scm.com/docs/git-config>, page de Git 2.56.1, lue le 2026-12-03. Ce constat corrige l'ADR-020 : sous un `GIT_DIR` hérité, Copier 9.19.1 rendait l'arbre de travail du blueprint sans `_commit`, sans erreur (E17-4).
+
+`update` rend 3 quand la mise à jour est écrite et laisse des conflits, avec une ligne `conflict: <fichier>` par fichier ; les codes 0, 1 et 2 gardent le sens de D9. Les conflits se lisent dans Git et dans l'arbre, jamais dans le code de retour de Copier (condition 9) : index à étages, marqueurs dans les fichiers changés et non ignorés, `.rej` ignorés compris, et fichier supprimé par N+1 alors que le projet l'avait modifié, que Copier efface sans le dire (`_remove_old_files`, prouvé par le test U22).
+
+Un fichier de `_skip_if_exists` ne reçoit jamais les changements de N+1 et ne produit jamais de conflit. `src/front/package.json` et `src/front/package-lock.json` en font partie : un correctif de dépendance du blueprint n'atteint pas un projet par `celian update`, c'est le Renovate du projet qui le porte (R-11), et le guide du projet doit le dire.
