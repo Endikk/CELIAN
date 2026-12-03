@@ -775,12 +775,40 @@ jinja_suffix := "(\\.jinja)?" if blueprint_layout
 
 workflow_suffix := concat("", ["(\\{", "% endif %\\})?(\\.jinja)?"]) if blueprint_layout
 
+# The local layer. The blueprint holds it whatever the targets, so the
+# renovate.json of CELIAN always names its files. A project holds it only when
+# local is among its targets. Without it, the project has neither the
+# preflight checks of that layer nor its images, and its renovate.json reads
+# neither.
+local_target := true
+
+default local_layer := false
+
+local_layer if blueprint_layout
+
+local_layer if local_target
+
+install_pattern := sprintf("/^%stests/tools/install\\.sh%s$/", [escaped_prefix, jinja_suffix])
+
+preflight_pattern := sprintf("/^%s%s/scripts/lib/preflight-checks\\.sh%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix])
+
+tools_patterns := [install_pattern, preflight_pattern] if local_layer
+
+tools_patterns := [install_pattern] if not local_layer
+
+# The files of the tools manager and the tools they pin, as the messages
+# below name them.
+tools_files := sprintf("%stests/tools/install.sh and %slocal/scripts/lib/preflight-checks.sh", [tools_prefix, tools_prefix]) if local_layer
+
+tools_files := sprintf("%stests/tools/install.sh", [tools_prefix]) if not local_layer
+
+tools_names := "Task, conftest and kind" if local_layer
+
+tools_names := "Task and conftest" if not local_layer
+
 tools_manager := {
 	"customType": "regex",
-	"managerFilePatterns": [
-		sprintf("/^%stests/tools/install\\.sh%s$/", [escaped_prefix, jinja_suffix]),
-		sprintf("/^%s%s/scripts/lib/preflight-checks\\.sh%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix]),
-	],
+	"managerFilePatterns": tools_patterns,
 	"matchStrings": [`# renovate: datasource=(?<datasource>github-releases) depName=(?<depName>\S+)\s+[A-Z0-9_]+_VERSION="(?<currentValue>[^"\s]+)"`],
 	"extractVersionTemplate": "^v(?<version>.*)$",
 	"versioningTemplate": "semver",
@@ -844,6 +872,7 @@ local_manager_found if {
 }
 
 known_manager(manager) if {
+	local_layer
 	is_object(manager)
 	object.remove(manager, {"description"}) == local_manager
 }
@@ -882,7 +911,12 @@ known_manager(manager) if {
 # A template of an entry of customManagers wins over what its expression
 # captures, and picks the datasource, the package name and the registry
 # (lib/modules/manager/custom/regex/utils.ts, lines 55 to 74, Renovate
-# 44.247.1), hence who dates a release. Only the three known managers stay.
+# 44.247.1), hence who dates a release. Only the known managers stay, the one
+# of the local layer only with that layer.
+known_managers_text := sprintf("the _IMAGE variables of the workflows, %stests/tools/install.sh with %slocal/scripts/lib/preflight-checks.sh, and the images of %slocal/kind/cluster.yaml, %slocal/tasks/, %slocal/data/, %slocal/platform/ and %slocal/mail/", [tools_prefix, tools_prefix, tools_prefix, tools_prefix, tools_prefix, tools_prefix, tools_prefix]) if local_layer
+
+known_managers_text := sprintf("the _IMAGE variables of the workflows and %stests/tools/install.sh", [tools_prefix]) if not local_layer
+
 deny contains msg if {
 	is_object(config)
 	is_string(tools_prefix)
@@ -898,14 +932,14 @@ deny contains msg if {
 	is_array(managers)
 	some i, manager in managers
 	not known_manager(manager)
-	msg := sprintf("%s: customManagers[%v] is not one of the three known managers, to the letter apart from the description: the _IMAGE variables of the workflows, %stests/tools/install.sh with %slocal/scripts/lib/preflight-checks.sh, and the images of %slocal/kind/cluster.yaml, %slocal/tasks/, %slocal/data/, %slocal/platform/ and %slocal/mail/; a template of another entry picks the datasource, the package and the registry, hence who dates the release", [label_tools, i, tools_prefix, tools_prefix, tools_prefix, tools_prefix, tools_prefix, tools_prefix, tools_prefix])
+	msg := sprintf("%s: customManagers[%v] is not one of the known managers, to the letter apart from the description: %s; a template of another entry picks the datasource, the package and the registry, hence who dates the release", [label_tools, i, known_managers_text])
 }
 
 deny contains msg if {
 	is_object(config)
 	is_string(tools_prefix)
 	not tools_manager_found
-	msg := sprintf("%s: no customManagers entry is the manager of %stests/tools/install.sh and %slocal/scripts/lib/preflight-checks.sh, to the letter apart from its description (regex, github-releases, extractVersion ^v, semver); without it, Renovate never updates Task, conftest and kind", [label_tools, tools_prefix, tools_prefix])
+	msg := sprintf("%s: no customManagers entry is the manager of %s, to the letter apart from its description (regex, github-releases, extractVersion ^v, semver); without it, Renovate never updates %s", [label_tools, tools_files, tools_names])
 }
 
 precommit_manager_found if {
@@ -998,6 +1032,7 @@ deny contains msg if {
 deny contains msg if {
 	is_object(config)
 	is_string(tools_prefix)
+	local_layer
 	not local_manager_found
 	msg := sprintf("%s: no customManagers entry is the manager of the images of %slocal/kind/cluster.yaml, %slocal/tasks/, %slocal/data/, %slocal/platform/ and %slocal/mail/, to the letter apart from its description (regex, docker, key image or <NAME>_IMAGE, tag and digest); without it, Renovate never updates the node image of kind, the zot image and the images of the data layer", [label_kind, tools_prefix, tools_prefix, tools_prefix, tools_prefix, tools_prefix])
 }
