@@ -95,6 +95,12 @@ jobs:
         working-directory: .
         run: bash tests/ci/boot-render-test.sh
 
+      # The verdict blueprint-matrix: each line of contracts/matrix-verdict.md of
+      # spec 003, the shape of its job, and the ruleset that requires it (T012).
+      - name: Test the verdict of the blueprint matrix
+        working-directory: .
+        run: bash tests/ci/matrix-verdict-test.sh
+
   # U01 and U02: unit tests of the API and of the front, each in its build
   # image (research RS-06). The runner's Docker builds the test stages of
   # src/Api/Dockerfile and src/front/Dockerfile; neither .NET SDK nor
@@ -394,7 +400,7 @@ jobs:
           CHANGES_RESULT: ${{ needs.changes.result }}
           CODE: ${{ needs.changes.outputs.code }}
           PARTS_RESULT: ${{ needs.e2e-lite-part.result }}
-        run: bash scripts/ci/e2e-verdict.sh "$CHANGES_RESULT" "$CODE" "$PARTS_RESULT"
+        run: bash scripts/ci/e2e-verdict.sh e2e-lite "$CHANGES_RESULT" "$CODE" "$PARTS_RESULT"
 
   # The same four parts on the standard profile (spec 001, step 12, T146):
   # Flux with its four controllers and its suspended binding, E14 and E15 in
@@ -471,7 +477,7 @@ jobs:
           CHANGES_RESULT: ${{ needs.changes.result }}
           CODE: ${{ needs.changes.outputs.code }}
           PARTS_RESULT: ${{ needs.e2e-standard-part.result }}
-        run: bash scripts/ci/e2e-verdict.sh "$CHANGES_RESULT" "$CODE" "$PARTS_RESULT"
+        run: bash scripts/ci/e2e-verdict.sh e2e-standard "$CHANGES_RESULT" "$CODE" "$PARTS_RESULT"
 
   # E16 (spec 001, T135; research RS-16): the gcp layer on a kind cluster of its
   # own, with Config Sync in its open source form at the version that GKE runs.

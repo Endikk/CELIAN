@@ -319,3 +319,56 @@ jobs:
 
       - name: Start the render on kind
         run: bash scripts/ci/boot-render.sh "$RUNNER_TEMP/render" both-lite
+
+  # The check that the ruleset of main requires for the matrix (D24,
+  # contracts/matrix-verdict.md). It stands for every part, runs whatever
+  # happens to them (if: always(): a part that fails or is skipped never leaves
+  # it pending, spec 001, research RS-17), and names each part that did not
+  # pass, with its result. Each part is a job of its own, so needs gives one
+  # result per part. A pull request of documentation alone passes in seconds,
+  # its parts skipped. tests/ci/matrix-verdict-test.sh keeps this shape: every
+  # job named matrix-... is in needs and in the call of the script.
+  blueprint-matrix:
+    name: blueprint-matrix
+    needs:
+      - changes
+      - static-local-lite
+      - static-local-standard
+      - static-both-lite
+      - static-both-standard
+      - static-gcp-only
+      - boot-local-lite
+      - boot-local-standard
+      - boot-both-lite
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check every part of the matrix
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          STATIC_LOCAL_LITE: ${{ needs.static-local-lite.result }}
+          STATIC_LOCAL_STANDARD: ${{ needs.static-local-standard.result }}
+          STATIC_BOTH_LITE: ${{ needs.static-both-lite.result }}
+          STATIC_BOTH_STANDARD: ${{ needs.static-both-standard.result }}
+          STATIC_GCP_ONLY: ${{ needs.static-gcp-only.result }}
+          BOOT_LOCAL_LITE: ${{ needs.boot-local-lite.result }}
+          BOOT_LOCAL_STANDARD: ${{ needs.boot-local-standard.result }}
+          BOOT_BOTH_LITE: ${{ needs.boot-both-lite.result }}
+        run: |
+          bash scripts/ci/matrix-verdict.sh "$CHANGES_RESULT" "$CODE" \
+            "matrix-static (local-lite)=$STATIC_LOCAL_LITE" \
+            "matrix-static (local-standard)=$STATIC_LOCAL_STANDARD" \
+            "matrix-static (both-lite)=$STATIC_BOTH_LITE" \
+            "matrix-static (both-standard)=$STATIC_BOTH_STANDARD" \
+            "matrix-static (gcp-only)=$STATIC_GCP_ONLY" \
+            "matrix-boot (local-lite)=$BOOT_LOCAL_LITE" \
+            "matrix-boot (local-standard)=$BOOT_LOCAL_STANDARD" \
+            "matrix-boot (both-lite)=$BOOT_BOTH_LITE"
