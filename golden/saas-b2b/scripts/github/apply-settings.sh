@@ -17,6 +17,12 @@
 #   its workflows run;
 # - the ruleset of .github/rulesets/main.json on the default branch, which asks
 #   for the review of the code owners (.github/CODEOWNERS).
+# Exit codes: 0 when everything is in place; 1 for a missing tool or file; 3 when
+# GitHub refused to list the rulesets: the other settings are applied, the
+# ruleset is not, and a script that chains this one must stop there.
+# The required checks of the ruleset carry the integration_id of the GitHub
+# Actions app (15368, read on api.github.com/apps/github-actions on 2026-12-03):
+# another app cannot post a status with the same name.
 # Needs: gh, jq.
 set -euo pipefail
 
@@ -50,7 +56,9 @@ gh api --method PATCH "repos/$repo" \
 echo "Merge settings applied."
 
 # release-please opens its release pull request with the workflow token, which
-# needs this permission. The default token stays read-only.
+# needs this permission. The default token stays read-only. It also lets a
+# workflow of this repository approve a pull request: keep persons, never the
+# account of a workflow, in .github/CODEOWNERS.
 gh api --method PUT "repos/$repo/actions/permissions/workflow" \
   -f default_workflow_permissions=read \
   -F can_approve_pull_request_reviews=true >/dev/null
@@ -79,7 +87,7 @@ if ! rulesets="$(gh api "repos/$repo/rulesets" 2>&1)"; then
     echo "on the default branch, from $ruleset_file: require a pull request,"
     echo "require_code_owner_review, squash merge only, and the required status checks it lists."
   } >&2
-  exit 0
+  exit 3
 fi
 
 ruleset_id="$(jq -r '.[] | select(.name == "main") | .id' <<<"$rulesets")"

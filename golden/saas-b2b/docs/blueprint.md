@@ -6,39 +6,39 @@ Les renvois à des ADR, à des specs, à des recherches (RS) et à des écarts (
 
 ## Champs ouverts
 
-Le catalogue de CELIAN laisse ces champs ouverts pour les options retenues. Ils ne bloquent pas la génération. Le même relevé est dans le `README.md` du projet, avec le porteur de chaque champ.
+Le catalogue de CELIAN laisse ces champs ouverts pour les options retenues. Ils ne bloquent pas la génération. Le même relevé est dans le `README.md` du projet, avec la personne qui ferme chaque champ.
 
-- `cache` sur `local` : `client-acl-tls`, porteur DEV
-- `cache` sur `local` : `netpol-kind`, porteur OPS
-- `cache` sur `local` : `sizing-measure`, porteur FINOPS
-- `gitops` sur `local` : `flux-controllers`, porteur OPS
-- `gitops` sur `local` : `flux-source`, porteur Lucas
-- `identity` sur `local` : `chemin-interne-api`, porteur OPS
-- `identity` sur `local` : `memoire-limite`, porteur FINOPS
-- `identity` sur `local` : `networkpolicy-kind`, porteur OPS
-- `identity` sur `local` : `quay-via-zot`, porteur OPS
-- `identity` sur `local` : `root-fs-lecture`, porteur OPS
-- `kubernetes-cluster` sur `local` : `mirror-layout`, porteur OPS
-- `kubernetes-cluster` sur `local` : `nonroot-uid`, porteur OPS
-- `test-mail` sur `local` : `limites-memoire`, porteur FINOPS
-- `test-mail` sur `local` : `netpol-kind`, porteur OPS
-- `test-mail` sur `local` : `scan-trivy`, porteur SECU
-- `test-mail` sur `local` : `version-1-34-1`, porteur DEV
-- `test-mail` sur `local` : `webroot-gateway`, porteur DEV
-- `cache` sur `gcp` : `auth-policy`, porteur SECU
-- `cache` sur `gcp` : `client-tls`, porteur DEV
-- `cache` sur `gcp` : `engine-version`, porteur OPS
-- `cache` sur `gcp` : `price`, porteur Lucas
-- `cache` sur `gcp` : `psc-ports`, porteur OPS
-- `cache` sur `gcp` : `token-producer`, porteur OPS
-- `gateway` sur `gcp` : `gateway-class`, porteur OPS
-- `gitops` sur `gcp` : `configmanagement-api`, porteur OPS
-- `gitops` sur `gcp` : `metrics-export`, porteur OPS
-- `gitops` sur `gcp` : `pod-billing`, porteur FINOPS
-- `gitops` sur `gcp` : `x86-nodes`, porteur OPS
-- `secrets` sur `gcp` : `existing-secret`, porteur OPS
-- `secrets` sur `gcp` : `secret-region`, porteur OPS
-- `secrets` sur `gcp` : `sync-billing`, porteur FINOPS
+- `cache` sur `local` : `client-acl-tls`, à fermer par l'équipe du projet
+- `cache` sur `local` : `netpol-kind`, à fermer par l'équipe du projet
+- `cache` sur `local` : `sizing-measure`, à fermer par la personne qui suit les coûts
+- `gitops` sur `local` : `flux-controllers`, à fermer par l'équipe du projet
+- `gitops` sur `local` : `flux-source`, à fermer par la personne qui lance le premier apply
+- `identity` sur `local` : `chemin-interne-api`, à fermer par l'équipe du projet
+- `identity` sur `local` : `memoire-limite`, à fermer par la personne qui suit les coûts
+- `identity` sur `local` : `networkpolicy-kind`, à fermer par l'équipe du projet
+- `identity` sur `local` : `quay-via-zot`, à fermer par l'équipe du projet
+- `identity` sur `local` : `root-fs-lecture`, à fermer par l'équipe du projet
+- `kubernetes-cluster` sur `local` : `mirror-layout`, à fermer par l'équipe du projet
+- `kubernetes-cluster` sur `local` : `nonroot-uid`, à fermer par l'équipe du projet
+- `test-mail` sur `local` : `limites-memoire`, à fermer par la personne qui suit les coûts
+- `test-mail` sur `local` : `netpol-kind`, à fermer par l'équipe du projet
+- `test-mail` sur `local` : `scan-trivy`, à fermer par le relecteur sécurité
+- `test-mail` sur `local` : `version-1-34-1`, à fermer par l'équipe du projet
+- `test-mail` sur `local` : `webroot-gateway`, à fermer par l'équipe du projet
+- `cache` sur `gcp` : `auth-policy`, à fermer par le relecteur sécurité
+- `cache` sur `gcp` : `client-tls`, à fermer par l'équipe du projet
+- `cache` sur `gcp` : `engine-version`, à fermer par l'équipe du projet
+- `cache` sur `gcp` : `price`, à fermer par la personne qui lance le premier apply
+- `cache` sur `gcp` : `psc-ports`, à fermer par l'équipe du projet
+- `cache` sur `gcp` : `token-producer`, à fermer par l'équipe du projet
+- `gateway` sur `gcp` : `gateway-class`, à fermer par l'équipe du projet
+- `gitops` sur `gcp` : `configmanagement-api`, à fermer par l'équipe du projet
+- `gitops` sur `gcp` : `metrics-export`, à fermer par l'équipe du projet
+- `gitops` sur `gcp` : `pod-billing`, à fermer par la personne qui suit les coûts
+- `gitops` sur `gcp` : `x86-nodes`, à fermer par l'équipe du projet
+- `secrets` sur `gcp` : `existing-secret`, à fermer par l'équipe du projet
+- `secrets` sur `gcp` : `secret-region`, à fermer par l'équipe du projet
+- `secrets` sur `gcp` : `sync-billing`, à fermer par la personne qui suit les coûts
 
 ## État
 
@@ -363,7 +363,7 @@ Les cinq jobs `check`, `unit`, `e2e-lite`, `e2e-standard` et `scan-images` ne po
 
 Dans CELIAN, le workflow du golden repo lance en plus `envoy-render` et `export`, et ses propres `gcp-on-kind`, `unit`, `e2e-lite`, `e2e-standard` et `scan-images`, qui installent kind par le catalogue de CELIAN. Sur un projet privé, les jobs sur kind créent chacun un cluster à froid à chaque PR et à chaque `push` sur `main`, et consomment des minutes de CI ; ce coût n'est pas encore chiffré.
 
-Les réglages du dépôt ne passent pas par un workflow : un workflow qui les poserait demanderait un secret d'administration dans le dépôt. `scripts/github/apply-settings.sh` les pose, et la personne qui maintient le projet le lance une fois, avec ses droits d'administration, après avoir créé le dépôt et poussé le premier commit (ADR-023 de CELIAN). Il règle la fusion en squash seule, les permissions des workflows en lecture, l'approbation des contributeurs externes et le ruleset de `.github/rulesets/main.json`, qui exige la relecture des propriétaires de `.github/CODEOWNERS`. Les contrôles requis du ruleset sont `pre-commit`, `secrets (full history)`, `check` et `unit`, avec `e2e-lite`, `e2e-standard` et `scan-images` : un job qui peut sauter ou attendre une personne n'y figure pas. Le ruleset garde `required_approving_review_count` à 0, comme celui de CELIAN : l'effet de la relecture des propriétaires sur un dépôt à une seule personne n'est pas établi, voir l'ADR-023.
+Les réglages du dépôt ne passent pas par un workflow : un workflow qui les poserait demanderait un secret d'administration dans le dépôt. `scripts/github/apply-settings.sh` les pose, et la personne qui maintient le projet le lance une fois, avec ses droits d'administration, après avoir créé le dépôt et poussé le premier commit (ADR-023 de CELIAN). Il règle la fusion en squash seule, les permissions des workflows en lecture, l'approbation des contributeurs externes et le ruleset de `.github/rulesets/main.json`, qui demande la relecture des propriétaires de `.github/CODEOWNERS`. Chaque contrôle requis porte l'`integration_id` de l'application GitHub Actions (15368, lu sur api.github.com le 2026-12-03), et le script sort en code 3 quand GitHub refuse la lecture des rulesets. Les contrôles requis du ruleset sont `pre-commit`, `secrets (full history)`, `check` et `unit`, avec `e2e-lite`, `e2e-standard` et `scan-images` : un job qui peut sauter ou attendre une personne n'y figure pas. Le ruleset garde `required_approving_review_count` à 0, comme celui de CELIAN : l'effet de la relecture des propriétaires sur un dépôt à une seule personne n'est pas établi, voir l'ADR-023.
 
 ## Démonter l'environnement local
 

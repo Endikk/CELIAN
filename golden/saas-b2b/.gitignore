@@ -43,3 +43,8 @@ crash.log
 *credentials*.json
 *service-account*.json
 *-key.json
+*.tfvars.json
+# The failing case of the S15 control and of the tofu_teardown policy is a
+# tracked test file named *.auto.tfvars: without this exception, `git add -A`
+# in a project leaves it out without a word.
+!**/policy/testdata/**/*.tfvars

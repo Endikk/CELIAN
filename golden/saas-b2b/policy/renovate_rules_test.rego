@@ -198,7 +198,36 @@ celian_ignore_paths := [
 
 celian_regex_object := with_value(regex_object, "ignorePaths", array.concat(regex_object.ignorePaths, ["golden/**"]))
 
-as_celian(renovate) := object.union(renovate, {"regex": celian_regex_object, "ignorePaths": celian_ignore_paths})
+as_celian_bare(renovate) := object.union(renovate, {"regex": celian_regex_object, "ignorePaths": celian_ignore_paths})
+
+# In CELIAN the template .pre-commit-config.yaml.jinja holds Jinja tags in the
+# middle of its YAML, which no default manager reads, and the three workflows
+# that only some targets carry have a name that ends in a tag. Two more entries
+# read them (E14-3, SECU review of 2026-12-03): a custom manager for the hooks,
+# and the file patterns of the github-actions manager, with its default ones.
+celian_precommit_expression := `repo: https://github\.com/(?<depName>[^/\s]+/[^/\s]+)\s+rev: (?<currentDigest>[a-f0-9]{40})\s+# frozen: (?<currentValue>\S+)`
+
+celian_precommit_manager := {
+	"customType": "regex",
+	"description": "The pinned hooks of the pre-commit template of the blueprint.",
+	"managerFilePatterns": ["/^blueprints/saas-b2b/\\.pre-commit-config\\.yaml\\.jinja$/"],
+	"matchStrings": [celian_precommit_expression],
+	"datasourceTemplate": "github-tags",
+}
+
+celian_github_actions := {
+	"description": "The default patterns of the manager, and the workflows with a conditional name.",
+	"managerFilePatterns": [
+		"/(^|/)(workflow-templates|\\.(?:github|gitea|forgejo)/(?:workflows|actions))/.+\\.ya?ml$/",
+		"/(^|/)action\\.ya?ml$/",
+		concat("", ["/^blueprints/saas-b2b/\\.github/workflows/\\{", "% if [^%]+ %\\}[\\w.-]+\\.ya?ml\\{", "% endif %\\}$/"]),
+	],
+}
+
+as_celian(renovate) := object.union(as_celian_bare(renovate), {
+	"customManagers": array.concat(object.get(renovate, "customManagers", []), [celian_precommit_manager]),
+	"github-actions": celian_github_actions,
+})
 
 # The files as check-renovate.sh gives them in CELIAN, raw and with the ignored
 # paths of CELIAN.
@@ -1105,4 +1134,45 @@ test_s23_rejects_the_ignore_paths_of_celian_in_a_project if {
 test_s23_does_not_ask_a_project_for_the_top_level_ignore_paths if {
 	accepted(checked(valid_config, valid_platform))
 	not object.get(valid_config, "ignorePaths", false)
+}
+
+# The pins that no default manager reads (E14-3, SECU review of 2026-12-03).
+
+test_s23_rejects_celian_without_the_precommit_manager if {
+	renovate := with_cli_rules(config_for(valid_rules, celian_managers))
+	files := in_celian_raw(as_celian_bare(object.union(renovate, {"github-actions": celian_github_actions})))
+	denied_with(files, "no customManagers entry is the manager of blueprints/saas-b2b/.pre-commit-config.yaml.jinja")
+}
+
+test_s23_rejects_a_precommit_manager_that_changes_the_datasource if {
+	manager := with_value(celian_precommit_manager, "datasourceTemplate", "docker")
+	renovate := object.union(as_celian(with_cli_rules(config_for(valid_rules, celian_managers))), {"customManagers": array.concat(celian_managers, [manager])})
+	denied_with(in_celian_raw(renovate), "customManagers[3] is not one of the three known managers")
+}
+
+test_s23_rejects_a_precommit_manager_in_a_project if {
+	renovate := with_value(valid_config, "customManagers", array.concat(valid_config.customManagers, [celian_precommit_manager]))
+	denied_with(checked(renovate, valid_platform), "customManagers[3] is not one of the three known managers")
+}
+
+test_s23_rejects_celian_without_the_github_actions_patterns if {
+	renovate := without(as_celian(with_cli_rules(config_for(valid_rules, celian_managers))), "github-actions")
+	denied_with(in_celian_raw(renovate), "github-actions must hold the default patterns of the manager and the workflows with a conditional name")
+}
+
+test_s23_rejects_github_actions_patterns_that_drop_the_default_ones if {
+	patterns := [celian_github_actions.managerFilePatterns[2]]
+	renovate := with_value(as_celian(with_cli_rules(config_for(valid_rules, celian_managers))), "github-actions", {"managerFilePatterns": patterns})
+	denied_with(in_celian_raw(renovate), "github-actions must hold the default patterns of the manager and the workflows with a conditional name")
+}
+
+test_s23_rejects_github_actions_patterns_that_match_nothing if {
+	patterns := array.concat([celian_github_actions.managerFilePatterns[0], celian_github_actions.managerFilePatterns[1]], ["/^nothing$/"])
+	renovate := with_value(as_celian(with_cli_rules(config_for(valid_rules, celian_managers))), "github-actions", {"managerFilePatterns": patterns})
+	denied_with(in_celian_raw(renovate), "github-actions must hold the default patterns of the manager and the workflows with a conditional name")
+}
+
+test_s23_does_not_ask_a_project_for_the_celian_pins if {
+	accepted(checked(valid_config, valid_platform))
+	not object.get(valid_config, "github-actions", false)
 }
