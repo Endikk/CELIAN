@@ -166,7 +166,7 @@ description: "Tâches de la fonctionnalité 003 : pipeline de validation bluepri
 
 ## Phase 8 : Polish et sujets transverses
 
-- [ ] T029 [P] Rechercher, en lecture seule, un contournement sourcé au secret `cache-auth` sans version tant que le provider `google` n'a pas `google_memorystore_auth_token` (E5a-33) ; écrire `specs/003-validation-pipeline/research/r5-jeton-cache-gke.md`, daté, avec les options et ce qu'elles coûtent ; aucun `gcloud`, aucun `tofu`. Étape : 20. Porteur : [OPS]. Trace : RS-10 ; décision de Lucas du 2026-12-03.
+- [x] T029 [P] Rechercher, en lecture seule, un contournement sourcé au secret `cache-auth` sans version tant que le provider `google` n'a pas `google_memorystore_auth_token` (E5a-33) ; écrire `specs/003-validation-pipeline/research/r5-jeton-cache-gke.md`, daté, avec les options et ce qu'elles coûtent ; aucun `gcloud`, aucun `tofu`. Étape : 20. Porteur : [OPS]. Trace : RS-10 ; décision de Lucas du 2026-12-03.
 - [ ] T030 [P] Passer en `blocking: true` les trois champs ouverts d'`identity` sur `gcp` (`parcours-reel`, `ressources-opentofu`, `acces-noeuds-prives`) dans `catalog/identity.yaml`, avec leur `blocking_reason` ; noter dans `docs/adr/ADR-022-catalogue-version-2.md` cette décision et celle sur E5a-13 (le chart `valkey` reste `foundation`) ; `catalog-check` 0 erreur ; aucun rendu ne change (`golden-render` sans diff). Étape : 21. Porteur : [ARCHI]. Trace : FR-016 ; E5a-36, E5a-13, décisions de Lucas du 2026-12-03.
 - [ ] T031 Relire le lot des étapes 15 à 21 en une passe : diffs, permissions des workflows, actions figées par SHA, contexte Git de `update`, aucun secret ; dire si un projet `gcp-only` sans scan d'images est acceptable (RS-08) ; verdict écrit en E22. Dépend de : T003 à T030 sauf T027 et T028. Étape : 22. Porteur : [SECU]. Trace : principe IX ; RS-08.
 - [ ] T032 Fusionner les branches du lot, vérifier les renommages contre `.betterleaks.toml`, régénérer le golden une seule fois, lancer les tests visés de chaque étape, pousser, ouvrir la PR, corriger la CI une seule fois. Dépend de : T031. Étape : 23. Porteur : DSI. Trace : SC-001.
@@ -224,6 +224,10 @@ Au lancement, sept agents dans sept worktrees :
 ### Étape 19
 
 ### Étape 20
+
+- E20-1. Relevé par T029 ([r5-jeton-cache-gke.md](research/r5-jeton-cache-gke.md), J3, lue le 2026-12-03) : l'API de Memorystore refuse de supprimer le dernier jeton d'un utilisateur. Sans `deletion_policy = "ABANDON"` sur `google_memorystore_auth_token`, le démontage en deux temps bute sur le jeton avant l'instance. À porter dans la PR du jeton (T138 de la spec 001), avec une relecture [SECU] de `tofu_teardown.rego`.
+- E20-2. La ressource du jeton est sur `main` du provider depuis le 2026-11-18, avec une source de données du même nom ; la dernière release reste 8.12.0 du 2026-11-17, sur GitHub comme sur le registre d'OpenTofu. `tofu_memorystore.rego` refuse déjà la source de données : rien à changer.
+- E20-3. WebSearch indisponible dans la session : les issues ont été cherchées par l'API de recherche de GitHub, et les pages de Google lues par un outil qui résume. Les points restés sans source sont listés en fin de R5.
 
 ### Étape 21
 
