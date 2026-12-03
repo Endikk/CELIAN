@@ -1,4 +1,4 @@
-"""The guide of a render names only the CI jobs that the render has (spec 003, T031, E22-13).
+"""The guide of a render names only the CI jobs that the render has (spec 003, T031, E22-14).
 
 docs/blueprint.md of a render describes the CI of the project. A job it names
 between backticks, among the jobs that depend on the targets and the profile,
