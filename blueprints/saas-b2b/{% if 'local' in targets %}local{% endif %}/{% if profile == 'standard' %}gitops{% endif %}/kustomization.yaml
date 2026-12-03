@@ -1,0 +1,16 @@
+# The binding objects of Flux for the local environment (spec 001, step 12;
+# ADR-010; research RS-14): what tells Flux to synchronise the composition
+# local/k8s/standard into the namespace of the application, with which rights.
+# task up applies this folder after the controllers of local/flux/, and every
+# object of it is a Flux object or a right of its service account: the common
+# layer carries none of them (S06, ADR-010 condition 1).
+#
+# The binding is delivered suspended and with no source: the project team has not decided
+# what Flux reads on the PC (ADR-010, question 1; decision of 2026-11-21). S28
+# keeps it so, S10 checks its rights, E15 asks the cluster what they are.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - service-account.yaml
+  - rbac.yaml
+  - binding.yaml

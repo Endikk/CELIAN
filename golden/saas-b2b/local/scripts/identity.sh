@@ -142,7 +142,7 @@ remove_setup() {
 run_setup() {
   local status deadline
   remove_setup || die "the previous setup Job could not be removed; the messages of kubectl are above."
-  kube create -f "$SETUP_FILE" >/dev/null || die "the setup Job was not created; the messages of kubectl are above."
+  kube_ns create -f "$SETUP_FILE" >/dev/null || die "the setup Job was not created; the messages of kubectl are above."
   deadline=$((SECONDS + SETUP_SECONDS))
   while :; do
     status="$(kube_ns get job "$SETUP_JOB" --output 'jsonpath={.status.succeeded}/{.status.failed}')" ||

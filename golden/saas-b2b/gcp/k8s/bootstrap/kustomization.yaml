@@ -7,7 +7,7 @@
 # is what tells it what to read.
 #
 # Never applied in phase 2 and never by an agent: the cluster does not exist
-# before the first apply that Lucas allows, with a budget that [FINOPS]
+# before the first apply that the project team allows, with a budget that the project team
 # validated (principle X). S10 reads the render, S07 compares its namespace
 # with the common one, S08 validates it against the schemas. Written
 # in this order of dependency, which kubectl apply -k respects as it sorts

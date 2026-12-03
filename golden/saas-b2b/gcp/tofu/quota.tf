@@ -6,11 +6,11 @@
 # at v8.12.0; quota id and decrease rules: Google, read on 2026-12-01
 # (research RS-16). The value is checked by gcp/policy/tofu_quota.rego (S15).
 #
-# The value, 8, is a proposal of [FINOPS] that Lucas validates at the GATE 2
+# The value, 8, is a proposal that the project team validates
 # with the budget (principle X). The pods declare 0.06 vCPU in all, and the
 # size of the nodes that Autopilot picks is not documented: the value is not
 # deduced from the code (research RS-16). A quota too low stops the cluster
-# from adding a node; the first apply agreed by Lucas shows the real use,
+# from adding a node; the first apply agreed by the project team shows the real use,
 # then the value goes down or up through a reviewed change of the policy.
 #
 # What the quota does not cover: Cloud SQL and Memorystore are not Compute

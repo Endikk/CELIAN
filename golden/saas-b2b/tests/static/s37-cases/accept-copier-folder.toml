@@ -1,0 +1,8 @@
+# accepted: the exact path of a template inside a Copier conditional folder
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "a template in a conditional folder, named in full"
+targetRules = ["generic-password"]
+paths = ['''^templates/app/\{% if 'local' in targets %\}local\{% endif %\}/policy/\{% if 'local' in targets and profile == 'standard' %\}identity_layer\.rego\{% endif %\}\.jinja$''']

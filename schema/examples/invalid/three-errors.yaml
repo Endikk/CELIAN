@@ -7,6 +7,7 @@ project:
   name: Bad_Name
   description: Cas invalide minimal.
   owners: ["@celian-owners"]
+  repository: celian-owners/example
 targets: [gcp, aws]
 gcp:
   project_id: celian-invalid-case

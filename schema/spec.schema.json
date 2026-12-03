@@ -18,7 +18,7 @@
       "required": ["name", "description", "owners"],
       "properties": {
         "name": {
-          "description": "3 to 40 characters, lowercase letters, digits and hyphens, starts with a letter, does not end with a hyphen.",
+          "description": "3 to 40 characters, lowercase letters, digits and hyphens, starts with a letter, does not end with a hyphen. With the gcp target: 4 to 20 characters, the bound of name in gcp/tofu/variables.tf (D2 of 2026-12-02).",
           "type": "string",
           "minLength": 3,
           "maxLength": 40,
@@ -39,6 +39,13 @@
             "maxLength": 100,
             "pattern": "^@(?=[^/]{1,39}(?:/|$))[A-Za-z0-9]+(-[A-Za-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*)?$"
           }
+        },
+        "repository": {
+          "description": "The GitHub repository that holds the project, as owner/name. Required with the gcp target (Config Sync reads it, D1 of 2026-12-02), optional without it. The owner follows the account rule of RS-15 (39 characters at most, no consecutive hyphens). The name is a restriction that no source writes: letters, digits, dot, hyphen and underscore, 100 characters at most, not . or ... A rare valid name may be refused, never the other way round (T053).",
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "pattern": "^(?=[^/]{1,39}/)[A-Za-z0-9]+(-[A-Za-z0-9]+)*/(?!\\.{1,2}(?![\\s\\S]))[A-Za-z0-9._-]{1,100}(?![\\s\\S])"
         }
       }
     },
@@ -132,7 +139,17 @@
         "required": ["targets"],
         "properties": { "targets": { "contains": { "const": "gcp" } } }
       },
-      "then": { "required": ["gcp", "hosting"] },
+      "then": {
+        "required": ["gcp", "hosting"],
+        "properties": {
+          "project": {
+            "required": ["repository"],
+            "properties": {
+              "name": { "minLength": 4, "maxLength": 20 }
+            }
+          }
+        }
+      },
       "else": { "properties": { "gcp": { "not": {} }, "hosting": { "not": {} } } }
     }
   ],

@@ -34,7 +34,7 @@
 # and the validator run by X01 are its only checks. The Renovate of CELIAN
 # reads the renovate.json of CELIAN, and applies it to the files of golden/:
 # that file carries the same entries, and scripts/renovate/check-renovate.sh
-# runs this package on it, against golden/saas-b2b/platform.yaml. Neither
+# runs this package on it, against golden/<name>/platform.yaml. Neither
 # check can tell whether a manager of Renovate finds each image; the steps
 # that write those files give Renovate a way to find them.
 package renovate_rules
@@ -739,7 +739,7 @@ deny contains msg if {
 # kind moves with its node image, in the group above. Their custom manager
 # is written once, to the letter apart from its description; its paths
 # follow the one of platform.yaml, so that the renovate.json of CELIAN names
-# the files under golden/saas-b2b/.
+# the files under blueprints/<name>/.
 tools_prefix := trim_suffix(file.path, "platform.yaml") if {
 	count(platform_files) == 1
 	some file in platform_files
@@ -747,12 +747,68 @@ tools_prefix := trim_suffix(file.path, "platform.yaml") if {
 
 escaped_prefix := replace(tools_prefix, ".", "\\.")
 
+# In CELIAN the files that the custom managers read are the ones of the
+# blueprint, blueprints/<name>/ (D15, spec 002): the folder of a layer is
+# named by a Jinja condition, so is a workflow that only some targets carry,
+# and a file that holds a variable ends in .jinja. A pattern then holds the
+# condition with its braces escaped; the pieces are joined here so that the
+# template of this file does not read them as tags. In a project, where
+# tools_prefix is empty, the paths stay plain.
+default blueprint_layout := false
+
+blueprint_layout if celian_layout
+
+layer_dir(name) := name if not blueprint_layout
+
+layer_dir(name) := concat("", ["\\{", "% if '", name, "' in targets %\\}", name, "\\{", "% endif %\\}"]) if blueprint_layout
+
+# The folders identity, flux and mail of the local layer exist only in the
+# standard profile, so in the blueprint their name is a second condition
+# (E14-3: a pattern without it matched no file).
+profile_dir(name) := name if not blueprint_layout
+
+profile_dir(name) := concat("", ["\\{", "% if profile == 'standard' %\\}", name, "\\{", "% endif %\\}"]) if blueprint_layout
+
+jinja_suffix := "" if not blueprint_layout
+
+jinja_suffix := "(\\.jinja)?" if blueprint_layout
+
+workflow_suffix := concat("", ["(\\{", "% endif %\\})?(\\.jinja)?"]) if blueprint_layout
+
+# The local layer. The blueprint holds it whatever the targets, so the
+# renovate.json of CELIAN always names its files. A project holds it only when
+# local is among its targets. Without it, the project has neither the
+# preflight checks of that layer nor its images, and its renovate.json reads
+# neither.
+local_target := true
+
+default local_layer := false
+
+local_layer if blueprint_layout
+
+local_layer if local_target
+
+install_pattern := sprintf("/^%stests/tools/install\\.sh%s$/", [escaped_prefix, jinja_suffix])
+
+preflight_pattern := sprintf("/^%s%s/scripts/lib/preflight-checks\\.sh%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix])
+
+tools_patterns := [install_pattern, preflight_pattern] if local_layer
+
+tools_patterns := [install_pattern] if not local_layer
+
+# The files of the tools manager and the tools they pin, as the messages
+# below name them.
+tools_files := sprintf("%stests/tools/install.sh and %slocal/scripts/lib/preflight-checks.sh", [tools_prefix, tools_prefix]) if local_layer
+
+tools_files := sprintf("%stests/tools/install.sh", [tools_prefix]) if not local_layer
+
+tools_names := "Task, conftest and kind" if local_layer
+
+tools_names := "Task and conftest" if not local_layer
+
 tools_manager := {
 	"customType": "regex",
-	"managerFilePatterns": [
-		sprintf("/^%stests/tools/install\\.sh$/", [escaped_prefix]),
-		sprintf("/^%slocal/scripts/lib/preflight-checks\\.sh$/", [escaped_prefix]),
-	],
+	"managerFilePatterns": tools_patterns,
 	"matchStrings": [`# renovate: datasource=(?<datasource>github-releases) depName=(?<depName>\S+)\s+[A-Z0-9_]+_VERSION="(?<currentValue>[^"\s]+)"`],
 	"extractVersionTemplate": "^v(?<version>.*)$",
 	"versioningTemplate": "semver",
@@ -770,9 +826,11 @@ tools_manager_found if {
 # tools_prefix.
 workflows_pattern(prefix) := sprintf("/^%s\\.github/workflows/.+\\.ya?ml$/", [replace(prefix, ".", "\\.")])
 
+blueprint_workflows_pattern := sprintf("/^%s\\.github/workflows/.+\\.ya?ml%s$/", [escaped_prefix, workflow_suffix])
+
 images_patterns := [workflows_pattern("")] if tools_prefix == ""
 
-images_patterns := [workflows_pattern(""), workflows_pattern(tools_prefix)] if tools_prefix != ""
+images_patterns := [workflows_pattern(""), blueprint_workflows_pattern] if tools_prefix != ""
 
 images_manager := {
 	"customType": "regex",
@@ -791,13 +849,13 @@ images_manager := {
 local_manager := {
 	"customType": "regex",
 	"managerFilePatterns": [
-		sprintf("/^%slocal/kind/cluster\\.yaml$/", [escaped_prefix]),
-		sprintf("/^%slocal/tasks/.+\\.ya?ml$/", [escaped_prefix]),
-		sprintf("/^%slocal/data/.+\\.ya?ml$/", [escaped_prefix]),
-		sprintf("/^%slocal/identity/.+\\.ya?ml$/", [escaped_prefix]),
-		sprintf("/^%slocal/platform/.+\\.ya?ml$/", [escaped_prefix]),
-		sprintf("/^%slocal/flux/kustomization\\.ya?ml$/", [escaped_prefix]),
-		sprintf("/^%slocal/mail/.+\\.ya?ml$/", [escaped_prefix]),
+		sprintf("/^%s%s/kind/cluster\\.yaml%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix]),
+		sprintf("/^%s%s/tasks/.+\\.ya?ml%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix]),
+		sprintf("/^%s%s/data/.+\\.ya?ml%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix]),
+		sprintf("/^%s%s/%s/.+\\.ya?ml%s$/", [escaped_prefix, layer_dir("local"), profile_dir("identity"), jinja_suffix]),
+		sprintf("/^%s%s/platform/.+\\.ya?ml%s$/", [escaped_prefix, layer_dir("local"), jinja_suffix]),
+		sprintf("/^%s%s/%s/kustomization\\.ya?ml%s$/", [escaped_prefix, layer_dir("local"), profile_dir("flux"), jinja_suffix]),
+		sprintf("/^%s%s/%s/.+\\.ya?ml%s$/", [escaped_prefix, layer_dir("local"), profile_dir("mail"), jinja_suffix]),
 	],
 	"matchStrings": [
 		`# renovate: datasource=(?<datasource>docker) depName=(?<depName>\S+)\s+(?:image|[A-Z0-9_]+_IMAGE)\s*:\s*\S+?:(?<currentValue>[^\s@]+)@(?<currentDigest>sha256:[a-f0-9]+)`,
@@ -814,8 +872,30 @@ local_manager_found if {
 }
 
 known_manager(manager) if {
+	local_layer
 	is_object(manager)
 	object.remove(manager, {"description"}) == local_manager
+}
+
+# In CELIAN only (E14-3, security review of 2026-12-03): the template
+# .pre-commit-config.yaml.jinja holds Jinja tags in the middle of its YAML,
+# which the pre-commit manager cannot parse, so a custom manager reads each
+# `rev: <SHA of 40> # frozen: <tag>` that follows a GitHub `repo:` line, and
+# never `repo: local`. Its datasource is fixed, like the others, so that no
+# template of the entry picks the registry.
+precommit_expression := `repo: https://github\.com/(?<depName>[^/\s]+/[^/\s]+)\s+rev: (?<currentDigest>[a-f0-9]{40})\s+# frozen: (?<currentValue>\S+)`
+
+precommit_manager := {
+	"customType": "regex",
+	"managerFilePatterns": [sprintf("/^%s\\.pre-commit-config\\.yaml\\.jinja$/", [escaped_prefix])],
+	"matchStrings": [precommit_expression],
+	"datasourceTemplate": "github-tags",
+}
+
+known_manager(manager) if {
+	blueprint_layout
+	is_object(manager)
+	object.remove(manager, {"description"}) == precommit_manager
 }
 
 known_manager(manager) if {
@@ -831,7 +911,12 @@ known_manager(manager) if {
 # A template of an entry of customManagers wins over what its expression
 # captures, and picks the datasource, the package name and the registry
 # (lib/modules/manager/custom/regex/utils.ts, lines 55 to 74, Renovate
-# 44.247.1), hence who dates a release. Only the three known managers stay.
+# 44.247.1), hence who dates a release. Only the known managers stay, the one
+# of the local layer only with that layer.
+known_managers_text := sprintf("the _IMAGE variables of the workflows, %stests/tools/install.sh with %slocal/scripts/lib/preflight-checks.sh, and the images of %slocal/kind/cluster.yaml, %slocal/tasks/, %slocal/data/, %slocal/platform/ and %slocal/mail/", [tools_prefix, tools_prefix, tools_prefix, tools_prefix, tools_prefix, tools_prefix, tools_prefix]) if local_layer
+
+known_managers_text := sprintf("the _IMAGE variables of the workflows and %stests/tools/install.sh", [tools_prefix]) if not local_layer
+
 deny contains msg if {
 	is_object(config)
 	is_string(tools_prefix)
@@ -847,14 +932,53 @@ deny contains msg if {
 	is_array(managers)
 	some i, manager in managers
 	not known_manager(manager)
-	msg := sprintf("%s: customManagers[%v] is not one of the three known managers, to the letter apart from the description: the _IMAGE variables of the workflows, %stests/tools/install.sh with %slocal/scripts/lib/preflight-checks.sh, and the images of %slocal/kind/cluster.yaml, %slocal/tasks/, %slocal/data/, %slocal/platform/ and %slocal/mail/; a template of another entry picks the datasource, the package and the registry, hence who dates the release", [label_tools, i, tools_prefix, tools_prefix, tools_prefix, tools_prefix, tools_prefix, tools_prefix, tools_prefix])
+	msg := sprintf("%s: customManagers[%v] is not one of the known managers, to the letter apart from the description: %s; a template of another entry picks the datasource, the package and the registry, hence who dates the release", [label_tools, i, known_managers_text])
 }
 
 deny contains msg if {
 	is_object(config)
 	is_string(tools_prefix)
 	not tools_manager_found
-	msg := sprintf("%s: no customManagers entry is the manager of %stests/tools/install.sh and %slocal/scripts/lib/preflight-checks.sh, to the letter apart from its description (regex, github-releases, extractVersion ^v, semver); without it, Renovate never updates Task, conftest and kind", [label_tools, tools_prefix, tools_prefix])
+	msg := sprintf("%s: no customManagers entry is the manager of %s, to the letter apart from its description (regex, github-releases, extractVersion ^v, semver); without it, Renovate never updates %s", [label_tools, tools_files, tools_names])
+}
+
+precommit_manager_found if {
+	some manager in object.get(config, "customManagers", [])
+	is_object(manager)
+	object.remove(manager, {"description"}) == precommit_manager
+}
+
+deny contains msg if {
+	is_object(config)
+	is_string(tools_prefix)
+	blueprint_layout
+	not precommit_manager_found
+	msg := sprintf("%s: no customManagers entry is the manager of %s.pre-commit-config.yaml.jinja, to the letter apart from its description (regex, github-tags, the rev with its # frozen: tag after a GitHub repo line); without it, Renovate never updates the hooks pinned in the template", [label_tools, tools_prefix])
+}
+
+# The github-actions manager reads the workflows of the blueprint whose name
+# ends in a Jinja tag. A list in managerFilePatterns replaces the default one,
+# so the two default patterns are kept (documentation of the manager, read on
+# 2026-12-03) and the pattern of the conditional workflows is added. The pieces
+# are joined so that the template does not read the braces as tags.
+github_actions_patterns := [
+	"/(^|/)(workflow-templates|\\.(?:github|gitea|forgejo)/(?:workflows|actions))/.+\\.ya?ml$/",
+	"/(^|/)action\\.ya?ml$/",
+	concat("", ["/^", escaped_prefix, "\\.github/workflows/\\{", "% if [^%]+ %\\}[\\w.-]+\\.ya?ml\\{", "% endif %\\}$/"]),
+]
+
+github_actions_found if {
+	value := object.get(config, "github-actions", null)
+	is_object(value)
+	object.remove(value, {"description"}) == {"managerFilePatterns": github_actions_patterns}
+}
+
+deny contains msg if {
+	is_object(config)
+	is_string(tools_prefix)
+	blueprint_layout
+	not github_actions_found
+	msg := sprintf("%s: github-actions must hold the default patterns of the manager and the workflows with a conditional name, and nothing else, description aside: %v; without the last one, Renovate never pins the actions of the workflows that only some targets carry", [label_tools, github_actions_patterns])
 }
 
 # config:recommended extends :ignoreModulesAndTests, whose ignorePaths hide
@@ -871,21 +995,44 @@ regex_ignore_paths := [
 	"**/__fixtures__/**",
 ]
 
+# In CELIAN (D15, spec 002) the Renovate reads the blueprint, so golden/** is
+# ignored: at the top, where the list is the one that package renovate_delay
+# accepts, and in the regex object.
+golden_ignore_path := "golden/**"
+
+regex_expected_paths := regex_ignore_paths if not blueprint_layout
+
+regex_expected_paths := array.concat(regex_ignore_paths, [golden_ignore_path]) if blueprint_layout
+
+celian_ignore_paths := renovate_delay.celian_top_ignore_paths
+
+top_ignore_paths_found if {
+	object.get(config, "ignorePaths", null) == celian_ignore_paths
+}
+
+deny contains msg if {
+	is_object(config)
+	blueprint_layout
+	not top_ignore_paths_found
+	msg := sprintf("%s: in CELIAN, ignorePaths must hold the list of preset :ignoreModulesAndTests and then %s, nothing else: %v", [label_tools, golden_ignore_path, celian_ignore_paths])
+}
+
 regex_object_found if {
 	value := object.get(config, "regex", null)
 	is_object(value)
-	object.remove(value, {"description"}) == {"ignorePaths": regex_ignore_paths}
+	object.remove(value, {"description"}) == {"ignorePaths": regex_expected_paths}
 }
 
 deny contains msg if {
 	is_object(config)
 	not regex_object_found
-	msg := sprintf("%s: regex must hold ignorePaths and nothing else, description aside: %v, the list of preset :ignoreModulesAndTests without **/tests/**, so that Renovate sees tests/tools/install.sh", [label_tools, regex_ignore_paths])
+	msg := sprintf("%s: regex must hold ignorePaths and nothing else, description aside: %v, the list of preset :ignoreModulesAndTests without **/tests/**, so that Renovate sees tests/tools/install.sh", [label_tools, regex_expected_paths])
 }
 
 deny contains msg if {
 	is_object(config)
 	is_string(tools_prefix)
+	local_layer
 	not local_manager_found
 	msg := sprintf("%s: no customManagers entry is the manager of the images of %slocal/kind/cluster.yaml, %slocal/tasks/, %slocal/data/, %slocal/platform/ and %slocal/mail/, to the letter apart from its description (regex, docker, key image or <NAME>_IMAGE, tag and digest); without it, Renovate never updates the node image of kind, the zot image and the images of the data layer", [label_kind, tools_prefix, tools_prefix, tools_prefix, tools_prefix, tools_prefix])
 }

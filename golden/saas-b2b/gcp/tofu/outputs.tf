@@ -6,7 +6,7 @@
 #
 # The user reads them with their own credentials, which the state needs to be
 # decrypted (ADR-008, condition 2), and writes them into the manifests in a
-# pull request that [SECU] and the owner of the project review.
+# pull request that the security reviewer and the owner of the project review.
 #
 # The cache joins by the same road (tasks.md, gap 87 of main, gap 226): its
 # host, its port and its CA. No token: S15 refuses an output that carries it.
@@ -34,7 +34,7 @@ output "database_server_ca_cert" {
 # two connections claim to be primary, and gives null if none does: the
 # apply is the first place where the list is seen (research RS-11).
 #
-# The expression is written in each output and not in a local: S15 reads the
+# The expression is written in each output and not in a local block: S15 reads the
 # value of the output to check that it reads the instance and picks the
 # primary connection.
 output "cache_host" {

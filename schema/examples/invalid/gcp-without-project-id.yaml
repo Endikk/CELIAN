@@ -5,6 +5,7 @@ project:
   name: demo-no-project-id
   description: Cas invalide minimal.
   owners: ["@celian-owners"]
+  repository: celian-owners/example
 targets: [gcp]
 gcp:
   region: europe-west9

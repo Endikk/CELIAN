@@ -20,7 +20,7 @@ L'état de `bootstrap/` reste en local, dans `terraform.tfstate` à côté de se
 
 ### 1. Le projet et la facturation (manuel)
 
-Créez le projet, dans la console ou avec `gcloud projects create <PROJECT_ID>`. L'identifiant fait de 6 à 30 caractères, en minuscules, chiffres et tirets, commence par une lettre et ne finit pas par un tiret. Il ne change plus après la création. Source : <https://docs.cloud.google.com/resource-manager/docs/creating-managing-projects>, lue le 2026-12-01.
+Créez le projet, dans la console ou avec `gcloud projects create <celian-golden-example>`. L'identifiant fait de 6 à 30 caractères, en minuscules, chiffres et tirets, commence par une lettre et ne finit pas par un tiret. Il ne change plus après la création. Source : <https://docs.cloud.google.com/resource-manager/docs/creating-managing-projects>, lue le 2026-12-01.
 
 Liez ensuite un compte de facturation au projet, dans la console : la page de Google ne donne pour cela que le chemin de la console, et un projet sans compte de facturation actif n'utilise aucun service (<https://docs.cloud.google.com/billing/docs/how-to/modify-project>, lue le 2026-12-01). Ce dépôt ne le fait pas pour vous.
 
@@ -39,7 +39,7 @@ Commande de la page <https://docs.cloud.google.com/docs/authentication/set-up-ad
 La fédération de la CI se fonde sur l'identifiant numérique du dépôt et de son propriétaire, jamais sur leur nom, qu'un tiers peut reprendre après un renommage. Lisez-les une fois :
 
 ```bash
-gh api repos/<OWNER>/<REPO> --jq '.id, .owner.id'
+gh api repos/celian-owners/saas-b2b --jq '.id, .owner.id'
 ```
 
 La commande affiche deux nombres, l'identifiant du dépôt puis celui du propriétaire. La forme de la réponse est celle de l'API de GitHub, lue le 2026-12-01 sur un dépôt public.
@@ -48,9 +48,9 @@ La commande affiche deux nombres, l'identifiant du dépôt puis celui du propri�
 
 ```bash
 cd gcp/bootstrap
-export TF_VAR_project_id=<PROJECT_ID>
-export TF_VAR_region=<REGION>
-export TF_VAR_name=<NAME>
+export TF_VAR_project_id=<celian-golden-example>
+export TF_VAR_region=europe-west9
+export TF_VAR_name=saas-b2b
 export TF_VAR_github_repository_id=<ID DU DEPOT>
 export TF_VAR_github_repository_owner_id=<ID DU PROPRIETAIRE>
 export TF_VAR_github_environment=gcp-plan
@@ -58,7 +58,7 @@ tofu init -lockfile=readonly
 tofu plan
 ```
 
-`<NAME>` est le nom court du projet, le même que dans `tofu/`. `<REGION>` est la région de la pile : le bucket et l'anneau de clés y sont créés. Lisez le plan : il doit ajouter les API, le bucket, l'anneau et la clé, le pool, le fournisseur et le compte de plan, leurs droits, et ne rien détruire. Quand il est conforme, vous lancez l'apply vous-même :
+`saas-b2b` est le nom court du projet, le même que dans `tofu/`. `europe-west9` est la région de la pile : le bucket et l'anneau de clés y sont créés. Lisez le plan : il doit ajouter les API, le bucket, l'anneau et la clé, le pool, le fournisseur et le compte de plan, leurs droits, et ne rien détruire. Quand il est conforme, vous lancez l'apply vous-même :
 
 ```bash
 tofu apply
@@ -94,11 +94,11 @@ gh variable set GCP_PLAN_SERVICE_ACCOUNT --body "<plan_service_account>"
 Syntaxe de `gh variable set` : <https://cli.github.com/manual/gh_variable_set>, lue le 2026-12-01. Ce sont des variables, pas des secrets : le workflow n'utilise aucun secret, et GitHub montre leur valeur à qui lit le dépôt. `TOFU_VARS` est le texte du fichier de variables de `tofu/`. Un exemple, sans valeur réelle :
 
 ```hcl
-project_id                        = "<PROJECT_ID>"
-region                            = "<REGION>"
-name                              = "<NAME>"
+project_id                        = "<celian-golden-example>"
+region                            = "europe-west9"
+name                              = "saas-b2b"
 state_encryption_key              = "<state_encryption_key>"
-database_tier                     = "<tier validé avec FINOPS>"
+database_tier                     = "<tier validé avec l'équipe du projet>"
 database_disk_autoresize_limit_gb = <limite en Go>
 database_retained_backups         = <nombre>
 owner                             = "<propriétaire>"
@@ -214,7 +214,7 @@ Le test réel de la synchronisation des secrets (ADR-007, condition 3) reste à 
 
 ## La CI : un plan sur PR, jamais d'apply
 
-`gcp-plan.yml` lance `tofu init` puis `tofu plan -lock=false` sur une PR, sous l'identité du compte `<NAME>-plan` obtenue par la fédération : GitHub remet au job un jeton OIDC de courte durée, le fournisseur de `bootstrap/` l'échange, et aucune clé de compte de service n'existe nulle part. Le fournisseur n'accepte que :
+`gcp-plan.yml` lance `tofu init` puis `tofu plan -lock=false` sur une PR, sous l'identité du compte `saas-b2b-plan` obtenue par la fédération : GitHub remet au job un jeton OIDC de courte durée, le fournisseur de `bootstrap/` l'échange, et aucune clé de compte de service n'existe nulle part. Le fournisseur n'accepte que :
 
 - le dépôt et son propriétaire, par leur identifiant numérique ;
 - l'événement `pull_request` : un push, une exécution planifiée ou manuelle n'obtient rien ;
@@ -255,7 +255,7 @@ Le plan de la CI ne prend aucun verrou. Un apply lancé chez vous en prend un : 
 - Versionnement du bucket, soft delete désactivé. OpenTofu recommande vivement le versionnement du bucket de l'état (<https://opentofu.org/docs/language/settings/backends/gcs/>, lue le 2026-12-01). Google recommande le soft delete plutôt que le versionnement contre les suppressions, et dit que les deux peuvent coexister (<https://docs.cloud.google.com/storage/docs/object-versioning>, lue le 2026-12-01). Le soft delete garde un objet écrasé ou supprimé de 7 à 90 jours seulement, et le facture comme du stockage (<https://docs.cloud.google.com/storage/docs/soft-delete>, lue le 2026-12-01). Le versionnement garde l'historique aussi longtemps qu'on le veut, et une règle de cycle de vie le borne : un état ancien est supprimé quand 30 versions plus récentes existent, parce que chaque version non courante est facturée au tarif qu'avait l'objet vivant, et qu'aucune limite du nombre de versions n'existe par défaut (même page). Deux mécanismes pour quelques kilo-octets d'état auraient payé deux fois la même protection.
 - Accès uniforme et prévention d'accès public imposée sur le bucket, `force_destroy` à faux, `prevent_destroy` sur le bucket, l'anneau et la clé. Une clé Cloud KMS ne se supprime pas : détruire la ressource retire la clé de l'état et détruit ses versions, ce qui rend l'état illisible (provider google 8.12.0, pages `kms_crypto_key` et `kms_key_ring`, lues le 2026-12-01).
 - Rotation de la clé tous les 90 jours, la période de l'exemple de la page du provider. Selon Google, une rotation ne désactive ni ne supprime les versions précédentes de la clé, et ne rechiffre pas les données existantes (<https://docs.cloud.google.com/kms/docs/key-rotation>, lue le 2026-12-01). Cette page ne dit pas qu'un chiffré nomme la version qui l'a produit : qu'un état écrit avant une rotation reste lisible après n'est pas prouvé.
-- Pas de chiffrement côté serveur par clé gérée sur le bucket. OpenTofu chiffre lui-même l'état et les plans avant l'envoi, avec une clé de données que cette clé Cloud KMS protège. Trivy signale ce choix (AVD-GCP-0066, gravité LOW), et le commentaire de `state.tf` le justifie à [SECU].
+- Pas de chiffrement côté serveur par clé gérée sur le bucket. OpenTofu chiffre lui-même l'état et les plans avant l'envoi, avec une clé de données que cette clé Cloud KMS protège. Trivy signale ce choix (AVD-GCP-0066, gravité LOW), et le commentaire de `state.tf` le justifie à la relecture de sécurité.
 - Compte de plan plutôt qu'accès direct du principal fédéré. Google conseille l'accès direct d'abord et l'emprunt d'un compte en secours pour les API qui ne l'acceptent pas (<https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines>, lue le 2026-12-01). Aucune page lue ne dit quelles API du plan l'acceptent : le compte est gardé, et l'essai de l'accès direct se fait en donnant les mêmes rôles au principal et en retirant l'entrée `service_account` du workflow.
 
 ## Ce qui n'est pas prouvé sans un vrai apply
@@ -268,7 +268,7 @@ Rien de ce dépôt n'a tourné contre Google Cloud. Les contrôles statiques (`t
 - Les quotas : ni ceux de GKE, de Cloud SQL ou de Memorystore dans votre région, ni ceux d'un projet neuf. Aucune source lue ne les chiffre pour ce projet.
 - Les rôles de lecture du compte de plan. Ceux de `bootstrap/identity.tf` ont leur nom et leur description lus ; manquent, faute de nom lu, la lecture des réseaux, sous-réseaux et adresses de Compute Engine, celle de la politique de connexion de Network Connectivity (la page n'a pas de rôle de lecture pour elle), celle des comptes de service et celle de la politique IAM du projet. Le premier plan de la CI répondra `403` sur ceux-là. Lisez l'erreur, trouvez le rôle de lecture qui porte la permission refusée, et passez-le par `TF_VAR_plan_reader_extra_roles` (une liste, par exemple `'["roles/<service>.viewer"]'`) puis relancez l'apply de `bootstrap/`. La variable n'accepte que des rôles de lecture, et la politique S15 refuse tout rôle absent de sa liste fermée : ajouter un rôle de façon durable passe par une modification relue de `gcp/policy/tofu_bootstrap.rego`.
 - Que le rôle de lecture du bucket suffit à `tofu init` et à `tofu plan -lock=false`. La page du backend gcs demande Storage Object Admin sur le bucket. Le rôle de lecture que ce dépôt donne (`roles/storage.objectViewer`) n'a pas été essayé.
-- Que `roles/container.viewer` ne lit aucun Secret Kubernetes. La description lue dit « read-only access to resources within GKE clusters, such as nodes, pods, and GKE API objects » : [SECU] vérifie.
+- Que `roles/container.viewer` ne lit aucun Secret Kubernetes. La description lue dit « read-only access to resources within GKE clusters, such as nodes, pods, and GKE API objects » : la relecture de sécurité le vérifie.
 - Qu'un état écrit avant une rotation de la clé reste lisible après (voir plus haut), et que le fournisseur de clé d'OpenTofu n'a pas besoin d'un droit de plus que le chiffrement et le déchiffrement. Le code lu appelle Encrypt, puis Decrypt quand l'état porte déjà une clé de données : c'est ce qui motive les deux droits, pas une preuve qu'ils suffisent.
 - Qu'un `tofu plan` de la CI passe de bout en bout : jeton OIDC, échange, emprunt du compte, lecture de l'état chiffré, rafraîchissement de chaque ressource. Chaque maillon est décrit par une source, aucun n'a été mis en série.
 

@@ -31,7 +31,7 @@ replace() {
         line = substr(line, at + length(from))
       }
       print out line
-    }' "$golden/README.md"
+    }' "$golden/docs/blueprint.md"
 }
 
 # make_root NAME README_FILE: a folder with the files S18 reads, and this README.
@@ -48,7 +48,8 @@ make_root() {
   mkdir -p "$root/gcp/budget"
   cp "$golden/gcp/budget/README.md" "$root/gcp/budget/README.md"
   cp "$golden/gcp/README.md" "$root/gcp/README.md"
-  cp "$2" "$root/README.md"
+  mkdir -p "$root/docs"
+  cp "$2" "$root/docs/blueprint.md"
 }
 
 # expect_fail NAME README_FILE MESSAGE: S18 fails on this README, and says MESSAGE.
@@ -66,7 +67,7 @@ expect_fail() {
 }
 
 # The README as it is: it must pass.
-make_root unchanged "$golden/README.md"
+make_root unchanged "$golden/docs/blueprint.md"
 status=0
 out="$(bash "$control" "$work/unchanged" "$catalog" 2>&1)" || status=$?
 if [ "$status" -ne 0 ]; then
@@ -84,7 +85,7 @@ replace 3584 3072 >"$case_file"
 expect_fail standard-memory "$case_file" "STANDARD_MIN_MIB"
 {
   printf 'Docker Desktop est cité ici avant le reste.\n\n'
-  cat "$golden/README.md"
+  cat "$golden/docs/blueprint.md"
 } >"$case_file"
 expect_fail engine-not-first "$case_file" "before the free engine"
 replace 'task mirror:purge' 'task mirror-purge' >"$case_file"
@@ -98,17 +99,17 @@ expect_fail clear-text "$case_file" "en clair"
 replace 'ne promet' 'promet' >"$case_file"
 expect_fail node-restart "$case_file" "restart of the node"
 {
-  cat "$golden/README.md"
+  cat "$golden/docs/blueprint.md"
   printf '\nUne phrase avec un tiret %s cadratin.\n' "$(printf '\342\200\224')"
 } >"$case_file"
 expect_fail em-dash "$case_file" "em dash"
 {
-  cat "$golden/README.md"
+  cat "$golden/docs/blueprint.md"
   printf '\nÀ venir : quelque chose, un jour.\n'
 } >"$case_file"
 expect_fail mark-without-step "$case_file" "À venir"
 {
-  cat "$golden/README.md"
+  cat "$golden/docs/blueprint.md"
   # shellcheck disable=SC2016 # backticks of a Markdown fence, not a command
   printf '\n```text\ntofu apply\n```\n'
 } >"$case_file"

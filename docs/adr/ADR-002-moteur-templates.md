@@ -145,3 +145,7 @@ Ce que BENCH-002 établit se cite par lui ; ses propres sources sont dans sa sec
 | [docs/prd-mvp.md](../prd-mvp.md), section 3, US-002, US-004, US-011, ENF-06, ENF-07 | 2026-11-19 | Parcours du jour 2 et exigences sur la génération et la mise à jour |
 | [docs/risques.md](../risques.md), R-11, R-16, R-22, R-23 | 2026-11-19 | Conflits de mise à jour ; allocation GitHub Actions d'un dépôt privé ; repli par branche Git ; mesures sur le modèle de confiance |
 | Message du DSI à [ARCHI] | 2026-11-19 | Acceptation par Lucas, le 2026-11-19, du verdict à une seule option et du prérequis du jour 2 |
+
+## Note du 2026-12-02 : plancher de Copier
+
+Décision D10 du DSI. La condition 2 de cet ADR figeait Copier en 9.19.1 et la condition 1 écrivait un plancher à 9.19.0. Le code a retenu 9.19.1 (`COPIER_FLOOR` de `cli/src/celian/environment.py`), version du verrou : la condition 1 se lit désormais « antérieur à 9.19.1 », ce qui relève le plancher de la condition 2 (« la version minimale suit le dernier avis de sécurité »). La décision de choisir Copier ne change pas.

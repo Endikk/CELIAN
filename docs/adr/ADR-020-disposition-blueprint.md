@@ -121,3 +121,14 @@ Cette décision se rouvre si l'un de ces faits se présente :
 | <https://git-scm.com/docs/git-maintenance> | 2026-12-02 | `maintenance.auto` vaut vrai par défaut, la maintenance se détache en arrière-plan, `maintenance.loose-objects.auto` vaut 100 par défaut |
 | `specs/002-blueprint-spec-cli/research.md`, RS-01 à RS-05 | 2026-12-01 | Lectures de la documentation et du code de Copier par [ARCHI] |
 | Essais `tests/blueprint/trial/` | 2026-12-02 | Les résultats du tableau « Ce que les essais ont établi », relevés par `pre-commit run blueprint-tests` |
+
+## Notes de mise en oeuvre
+
+### 2026-12-02, étape 8 (décisions du DSI)
+
+Ces notes précisent la décision sans la changer.
+
+- Propriétaire `celian`. Un fichier de CELIAN que le rendu ne contient jamais (`copier.yml`, l'inventaire, le script `tests/golden/x01-standalone-copy.sh`) ne se range pas dans `golden/saas-b2b/`. L'inventaire ne liste que le golden : il ne contient plus `x01`, que l'étape 12 a sorti de `golden/saas-b2b/tests/export/` vers `tests/golden/` (D7, 2026-12-02). La valeur `celian` reste admise par le contrôle de forme (ni gabarit, ni variable, ni `_skip_if_exists`) pour un fichier de golden qui devrait un jour rester chez CELIAN ; les tests vérifient que `x01` est hors du golden et absent de tout rendu.
+- Les questions de `copier.yml` perdent `kubernetes_minor`, `postgres_major` et `cache_engine_line`, constantes du blueprint (RS-02) ; elles gagnent `repository` et `open_fields`. La liste est dans `contracts/blueprint-layout.md`.
+- Le README est scindé (D5) : `README.md` court au projet, `docs/blueprint.md` au blueprint. `_skip_if_exists` est la liste « projet » de l'inventaire, un fichier de racine précédé d'une barre oblique : sans elle, un nom sans barre se lit à toute profondeur (gitignore, `pathspec`, `copier/_main.py` de la version 9.19.1, lu le 2026-12-02).
+- Le blueprint garde `renovate.json`, `Taskfile.yml` et `.betterleaks.toml` (D3). Ce que `copier update` fait d'une modification locale de ces fichiers se prouve en phase 4 (R-11).

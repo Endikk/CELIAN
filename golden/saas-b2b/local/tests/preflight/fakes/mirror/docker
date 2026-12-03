@@ -13,6 +13,8 @@
 #                        (default), ours (label of the project), foreign (no
 #                        label)
 # FAKE_KIND_NETWORK      present (default) or absent
+# FAKE_MIRROR_OLD_IMAGE  the image of an old mirror of the project, a tag and a
+#                        digest: the harness gives it, so that this file holds none
 # FAKE_MIRROR_HEALTH     what the container reports once started: healthy
 #                        (default), starting, unhealthy, exited
 # FAKE_MIRROR_LOG        what the log of the mirror holds: line (default, one
@@ -30,7 +32,7 @@ readonly NAME="saas-b2b-mirror"
 readonly LABEL_KEY="invalid.saas-b2b.role"
 readonly ROLE="registry-mirror"
 readonly LAUNCH_LABEL="invalid.saas-b2b.launch"
-readonly OLD_IMAGE="ghcr.io/project-zot/zot:v2.1.22@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+readonly OLD_IMAGE="${FAKE_MIRROR_OLD_IMAGE:?FAKE_MIRROR_OLD_IMAGE is not set: the harness gives the old image}"
 
 log() {
   if [ -n "${FAKE_LOG:-}" ]; then

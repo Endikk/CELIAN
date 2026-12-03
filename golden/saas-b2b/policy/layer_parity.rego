@@ -16,7 +16,7 @@
 #    every Secret they name is one of the contract (contracts/secrets.md), and
 #    app-config holds exactly the keys of contracts/layers.md.
 # 5. No render sets ASPNETCORE_ENVIRONMENT or DOTNET_ENVIRONMENT to
-#    Development, which would show the stack trace (SECU review of step 3).
+#    Development, which would show the stack trace (security review of step 3).
 # 6. The HTTPRoutes of the common layer name no host, which is neutral; those
 #    of the local render name localhost alone (tasks.md, gap 45).
 #

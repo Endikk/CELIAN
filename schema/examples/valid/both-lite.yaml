@@ -4,6 +4,7 @@ project:
   name: demo-both
   description: Projet sur un PC et sur GCP, profil léger en local.
   owners: ["@celian-owners"]
+  repository: celian-owners/example
 targets: [gcp, local]
 profile: lite
 gcp:

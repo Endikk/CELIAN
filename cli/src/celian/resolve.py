@@ -12,7 +12,7 @@ The result is all or nothing: one refusal and no brick comes out, so that
 An open field that does not block never refuses. The resolution lists it
 (`Resolution.open_fields`), and `celian validate` prints one warning per field.
 The generated README takes the same list as "to do before the first apply"
-(step 7 or 8 of spec 002, to be wired there).
+(step 7 passes it to Copier as `open_fields`, step 8 writes it in the README).
 """
 
 from __future__ import annotations
@@ -44,6 +44,7 @@ class ResolvedBrick:
     service: str | None
     version: str | None
     companions: tuple[ResolvedCompanion, ...]
+    verified_on: str | None = None
 
 
 @dataclass(frozen=True)
@@ -327,6 +328,7 @@ def _brick(demand: _Demand, mode: str, index: int, option: Option) -> ResolvedBr
         service=option.service,
         version=option.version,
         companions=tuple(_companion(one) for one in option.companions),
+        verified_on=option.verified_on,
     )
 
 

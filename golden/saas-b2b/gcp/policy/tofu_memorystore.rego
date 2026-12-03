@@ -1,7 +1,7 @@
 # S15: Memorystore for Valkey of the gcp layer, as the HCL shows it without any
 # cloud (spec 001, FR-011; ADR-015, conditions 7, 13, 15, 16 and 18; ADR-008,
 # condition 10). What the instance may be is written once here: the mode, the
-# node type and the replicas are those of the demo profile that [FINOPS]
+# node type and the replicas are those of the demo profile that the project team
 # validates (principle X, R-05), and any other value goes through a reviewed
 # change of this policy and of the budget.
 #

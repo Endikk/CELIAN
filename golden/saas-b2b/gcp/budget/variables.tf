@@ -1,6 +1,6 @@
 # Inputs of the budget root. No default for what depends on the project, the
 # billing account or the amount: `tofu validate` needs no value, and no amount
-# is chosen here before [FINOPS] validates one (R-05). S15 refuses a default on
+# is chosen here before the project team validates one (R-05). S15 refuses a default on
 # the variables of the amount.
 
 variable "project_id" {
@@ -43,7 +43,7 @@ variable "billing_account_id" {
 }
 
 variable "budget_amount" {
-  description = "Monthly amount of the budget, in whole units of budget_currency, chosen with [FINOPS] (R-05). It is compared with the gross cost, before credits (credit_types_treatment = EXCLUDE_ALL_CREDITS): a free trial or a promotion does not lower the figure the thresholds see. The alert caps nothing: it only warns."
+  description = "Monthly amount of the budget, in whole units of budget_currency, chosen with the project team (R-05). It is compared with the gross cost, before credits (credit_types_treatment = EXCLUDE_ALL_CREDITS): a free trial or a promotion does not lower the figure the thresholds see. The alert caps nothing: it only warns."
   type        = number
 
   validation {

@@ -1,0 +1,11 @@
+# Every change is reviewed by the project owner. GitHub reads this file only
+# at the root of a repository, in .github/ or in docs/ (research RS-18): it
+# takes effect once the project stands alone. The template of phase 3 has
+# to replace this owner with the one of the generated project.
+* {{ owners | join(' ') }}
+{% if 'gcp' in targets %}
+# The values that the user writes after the first apply (host and CA of the
+# managed services, project of Secret Manager) get the same owner on their own
+# line, so that the rule survives a broader pattern above it (tasks.md, gap 195).
+/gcp/k8s/values/ {{ owners | join(' ') }}
+{% endif -%}

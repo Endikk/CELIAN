@@ -1,0 +1,3 @@
+# expect: is below 1.10.0
+BETTERLEAKS_MIN_VERSION="1.8.0"
+betterleaks git --staged --config "$config"

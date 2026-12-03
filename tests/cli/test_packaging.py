@@ -104,14 +104,16 @@ def test_only_validate_and_generate_commands() -> None:
     assert excinfo.value.code == 2
 
 
-@pytest.mark.parametrize("command", ["generate"])
-def test_commands_say_not_delivered_and_exit_2(
-    command: str, capsys: pytest.CaptureFixture[str]
+def test_generate_without_arguments_is_a_usage_error_with_exit_2(
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     from celian import cli
 
-    assert cli.main([command]) == 2
-    assert "not delivered yet" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main(["generate"])
+
+    assert excinfo.value.code == 2
+    assert "not delivered yet" not in capsys.readouterr().err
 
 
 def test_lock_pins_every_package_with_hashes() -> None:

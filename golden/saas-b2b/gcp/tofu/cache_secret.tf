@@ -5,7 +5,7 @@
 # The secret is declared and holds no version. The token of the `default`
 # user comes from google_memorystore_auth_token, which no published version of
 # the google provider has (8.12.0, the pinned one; releases read on
-# 2026-11-30, tasks.md, gap 225). The day it is published and [SECU] has read
+# 2026-11-30, tasks.md, gap 225). The day it is published and the security reviewer has read
 # its page, a google_secret_manager_secret_version with secret_data_wo and
 # secret_data_wo_version fills this secret; the version number that
 # gcp/k8s/values/secret-provider-class.yaml reads is then 1 (tasks.md, gap 198).

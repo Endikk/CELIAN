@@ -1,6 +1,6 @@
 # The rule that refuses a pod without requests (ADR-008, condition 9; S16).
 # Without requests, Autopilot bills a pod for its default, 0.5 vCPU and 2 GiB,
-# 23.4 USD a month at the example prices of us-central1 that [FINOPS] read.
+# 23.4 USD a month at the example prices of us-central1 that the blueprint authors read.
 # The manifests of the application set requests on every container (S16), and
 # this ValidatingAdmissionPolicy refuses the pod that has none, whoever creates
 # it: a Job, a pod by hand, a controller of tomorrow.

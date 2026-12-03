@@ -1,6 +1,6 @@
 # Inputs of the gcp layer. No default for what depends on the project, the
 # budget or the repository of the user: `tofu validate` needs no value, and no
-# size is chosen here before [FINOPS] validates a budget (R-05). The values
+# size is chosen here before the project team validates a budget (R-05). The values
 # shared with the local layer come from platform.yaml (platform.tf).
 
 variable "project_id" {
@@ -36,7 +36,7 @@ variable "state_encryption_key" {
 }
 
 variable "database_tier" {
-  description = "Machine tier of the Cloud SQL instance, chosen with [FINOPS] (R-05): db-f1-micro, db-g1-small or db-custom-<vcpu>-<memory in MB> with 1 or 2 vCPU. A larger tier goes through a reviewed PR."
+  description = "Machine tier of the Cloud SQL instance, chosen with the project team (R-05): db-f1-micro, db-g1-small or db-custom-<vcpu>-<memory in MB> with 1 or 2 vCPU. A larger tier goes through a reviewed PR."
   type        = string
 
   # Demo profile (R-05, R-17): 2 vCPU at most, in the ENTERPRISE edition of

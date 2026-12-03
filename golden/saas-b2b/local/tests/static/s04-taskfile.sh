@@ -4,7 +4,7 @@
 #
 # Inventory part of S04 (T043). The head of Taskfile.yml lists every
 # command of the tasks and of the scripts that creates, changes or removes
-# a container, a network, a volume or a cluster, so that [SECU] reads them
+# a container, a network, a volume or a cluster, so that the security reviewer reads them
 # in one place (ADR-011, condition 11): a rule of permission reads the text
 # of a command, not what a task runs. Each such command found in
 # Taskfile.yml, local/tasks/*.yml and local/scripts/ has its line

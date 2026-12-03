@@ -14,7 +14,7 @@
 #   else (condition 4);
 # - through the gateway /metrics and /health answer nothing of Keycloak, and
 #   the console of administration answers under /admin/ (conditions 5 and the
-#   answer of Lucas to question 2);
+#   blueprint decision on question 2);
 # - the password of the bootstrap administrator opens a session on the realm
 #   master, with the issuer that the hostname fixes; every known value of
 #   ADR-007 and of ADR-013, condition 6, and the empty value, is refused with

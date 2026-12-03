@@ -15,7 +15,7 @@ example_entry := {
 	"expires": "2027-02-20",
 }
 
-example_file(entries) := [{"path": "local/security/scan-exceptions.yaml", "contents": {"exceptions": entries}}]
+example_file(entries) := [{"path": "security/scan-exceptions.yaml", "contents": {"exceptions": entries}}]
 
 denials(files) := msgs if {
 	msgs := data.scan_exceptions.deny with input as files
@@ -47,14 +47,14 @@ test_s27_accepts_an_entry_on_its_last_day if {
 test_s27_accepts_two_files if {
 	files := [
 		{"path": "security/scan-exceptions.yaml", "contents": {"exceptions": []}},
-		{"path": "local/security/scan-exceptions.yaml", "contents": {"exceptions": [example_entry]}},
+		{"path": "security/scan-exceptions.yaml", "contents": {"exceptions": [example_entry]}},
 	]
 	accepted(files)
 }
 
 test_s27_names_the_label_the_file_and_the_entry if {
 	denied_with(example_file([object.remove(example_entry, ["justification"])]), "S27 (FR-022")
-	denied_with(example_file([object.remove(example_entry, ["justification"])]), "local/security/scan-exceptions.yaml: entry 1 (CVE-2099-0001 on docker.io/example/app)")
+	denied_with(example_file([object.remove(example_entry, ["justification"])]), "security/scan-exceptions.yaml: entry 1 (CVE-2099-0001 on docker.io/example/app)")
 }
 
 test_s27_rejects_an_entry_without_vulnerability if {
@@ -86,7 +86,7 @@ test_s27_rejects_a_field_that_is_not_a_string if {
 }
 
 test_s27_rejects_an_image_with_a_digest if {
-	entry := object.union(example_entry, {"image": "docker.io/example/app@sha256:0000000000000000000000000000000000000000000000000000000000000000"})
+	entry := object.union(example_entry, {"image": example_image_with_a_digest})
 	denied_with(example_file([entry]), "not a repository written in full")
 }
 

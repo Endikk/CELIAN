@@ -1,0 +1,5 @@
+# expect: the job is not named
+name: secrets
+fetch-depth: 0
+run: bash tests/tools/install.sh "$RUNNER_TEMP/tools" betterleaks
+run: betterleaks git . --config .betterleaks.toml --redact --verbose

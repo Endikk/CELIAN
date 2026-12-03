@@ -1,8 +1,6 @@
 # Tests of S11 (cache_layer.rego), run by `conftest verify`.
 package cache_layer
 
-image := "docker.io/valkey/valkey:9.1.4-alpine@sha256:56729e68bdda139cbd3f6a2538683dc3523325fc5711ea1a379938f1b37893f0"
-
 container_security := {
 	"allowPrivilegeEscalation": false,
 	"readOnlyRootFilesystem": true,
@@ -267,12 +265,12 @@ test_s11_rejects_an_image_by_tag_alone if {
 }
 
 test_s11_rejects_the_debian_variant if {
-	ops := [{"op": "replace", "path": sprintf("%s/image", [init_path]), "value": "docker.io/valkey/valkey:9.1.4-trixie@sha256:3ab0eca823ebbf0fe352476ebac330ac9e5f14b592b9a954eab296d341e81b0e"}]
+	ops := [{"op": "replace", "path": sprintf("%s/image", [init_path]), "value": image_trixie}]
 	denied_with(with_patch(valid_deployment, ops), "Alpine variant")
 }
 
 test_s11_rejects_two_images if {
-	other := "docker.io/valkey/valkey:9.1.3-alpine@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+	other := image_older
 	ops := [{"op": "replace", "path": "/spec/template/spec/containers/0/image", "value": other}]
 	denied_with(with_patch(job, ops), "the cache layer runs 2 images")
 }

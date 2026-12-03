@@ -1,10 +1,6 @@
 # Tests of S01 (image_digests.rego), run by `conftest verify`.
 package image_digests
 
-sdk := "mcr.microsoft.com/dotnet/sdk:10.0.404@sha256:bef136a371963aaa46ec97882845ef6f54dec15728bb4b128b1c2a400ffbc9b4"
-
-runtime := "mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled@sha256:bcdfe6b8e923ad3d05f01dfa805ab97c99d742823ce030856002a6db38122712"
-
 instruction(cmd, value, stage) := {"Cmd": cmd, "Flags": [], "JSON": false, "Stage": stage, "SubCmd": "", "Value": value}
 
 with_flags(cmd, flags, value, stage) := {"Cmd": cmd, "Flags": flags, "JSON": false, "Stage": stage, "SubCmd": "", "Value": value}
@@ -97,7 +93,7 @@ test_s01_rejects_a_build_argument_in_from if {
 
 test_s01_rejects_a_build_argument_even_with_a_digest if {
 	denied_with(
-		dockerfile("Dockerfile", [instruction("from", ["mcr.microsoft.com/dotnet/sdk:${TAG}@sha256:bef136a371963aaa46ec97882845ef6f54dec15728bb4b128b1c2a400ffbc9b4"], 0)]),
+		dockerfile("Dockerfile", [instruction("from", [sdk_with_a_build_argument], 0)]),
 		"uses a build argument",
 	)
 }
@@ -174,8 +170,6 @@ test_s01_names_its_requirements_in_each_message if {
 }
 
 # --- Rendered manifests (T086): the images of the containers of a render ---------
-
-postgres_image := "docker.io/library/postgres:18.7-trixie@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a"
 
 workload(kind, name, containers, init_containers) := {
 	"apiVersion": "apps/v1",

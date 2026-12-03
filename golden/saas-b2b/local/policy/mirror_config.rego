@@ -201,7 +201,7 @@ deny contains msg if {
 deny contains msg if {
 	some key, _ in object.get(zot, "storage", {})
 	not key in {"rootDirectory", "dedupe", "gc"}
-	msg := sprintf("%s: storage holds %s; retention or another storage stays off until [SECU] reviews it (ADR-011, condition 5)", [label, key])
+	msg := sprintf("%s: storage holds %s; retention or another storage stays off until the security reviewer reviews it (ADR-011, condition 5)", [label, key])
 }
 
 deny contains msg if {

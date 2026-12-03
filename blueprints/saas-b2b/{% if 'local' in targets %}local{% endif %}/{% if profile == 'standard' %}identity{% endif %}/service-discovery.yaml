@@ -1,0 +1,15 @@
+# The headless Service that governs the StatefulSet of Keycloak (serviceName),
+# as in the reference manifest of BENCH-012: pods get a stable name, and no
+# port is listed, so nothing reaches 7800 or 57800 through it. One replica only
+# runs here; with a second one, a NetworkPolicy for those two ports becomes
+# mandatory (ADR-013, condition 9).
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak-discovery
+  labels:
+    app.kubernetes.io/name: keycloak
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: keycloak

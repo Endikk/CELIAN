@@ -59,6 +59,8 @@
 
 **Décision.** Deux listes écrites dans `contracts/blueprint-layout.md`. Le projet garde : `src/` (code de l'application d'exemple, que l'utilisateur remplace par son métier), les tests de `src/`, `CODEOWNERS`, `README.md` après la première génération. Le blueprint tient à jour : `k8s/`, `local/`, `gcp/`, `policy/`, `security/`, `tests/`, `Taskfile.yml`, `.github/`, `renovate.json`, les hooks. `_skip_if_exists` reçoit la première liste. Un test échoue si un fichier du rendu n'est classé dans aucune. L'épreuve de la mise à jour est en phase 4 (R-11).
 
+**Relecture du 2026-12-02 (D3, étape 8).** La page « Updating a project » de Copier 9.19.1 (<https://copier.readthedocs.io/en/v9.19.1/updating/>, lue le 2026-12-02) dit que Copier fusionne les changements du modèle dans le fichier que le projet a modifié, que les conflits sortent en marqueurs `inline` par défaut ou en fichiers `.rej` avec `--conflict rej`, et qu'il faut les relire à la main avant de valider. Elle dit aussi que les chemins de `skip_if_exists` voient leur présence assurée, sans dire si un fichier modifié y est laissé tel quel. RS-05 ne prouve donc pas ce que devient une modification locale de `renovate.json`, de `Taskfile.yml` ou de `.betterleaks.toml` : la fusion est documentée, son résultat sur ce blueprint ne l'est pas. L'épreuve reste celle de R-11, en phase 4.
+
 **Réserve.** Le `README.md` mélange du texte du projet et du texte du blueprint (carte des couches, prérequis). La classification du README est une question de l'inventaire (T052), pas tranchée ici.
 
 ## RS-06 Le validateur de schéma
@@ -91,6 +93,8 @@
 **Test.** La structure se teste en CI : mots-clés connus, identifiants déclarés avant d'être reliés, aucun identifiant en double, aucune relation vers un élément absent, aucun nom hors du catalogue. Le rendu se teste à la main par Lucas, sur GitHub : la CI ne le prouve pas. Repli si GitHub n'affiche pas C4 : un `flowchart` de même contenu, sous les conventions de C4.
 
 **Écarté.** Structurizr ou PlantUML : un outil de plus à figer, et GitHub ne les rend pas. Un SVG généré : binaire à versionner, non diffable.
+
+**Revérification du 2026-12-02 (T085, `cli/src/celian/c4.py`).** Source : <https://mermaid.js.org/syntax/c4.html>, lue le 2026-12-02 par résumé de la page, non relue mot à mot. Confirmé : les formes d'appel de `Person`, `System`, `System_Ext`, `Container`, `ContainerDb`, `Container_Ext`, `ContainerDb_Ext`, `Container_Boundary` et `Rel`, avec `Container_Boundary(alias, "libellé") {` fermé par `}`. Le paramètre technologie d'un conteneur est optionnel. `title` n'apparaît que dans les exemples, sans forme définie : le module ne l'emploie pas (E11-2). Les mots-clés employés sont tous dans la liste permise ci-dessus.
 
 ## RS-09 Paquet, Python et verrou
 

@@ -55,7 +55,7 @@ problems=0
 
 # The closed list of Trivy ignore comments: "<comment line>|<resource>". A
 # comment that is not here, in this exact form, right above this resource, is
-# refused. Adding one takes a review by [SECU], and a justification written
+# refused. Adding one takes a security review, and a justification written
 # above the comment (research RS-22).
 allowed_ignores=(
   "#trivy:ignore:AVD-GCP-0061|google_container_cluster.main"
@@ -159,14 +159,15 @@ protection_input_findings() {
   done
 }
 
-# The tracked files of the repository, but this script, the notes and the
+# The files that Git tracks or would add (a render is a repository that holds
+# none yet), but this script, the notes and the
 # failing cases, which write the patterns on purpose.
 check_protection_inputs() {
   local files out
   files=()
   while IFS= read -r -d '' file; do
     files+=("$file")
-  done < <(git ls-files -z -- . ':(exclude)gcp/policy/testdata' ':(exclude)*.md' \
+  done < <(git ls-files -z --cached --others --exclude-standard -- . ':(exclude)gcp/policy/testdata' ':(exclude)*.md' \
     ':(exclude)gcp/tests/static/s15-tofu-policy.sh' 2>/dev/null || true)
   if [ "${#files[@]}" -eq 0 ]; then
     echo "git lists no file under $PWD: the repository is not read for a value of deletion_protection." >&2
@@ -272,7 +273,7 @@ run_policy() {
 # - --disable-telemetry and --skip-version-check : both off, Trivy sends no
 #   request to check.trivy.dev (pkg/notification/notice.go at v0.76.2);
 # - --skip-check-update : the checks embedded in the binary, so that the
-#   result follows the version that install.sh verified (decision of the DSI,
+#   result follows the version that install.sh verified (blueprint decision,
 #   research RS-22); Renovate brings new rules with each Trivy version.
 trivy_scan() {
   env -i PATH="$PATH" HOME="$1/home" trivy config --quiet --config '' \

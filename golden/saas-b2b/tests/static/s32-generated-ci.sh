@@ -4,7 +4,7 @@
 #
 # The CI of the generated project runs what the project promises, and needs
 # nothing outside the project to do it (spec 001, tasks.md, gaps 26 and 40).
-# In golden/saas-b2b/.github/workflows/:
+# In golden/<name>/.github/workflows/:
 # - job check installs kubectl from tests/tools/install.sh, checked against its
 #   SHA-256, instead of the one of the runner image (gap 40);
 # - job unit runs `task test`;
@@ -227,7 +227,7 @@ check_workflows() {
   # the controllers of Flux (step 12).
   require_line scan-images '^[[:space:]]+SCAN_PROFILE:[[:space:]]*standard[[:space:]]*$' "does not set SCAN_PROFILE: standard: the scan covers the standard profile, Flux included."
   # The scan refuses to run without a directory for the SBOM, and the SBOM is
-  # kept as an artifact for 90 days (FR-020; decision of the DSI, 2026-11-26).
+  # kept as an artifact for 90 days (FR-020; blueprint decision, 2026-11-26).
   require_line scan-images '--sbom-dir' "does not pass --sbom-dir to the scan: it refuses to run without a directory for the SBOM (FR-020)."
   require_line scan-images '^[[:space:]]+retention-days:[[:space:]]*90[[:space:]]*$' "does not keep the SBOM 90 days (retention-days: 90)."
 
@@ -350,7 +350,7 @@ case "$mode" in
     check_workflows
     check_versions
     # The catalog is CELIAN's: a project rendered alone has no copy to compare.
-    if [ -f "$celian_catalog" ] && [ "$(CDPATH='' cd -- "$root/../.." && pwd)/golden/saas-b2b" = "$root" ]; then
+    if [ -f "$celian_catalog" ] && [ "$(CDPATH='' cd -- "$root/../.." && pwd)/golden/$(basename "$root")" = "$root" ]; then
       check_kind_sum "$celian_catalog" "$sums_file"
     fi
     check_cases

@@ -1,8 +1,8 @@
 # S28: Flux in the standard profile reconciles nothing (spec 001, plan, matrix
-# S28; FR-006; research RS-14; ADR-010, question 1; decision of Lucas of
+# S28; FR-006; research RS-14; ADR-010, question 1; blueprint decision of
 # 2026-11-21). The binding is delivered suspended, and no source object comes
 # with it, as long as question 1 of ADR-010 stays open: what Flux reads on
-# the PC is not chosen, and a choice made without Lucas would put either a
+# the PC is not chosen, and a choice made without the project team would put either a
 # Git identifier on the machine or an unmeasured image in the profile.
 # - every Kustomization and every HelmRelease of local/gitops has
 #   spec.suspend: true. A suspended object reconciles nothing, and Flux

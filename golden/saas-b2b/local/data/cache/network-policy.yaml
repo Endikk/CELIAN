@@ -6,7 +6,7 @@
 # still reaches it, since traffic from the node of a pod is always admitted
 # (research RS-11).
 #
-# kind applies NetworkPolicy from v0.24.0 on (ADR-015, S65); [OPS] confirms
+# kind applies NetworkPolicy from v0.24.0 on (ADR-015, S65); the platform engineer confirms
 # it under kind 0.33.0, and E13 proves it on each run.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

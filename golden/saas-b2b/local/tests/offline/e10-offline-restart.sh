@@ -28,7 +28,7 @@
 #   error names the mirror and the 503 (tasks.md, gap E10-3); once the entry of
 #   ghcr.io stands before it, the error may be the not found of that entry
 #   instead (tasks.md, gap E12-24).
-# The result of a failure reopens ADR-011 (condition 1) and goes up to the DSI.
+# The result of a failure reopens ADR-011 (condition 1) and goes up to the maintainers of the blueprint.
 set -uo pipefail
 # shellcheck disable=SC1091 # lib/offline.sh is checked on its own
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib/offline.sh"

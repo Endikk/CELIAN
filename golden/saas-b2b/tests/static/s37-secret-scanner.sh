@@ -9,7 +9,7 @@
 #   history)"), the exception list .betterleaks.toml, the installer
 #   tests/tools/install.sh and the hook script tests/tools/betterleaks-hook.sh
 #   of the golden repo;
-# - when the golden repo sits in CELIAN, at golden/saas-b2b/, the same files at
+# - when the golden repo sits in CELIAN, at golden/<name>/, the same files at
 #   the root of CELIAN (the hook script is the one of the golden repo);
 # - the hook script itself, run against a fake betterleaks: it refuses
 #   BETTERLEAKS_VALIDATE, BETTERLEAKS_ANALYZE, a version below 1.10.0
@@ -143,7 +143,13 @@ check_toml() {
           p = parts[i]
           sub(/^\047\047\047/, "", p)
           sub(/\047\047\047$/, "", p)
-          if (p !~ /^\^[A-Za-z0-9_\/.\\-]+\$$/ || p ~ /\\\\[^.]/) ok = 0
+          # Literal characters only, so a Copier conditional folder can be named
+          # in full. ".", "{" and "}" must always be escaped: a bare dot or a
+          # quantifier such as .{20} would match more than one file name. Once
+          # the escaped ones are removed, any other backslash is refused.
+          rest_p = p
+          gsub(/\\[.{}]/, "", rest_p)
+          if (rest_p !~ /^\^[A-Za-z0-9_\/% \047=-]+\$$/) ok = 0
         }
         if (ok) has_paths = 1
         else print NR ": paths must be one file each, a regex of the form ^dir/file\\.ext$ in triple single quotes, no wildcard: " line
@@ -391,7 +397,7 @@ if [ "$#" -eq 0 ]; then
     set -- "$@" "$file"
   done
   celian_root="$(CDPATH='' cd -- "$root/../.." && pwd)"
-  if [ "$celian_root/golden/saas-b2b" = "$root" ] && [ -d "$celian_root/.github/workflows" ]; then
+  if [ "$celian_root/golden/$(basename "$root")" = "$root" ] && [ -d "$celian_root/.github/workflows" ]; then
     for file in "$celian_root/.pre-commit-config.yaml" "$celian_root/.github/workflows/secrets.yml" \
       "$celian_root/.betterleaks.toml"; do
       set -- "$@" "$file"
@@ -429,6 +435,7 @@ if [ "$default_run" -eq 1 ]; then
   found=0
   for case_file in "$cases"/*.txt "$cases"/*.toml; do
     [ -f "$case_file" ] || continue
+    case "${case_file##*/}" in accept-*) continue ;; esac
     found=$((found + 1))
     expect="$(awk -v key='# expect: ' 'NR > 10 { exit } index($0, key) == 1 { print substr($0, length(key) + 1); exit }' "$case_file")"
     if [ -z "$expect" ]; then
@@ -442,6 +449,13 @@ if [ "$default_run" -eq 1 ]; then
   if [ "$found" -eq 0 ]; then
     report "$cases" 0 "holds no failing case"
   fi
+  # Each accept-*.toml is a good exception list: this script must take it.
+  for case_file in "$cases"/accept-*.toml; do
+    [ -f "$case_file" ] || continue
+    if ! out="$(bash "${BASH_SOURCE[0]}" "$case_file" 2>&1)"; then
+      report "$case_file" 0 "refused, yet it is an accepted case: $(printf "%s\n" "$out" | head -n 1)"
+    fi
+  done
 fi
 
 if [ "$problems" -gt 0 ]; then

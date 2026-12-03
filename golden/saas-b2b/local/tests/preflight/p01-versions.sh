@@ -25,7 +25,7 @@ expect_output "Preflight checks passed"
 run_case "kind 0.32.0" FAKE_KIND_VERSION=0.32.0
 expect_refused
 expect_output "kind 0.32.0 found, 0.33.0 expected"
-expect_output "README.md"
+expect_output "docs/blueprint.md"
 
 run_case "kind 0.33.1" FAKE_KIND_VERSION=0.33.1
 expect_refused
@@ -34,7 +34,7 @@ expect_output "kind 0.33.1 found, 0.33.0 expected"
 run_case "kind version unreadable" FAKE_KIND_VERSION=
 expect_refused
 expect_output "0.33.0 expected"
-expect_output "README.md"
+expect_output "docs/blueprint.md"
 
 run_case "kind missing" --without kind
 expect_refused
@@ -44,7 +44,7 @@ expect_output "0.33.0"
 run_case "kubectl 1.34" FAKE_KUBECTL_GIT_VERSION=v1.34.9
 expect_refused
 expect_output "kubectl 1.34.9 found, 1.35 to 1.37 expected"
-expect_output "README.md"
+expect_output "docs/blueprint.md"
 
 run_case "kubectl 1.38" FAKE_KUBECTL_GIT_VERSION=v1.38.0
 expect_refused
@@ -72,7 +72,7 @@ expect_output "1.35 to 1.37"
 run_case "Docker Engine 27.5.1 on Linux" FAKE_UNAME_S=Linux FAKE_DOCKER_SERVER_VERSION=27.5.1
 expect_refused
 expect_output "Docker Engine 27.5.1 found, 28.0.0 or later expected on Linux"
-expect_output "README.md"
+expect_output "docs/blueprint.md"
 
 run_case "Docker Engine of a distribution package, older than 28.0.0, on Linux" \
   FAKE_UNAME_S=Linux FAKE_DOCKER_SERVER_VERSION=26.1.5+dfsg1
@@ -113,7 +113,7 @@ expect_refused
 expect_output "openssl is not on PATH"
 expect_no_output "awk"
 expect_output "gateway-tls"
-expect_output "README.md"
+expect_output "docs/blueprint.md"
 expect_output "Nothing was created"
 
 run_case "awk missing" --without awk
@@ -121,7 +121,7 @@ expect_refused
 expect_output "awk is not on PATH"
 expect_no_output "openssl"
 expect_output "gateway-tls"
-expect_output "README.md"
+expect_output "docs/blueprint.md"
 
 run_case "openssl and awk missing, both named" --without openssl --without awk
 expect_refused

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prints the classes of the images written in a policy file (spec 001, FR-021,
-# FR-022; decision of the DSI of 2026-11-25), one "<class>|<entry>" line per
+# FR-022; blueprint decision of 2026-11-25), one "<class>|<entry>" line per
 # entry, and "<class>|" for a class that holds none. The file is the one of
 # security/scan-policy.yaml: under scan_policy, an image_classes block whose
 # keys are the classes and whose entries are "- <repository>" lines. Read by

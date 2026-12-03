@@ -22,15 +22,14 @@ proxy_ref="docker.io/envoyproxy/envoy:distroless-v1.40.2@sha256:09ca6f2140a61ad8
 
 failures=0
 
-# new_golden DIR: a golden repo with the three references, the namespace of
-# the application, and the two vendored renders the stand-in helm is
+# new_golden DIR: a golden repo with the three references and the two
+# vendored renders the stand-in helm is
 # expected to give: the controller chart with the watch of research RS-02
 # (ADR-005, complement of 2026-11-25).
 new_golden() {
   local dir="$1"
-  mkdir -p "$dir/local/tasks" "$dir/local/vendor/envoy-gateway" "$dir/local/platform" "$dir/k8s/base"
+  mkdir -p "$dir/local/tasks" "$dir/local/vendor/envoy-gateway" "$dir/local/platform"
   printf "spec:\n  provider:\n    kubernetes:\n      envoyDeployment:\n        container:\n          image: %s\n" "$proxy_ref" >"$dir/local/platform/envoy-proxy.yaml"
-  printf 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: shop\n' >"$dir/k8s/base/namespace.yaml"
   {
     printf 'vars:\n'
     printf '  ENVOY_GATEWAY_IMAGE: %s\n' "$controller_ref"
@@ -39,7 +38,7 @@ new_golden() {
   } >"$dir/local/tasks/local.yml"
   printf 'render eg-crds\nchart:oci://docker.io/envoyproxy/gateway-crds-helm@%s\noptions:--set crds.envoyGateway.enabled=true --set crds.gatewayAPI.enabled=false\n' \
     "$crds_sum" >"$dir/local/vendor/envoy-gateway/gateway-crds-helm.yaml"
-  printf 'render eg\nchart:oci://docker.io/envoyproxy/gateway-helm@%s\noptions:-n envoy-gateway-system --set crds.enabled=false --set global.images.envoyGateway.image=%s --set config.envoyGateway.provider.kubernetes.watch.type=Namespaces --set config.envoyGateway.provider.kubernetes.watch.namespaces={envoy-gateway-system,shop}\n' \
+  printf 'render eg\nchart:oci://docker.io/envoyproxy/gateway-helm@%s\noptions:-n envoy-gateway-system --set crds.enabled=false --set global.images.envoyGateway.image=%s --set config.envoyGateway.provider.kubernetes.watch.type=Namespaces --set config.envoyGateway.provider.kubernetes.watch.namespaces={envoy-gateway-system,celian-app-namespace}\n' \
     "$chart_sum" "$controller_ref" >"$dir/local/vendor/envoy-gateway/gateway-helm.yaml"
 }
 
@@ -110,17 +109,13 @@ sed 's#@sha256:[0-9a-f]*$##' "$workdir/no-digest/local/tasks/local.yml" >"$workd
 mv "$workdir/local.yml.new" "$workdir/no-digest/local/tasks/local.yml"
 expect_fail "a reference without a digest is refused" "$workdir/no-digest" "ENVOY_GATEWAY"
 
-new_golden "$workdir/no-namespace"
-rm "$workdir/no-namespace/k8s/base/namespace.yaml"
-expect_fail "a golden repo without the namespace of the application is refused" "$workdir/no-namespace" "namespace.yaml is missing"
-
-new_golden "$workdir/bad-namespace"
-printf 'metadata:\n  name: "Shop;x"\n' >"$workdir/bad-namespace/k8s/base/namespace.yaml"
-expect_fail "a namespace that is not a name is refused" "$workdir/bad-namespace" "a namespace name is expected"
-
-new_golden "$workdir/other-namespace"
-printf 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: other\n' >"$workdir/other-namespace/k8s/base/namespace.yaml"
-expect_fail "a render that watches another namespace is refused" "$workdir/other-namespace" "gateway-helm.yaml"
+# The render is neutral: the watch names a fixed token, not the namespace of
+# the project (D16 of 2026-12-02). A render made with a project namespace is
+# not the render of the procedure.
+new_golden "$workdir/named-namespace"
+sed 's/celian-app-namespace/shop/' "$workdir/named-namespace/local/vendor/envoy-gateway/gateway-helm.yaml" >"$workdir/render.new"
+mv "$workdir/render.new" "$workdir/named-namespace/local/vendor/envoy-gateway/gateway-helm.yaml"
+expect_fail "a render that names the namespace of a project is refused" "$workdir/named-namespace" "gateway-helm.yaml"
 
 # The image of the proxy that local/platform/envoy-proxy.yaml pins takes
 # precedence over the default compiled in the controller (ADR-005, complement

@@ -15,7 +15,7 @@ locals {
 }
 
 # Trivy AVD-GCP-0066 (LOW), bucket not encrypted with a customer-managed key:
-# justified, for [SECU] to review. OpenTofu encrypts the state and the plans
+# justified, for a security review. OpenTofu encrypts the state and the plans
 # itself, AES-GCM with a data key that this very Cloud KMS key protects, before
 # anything reaches the bucket (ADR-008, condition 2, enforced = true). A
 # server-side key on the bucket would encrypt ciphertext a second time, and it

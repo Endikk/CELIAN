@@ -23,7 +23,7 @@
 # builds nothing and reads the built images that the cluster runs: that is how
 # `task test:images` calls it (T122), after E25 and before E26
 # (local/tests/images/run.sh). Needs the network and docker. Called by the jobs
-# scan-images and scan-images-arm64 of .github/workflows/golden-saas-b2b.yml,
+# scan-images and scan-images-arm64 of .github/workflows/golden-<name>.yml,
 # without a cluster, and by task test:images, at the end of part a of e2e-lite
 # and e2e-standard.
 #

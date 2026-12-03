@@ -5,8 +5,8 @@
 # - renovate_delay: the 7 days, the security exception, and the entry of
 #   ADR-016 for the registries that Renovate cannot date (ADR-016,
 #   condition 2);
-# - renovate_rules: the rules that follow golden/saas-b2b/platform.yaml,
-#   which the Renovate of CELIAN applies to the files of golden/ (research,
+# - renovate_rules: the rules that follow blueprints/saas-b2b/platform.yaml,
+#   which the Renovate of CELIAN applies to the files of blueprints/saas-b2b/ (D15, research,
 #   RS-17): the postgres major (ADR-012, condition 5), the node image on the
 #   Kubernetes minor, kubectl on the same minor, and kind with its node image
 #   (ADR-004, version rule, point 5), Envoy Gateway in one group (ADR-005,
@@ -15,7 +15,7 @@
 #   preflight checks, and of the images of the local layer. Both files are
 #   checked against the same platform.yaml, so they cannot drift apart.
 # Runs the tests of each package, then the package on renovate.json and
-# golden/saas-b2b/platform.yaml, then checks the "# renovate:" comments of
+# blueprints/saas-b2b/platform.yaml, then checks the "# renovate:" comments of
 # the installer and the "# renovate:" comments of the workflows. Called by the
 # pre-commit job of .github/workflows/ci.yml.
 #
@@ -27,7 +27,7 @@ root="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root"
 
 policy_dir="golden/saas-b2b/policy"
-inputs="renovate.json golden/saas-b2b/platform.yaml"
+inputs="renovate.json blueprints/saas-b2b/platform.yaml"
 packages="renovate_delay renovate_rules"
 
 if ! command -v conftest >/dev/null 2>&1; then
@@ -37,7 +37,7 @@ fi
 
 for file in $inputs; do
   if [ ! -f "$file" ]; then
-    echo "check-renovate.sh: $file is missing; the update rules of CELIAN are read in renovate.json, and the values they follow in golden/saas-b2b/platform.yaml." >&2
+    echo "check-renovate.sh: $file is missing; the update rules of CELIAN are read in renovate.json, and the values they follow in blueprints/saas-b2b/platform.yaml." >&2
     exit 1
   fi
 done

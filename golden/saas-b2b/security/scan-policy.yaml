@@ -6,14 +6,14 @@ scan_policy:
   # A finding at or above this level fails the scan, unless an exception
   # holds. Levels of Trivy: UNKNOWN, LOW, MEDIUM, HIGH, CRITICAL. UNKNOWN
   # findings are listed and never block (research RS-23, to be confirmed by
-  # [SECU]).
+  # the security reviewer).
   severity_threshold: HIGH
   # Longest life of an exception, in days from the date it was written:
-  # proposed in research RS-23, to be confirmed by [SECU]. S27 refuses a
+  # proposed in research RS-23, to be confirmed in a security review. S27 refuses a
   # longer one.
   max_exception_days: 90
-  # Class of each image (decision of the DSI of 2026-11-25, reversible, to be
-  # confirmed by Lucas at GATE 2; spec 001, FR-021 and FR-022). The scan
+  # Class of each image (blueprint decision of 2026-11-25, reversible, to be
+  # confirmed by the project team; spec 001, FR-021 and FR-022). The scan
   # blocks what goes to production and reports the rest:
   # - blocking: the images that the project builds (the API and the front,
   #   under saas-b2b.invalid; the scan builds them, for each platform, and
@@ -21,7 +21,7 @@ scan_policy:
   #   a repository or a registry that covers what sits under it.
   # - reported: third-party images that run on the cluster of the machine
   #   only. A finding at or above the threshold is listed in the summary of the
-  #   job and does not block; [SECU] reads that table at the monthly review of
+  #   job and does not block; the security reviewer reads that table at the monthly review of
   #   the advisories. A closed list of full repositories, no tag, no digest.
   # An image in neither list blocks (closed on failure): a new image of the
   # inventory is classified here, in the PR that adds it. S25 refuses a
@@ -51,8 +51,8 @@ scan_policy:
       # They are the one reported group whose rights reach the whole cluster:
       # kustomize-controller and helm-controller are bound to cluster-admin by
       # their manifest, and every controller reads the Secrets (ADR-010, condition 3).
-      # [SECU] reads their findings at the monthly review of the advisories.
-      # Decision of [SECU], step 12 review (E12-13): reported while the binding
+      # the security reviewer reads their findings at the monthly review of the advisories.
+      # Decision of the security reviewer, step 12 review (E12-13): reported while the binding
       # stays suspended and has no source; they move to blocking in the PR that
       # sets suspend to false or adds a source.
       - ghcr.io/fluxcd/source-controller
@@ -62,9 +62,9 @@ scan_policy:
       # Keycloak of the local layer (local/identity/), standard profile: a
       # third-party image, on the cluster of the machine only; gcp uses Identity
       # Platform (ADR-013). It holds the accounts of the users, and a part of its
-      # advisories has no package that a scanner sees (R-36): [SECU] reads its
+      # advisories has no package that a scanner sees (R-36): the security reviewer reads its
       # findings at the monthly review.
-      # Decision of [SECU], step 15 review (E15-3): reported while no real user
+      # Decision of the security reviewer, step 15 review (E15-3): reported while no real user
       # and no Git source is wired in and the API verifies no token; it moves to
       # blocking in the PR that amends FR-009 or exposes Keycloak beyond 127.0.0.1.
       - quay.io/keycloak/keycloak
@@ -72,7 +72,7 @@ scan_policy:
       # image, on the cluster of the machine only; gcp runs nothing of the kind
       # (ADR-014, condition 13). Trivy 0.76.2 found no HIGH or CRITICAL finding in
       # it on 2026-11-30, and does not report the advisories of Mailpit itself
-      # (R-36; tasks.md, E16-8): [SECU] reads its advisories every month.
+      # (R-36; tasks.md, E16-8): the security reviewer reads its advisories every month.
       - docker.io/axllent/mailpit
       # The images that the node image of kind preloads (local/security/
       # unlisted-images; research RS-24): Kubernetes control plane, DNS, network,

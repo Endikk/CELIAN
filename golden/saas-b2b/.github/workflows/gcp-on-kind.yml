@@ -1,0 +1,76 @@
+name: gcp-on-kind
+
+# E16 (gcp/tests/e16-configsync-kind.sh): the gcp layer on a kind cluster of its
+# own, with Config Sync in its open source form at the version that GKE runs.
+# The cluster reads the commit under test from this repository, anonymously
+# over HTTPS (spec.git.auth none), so it never reaches a cloud: no credential,
+# no secret, and test S17 refuses one. Same job as gcp-on-kind of CELIAN
+# (the golden workflow of CELIAN), adapted to the root of this project.
+#
+# A workflow of its own, away from gcp-plan.yml: that one holds id-token: write
+# for the plan, and a job that creates a cluster must sit beside no cloud
+# permission. Rendered only when the project has both targets: E16 reads
+# local/kind/cluster.yaml and the Gateway API CRDs of the local layer, and
+# tests/tools/install.sh takes the version of kind from the local layer.
+#
+# Private repository: anonymous reading fails there, and E16 would fail with it.
+# The job probes what E16 needs, a read of this repository without a credential,
+# and skips E16 with a line in the log when the probe fails. Without that read
+# the gcp layer is not played on kind by this project; CELIAN plays it on its
+# own public repository. A runner of x64: the images of Config Sync are
+# published for linux/amd64 only. Not a required check of the ruleset, so a
+# skipped or slow run never blocks a merge. Up to 30 minutes of runner time,
+# billed on a private repository.
+# Principle X: no cloud credential, and no plan, apply or destroy.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gcp-on-kind-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gcp-on-kind:
+    name: gcp-on-kind
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # No checkout before this step, so no credential of the workflow reaches
+      # git: the probe reads as an anonymous visitor does. Prompts are off, so
+      # a repository that asks for a login fails at once instead of waiting.
+      - name: Probe the anonymous read of the repository
+        id: anonymous
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if git ls-remote "https://github.com/$REPOSITORY.git" HEAD >/dev/null 2>&1; then
+            echo 'readable=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'readable=false' >> "$GITHUB_OUTPUT"
+            echo "gcp-on-kind skipped: $REPOSITORY cannot be read without a credential, as a private repository cannot. E16 makes Config Sync read the commit anonymously, so it would fail here."
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.anonymous.outputs.readable == 'true'
+        with:
+          persist-credentials: false
+
+      - name: Install kind and kubectl
+        if: steps.anonymous.outputs.readable == 'true'
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/tools" kind kubectl
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      - name: Run E16, the gcp layer on kind
+        if: steps.anonymous.outputs.readable == 'true'
+        env:
+          E16_REPO: https://github.com/${{ github.repository }}.git
+          E16_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bash gcp/tests/e16-configsync-kind.sh

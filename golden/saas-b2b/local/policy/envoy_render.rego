@@ -237,7 +237,7 @@ deny contains msg if {
 # The objects of the render of gateway-helm of release v1.10.0, rendered
 # with the watch of the controller (ADR-005, complement of 2026-11-25), by
 # kind, namespace and name: 21 documents. A new release that adds, drops,
-# renames or moves one fails here until the list is read again (SECU review
+# renames or moves one fails here until the list is read again (security review
 # of step 7). The watch adds a Role and a RoleBinding in each namespace it
 # names, and leaves the ClusterRole with the cluster-scoped rights alone.
 frozen_objects := {

@@ -19,8 +19,27 @@
     "description": "cli/requirements.lock, written by uv pip compile from cli/pyproject.toml (research RS-09). The manager has no default file pattern and reads the command in the header of the file. The pins of the cli-tests and blueprint-tests hooks of .pre-commit-config.yaml follow the lock by hand, in the same PR: tests/cli/test_packaging.py fails when they differ.",
     "managerFilePatterns": ["/^cli/requirements\\.lock$/"]
   },
+  "github-actions": {
+    "description": "The three workflows of the blueprint that only some targets carry have a name that ends in a Jinja tag, which the default patterns of the manager do not select. A list replaces the default one, so the two default patterns of the manager are repeated (documentation of the manager read on 2026-12-03, https://docs.renovatebot.com/modules/manager/github-actions/), and a third reads the workflows of the blueprint named by a condition. tests/cli/test_renovate_patterns.py applies each pattern to git ls-files.",
+    "managerFilePatterns": [
+      "/(^|/)(workflow-templates|\\.(?:github|gitea|forgejo)/(?:workflows|actions))/.+\\.ya?ml$/",
+      "/(^|/)action\\.ya?ml$/",
+      "/^blueprints/saas-b2b/\\.github/workflows/\\{% if [^%]+ %\\}[\\w.-]+\\.ya?ml\\{% endif %\\}$/"
+    ]
+  },
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/bower_components/**",
+    "**/vendor/**",
+    "**/examples/**",
+    "**/__tests__/**",
+    "**/test/**",
+    "**/tests/**",
+    "**/__fixtures__/**",
+    "golden/**"
+  ],
   "regex": {
-    "description": "The installer of the golden repo, golden/saas-b2b/tests/tools/install.sh, lives under tests/, which config:recommended hides from every manager (preset :ignoreModulesAndTests, **/tests/**). For the regex managers only, the same list without **/tests/**: Renovate replaces ignorePaths, it does not merge it. None of the files of the other regex managers lives under tests/.",
+    "description": "The installer of the blueprint, blueprints/saas-b2b/tests/tools/install.sh.jinja, lives under tests/, which config:recommended hides from every manager (preset :ignoreModulesAndTests, **/tests/**). For the regex managers only, the same list without **/tests/**: Renovate replaces ignorePaths, it does not merge it. None of the files of the other regex managers lives under tests/.",
     "ignorePaths": [
       "**/node_modules/**",
       "**/bower_components/**",
@@ -28,16 +47,17 @@
       "**/examples/**",
       "**/__tests__/**",
       "**/test/**",
-      "**/__fixtures__/**"
+      "**/__fixtures__/**",
+      "golden/**"
     ]
   },
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Container images pinned by tag and digest in workflow env vars ending in _IMAGE, in the workflows of CELIAN and of the golden repo (spec 001, research RS-17)",
+      "description": "Container images pinned by tag and digest in workflow env vars ending in _IMAGE, in the workflows of CELIAN and of the blueprint, where a workflow that only some targets carry has a conditional name and a file may end in .jinja (spec 001, research RS-17; D15 of spec 002)",
       "managerFilePatterns": [
         "/^\\.github/workflows/.+\\.ya?ml$/",
-        "/^golden/saas-b2b/\\.github/workflows/.+\\.ya?ml$/"
+        "/^blueprints/saas-b2b/\\.github/workflows/.+\\.ya?ml(\\{% endif %\\})?(\\.jinja)?$/"
       ],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>docker) depName=(?<depName>\\S+)\\s+[A-Z0-9_]+_IMAGE\\s*:\\s*\\S+?:(?<currentValue>[^\\s@]+)@(?<currentDigest>sha256:[a-f0-9]+)"
@@ -45,10 +65,10 @@
     },
     {
       "customType": "regex",
-      "description": "Task, conftest, OpenTofu and Trivy, pinned in the installer of the golden repo, golden/saas-b2b/tests/tools/install.sh, and kind, pinned in golden/saas-b2b/local/scripts/lib/preflight-checks.sh, each version under a # renovate: comment. kind moves with its node image, in the group of the packageRules below; its sums live in catalog/kubernetes-cluster.yaml. Renovate cannot update SHA256SUMS, next to the script: its lines for the new version are written by hand in the same PR, from the checksum file of the release. Until then install.sh finds no sum for the new archives, and the CI of the PR fails.",
+      "description": "Task, conftest, OpenTofu and Trivy, pinned in the installer of the blueprint, blueprints/saas-b2b/tests/tools/install.sh.jinja, and kind, pinned in the local layer, local/scripts/lib/preflight-checks.sh (the folder of the layer has a conditional name; D15 of spec 002), each version under a # renovate: comment. kind moves with its node image, in the group of the packageRules below; its sums live in catalog/kubernetes-cluster.yaml. Renovate cannot update SHA256SUMS, next to the script: its lines for the new version are written by hand in the same PR, from the checksum file of the release. Until then install.sh finds no sum for the new archives, and the CI of the PR fails.",
       "managerFilePatterns": [
-        "/^golden/saas-b2b/tests/tools/install\\.sh$/",
-        "/^golden/saas-b2b/local/scripts/lib/preflight-checks\\.sh$/"
+        "/^blueprints/saas-b2b/tests/tools/install\\.sh(\\.jinja)?$/",
+        "/^blueprints/saas-b2b/\\{% if 'local' in targets %\\}local\\{% endif %\\}/scripts/lib/preflight-checks\\.sh(\\.jinja)?$/"
       ],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>github-releases) depName=(?<depName>\\S+)\\s+[A-Z0-9_]+_VERSION=\"(?<currentValue>[^\"\\s]+)\""
@@ -58,49 +78,58 @@
     },
     {
       "customType": "regex",
-      "description": "Images of the local layer of the golden repo, by tag and digest under a # renovate: comment: the node image of local/kind/cluster.yaml, under the key image; in local/tasks/local.yml the zot mirror, under MIRROR_IMAGE, and the controller of Envoy Gateway and the OCI artifacts of its two charts, under ENVOY_GATEWAY_*_IMAGE; the images of the manifests of local/data/ (Postgres and the cache) and local/mail/ (Mailpit) and the proxy of Envoy Gateway of local/platform/envoy-proxy.yaml, under the key image; Renovate follows the digest of the proxy tag, which docker versioning cannot order, and the tag moves by hand with Envoy Gateway; the four controllers of Flux, in the images transformer of local/flux/kustomization.yaml, each entry under a # renovate: comment on three lines, name, tag and digest, the vendored manifest moving by hand in the same PR (ADR-004, version rule; ADR-005, updates; ADR-010, condition 6; ADR-011, condition 8; ADR-012, condition 5; ADR-015, condition 2; ADR-016).",
+      "description": "Images of the local layer of the blueprint (D15 of spec 002: the folder has a conditional name), by tag and digest under a # renovate: comment: the node image of local/kind/cluster.yaml, under the key image; in local/tasks/local.yml the zot mirror, under MIRROR_IMAGE, and the controller of Envoy Gateway and the OCI artifacts of its two charts, under ENVOY_GATEWAY_*_IMAGE; the images of the manifests of local/data/ (Postgres and the cache) and local/mail/ (Mailpit) and the proxy of Envoy Gateway of local/platform/envoy-proxy.yaml, under the key image; Renovate follows the digest of the proxy tag, which docker versioning cannot order, and the tag moves by hand with Envoy Gateway; the four controllers of Flux, in the images transformer of local/flux/kustomization.yaml, each entry under a # renovate: comment on three lines, name, tag and digest, the vendored manifest moving by hand in the same PR (ADR-004, version rule; ADR-005, updates; ADR-010, condition 6; ADR-011, condition 8; ADR-012, condition 5; ADR-015, condition 2; ADR-016).",
       "managerFilePatterns": [
-        "/^golden/saas-b2b/local/kind/cluster\\.yaml$/",
-        "/^golden/saas-b2b/local/tasks/.+\\.ya?ml$/",
-        "/^golden/saas-b2b/local/data/.+\\.ya?ml$/",
-        "/^golden/saas-b2b/local/identity/.+\\.ya?ml$/",
-        "/^golden/saas-b2b/local/platform/.+\\.ya?ml$/",
-        "/^golden/saas-b2b/local/flux/kustomization\\.ya?ml$/",
-        "/^golden/saas-b2b/local/mail/.+\\.ya?ml$/"
+        "/^blueprints/saas-b2b/\\{% if 'local' in targets %\\}local\\{% endif %\\}/kind/cluster\\.yaml(\\.jinja)?$/",
+        "/^blueprints/saas-b2b/\\{% if 'local' in targets %\\}local\\{% endif %\\}/tasks/.+\\.ya?ml(\\.jinja)?$/",
+        "/^blueprints/saas-b2b/\\{% if 'local' in targets %\\}local\\{% endif %\\}/data/.+\\.ya?ml(\\.jinja)?$/",
+        "/^blueprints/saas-b2b/\\{% if 'local' in targets %\\}local\\{% endif %\\}/\\{% if profile == 'standard' %\\}identity\\{% endif %\\}/.+\\.ya?ml(\\.jinja)?$/",
+        "/^blueprints/saas-b2b/\\{% if 'local' in targets %\\}local\\{% endif %\\}/platform/.+\\.ya?ml(\\.jinja)?$/",
+        "/^blueprints/saas-b2b/\\{% if 'local' in targets %\\}local\\{% endif %\\}/\\{% if profile == 'standard' %\\}flux\\{% endif %\\}/kustomization\\.ya?ml(\\.jinja)?$/",
+        "/^blueprints/saas-b2b/\\{% if 'local' in targets %\\}local\\{% endif %\\}/\\{% if profile == 'standard' %\\}mail\\{% endif %\\}/.+\\.ya?ml(\\.jinja)?$/"
       ],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>docker) depName=(?<depName>\\S+)\\s+(?:image|[A-Z0-9_]+_IMAGE)\\s*:\\s*\\S+?:(?<currentValue>[^\\s@]+)@(?<currentDigest>sha256:[a-f0-9]+)",
         "# renovate: datasource=(?<datasource>docker) depName=(?<depName>\\S+)\\s+- name: \\S+\\s+newTag: (?<currentValue>\\S+)\\s+digest: (?<currentDigest>sha256:[a-f0-9]+)"
       ]
+    },
+    {
+      "customType": "regex",
+      "description": "The hooks pinned in the pre-commit template of the blueprint, blueprints/saas-b2b/.pre-commit-config.yaml.jinja: its Jinja tags in the middle of the YAML keep the pre-commit manager from parsing it, so each rev that is a SHA followed by a # frozen: tag, under a GitHub repo line, is read here and followed on its tags. A repo: local entry has no rev and is not read (D15 of spec 002; SECU review of 2026-12-03).",
+      "managerFilePatterns": ["/^blueprints/saas-b2b/\\.pre-commit-config\\.yaml\\.jinja$/"],
+      "matchStrings": [
+        "repo: https://github\\.com/(?<depName>[^/\\s]+/[^/\\s]+)\\s+rev: (?<currentDigest>[a-f0-9]{40})\\s+# frozen: (?<currentValue>\\S+)"
+      ],
+      "datasourceTemplate": "github-tags"
     }
   ],
   "packageRules": [
     {
-      "description": "ADR-012, condition 5, for the files of golden/: Postgres stays on the major of golden/saas-b2b/platform.yaml, the default major of Cloud SQL. Another major goes by hand, in a release that passes the whole matrix. Same entry as golden/saas-b2b/renovate.json; scripts/renovate/check-renovate.sh checks both against platform.yaml.",
+      "description": "ADR-012, condition 5, for the files of blueprints/saas-b2b/: Postgres stays on the major of blueprints/saas-b2b/platform.yaml, the default major of Cloud SQL. Another major goes by hand, in a release that passes the whole matrix. Same entry as golden/saas-b2b/renovate.json; scripts/renovate/check-renovate.sh checks both against platform.yaml.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["/^(docker\\.io/)?(library/)?postgres$/"],
       "allowedVersions": "/^18\\./"
     },
     {
-      "description": "ADR-004, version rule, point 5, for the files of golden/: the node image stays on the Kubernetes minor of golden/saas-b2b/platform.yaml. The minor changes by hand.",
+      "description": "ADR-004, version rule, point 5, for the files of blueprints/saas-b2b/: the node image stays on the Kubernetes minor of blueprints/saas-b2b/platform.yaml. The minor changes by hand.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["/^(docker\\.io/)?kindest/node$/"],
       "allowedVersions": "/^v1\\.36\\./"
     },
     {
-      "description": "ADR-015, conditions 2, 9 and 16, for the files of golden/: the cache image stays on the patches of the cache_engine_line of golden/saas-b2b/platform.yaml, the line that Memorystore for Valkey serves by default, in the Alpine variant alone. The line moves by hand with platform.yaml. Same entry as golden/saas-b2b/renovate.json; scripts/renovate/check-renovate.sh checks both against platform.yaml.",
+      "description": "ADR-015, conditions 2, 9 and 16, for the files of blueprints/saas-b2b/: the cache image stays on the patches of the cache_engine_line of blueprints/saas-b2b/platform.yaml, the line that Memorystore for Valkey serves by default, in the Alpine variant alone. The line moves by hand with platform.yaml. Same entry as golden/saas-b2b/renovate.json; scripts/renovate/check-renovate.sh checks both against platform.yaml.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["/^(docker\\.io/)?valkey/valkey$/"],
       "allowedVersions": "/^9\\.1\\.[0-9]+-alpine$/"
     },
     {
-      "description": "ADR-018, condition 4, for the files of golden/: the runtime image of the API in golden/saas-b2b/src/Api/Dockerfile stays in the noble-chiseled variant, the one without a shell. The bare tag, -extra and -composite are other variants, and moving to one of them takes an ADR. A minor or a major moves by hand with the .NET release. Same entry as golden/saas-b2b/renovate.json.",
+      "description": "ADR-018, condition 4, for the files of blueprints/saas-b2b/: the runtime image of the API in blueprints/saas-b2b/src/Api/Dockerfile stays in the noble-chiseled variant, the one without a shell. The bare tag, -extra and -composite are other variants, and moving to one of them takes an ADR. A minor or a major moves by hand with the .NET release. Same entry as golden/saas-b2b/renovate.json.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["mcr.microsoft.com/dotnet/aspnet"],
       "allowedVersions": "/^[0-9]+\\.[0-9]+\\.[0-9]+-noble-chiseled$/"
     },
     {
-      "description": "ADR-004, version rule, point 5, for the files of golden/ and the workflow that runs it: kubectl stays on the Kubernetes minor of golden/saas-b2b/platform.yaml, like the node image. The minor changes by hand, with kubernetes_minor. A leading v is accepted: the releases carry it, and the KUBECTL_VERSION of the workflow too. Same entry as golden/saas-b2b/renovate.json; scripts/renovate/check-renovate.sh checks both against platform.yaml.",
+      "description": "ADR-004, version rule, point 5, for the files of blueprints/saas-b2b/ and the workflow that runs it: kubectl stays on the Kubernetes minor of blueprints/saas-b2b/platform.yaml, like the node image. The minor changes by hand, with kubernetes_minor. A leading v is accepted: the releases carry it, and the KUBECTL_VERSION of the workflow too. Same entry as golden/saas-b2b/renovate.json; scripts/renovate/check-renovate.sh checks both against platform.yaml.",
       "matchDatasources": ["github-releases"],
       "matchPackageNames": ["kubernetes/kubernetes"],
       "allowedVersions": "/^v?1\\.36\\./"
@@ -112,12 +141,12 @@
       "allowedVersions": "/^v?1\\./"
     },
     {
-      "description": "ADR-004, version rule, point 5, for the files of golden/: kind and its node image move in one PR. Renovate cannot refuse a PR that holds only one of them: complete it by hand before merging.",
+      "description": "ADR-004, version rule, point 5, for the files of blueprints/saas-b2b/: kind and its node image move in one PR. Renovate cannot refuse a PR that holds only one of them: complete it by hand before merging.",
       "matchPackageNames": ["kubernetes-sigs/kind", "/^(docker\\.io/)?kindest/node$/"],
       "groupName": "kind and its node image"
     },
     {
-      "description": "ADR-005, updates, point 2, for the files of golden/: the charts and the controller image of Envoy Gateway move in one PR. Renovate ignores vendor folders: the vendored render and its sums are redone by hand in the same PR.",
+      "description": "ADR-005, updates, point 2, for the files of blueprints/saas-b2b/: the charts and the controller image of Envoy Gateway move in one PR. Renovate ignores vendor folders: the vendored render and its sums are redone by hand in the same PR.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["/^(docker\\.io/)?envoyproxy/gateway(-helm|-crds-helm)?$/"],
       "groupName": "Envoy Gateway"
