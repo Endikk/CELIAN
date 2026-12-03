@@ -291,3 +291,71 @@ def test_the_required_checks_follow_the_targets() -> None:
 def test_the_ruleset_does_not_require_a_job_that_may_skip_or_wait_on_a_person(target: str) -> None:
     required = set(_required(rendered(ALL[target])))
     assert not required & {"gcp-on-kind", "plan", "offline-standard"}
+
+
+# SECU review of 2026-12-03 on the settings script and the ruleset (E13-3, E13-11).
+
+GITHUB_ACTIONS_APP_ID = 15368
+REFUSED_EXIT_CODE = 3
+
+STUB_GH = """#!/usr/bin/env bash
+case "$*" in
+  "api repos/o/r/rulesets")
+    if [ "${STUB_RULESETS:-refuse}" = "refuse" ]; then
+      echo "HTTP 403: Upgrade to GitHub Pro" >&2
+      exit 1
+    fi
+    echo "[]"
+    ;;
+  *) exit 0 ;;
+esac
+"""
+
+
+def _run_settings(tmp_path: Path, script: Path, rulesets: str) -> subprocess.CompletedProcess[str]:
+    """The script against a `gh` that answers 403 (`refuse`) or an empty list (`list`) for the rulesets."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    stub = bin_dir / "gh"
+    stub.write_text(STUB_GH, encoding="utf-8")
+    stub.chmod(0o755)
+    jq = shutil.which("jq")
+    if jq is None:
+        pytest.skip("jq is not on PATH here: the script needs it")
+    (bin_dir / "jq").symlink_to(jq)
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "STUB_RULESETS": rulesets, "HOME": str(tmp_path)}
+    return subprocess.run(
+        ["bash", str(script), "o/r"], capture_output=True, text=True, check=False, env=env, cwd=tmp_path
+    )
+
+
+@pytest.mark.parametrize("target", sorted(ALL))
+def test_the_settings_script_fails_when_github_refuses_the_rulesets(target: str, tmp_path: Path) -> None:
+    """A user who chains the script in another script must not believe that the ruleset is in place."""
+    script = rendered(ALL[target]) / SETTINGS_SCRIPT
+    done = _run_settings(tmp_path, script, "refuse")
+    assert done.returncode == REFUSED_EXIT_CODE, done.stdout + done.stderr
+    assert "Ruleset NOT applied" in done.stderr
+
+
+def test_the_settings_script_succeeds_when_the_ruleset_is_posted(tmp_path: Path) -> None:
+    script = rendered(BOTH) / SETTINGS_SCRIPT
+    done = _run_settings(tmp_path, script, "list")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "Ruleset main created." in done.stdout
+
+
+@pytest.mark.parametrize("target", sorted(ALL))
+def test_every_required_check_comes_from_the_github_actions_app(target: str) -> None:
+    """Without an integration_id, another app could post a status with the same name."""
+    checks = _rule(_ruleset(rendered(ALL[target])), "required_status_checks")["required_status_checks"]
+    wrong = [check["context"] for check in checks if check.get("integration_id") != GITHUB_ACTIONS_APP_ID]
+    assert wrong == [], f"checks without integration_id {GITHUB_ACTIONS_APP_ID}: {wrong}"
+
+
+@pytest.mark.parametrize("target", sorted(ALL))
+def test_the_readme_does_not_claim_what_github_does_not_document(target: str) -> None:
+    """E13-11: the owner review at zero approvals, and the approvals that a workflow may give."""
+    readme = (rendered(ALL[target]) / "README.md").read_text(encoding="utf-8")
+    assert "zéro approbation" in readme
+    assert "can_approve_pull_request_reviews" in readme
