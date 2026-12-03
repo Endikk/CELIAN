@@ -104,10 +104,15 @@ jobs:
         working-directory: ${{ runner.temp }}/render
         run: test ! -e tests/static/s07-parity.sh
 
+      # The calls of the render and its shellcheck SC2154 (spec 003, T023):
+      # CELIAN_MATRIX_TOOLS=1 makes a missing shellcheck fail instead of skip;
+      # the runner image provides it (test_render_calls.py says where it was read).
       - name: Run the matrix tests of the combination
+        env:
+          CELIAN_MATRIX_TOOLS: "1"
         run: |
           "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q \
-            tests/matrix/test_matrix_combinations.py \
+            tests/matrix/test_matrix_combinations.py tests/matrix/test_render_calls.py \
             -k "local-lite and not path_tests"
 
   static-local-standard:
@@ -137,10 +142,15 @@ jobs:
         working-directory: ${{ runner.temp }}/render
         run: test ! -e tests/static/s07-parity.sh
 
+      # The calls of the render and its shellcheck SC2154 (spec 003, T023):
+      # CELIAN_MATRIX_TOOLS=1 makes a missing shellcheck fail instead of skip;
+      # the runner image provides it (test_render_calls.py says where it was read).
       - name: Run the matrix tests of the combination
+        env:
+          CELIAN_MATRIX_TOOLS: "1"
         run: |
           "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q \
-            tests/matrix/test_matrix_combinations.py \
+            tests/matrix/test_matrix_combinations.py tests/matrix/test_render_calls.py \
             -k "local-standard and not path_tests"
 
   static-both-lite:
@@ -170,10 +180,15 @@ jobs:
         working-directory: ${{ runner.temp }}/render
         run: test -f tests/static/s07-parity.sh
 
+      # The calls of the render and its shellcheck SC2154 (spec 003, T023):
+      # CELIAN_MATRIX_TOOLS=1 makes a missing shellcheck fail instead of skip;
+      # the runner image provides it (test_render_calls.py says where it was read).
       - name: Run the matrix tests of the combination
+        env:
+          CELIAN_MATRIX_TOOLS: "1"
         run: |
           "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q \
-            tests/matrix/test_matrix_combinations.py \
+            tests/matrix/test_matrix_combinations.py tests/matrix/test_render_calls.py \
             -k "both-lite and not path_tests"
 
   static-both-standard:
@@ -203,10 +218,15 @@ jobs:
         working-directory: ${{ runner.temp }}/render
         run: test -f tests/static/s07-parity.sh
 
+      # The calls of the render and its shellcheck SC2154 (spec 003, T023):
+      # CELIAN_MATRIX_TOOLS=1 makes a missing shellcheck fail instead of skip;
+      # the runner image provides it (test_render_calls.py says where it was read).
       - name: Run the matrix tests of the combination
+        env:
+          CELIAN_MATRIX_TOOLS: "1"
         run: |
           "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q \
-            tests/matrix/test_matrix_combinations.py \
+            tests/matrix/test_matrix_combinations.py tests/matrix/test_render_calls.py \
             -k "both-standard and not path_tests"
 
   static-gcp-only:
@@ -236,10 +256,15 @@ jobs:
         working-directory: ${{ runner.temp }}/render
         run: test ! -e tests/static/s07-parity.sh
 
+      # The calls of the render and its shellcheck SC2154 (spec 003, T023):
+      # CELIAN_MATRIX_TOOLS=1 makes a missing shellcheck fail instead of skip;
+      # the runner image provides it (test_render_calls.py says where it was read).
       - name: Run the matrix tests of the combination
+        env:
+          CELIAN_MATRIX_TOOLS: "1"
         run: |
           "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q \
-            tests/matrix/test_matrix_combinations.py \
+            tests/matrix/test_matrix_combinations.py tests/matrix/test_render_calls.py \
             -k "gcp-only and not path_tests"
 
   # The boot parts (FR-002, research RS-01): the render of one combination with
