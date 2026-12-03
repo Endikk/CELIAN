@@ -732,12 +732,12 @@ test_s23_rejects_a_local_manager_with_a_versioning_template if {
 	denied_with(checked(renovate, valid_platform), "customManagers[2] is not one of the three known managers")
 }
 
-test_s23_rejects_a_local_manager_that_reads_every_file if {
-{% if 'local' in targets %}	manager := with_value(golden_local_manager, "managerFilePatterns", ["/^local/.+$/"])
-{% endif %}	renovate := config_for(valid_rules, [image_manager, golden_tools_manager, manager])
+{% if 'local' in targets %}test_s23_rejects_a_local_manager_that_reads_every_file if {
+	manager := with_value(golden_local_manager, "managerFilePatterns", ["/^local/.+$/"])
+	renovate := config_for(valid_rules, [image_manager, golden_tools_manager, manager])
 	denied_with(checked(renovate, valid_platform), "customManagers[2] is not one of the three known managers")
 }
-
+{% endif %}
 test_s23_rejects_a_tools_manager_without_the_preflight_checks if {
 	manager := with_value(golden_tools_manager, "managerFilePatterns", ["/^tests/tools/install\\.sh$/"])
 	renovate := config_for(valid_rules, [image_manager, manager, golden_local_manager])
@@ -783,12 +783,12 @@ test_s23_rejects_a_cache_rule_that_misses_the_registry_name if {
 	denied_with(checked(renovate, valid_platform), "no packageRules entry keeps the cache image")
 }
 
-test_s23_rejects_a_local_manager_without_the_data_folder if {
-{% if 'local' in targets %}	manager := with_value(golden_local_manager, "managerFilePatterns", ["/^local/kind/cluster\\.yaml$/", "/^local/tasks/.+\\.ya?ml$/"])
-{% endif %}	renovate := config_for(valid_rules, [image_manager, golden_tools_manager, manager])
+{% if 'local' in targets %}test_s23_rejects_a_local_manager_without_the_data_folder if {
+	manager := with_value(golden_local_manager, "managerFilePatterns", ["/^local/kind/cluster\\.yaml$/", "/^local/tasks/.+\\.ya?ml$/"])
+	renovate := config_for(valid_rules, [image_manager, golden_tools_manager, manager])
 	denied_with(checked(renovate, valid_platform), "no customManagers entry is the manager of the images of")
 }
-
+{% endif %}
 # kubectl of the CI: the minor of platform.yaml (ADR-004, version rule, point 5).
 
 without_kubectl_rule(renovate) := object.union(renovate, {"packageRules": [rule | some rule in renovate.packageRules; rule != kubectl_rule]})

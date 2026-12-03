@@ -20,6 +20,7 @@ root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root"
 
 {% if 'local' in targets %}files="security/scan-exceptions.yaml local/security/scan-exceptions.yaml"
+{% else %}files="security/scan-exceptions.yaml"
 {% endif %}policy_file="security/scan-policy.yaml"
 
 if ! command -v conftest >/dev/null 2>&1; then

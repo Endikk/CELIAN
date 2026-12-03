@@ -18,6 +18,7 @@ CDPATH='' cd -- "$root"
 
 {% if 'local' in targets %}inputs="platform.yaml local/kind/cluster.yaml local/data/statefulset.yaml"
 inputs="$inputs local/data/cache/deployment.yaml local/data/cache/probe/job.yaml"
+{% else %}inputs="platform.yaml"
 {% endif %}
 if [ -d gcp ]; then
 {% if 'gcp' in targets %}  set -- gcp/tofu/*.tf

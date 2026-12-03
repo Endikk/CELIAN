@@ -71,7 +71,7 @@ code_lines() {
   sed -e 's/^[[:space:]]*#.*$//' -e 's/[[:space:]]#.*$//' "$1" | grep -n -v '^[[:space:]]*$' || true
 }
 
-for file in "$policy_file" "$scan" "$e27" "$inventory" "$classes" policy/scan_decision.rego tests/tools/install.sh tests/tools/SHA256SUMS; do
+for file in "$policy_file" "$scan" "$e27" {% if 'local' in targets %}"$inventory" {% endif %}"$classes" policy/scan_decision.rego tests/tools/install.sh tests/tools/SHA256SUMS; do
   if [ ! -f "$file" ]; then
     echo "$file is missing (spec 001, T115 to T117)." >&2
     exit 1
@@ -177,7 +177,7 @@ for file in "${scanned[@]}"; do
   esac
 done
 
-# 5. What the scan passes to Trivy and to docker, read through the fakes.
+{% if 'local' in targets %}# 5. What the scan passes to Trivy and to docker, read through the fakes.
 work="$(mktemp -d)"
 trap 'rm -rf "${work:?}"' EXIT
 mkdir -p "$work/bin"
@@ -881,7 +881,7 @@ if [ "{% raw %}${#repositories[@]}{% endraw %}" -gt 0 ]; then
     printf '%s\n' "$out"
   fi
 fi
-
+{% endif %}
 if [ "$problems" -gt 0 ]; then
   exit 1
 fi

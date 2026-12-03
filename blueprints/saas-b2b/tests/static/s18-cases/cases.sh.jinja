@@ -77,7 +77,7 @@ fi
 
 case_file="$work/case.md"
 
-replace 0.33.0 0.32.0 >"$case_file"
+{% if 'local' in targets %}replace 0.33.0 0.32.0 >"$case_file"
 expect_fail kind-version "$case_file" "KIND_VERSION"
 replace 2048 1024 >"$case_file"
 expect_fail lite-memory "$case_file" "LITE_MIN_MIB"
@@ -90,15 +90,15 @@ expect_fail standard-memory "$case_file" "STANDARD_MIN_MIB"
 expect_fail engine-not-first "$case_file" "before the free engine"
 replace 'task mirror:purge' 'task mirror-purge' >"$case_file"
 expect_fail task-missing "$case_file" 'task mirror:purge'
-replace release-please.yml autre.yml >"$case_file"
+{% endif %}replace release-please.yml autre.yml >"$case_file"
 expect_fail workflow-missing "$case_file" "release-please.yml"
-replace KIND_EXPERIMENTAL_PROVIDER AUTRE_VARIABLE >"$case_file"
+{% if 'local' in targets %}replace KIND_EXPERIMENTAL_PROVIDER AUTRE_VARIABLE >"$case_file"
 expect_fail refused-variable "$case_file" "KIND_EXPERIMENTAL_PROVIDER"
 replace 'en clair' 'en secret' >"$case_file"
 expect_fail clear-text "$case_file" "en clair"
 replace 'ne promet' 'promet' >"$case_file"
 expect_fail node-restart "$case_file" "restart of the node"
-{
+{% endif %}{
   cat "$golden/docs/blueprint.md"
   printf '\nUne phrase avec un tiret %s cadratin.\n' "$(printf '\342\200\224')"
 } >"$case_file"
@@ -114,7 +114,7 @@ expect_fail mark-without-step "$case_file" "À venir"
   printf '\n```text\ntofu apply\n```\n'
 } >"$case_file"
 expect_fail apply-offered "$case_file" "OpenTofu apply or destroy"
-# shellcheck disable=SC2016 # backticks of Markdown code, not a command
+{% if 'local' in targets %}# shellcheck disable=SC2016 # backticks of Markdown code, not a command
 replace '`openssl`' '`outil`' >"$case_file"
 expect_fail openssl-missing "$case_file" "look for openssl"
 # shellcheck disable=SC2016 # backticks of Markdown code, not a command
@@ -122,7 +122,7 @@ replace '`awk`' '`autre`' >"$case_file"
 expect_fail awk-missing "$case_file" "look for awk"
 replace 'auto-signé' 'signé' >"$case_file"
 expect_fail https-certificate "$case_file" "auto-signé"
-
+{% endif %}
 # The sums of kind are compared with the catalog only where the catalog is.
 if [ -f "$catalog" ]; then
   sum="$(awk '/- platform: linux-amd64$/ { wanted = 1; next } wanted && /sha256:/ { gsub(/"/, "", $2); print $2; exit }' "$catalog")"

@@ -173,7 +173,7 @@ installs_with() {
 
 check_workflows() {
   local job file
-  for job in check unit e2e-lite e2e-standard offline-standard scan-images; do
+  for job in check unit{% if 'local' in targets %} e2e-lite e2e-standard offline-standard scan-images{% endif %}; do
     check_shared "$job"
   done
 
@@ -183,7 +183,7 @@ check_workflows() {
   # Unit tests.
   require_line unit '^[[:space:]]+run:[[:space:]]*task test[[:space:]]*$' "does not run 'task test'."
 
-  # End-to-end tests on kind, lite profile (gap 26).
+{% if 'local' in targets %}  # End-to-end tests on kind, lite profile (gap 26).
   installs_with e2e-lite kind
   installs_with e2e-lite kubectl
   require_line e2e-lite '^[[:space:]]+PROFILE:[[:space:]]*lite[[:space:]]*$' "does not set PROFILE: lite."
@@ -231,7 +231,7 @@ check_workflows() {
   require_line scan-images '--sbom-dir' "does not pass --sbom-dir to the scan: it refuses to run without a directory for the SBOM (FR-020)."
   require_line scan-images '^[[:space:]]+retention-days:[[:space:]]*90[[:space:]]*$' "does not keep the SBOM 90 days (retention-days: 90)."
 
-  # The project stands alone: nothing that only CELIAN has.
+{% endif %}  # The project stands alone: nothing that only CELIAN has.
   for file in ${workflow_files[@]+"${workflow_files[@]}"}; do
     if code_only <"$file" | grep -q -E 'scripts/ci/|catalog/'; then
       report "$file: calls scripts/ci/ or catalog/, which exist in CELIAN only; a generated project stands alone."
@@ -247,17 +247,18 @@ sum_line() {
 # One source for the versions, and the sums that go with them.
 check_versions() {
   local kind_version kubectl_version minor
-  kind_version="$(awk -F'"' '/^KIND_VERSION=/ { print $2; exit }' "$preflight" 2>/dev/null || true)"
-  kubectl_version="$(awk -F'"' '/^KUBECTL_VERSION=/ { print $2; exit }' "$install_script" 2>/dev/null || true)"
+{% if 'local' in targets %}  kind_version="$(awk -F'"' '/^KIND_VERSION=/ { print $2; exit }' "$preflight" 2>/dev/null || true)"
+{% else %}  kind_version=""
+{% endif %}  kubectl_version="$(awk -F'"' '/^KUBECTL_VERSION=/ { print $2; exit }' "$install_script" 2>/dev/null || true)"
   minor="$(awk -F'"' '/^kubernetes_minor:/ { print $2; exit }' platform.yaml 2>/dev/null || true)"
 
-  if [ -z "$kind_version" ]; then
+{% if 'local' in targets %}  if [ -z "$kind_version" ]; then
     report "$preflight: no KIND_VERSION line; it is the one source of the version of kind."
   fi
   if [ -n "$(awk '/^KIND_VERSION=/ { print "x" }' "$install_script")" ]; then
     report "$install_script: sets its own KIND_VERSION; it must read the one of $preflight."
   fi
-  if [ -z "$kubectl_version" ]; then
+{% endif %}  if [ -z "$kubectl_version" ]; then
     report "$install_script: no KUBECTL_VERSION line, so kubectl has no pinned version."
   elif [ -n "$minor" ] && [ "${kubectl_version%.*}" != "$minor" ]; then
     report "$install_script: KUBECTL_VERSION $kubectl_version is not on the Kubernetes minor $minor of platform.yaml."
@@ -353,8 +354,8 @@ case "$mode" in
     if [ -f "$celian_catalog" ] && [ "$(CDPATH='' cd -- "$root/../.." && pwd)/golden/$(basename "$root")" = "$root" ]; then
       check_kind_sum "$celian_catalog" "$sums_file"
     fi
-    check_cases
-    ;;
+{% if 'local' in targets %}    check_cases
+{% endif %}    ;;
 esac
 
 if [ "$problems" -gt 0 ]; then

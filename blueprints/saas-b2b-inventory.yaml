@@ -270,7 +270,6 @@ patterns:
     why: 'Names the project: namespace, prefix, image host or client id. Compares the gcp layer to the local one, so it exists only in a render that has both (E10-5).'
   - paths:
       - 'gcp/policy/requests_test.rego'
-      - 'gcp/policy/rootsync_test.rego'
       - 'gcp/policy/tofu_memorystore_test.rego'
     layer: gcp
     owner: blueprint
@@ -664,7 +663,6 @@ patterns:
     variables: [project_name]
     why: 'Names the project: namespace, prefix, image host or client id.'
   - paths:
-      - 'policy/kustomize_sources.rego'
       - 'policy/no_secret.rego'
       - 'policy/platform_values.rego'
     layer: common
@@ -673,11 +671,35 @@ patterns:
     variables: [targets]
     why: 'Names a layer path, so the lines of an absent target drop out of a one-target render.'
   - paths:
+      - 'policy/kustomize_sources.rego'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [targets]
+    when_targets: [local]
+    why: 'Run by S02 of the local layer alone, so it exists only in a render that has the local target (T096).'
+  - paths:
+      - 'gcp/policy/rootsync.rego'
+    layer: gcp
+    owner: blueprint
+    template: false
+    when_targets: [local, gcp]
+    why: 'Run by S10 (s10-rootsync.sh), which exists only with both targets (T096).'
+  - paths:
+      - 'gcp/policy/rootsync_test.rego'
+    layer: gcp
+    owner: blueprint
+    template: true
+    variables: [project_name]
+    when_targets: [local, gcp]
+    why: 'Names the project: namespace, prefix, image host or client id. Tests the policy that only S10 runs, so it exists only with both targets (T096).'
+  - paths:
       - 'policy/kustomize_sources_test.rego'
     layer: common
     owner: blueprint
     template: true
     variables: [project_name, targets]
+    when_targets: [local]
     why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
   - paths:
       - 'policy/renovate_rules.rego'
@@ -874,6 +896,21 @@ patterns:
     raw: true
     why: 'Names a layer path, so the lines of an absent target drop out of a one-target render.'
   - paths:
+      - 'tests/static/s34-e2e-parts.sh'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [targets]
+    when_targets: [local]
+    why: 'Reads the tests of local/tests/e2e/, so it exists only in a render that has the local target (T096).'
+  - paths:
+      - 'tests/static/s30-app-workloads.sh'
+    layer: common
+    owner: blueprint
+    template: true
+    variables: [targets]
+    why: 'Renders the overlay of the common layer that the targets leave: local, or prod in a gcp-only render (T096).'
+  - paths:
       - 'tests/static/s07-parity.sh'
     layer: common
     owner: blueprint
@@ -887,7 +924,6 @@ patterns:
       - 'tests/static/s21-platform-values.sh'
       - 'tests/static/s23-renovate.sh'
       - 'tests/static/s27-exceptions.sh'
-      - 'tests/static/s34-e2e-parts.sh'
     layer: common
     owner: blueprint
     template: true
