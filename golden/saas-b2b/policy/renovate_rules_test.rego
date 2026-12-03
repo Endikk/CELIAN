@@ -105,6 +105,9 @@ image_manager := {
 # template of this file does not read them as tags.
 celian_local_dir := concat("", ["\\{", "% if 'local' in targets %\\}local\\{", "% endif %\\}"])
 
+# The folders identity, flux and mail exist only in the standard profile.
+celian_profile_dir(name) := concat("", ["\\{", "% if profile == 'standard' %\\}", name, "\\{", "% endif %\\}"])
+
 celian_workflow_end := concat("", ["\\{", "% endif %\\}"])
 
 celian_image_manager := with_value(image_manager, "managerFilePatterns", [
@@ -147,10 +150,10 @@ celian_local_manager := with_value(golden_local_manager, "managerFilePatterns", 
 	sprintf("/^blueprints/saas-b2b/%s/kind/cluster\\.yaml(\\.jinja)?$/", [celian_local_dir]),
 	sprintf("/^blueprints/saas-b2b/%s/tasks/.+\\.ya?ml(\\.jinja)?$/", [celian_local_dir]),
 	sprintf("/^blueprints/saas-b2b/%s/data/.+\\.ya?ml(\\.jinja)?$/", [celian_local_dir]),
-	sprintf("/^blueprints/saas-b2b/%s/identity/.+\\.ya?ml(\\.jinja)?$/", [celian_local_dir]),
+	sprintf("/^blueprints/saas-b2b/%s/%s/.+\\.ya?ml(\\.jinja)?$/", [celian_local_dir, celian_profile_dir("identity")]),
 	sprintf("/^blueprints/saas-b2b/%s/platform/.+\\.ya?ml(\\.jinja)?$/", [celian_local_dir]),
-	sprintf("/^blueprints/saas-b2b/%s/flux/kustomization\\.ya?ml(\\.jinja)?$/", [celian_local_dir]),
-	sprintf("/^blueprints/saas-b2b/%s/mail/.+\\.ya?ml(\\.jinja)?$/", [celian_local_dir]),
+	sprintf("/^blueprints/saas-b2b/%s/%s/kustomization\\.ya?ml(\\.jinja)?$/", [celian_local_dir, celian_profile_dir("flux")]),
+	sprintf("/^blueprints/saas-b2b/%s/%s/.+\\.ya?ml(\\.jinja)?$/", [celian_local_dir, celian_profile_dir("mail")]),
 ])
 
 config_for(package_rules, managers) := {
