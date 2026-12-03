@@ -86,7 +86,8 @@ dirs="k8s/base"
 for dir in k8s/overlays/*/; do
   dirs="$dirs ${dir%/}"
 done
-for dir in k8s/overlays/staging k8s/overlays/prod gcp/k8s/prod gcp/k8s/bootstrap gcp/k8s/values gcp/k8s/admission; do
+required="k8s/overlays/staging k8s/overlays/prod gcp/k8s/prod gcp/k8s/bootstrap gcp/k8s/values gcp/k8s/admission"
+for dir in $required; do
   if [ ! -f "$dir/kustomization.yaml" ]; then
     echo "$dir/kustomization.yaml is missing: the prod and staging overlays (T133) and the gcp layer (T134) are not written yet." >&2
     exit 1

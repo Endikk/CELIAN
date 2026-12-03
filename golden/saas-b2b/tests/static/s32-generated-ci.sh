@@ -203,8 +203,10 @@ check_workflows() {
   # task test:e2e ends with task test:images (E25 to E27, step 18 and T146): it
   # needs Trivy and conftest on the runner, a directory for the SBOM of the
   # images that run (IMAGES_SBOM_DIR), and the SBOM kept as an artifact of the
-  # run for 90 days (FR-020).
-  for job in e2e-lite e2e-standard; do
+  # run for 90 days (FR-020). The list names the e2e jobs of the project, one
+  # in a project of the lite profile.
+  local e2e_jobs="e2e-lite e2e-standard"
+  for job in $e2e_jobs; do
     installs_with "$job" trivy
     installs_with "$job" conftest
     require_line "$job" '^[[:space:]]+IMAGES_SBOM_DIR:' "does not set IMAGES_SBOM_DIR: task test:images writes the SBOM of the running images there (FR-020)."
