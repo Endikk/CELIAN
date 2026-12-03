@@ -12,13 +12,15 @@ and compares for real: it stays red until step 12 regenerates the golden repo
 
 from __future__ import annotations
 
+import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 import yaml
 from golden_compare import DEPENDS_ON_THE_COMMIT, differences, read_tree
 from inventory_support import GOLDEN_ROOT, REPO_ROOT, golden_files
-from render import EXAMPLES, rendered, snapshot_of, tree
+from render import CATALOG, EXAMPLES, SCHEMA, rendered, snapshot_of, tree
 
 GOLDEN_SPEC = EXAMPLES / "golden.yaml"
 # A literal, not imported from the CLI: the test holds the CLI to it.
@@ -86,3 +88,43 @@ def test_the_answers_file_and_the_lock_carry_the_full_sha_that_was_asked() -> No
 
     assert yaml.safe_load(built[".copier-answers.yml"])["_commit"] == asked
     assert yaml.safe_load(built["celian.lock.yaml"])["blueprint_sha"] == asked
+
+
+# `celian update` accepts the render of the real blueprint (spec 003, T017):
+# its answers file, its lock and its spec pass every check before Copier, and
+# with N equal to N+1 there is nothing to do.
+
+
+@pytest.mark.usefixtures("isolated_environment")
+def test_update_accepts_the_golden_render_and_has_nothing_to_do(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from celian.update import UpdateRequest, update
+
+    project = rendered(GOLDEN_SPEC)
+    copy = tmp_path / "project"
+    shutil.copytree(project, copy, symlinks=True)
+    subprocess.run(["git", "add", "-A"], cwd=copy, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "generated"], cwd=copy, check=True)
+    asked = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=snapshot_of(project),
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    capsys.readouterr()
+
+    code = update(
+        UpdateRequest(
+            project=copy,
+            blueprint_ref=asked,
+            celian_root=snapshot_of(project),
+            schema=SCHEMA,
+            catalog=CATALOG,
+        )
+    )
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert captured.out.splitlines()[-1] == f"ok: {copy}: already at {asked}"

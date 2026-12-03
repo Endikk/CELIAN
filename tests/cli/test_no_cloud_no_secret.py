@@ -30,7 +30,8 @@ SECRET_NAME = re.compile(
 )
 PROCESS_CALLS = frozenset({"run", "Popen", "call", "check_call", "check_output", "getoutput"})
 OS_PROCESS = frozenset({"system", "popen", "execv", "execvp", "execl", "spawnl", "spawnv", "fork"})
-WRITING_MODULES = frozenset({"generate.py", "copier_run.py"})
+# update.py writes the lock and renders N in a temporary folder (spec 003, T018).
+WRITING_MODULES = frozenset({"generate.py", "copier_run.py", "update.py"})
 WRITING_METHODS = frozenset(
     {"write_text", "write_bytes", "mkdir", "rename", "replace", "unlink", "rmdir", "touch"}
     | {"symlink_to", "hardlink_to", "chmod"}
@@ -67,7 +68,8 @@ def _each_module() -> Iterator[tuple[Path, ast.Module]]:
 def test_the_modules_are_found() -> None:
     names = {path.name for path in MODULES}
 
-    assert {"generate.py", "guards.py", "copier_run.py", "validate.py"} <= names
+    assert {"generate.py", "guards.py", "copier_run.py", "validate.py", "update.py"} <= names
+    assert "git_context.py" in names
 
 
 def test_no_cloud_tool_is_named_in_the_code() -> None:
