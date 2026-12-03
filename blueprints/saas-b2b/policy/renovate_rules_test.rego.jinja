@@ -115,11 +115,15 @@ celian_image_manager := with_value(image_manager, "managerFilePatterns", [
 	sprintf("/^blueprints/{{ project_name }}/\\.github/workflows/.+\\.ya?ml(%s)?(\\.jinja)?$/", [celian_workflow_end]),
 ])
 
-# The manager of tests/tools/install.sh, next to platform.yaml.
+# The manager of tests/tools/install.sh, next to platform.yaml. With the local
+# target it reads the preflight checks of the local layer too; without it, the
+# project has no such file, and the manager reads the installer alone.
 golden_tools_manager := {
 	"customType": "regex",
 {% if 'local' in targets %}	"description": "Task and conftest, in tests/tools/install.sh; kind, in local/scripts/lib/preflight-checks.sh.",
 	"managerFilePatterns": ["/^tests/tools/install\\.sh$/", "/^local/scripts/lib/preflight-checks\\.sh$/"],
+{% else %}	"description": "Task and conftest, in tests/tools/install.sh.",
+	"managerFilePatterns": ["/^tests/tools/install\\.sh$/"],
 {% endif %}	"matchStrings": [`# renovate: datasource=(?<datasource>github-releases) depName=(?<depName>\S+)\s+[A-Z0-9_]+_VERSION="(?<currentValue>[^"\s]+)"`],
 	"extractVersionTemplate": "^v(?<version>.*)$",
 	"versioningTemplate": "semver",
@@ -168,7 +172,11 @@ config_for(package_rules, managers) := {
 	"packageRules": array.concat(package_rules, [cache_rule, kubectl_rule, api_rule, betterleaks_rule]),
 }
 
-config_with(package_rules) := config_for(package_rules, [image_manager, golden_tools_manager, golden_local_manager])
+# The managers of the renovate.json of the project: the manager of the images
+# of the local layer comes with the local target alone.
+golden_managers := [image_manager, golden_tools_manager{% if 'local' in targets %}, golden_local_manager{% endif %}]
+
+config_with(package_rules) := config_for(package_rules, golden_managers)
 
 valid_config := config_with(valid_rules)
 
@@ -564,7 +572,7 @@ file_rules := array.concat(
 file_config(managers) := object.union(config_for(file_rules, managers), {"pre-commit": {"enabled": true}})
 
 test_s23_accepts_the_layout_of_the_golden_repo_in_both_packages if {
-	files := checked(file_config([image_manager, golden_tools_manager, golden_local_manager]), valid_platform)
+	files := checked(file_config(golden_managers), valid_platform)
 	accepted(files)
 	count(renovate_delay.deny) == 0 with input as files
 }
@@ -604,6 +612,13 @@ test_s23_rejects_a_tools_manager_for_another_datasource if {
 	denied_with(checked(renovate, valid_platform), "no customManagers entry is the manager of tests/tools/install.sh")
 }
 
+test_s23_rejects_a_tools_manager_without_the_installer if {
+	patterns := [pattern | some pattern in golden_tools_manager.managerFilePatterns; pattern != "/^tests/tools/install\\.sh$/"]
+	manager := with_value(golden_tools_manager, "managerFilePatterns", patterns)
+	renovate := config_for(valid_rules, [image_manager, manager])
+	denied_with(checked(renovate, valid_platform), "no customManagers entry is the manager of tests/tools/install.sh")
+}
+
 test_s23_rejects_a_config_without_the_regex_object if {
 	denied_with(checked(without(valid_config, "regex"), valid_platform), "regex must hold ignorePaths and nothing else")
 }
@@ -631,7 +646,7 @@ test_s23_accepts_a_regex_object_without_a_description if {
 
 # The custom managers. A template of an entry wins over what its expression
 # captures, and picks the datasource, the package and the registry, hence who
-# dates a release: customManagers holds the three known managers, to the letter
+# dates a release: customManagers holds the known managers, to the letter
 # apart from the description, and nothing else.
 
 test_s23_rejects_one_more_custom_manager if {
@@ -641,59 +656,60 @@ test_s23_rejects_one_more_custom_manager if {
 		"matchStrings": ["FROM (?<depName>\\S+):(?<currentValue>\\S+)"],
 	}
 	renovate := config_for(valid_rules, [image_manager, extra, golden_tools_manager])
-	denied_with(checked(renovate, valid_platform), "customManagers[1] is not one of the three known managers")
+	denied_with(checked(renovate, valid_platform), "customManagers[1] is not one of the known managers")
 }
 
 test_s23_rejects_one_more_custom_manager_in_celian if {
 	extra := {"customType": "regex", "managerFilePatterns": ["/^Dockerfile$/"], "matchStrings": ["FROM (?<depName>\\S+)"]}
 	renovate := config_for(valid_rules, [celian_image_manager, celian_tools_manager, extra, celian_local_manager])
-	denied_with(in_celian(renovate), "customManagers[2] is not one of the three known managers")
+	denied_with(in_celian(renovate), "customManagers[2] is not one of the known managers")
 }
 
 test_s23_rejects_an_image_manager_with_a_datasource_template if {
 	manager := with_value(image_manager, "datasourceTemplate", "github-tags")
 	renovate := config_for(valid_rules, [manager, golden_tools_manager])
-	denied_with(checked(renovate, valid_platform), "customManagers[0] is not one of the three known managers")
+	denied_with(checked(renovate, valid_platform), "customManagers[0] is not one of the known managers")
 }
 
 test_s23_rejects_an_image_manager_with_a_registry_url_template if {
 	manager := with_value(image_manager, "registryUrlTemplate", "https://registry.example.com")
 	renovate := config_for(valid_rules, [manager, golden_tools_manager])
-	denied_with(checked(renovate, valid_platform), "customManagers[0] is not one of the three known managers")
+	denied_with(checked(renovate, valid_platform), "customManagers[0] is not one of the known managers")
 }
 
 test_s23_rejects_an_image_manager_with_another_expression if {
 	manager := with_value(image_manager, "matchStrings", ["(?<depName>\\S+)_IMAGE: (?<currentValue>\\S+)"])
 	renovate := config_for(valid_rules, [manager, golden_tools_manager])
-	denied_with(checked(renovate, valid_platform), "customManagers[0] is not one of the three known managers")
+	denied_with(checked(renovate, valid_platform), "customManagers[0] is not one of the known managers")
 }
 
 test_s23_rejects_an_image_manager_with_another_file_pattern if {
 	manager := with_value(image_manager, "managerFilePatterns", ["/.*/"])
 	renovate := config_for(valid_rules, [manager, golden_tools_manager])
-	denied_with(checked(renovate, valid_platform), "customManagers[0] is not one of the three known managers")
+	denied_with(checked(renovate, valid_platform), "customManagers[0] is not one of the known managers")
 }
 
 test_s23_rejects_the_image_manager_of_celian_in_the_golden_repo if {
 	renovate := config_for(valid_rules, [celian_image_manager, golden_tools_manager])
-	denied_with(checked(renovate, valid_platform), "customManagers[0] is not one of the three known managers")
+	denied_with(checked(renovate, valid_platform), "customManagers[0] is not one of the known managers")
 }
 
 test_s23_rejects_the_image_manager_of_the_golden_repo_in_celian if {
 	renovate := config_for(valid_rules, [image_manager, celian_tools_manager])
-	denied_with(in_celian(renovate), "customManagers[0] is not one of the three known managers")
+	denied_with(in_celian(renovate), "customManagers[0] is not one of the known managers")
 }
 
 test_s23_rejects_a_tools_manager_with_a_datasource_template if {
 	manager := with_value(golden_tools_manager, "datasourceTemplate", "github-tags")
 	renovate := config_for(valid_rules, [image_manager, manager])
-	denied_with(checked(renovate, valid_platform), "customManagers[1] is not one of the three known managers")
+	denied_with(checked(renovate, valid_platform), "customManagers[1] is not one of the known managers")
 }
 
-test_s23_names_the_three_known_managers_in_the_message if {
+test_s23_names_the_known_managers_in_the_message if {
 	manager := with_value(image_manager, "datasourceTemplate", "github-tags")
 	renovate := config_for(valid_rules, [manager, golden_tools_manager])
 {% if 'local' in targets %}	denied_with(checked(renovate, valid_platform), "the _IMAGE variables of the workflows, tests/tools/install.sh with local/scripts/lib/preflight-checks.sh, and the images of local/kind/cluster.yaml, local/tasks/, local/data/, local/platform/ and local/mail/")
+{% else %}	denied_with(checked(renovate, valid_platform), "the _IMAGE variables of the workflows and tests/tools/install.sh;")
 {% endif %}}
 
 test_s23_rejects_custom_managers_that_is_not_a_list if {
@@ -705,7 +721,7 @@ test_s23_rejects_custom_managers_that_is_not_a_list if {
 
 test_s23_names_its_requirements_in_each_message if {
 	msgs := deny with input as checked({}, valid_platform)
-	count(msgs) == 11
+	count(msgs) == {% if 'local' in targets %}11{% else %}10{% endif %}
 	every msg in msgs {
 		startswith(msg, "S23 (FR-013")
 	}
@@ -714,14 +730,31 @@ test_s23_names_its_requirements_in_each_message if {
 # The manager of the images of the local layer (step 6), and kind in the
 # manager of the versions.
 
-test_s23_rejects_a_config_without_the_local_manager if {
+{% if 'local' in targets %}test_s23_rejects_a_config_without_the_local_manager if {
 	renovate := config_for(valid_rules, [image_manager, golden_tools_manager])
-{% if 'local' in targets %}	denied_with(checked(renovate, valid_platform), "no customManagers entry is the manager of the images of local/kind/cluster.yaml, local/tasks/, local/data/, local/platform/ and local/mail/")
-{% endif %}}
+	denied_with(checked(renovate, valid_platform), "no customManagers entry is the manager of the images of local/kind/cluster.yaml, local/tasks/, local/data/, local/platform/ and local/mail/")
+}
+{% else %}# Without the local target the project has no local layer: its renovate.json
+# holds neither the manager of the images of that layer nor the pattern of its
+# preflight checks, and S23 refuses both. The manager is the one the rule
+# writes for a project; the pattern is joined from its pieces, so that this
+# render names no path of a layer it does not hold.
+test_s23_refuses_the_local_manager_without_the_local_target if {
+	manager := local_manager with input as checked({}, valid_platform)
+	renovate := config_for(valid_rules, [image_manager, golden_tools_manager, manager])
+	denied_with(checked(renovate, valid_platform), "customManagers[2] is not one of the known managers")
+}
 
+test_s23_refuses_the_preflight_checks_without_the_local_target if {
+	pattern := sprintf("/^%s/scripts/lib/preflight-checks\\.sh$/", ["local"])
+	manager := with_value(golden_tools_manager, "managerFilePatterns", array.concat(golden_tools_manager.managerFilePatterns, [pattern]))
+	renovate := config_for(valid_rules, [image_manager, manager])
+	denied_with(checked(renovate, valid_platform), "no customManagers entry is the manager of tests/tools/install.sh,")
+}
+{% endif %}
 test_s23_rejects_the_local_manager_of_celian_in_the_golden_repo if {
 	renovate := config_for(valid_rules, [image_manager, golden_tools_manager, celian_local_manager])
-	denied_with(checked(renovate, valid_platform), "customManagers[2] is not one of the three known managers")
+	denied_with(checked(renovate, valid_platform), "customManagers[2] is not one of the known managers")
 }
 
 test_s23_rejects_the_local_manager_of_the_golden_repo_in_celian if {
@@ -732,21 +765,21 @@ test_s23_rejects_the_local_manager_of_the_golden_repo_in_celian if {
 test_s23_rejects_a_local_manager_with_a_versioning_template if {
 	manager := with_value(golden_local_manager, "versioningTemplate", "loose")
 	renovate := config_for(valid_rules, [image_manager, golden_tools_manager, manager])
-	denied_with(checked(renovate, valid_platform), "customManagers[2] is not one of the three known managers")
+	denied_with(checked(renovate, valid_platform), "customManagers[2] is not one of the known managers")
 }
 
 {% if 'local' in targets %}test_s23_rejects_a_local_manager_that_reads_every_file if {
 	manager := with_value(golden_local_manager, "managerFilePatterns", ["/^local/.+$/"])
 	renovate := config_for(valid_rules, [image_manager, golden_tools_manager, manager])
-	denied_with(checked(renovate, valid_platform), "customManagers[2] is not one of the three known managers")
+	denied_with(checked(renovate, valid_platform), "customManagers[2] is not one of the known managers")
 }
-{% endif %}
+
 test_s23_rejects_a_tools_manager_without_the_preflight_checks if {
 	manager := with_value(golden_tools_manager, "managerFilePatterns", ["/^tests/tools/install\\.sh$/"])
 	renovate := config_for(valid_rules, [image_manager, manager, golden_local_manager])
 	denied_with(checked(renovate, valid_platform), "no customManagers entry is the manager of tests/tools/install.sh")
 }
-
+{% endif %}
 # The cache image: the patches of the cache_engine_line of platform.yaml, in
 # the Alpine variant alone (ADR-015, conditions 2, 9 and 16).
 
@@ -1105,7 +1138,7 @@ test_s23_rejects_a_local_path_without_the_condition_in_celian if {
 test_s23_rejects_a_workflow_path_without_the_condition_in_celian if {
 	manager := with_value(celian_image_manager, "managerFilePatterns", ["/^\\.github/workflows/.+\\.ya?ml$/", "/^blueprints/{{ project_name }}/\\.github/workflows/.+\\.ya?ml$/"])
 	renovate := config_for(valid_rules, [manager, celian_tools_manager, celian_local_manager])
-	denied_with(in_celian(with_cli_rules(renovate)), "customManagers[0] is not one of the three known managers")
+	denied_with(in_celian(with_cli_rules(renovate)), "customManagers[0] is not one of the known managers")
 }
 
 test_s23_rejects_celian_without_the_top_level_ignore_paths if {
@@ -1150,12 +1183,12 @@ test_s23_rejects_celian_without_the_precommit_manager if {
 test_s23_rejects_a_precommit_manager_that_changes_the_datasource if {
 	manager := with_value(celian_precommit_manager, "datasourceTemplate", "docker")
 	renovate := object.union(as_celian(with_cli_rules(config_for(valid_rules, celian_managers))), {"customManagers": array.concat(celian_managers, [manager])})
-	denied_with(in_celian_raw(renovate), "customManagers[3] is not one of the three known managers")
+	denied_with(in_celian_raw(renovate), "customManagers[3] is not one of the known managers")
 }
 
 test_s23_rejects_a_precommit_manager_in_a_project if {
 	renovate := with_value(valid_config, "customManagers", array.concat(valid_config.customManagers, [celian_precommit_manager]))
-	denied_with(checked(renovate, valid_platform), "customManagers[3] is not one of the three known managers")
+	denied_with(checked(renovate, valid_platform), sprintf("customManagers[%v] is not one of the known managers", [count(valid_config.customManagers)]))
 }
 
 test_s23_rejects_celian_without_the_github_actions_patterns if {
