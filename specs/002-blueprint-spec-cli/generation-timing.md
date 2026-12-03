@@ -1,6 +1,6 @@
 # Durée de la validation et de la génération (T104)
 
-Mesure du 2026-12-03, rapportée au budget de 15 minutes de la spec 001 (SC-009 de cette spec, ENF-01, R-04). Partie locale faite par [DEV] ; la partie « dans la CI » reste à compléter par le DSI après le push (voir plus bas).
+Mesure du 2026-12-03, rapportée au budget de 15 minutes de la spec 001 (SC-009 de cette spec, ENF-01, R-04). Partie locale faite par [DEV] sur le poste de Lucas ; partie « dans la CI » relevée par le DSI sur trois runs de la PR #130.
 
 ## Ce qui a été mesuré
 
@@ -32,18 +32,19 @@ Poste : Mac Apple M4 Pro, 14 cœurs, 24 Gio de mémoire, macOS 27.2.1, arm64. D'
 - Le temps d'un utilisateur : l'entretien guidé, l'agent qui écrit les ADR et les textes du projet, et le démarrage du projet sur son poste (`task up`, de 54 s à 940 s selon le profil et le cache, relevés du 2026-12-01 dans `specs/001-golden-repo-saas-b2b/demo-report.md`) ne sont pas dans ce fichier.
 - Un poste sans environnement pre-commit déjà installé : la création de l'environnement (Copier et ses dépendances) demande le réseau et n'a pas été mesurée.
 
-## Dans la CI : à compléter par le DSI après le push
+## Dans la CI
 
-Le job `golden-render` rend dans un dossier neuf (`scripts/golden/compare.sh`). Après le push, relever :
+Relevé le 2026-12-03 par le DSI, sur les trois derniers runs du workflow `ci.yml` de la PR #130, par l'API des jobs de GitHub Actions (début et fin de chaque étape, à la seconde près). Le job `golden-render` rend dans un dossier neuf (`scripts/golden/compare.sh`).
 
 | Mesure | Valeur |
 | --- | --- |
-| Run GitHub Actions lu | à compléter |
-| Durée de l'étape de rendu dans le job `golden-render`, trois exécutions | à compléter |
-| Durée de l'étape `validate` du même job | à compléter |
-| Durée du job `blueprint-matrix` (cinq rendus) | à compléter |
+| Runs lus | 47108350475 (`761bc77`, 12:43 UTC), 47113491797 (`6b186b3`, 13:13 UTC), 47134077571 (`7f029fd`, 15:04 UTC) |
+| Rendu de `golden.yaml` et comparaison, job `golden-render` | 7 s, 8 s, 8 s ; moyenne 7,7 s |
+| Étape `validate` | pas d'étape à part : `celian generate` valide la spec avant de rendre, sa durée est comprise dans la ligne suivante |
+| Étape `celian generate` du job `blueprint-matrix`, cinq combinaisons sur trois runs | de 3 à 6 s ; `both-standard`, la spec du golden : 5 s, 5 s, 4 s, moyenne 4,7 s |
+| Durée d'un job `blueprint-matrix` | de 185 à 431 s, dont 171 à 407 s pour `tests/run-static.sh` du rendu ; le rendu en fait au plus 3 % |
 
-Une moyenne de trois exécutions, avec la date et l'identifiant de chaque run, comme demandé par T104.
+Sur le runner, le rendu prend environ deux fois moins de temps que sur le poste (4,7 s en moyenne pour `both-standard`, contre une médiane de 10,7 s). L'ordre de grandeur est confirmé : très loin des 60 secondes de SC-009.
 
 ## Rapport au budget de 15 minutes
 
@@ -54,5 +55,5 @@ Le budget est de 900 s pour toute la promesse du produit. La génération mesur�
 À arbitrer par le DSI, rien n'est modifié dans la spec :
 
 - H13 dit que le seuil de 60 secondes est une hypothèse. Elle se confirme sur ce poste : une génération complète prend de 10 à 13 s, contre 0,48 s pour le gabarit de quatre fichiers de l'ADR-002. Les gardes de Copier en coûtent à elles seules 2 s.
-- SC-009 peut garder 60 secondes comme cible et citer cette mesure, à condition que la partie « dans la CI » confirme l'ordre de grandeur.
+- SC-009 peut garder 60 secondes comme cible et citer cette mesure : la partie « dans la CI » confirme l'ordre de grandeur (de 3 à 6 s sur le runner).
 - La mesure du démarrage à froid du projet généré, qui est celle qui décide du budget de 15 minutes, relève de T041 et du rapport de démo de la spec 001, pas de ce fichier.

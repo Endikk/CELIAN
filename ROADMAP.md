@@ -1,7 +1,7 @@
 # Feuille de route
 
-Mise à jour le 03/12/2026, phase 3 en cours. Le DSI tient ce fichier à jour à
-la fin de chaque session.
+Mise à jour le 03/12/2026, phase 3 livrée, GATE 3 en attente. Le DSI tient
+ce fichier à jour à la fin de chaque session.
 
 ## Phase en cours : 3, template Copier et spec v1
 
@@ -48,7 +48,7 @@ quatorze étapes. Les agents les avancent par vagues, chacune sur ses fichiers :
 | 2c | 12, 13 | golden repo égal au rendu du blueprint, génération croisée, ADR-023 |
 | après | 14 | mesures, documentation, clôture, GATE 3 |
 
-### Fait (phase 3), état au 02/12/2026
+### Fait (phase 3), état au 03/12/2026
 
 - Spec 002 : spécification, plan et tâches (PR #125).
 - Connexion de l'application (PR #126, décision de Lucas du 01/12/2026) : le
@@ -63,24 +63,28 @@ quatorze étapes. Les agents les avancent par vagues, chacune sur ses fichiers :
   par [SECU] le 02/12/2026.
 - Correctif de la chaîne d'images (PR #128) : busybox monté à 1.37.0-r32 dans
   l'image du front (CVE-2026-140044).
+- Vague 2 (PR #130, fusionnée le 03/12/2026) : `celian generate`, blueprint
+  Copier en couches commune, `local` et `gcp`, diagrammes C4 en Mermaid dans
+  `docs/architecture.md` du rendu, inventaire du golden repo. Le golden repo
+  est désormais le rendu du blueprint, et le job `golden-render` refuse tout
+  écart. Génération croisée des cinq combinaisons de cibles et de profils
+  (job `blueprint-matrix`), CI du projet généré (ADR-023 proposé). Correctifs
+  de la relecture [SECU] de la CLI. La CI est verte sur les 31 jobs au HEAD
+  `7f029fd`, les cinq combinaisons comprises.
+- Trouvé en fin de vague et corrigé avant la fusion : trois motifs Renovate
+  qui ne trouvaient aucun fichier (E14-10), S37 et D21 (E14-8, E14-9), S21
+  et S23 en `gcp-only` (E13-25, E14-12), digests et texte neutre (E14-13).
+- Durées (T104) : le rendu prend de 3 à 6 s dans la CI, de 10 à 13 s sur le
+  poste ; SC-009 (moins de 60 s) tient.
 
-### En cours en local (non poussé)
+### En cours : GATE 3
 
-Les agents commitent sans pousser ; le DSI pousse et ouvre les PR en fin de
-lot. Ce qui suit est l'état connu aujourd'hui, à confirmer à l'intégration.
-
-- Vague 2a : inventaire du golden repo (`blueprints/saas-b2b-inventory.yaml`,
-  755 fichiers puis 759 à l'étape 8), `celian generate`, module C4.
-- Vague 2b : couches du blueprint (commune, `local`, `gcp`) et diagrammes C4
-  dans le rendu.
-- Vague 2c : le golden repo devient le rendu du blueprint (il ne s'édite plus à
-  la main), génération croisée des cibles et des profils, ADR-023.
-- Correctifs de la relecture [SECU] de la CLI : liens symboliques et
-  sous-modules refusés dans le blueprint, `_subdirectory` contrôlé, liste
-  fermée des tags YAML de `copier.yml`, profondeur YAML bornée.
-
-Le tout est intégré sur `feat/phase3-wave2b`, poussée en une PR à la fin du
-lot avec le golden repo régénéré.
+La phase 3 est livrée sur `main`. Il reste la GATE 3, que Lucas valide : le
+rapport, les questions ci-dessous, et deux gestes de sa part (l'affichage du
+C4 sur GitHub, T088, et `scripts/github/apply-settings.sh` pour rendre
+`golden-render` requis). Reste ouvert, sans bloquer la gate : T020, T033,
+T041, T043 et E14-11 (deux scripts de scan rendus sans effet en `gcp-only`,
+pour la phase 4).
 
 ### Décisions du DSI du 2026-12-02
 
