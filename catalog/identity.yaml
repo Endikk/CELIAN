@@ -41,22 +41,22 @@ targets:
         owner: OPS
         note: Tirage de quay.io à travers le miroir zot, à vérifier (ADR-011, condition 10).
         blocking: false
-        blocking_reason: "Décision du DSI du 2026-12-02 (ADR-022, à valider par Lucas) : le golden repo tourne avec ce champ ouvert ; le README du projet généré le reprend dans « à faire avant le premier apply »."
+        blocking_reason: "Le blueprint sert quay.io par le zot unique (local/mirror/certs.d/quay.io/hosts.toml) ; E10 ne lit pas encore keycloak dans le journal du miroir, le rendu n'en dépend pas."
       - topic: chemin-interne-api
         owner: OPS
         note: Chemin interne de l'API vers Keycloak, hostname-backchannel-dynamic, non essayé (ADR-013).
         blocking: false
-        blocking_reason: "Décision du DSI du 2026-12-02 (ADR-022, à valider par Lucas) : le golden repo tourne avec ce champ ouvert ; le README du projet généré le reprend dans « à faire avant le premier apply »."
+        blocking_reason: "Le blueprint lit les clés par le Service de Keycloak (AUTH_KEYS_URI, KC_HOSTNAME_BACKCHANNEL_DYNAMIC) et E29 essaie ce chemin sous kind ; le rendu n'en dépend pas, le champ se ferme sur E29."
       - topic: networkpolicy-kind
         owner: OPS
         note: NetworkPolicy des ports de cache de Keycloak, non vérifiée sous kind.
         blocking: false
-        blocking_reason: "Décision du DSI du 2026-12-02 (ADR-022, à valider par Lucas) : le golden repo tourne avec ce champ ouvert ; le README du projet généré le reprend dans « à faire avant le premier apply »."
+        blocking_reason: "La politique du blueprint n'ouvre ni 7800 ni 57800 (local/identity/network-policy.yaml) ; E29 vérifie 8080 et 9000 sous kind, pas ces deux ports. Le rendu n'en dépend pas."
       - topic: root-fs-lecture
         owner: OPS
         note: readOnlyRootFilesystem à essayer avec un emptyDir (condition 3 de ADR-013).
         blocking: false
-        blocking_reason: "Décision du DSI du 2026-12-02 (ADR-022, à valider par Lucas) : racine de Keycloak inscriptible, un intrus dans le pod peut y écrire ; porteur OPS. Repris dans le README généré."
+        blocking_reason: "Décision du DSI du 2026-12-02 (ADR-022, validée par Lucas le 2026-12-03) : racine de Keycloak inscriptible, un intrus dans le pod peut y écrire ; porteur OPS. Repris dans le README généré."
     notes: Une réplique sur local. Les réglages propres au PC (HTTP en clair, en-têtes de proxy) restent listés au README.
   gcp:
     type: managed
@@ -87,17 +87,17 @@ targets:
         owner: OPS
         note: Parcours réel, connexion puis appel accepté par l'API et refus d'un autre projet, à passer au premier déploiement (ADR-013).
         blocking: false
-        blocking_reason: "Décision du DSI du 2026-12-02 (ADR-022, à valider par Lucas) : le golden repo tourne avec ce champ ouvert ; le README du projet généré le reprend dans « à faire avant le premier apply »."
+        blocking_reason: "Option ni couverte ni proposée (offered: false), qu'aucune combinaison ne tire sur gcp : le champ n'arrête aucun rendu et se ferme avant que l'option soit proposée."
       - topic: ressources-opentofu
         owner: OPS
         note: Ressources google_identity_platform_* et restriction de la clé d'API, à écrire dans la couche OpenTofu (ADR-008).
         blocking: false
-        blocking_reason: "Décision du DSI du 2026-12-02 (ADR-022, à valider par Lucas) : le golden repo tourne avec ce champ ouvert ; le README du projet généré le reprend dans « à faire avant le premier apply »."
+        blocking_reason: "Option ni couverte ni proposée (offered: false), qu'aucune combinaison ne tire sur gcp : le champ n'arrête aucun rendu et se ferme avant que l'option soit proposée."
       - topic: acces-noeuds-prives
         owner: OPS
         note: Accès des nœuds privés GKE à l'adresse des clés publiques, non vérifié (ADR-013).
         blocking: false
-        blocking_reason: "Décision du DSI du 2026-12-02 (ADR-022, à valider par Lucas) : le golden repo tourne avec ce champ ouvert ; le README du projet généré le reprend dans « à faire avant le premier apply »."
+        blocking_reason: "Option ni couverte ni proposée (offered: false), qu'aucune combinaison ne tire sur gcp : le champ n'arrête aucun rendu et se ferme avant que l'option soit proposée."
       - topic: prix-hors-franchise
         owner: FINOPS
         note: Prix au-delà de la franchise non lu (R-05).

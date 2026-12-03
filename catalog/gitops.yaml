@@ -42,7 +42,7 @@ targets:
         owner: OPS
         note: Flux réduit à ses quatre contrôleurs par défaut ou complet (ADR-010, question 4).
         blocking: false
-        blocking_reason: "Le golden repo livre les quatre contrôleurs (source, kustomize, helm, notification) ; l'ADR-010 reste à confirmer par OPS."
+        blocking_reason: "Le blueprint livre quatre contrôleurs (source, kustomize, helm, notification), choisis à T139 de la spec 001 (RS-14) ; la question 4 de l'ADR-010 reste à clore."
     notes: >-
       La version reste 2.10.0, celle de l'ADR-010 : 2.10.1, publiée le
       2026-11-20, ne passe le délai de 7 jours du principe VI que le
@@ -82,14 +82,14 @@ targets:
     pending:
       - topic: configmanagement-api
         owner: OPS
-        note: API de service de la fonction de flotte configmanagement, qu'aucune page lue ne nomme ; la fonction l'active seule (RS-16).
+        note: API de service de la fonction de flotte configmanagement, qu'aucune page lue ne nomme (RS-16) ; le premier apply dit si la fonction l'active seule.
         blocking: false
-        blocking_reason: "Le golden repo n'active pas cette API à part, la fonction de flotte l'active seule d'après RS-16 ; le premier apply accordé par Lucas le confirme."
+        blocking_reason: "Le blueprint active gkehub et gkeconnect, aucune autre API pour Config Sync, faute de nom sourcé (RS-16) ; le rendu n'en dépend pas, le premier apply accordé par Lucas tranche."
       - topic: metrics-export
         owner: OPS
         note: Coupure de l'export des métriques de Config Sync (ADR-010, condition 7), aucun attribut de config_sync ne la porte en 8.12.0, à lire sur GKE.
         blocking: false
-        blocking_reason: "Le golden repo laisse la coupure en commentaire dans config_sync.tf ; elle se lit sur GKE au premier apply accordé par Lucas."
+        blocking_reason: "Aucun attribut de config_sync ne porte la coupure en 8.12.0, le blueprint ne l'écrit pas (commentaire de config_sync.tf) ; elle se lit sur GKE au premier apply accordé par Lucas."
       - topic: x86-nodes
         owner: OPS
         note: Garantie de nœuds x86 pour Config Sync en Autopilot, non vérifiée.

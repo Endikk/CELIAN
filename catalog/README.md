@@ -125,7 +125,7 @@ Le standard est ce que la cible `local` et la cible `gcp` ont en commun, donc ce
 
 ## Briques du catalogue
 
-État au 2026-12-01, neuf entrées. Les champs ouverts bloquants de chaque cible se lisent dans la sortie du contrôle (`pre-commit run catalog-check --all-files`) ; ils décident si un blueprint peut s'en servir (ADR-022, proposé).
+État au 2026-12-03, neuf entrées. Les champs ouverts bloquants de chaque cible se lisent dans la sortie du contrôle (`pre-commit run catalog-check --all-files`) ; ils décident si un blueprint peut s'en servir (ADR-022, accepté le 2026-12-03). Au 2026-12-03, le contrôle rend 0 erreur et 11 avertissements : 36 champs ouverts, tous non bloquants, et `secret-scanner` sans standard commun aux deux cibles.
 
 | Brique | Déclarée par | Valeur abstraite | `local` | `gcp` |
 | --- | --- | --- | --- | --- |

@@ -87,12 +87,12 @@ targets:
             owner: OPS
             note: Montage à retenir, un zot pour tous les amonts ou un zot par amont, à valider par le test T2 ; sans ce choix, le profil standard ne sert pas ses deux amonts (ADR-011).
             blocking: false
-            blocking_reason: "Décision du DSI du 2026-12-02 (ADR-022, à valider par Lucas) : le golden repo tourne avec ce champ ouvert ; le README du projet généré le reprend dans « à faire avant le premier apply »."
+            blocking_reason: "Le blueprint retient un zot pour tous les amonts (local/mirror/zot/config.json) et E10, le test T2, couvre le profil standard (T142 de la spec 001) ; le champ se ferme sur E10."
           - topic: nonroot-uid
             owner: OPS
             note: Essai sous un UID non root (ADR-011, condition 6) ; SECU tranche si l'exécution en root reste acceptable en cas d'échec.
             blocking: false
-            blocking_reason: "Décision du DSI du 2026-12-02 (ADR-022, à valider par Lucas) : zot tourne en root si l'essai non root échoue ; OPS essaie, SECU tranche. Repris dans le README généré."
+            blocking_reason: "Le blueprint lance zot sous l'UID 65532, sans capacité, racine en lecture seule (local/scripts/mirror.sh) ; l'essai E23 (T125 de la spec 001) le vérifie, le champ se ferme sur E23."
         notes: >-
           Image figée par condensat dans le blueprint, pas ici (ADR-011, condition 8). Les images de release ne sont pas signées. Réserve de BENCH-010, lue le 2026-11-20 et non relue : le projet tient à peu de mainteneurs actifs.
     notes: >-
