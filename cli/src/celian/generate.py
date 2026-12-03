@@ -34,8 +34,9 @@ from celian.resolve import Resolution
 SPEC_COPY = "celian.spec.yaml"
 LOCK_FILE = "celian.lock.yaml"
 LOCK_HEADER = (
-    "# Written by `celian generate`. It records the blueprint commit and the options\n"
-    "# resolved from the catalog. It depends on the commit, like .copier-answers.yml.\n"
+    "# Written by `celian generate` and `celian update`. It records the blueprint commit\n"
+    "# and the options resolved from the catalog. It depends on the commit, like\n"
+    "# .copier-answers.yml.\n"
 )
 
 
@@ -58,7 +59,7 @@ class GenerateRequest:
     extra_data: Mapping[str, Any] = field(default_factory=dict)
 
 
-class _Steps:
+class Steps:
     """Print the duration of each step as it ends (FR-019)."""
 
     @contextmanager
@@ -69,7 +70,7 @@ class _Steps:
 
 
 def generate(request: GenerateRequest) -> int:
-    steps = _Steps()
+    steps = Steps()
     with steps.step("guards"):
         sha, refusals = _guard(request)
     if refusals:
@@ -122,7 +123,7 @@ def _render_atomically(
     sha: str,
     spec_data: Mapping[str, Any],
     resolution: Resolution,
-    steps: _Steps,
+    steps: Steps,
 ) -> None:
     destination = request.destination
     holder = Path(
@@ -136,7 +137,7 @@ def _render_atomically(
         with steps.step("copy-spec"):
             (staged / SPEC_COPY).write_bytes(request.spec.read_bytes())
         with steps.step("write-lock"):
-            (staged / LOCK_FILE).write_text(_lock_text(sha, spec_data, resolution), encoding="utf-8")
+            (staged / LOCK_FILE).write_text(lock_text(sha, spec_data, resolution), encoding="utf-8")
         with steps.step("git-init"):
             run_git(staged, "init", "-q", "-b", "main")
         _take_the_name(staged, destination)
@@ -150,7 +151,7 @@ def _take_the_name(staged: Path, destination: Path) -> None:
     staged.rename(destination)
 
 
-def _lock_text(sha: str, spec_data: Mapping[str, Any], resolution: Resolution) -> str:
+def lock_text(sha: str, spec_data: Mapping[str, Any], resolution: Resolution) -> str:
     lock = {
         "blueprint_sha": sha,
         "schema_version": spec_data["schema_version"],

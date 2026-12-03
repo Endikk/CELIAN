@@ -1,4 +1,4 @@
-"""Run Copier for `celian generate` (spec 002, T059; FR-010, FR-011; RS-03; ADR-002, conditions 5 and 7).
+"""Run Copier for `celian generate` and `celian update` (spec 002, T059; spec 003, T018; FR-010, FR-011; RS-03; ADR-002, conditions 5 and 7).
 
 Copier is called as a library, with `run_copy`, `unsafe` false and no trust.
 For the length of the call, `COPIER_SETTINGS_PATH` names a settings file in a
@@ -27,7 +27,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from copier import run_copy
+from copier import run_copy, run_update
 
 from celian.c4 import c4_containers_gcp, c4_containers_local, c4_context
 from celian.git_context import CELIAN_URL, copier_git_environment
@@ -95,6 +95,29 @@ def render(source: Path, destination: Path, sha: str, data: Mapping[str, Any]) -
                 defaults=True,
                 overwrite=False,
                 quiet=True,
+                unsafe=False,
+            )
+        except Exception as exc:  # noqa: BLE001 - Copier's own errors end as one line, code 2
+            raise RenderFailed(one_line(exc)) from exc
+
+
+def update_project(project: Path, source: Path, sha: str, data: Mapping[str, Any]) -> None:
+    """Update `project` to the commit `sha` of the clone `source`, conflicts left inline.
+
+    The arguments of contracts/cli-update.md (spec 003, T018). Copier reads N
+    from `_src_path` and `_commit` of the project, which the CLI has checked.
+    It returns normally when a conflict is left (ADR-002, condition 9).
+    """
+    with copier_context(source):
+        try:
+            run_update(
+                project,
+                data=dict(data),
+                vcs_ref=sha,
+                defaults=True,
+                overwrite=True,
+                quiet=True,
+                conflict="inline",
                 unsafe=False,
             )
         except Exception as exc:  # noqa: BLE001 - Copier's own errors end as one line, code 2
