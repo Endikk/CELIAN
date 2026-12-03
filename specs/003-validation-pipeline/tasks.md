@@ -158,7 +158,7 @@ description: "Tâches de la fonctionnalité 003 : pipeline de validation bluepri
 
 **Independent Test** : la PR de Renovate est fusionnée ou refusée avec sa raison, golden régénéré.
 
-- [ ] T026 [P] [US5] Rendre le verdict écrit de RS-09 dans `docs/securite/renovate-installation.md` : relire à la source la politique de confidentialité de Mend et le périmètre de `minimumReleaseAge` sur docs.renovatebot.com, datés ; comparer l'app hébergée et Renovate auto-hébergé avec une GitHub App créée par le propriétaire (jamais un PAT classique) ; recommander une option, installation sur ce seul dépôt, conditions. Étape : 22. Porteur : [SECU]. Trace : FR-014 ; RS-09 ; ADR-016.
+- [x] T026 [P] [US5] Rendre le verdict écrit de RS-09 dans `docs/securite/renovate-installation.md` : relire à la source la politique de confidentialité de Mend et le périmètre de `minimumReleaseAge` sur docs.renovatebot.com, datés ; comparer l'app hébergée et Renovate auto-hébergé avec une GitHub App créée par le propriétaire (jamais un PAT classique) ; recommander une option, installation sur ce seul dépôt, conditions. Étape : 22. Porteur : [SECU]. Trace : FR-014 ; RS-09 ; ADR-016.
 - [ ] T027 [US5] Choisir l'option et installer Renovate sur le seul dépôt CELIAN. Bloquée jusqu'à : T026 et la décision de Lucas. Porteur : Lucas. Trace : FR-014.
 - [ ] T028 [US5] Suivre la première PR de Renovate sur un fichier du blueprint : régénérer le golden dans cette PR (D15), CI verte, fusion ou refus avec sa raison noté en E22 ; ne jamais cocher le tableau de bord. Bloquée jusqu'à : T027. Porteur : DSI. Trace : SC-008 ; D15, ADR-016.
 
@@ -228,6 +228,14 @@ Au lancement, sept agents dans sept worktrees :
 ### Étape 21
 
 ### Étape 22
+
+- E22-1. T026 rendu dans `docs/securite/renovate-installation.md`, sources lues le 2026-12-03. Verdict : acceptable sous conditions, app hébergée « Renovate » de Mend sur le seul dépôt `Endikk/CELIAN`. L'auto-hébergé reste en repli : sa clé privée, dans un secret du dépôt, serait à portée d'un agent qui fait fusionner un workflow (R-07), et elle donne Issues en écriture, donc le tableau de bord (ADR-016).
+- E22-2. R4, section 5, lisait le tableau d'intégration de la page de l'âge minimal comme la liste des gestionnaires où le délai s'applique. Faux : ce tableau dit quels gestionnaires de paquets reçoivent aussi l'âge à la régénération des verrous. Le délai de Renovate vaut pour toute source qui donne une date. Corrigé dans le verdict ; R4 n'est pas modifié.
+- E22-3. Le ruleset de `main` accepte un contrôle requis de n'importe quelle source (aucun `integration_id`). Renovate aura Commit statuses et Checks en écriture : une identité Renovate compromise pourrait poser onze statuts verts. Condition P2 du verdict, avant l'installation : `integration_id: 15368` (GitHub Actions) sur chaque contrôle. Suite : [OPS] écrit `.github/rulesets/main.json`, Lucas applique.
+- E22-4. Les versions transitives que régénèrent `cli/requirements.lock` (uv, sans intégration) et les `packages.lock.json` de l'API (NuGet absent du tableau) échappent aux 7 jours : « Renovate does not currently manage any transitive dependencies ». Écart au principe VI, avec ou sans Renovate installé. Suite : vérification à la main par celui qui fusionne (condition A4), puis [DEV] fait porter l'âge par le gestionnaire de paquets.
+- E22-5. `src/front/package.json.jinja` n'est suivi par aucun gestionnaire : le motif par défaut de npm ne lit pas un nom en `.jinja`. Aucune entorse au délai, mais aucun correctif proposé pour le front du blueprint. Suite : question Q2 au DSI.
+- E22-6. La condition 3 de l'ADR-016 (ancien jeton classique révoqué, 403 du jeton des agents sur un ticket) est encore ouverte dans `ROADMAP.md`. Elle bloque T027 (condition P1 du verdict).
+- E22-7. L'exception de sécurité de `renovate.json` passe sans délai alors que `blueprint-matrix` n'est pas encore un contrôle requis (T036). Suite : condition A3, la matrice verte se vérifie et s'écrit dans la PR jusqu'à T036.
 
 ### Étape 23
 
