@@ -123,9 +123,11 @@ patterns:
       - '.github/workflows/e2e.yml'
     layer: common
     owner: blueprint
-    template: false
+    template: true
+    variables: [profile]
     when_targets: [local]
-    why: 'Exists only in a render that has the local target.'
+    raw: true
+    why: 'Exists only in a render that has the local target. Two files of the blueprint, one per profile, render it: the lite one has neither e2e-standard nor offline-standard, and its scan-images scans lite (spec 003, D23). A workflow of the blueprint is never a .jinja, because the github-actions manager of the Renovate of CELIAN reads a name made of a condition only without that suffix.'
   - paths:
       - '.github/workflows/gcp-plan.yml'
     layer: common
@@ -152,8 +154,8 @@ patterns:
     layer: common
     owner: blueprint
     template: true
-    variables: [project_name, targets]
-    why: 'The text of the former golden README, kept up to date by the blueprint (D5). It also holds the open_fields list and says that the references to ADR, specs and RS name documents of CELIAN (D6). Names the project and the layer paths.'
+    variables: [project_name, targets, profile]
+    why: 'The text of the former golden README, kept up to date by the blueprint (D5). It also holds the open_fields list and says that the references to ADR, specs and RS name documents of CELIAN (D6). Names the project and the layer paths, and the jobs of the CI that the profile carries (spec 003, D23).'
   - paths:
       - 'docs/architecture.md'
     layer: common
@@ -182,7 +184,7 @@ patterns:
     layer: common
     owner: blueprint
     template: false
-    why: 'The ruleset of the default branch, with the review of the code owners (ADR-023, step 13). A template of the targets, because the required checks name only the jobs that the render carries. Applied by the user through scripts/github/apply-settings.sh.'
+    why: 'The ruleset of the default branch, with the review of the code owners (ADR-023, step 13). A template of the targets and of the profile, because the required checks name only the jobs that the render carries: e2e-standard only with the standard profile (spec 003, D23). Applied by the user through scripts/github/apply-settings.sh.'
   - paths:
       - 'scripts/github/apply-settings.sh'
     layer: common
@@ -515,14 +517,13 @@ patterns:
     neutralize: 'The value is the CELIAN path golden/saas-b2b, not the project name: the render has no golden/ folder, so the text is reworded.'
     why: 'Placed apart from its neighbours. The value is the CELIAN path golden/saas-b2b, not the project name: the render has no golden/ folder, so the text is reworded.'
   - paths:
-      - 'local/scripts/access.sh'
       - 'local/scripts/flux.sh'
       - 'local/scripts/identity.sh'
     layer: local
     owner: blueprint
     template: false
     only_profile: standard
-    why: 'Belongs to the standard profile of the local target (identity, mail or Flux).'
+    why: 'Belongs to the standard profile of the local target (identity, mail or Flux). access.sh left this list (spec 003, D23): it prints the addresses in the lite profile and the credentials of Mailpit and Keycloak only when the cluster runs them, so task access exists in every render of the local target.'
   - paths:
       - 'local/scripts/app.sh'
     layer: local
@@ -533,13 +534,27 @@ patterns:
     why: 'Names the project: namespace, prefix, image host or client id.'
   - paths:
       - 'local/scripts/image-inventory.sh'
-      - 'local/scripts/lib/local-env.sh'
       - 'local/scripts/platform.sh'
     layer: local
     owner: blueprint
     template: true
     variables: [project_name]
     why: 'Names the project: namespace, prefix, image host or client id.'
+  - paths:
+      - 'local/scripts/lib/local-env.sh'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name, profile]
+    why: 'Names the project: namespace, prefix, image host or client id. Holds the profile of the render too, RENDER_PROFILE, so that the preflight checks of a lite render never retain the standard profile (spec 003, D23).'
+  - paths:
+      - 'local/tasks/profile.yml'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [profile]
+    raw: true
+    why: 'The steps of the standard profile that local/tasks/local.yml calls, Flux and the identity layer; a lite render holds the same tasks with no command (spec 003, D23). local.yml holds image digests and stays a constant file (RS-02), so the part that depends on the profile lives here.'
   - paths:
       - 'local/tests/e2e/e22-foreign-container.sh'
       - 'local/tests/e2e/lib/e2e.sh'
@@ -589,7 +604,6 @@ patterns:
     why: 'Belongs to the standard profile of the local target (identity, mail or Flux).'
   - paths:
       - 'local/tests/e2e/e29-identity.sh'
-      - 'local/tests/static/s41-access.sh'
     layer: local
     owner: blueprint
     template: true
@@ -597,6 +611,14 @@ patterns:
     only_profile: standard
     raw: true
     why: 'Names the project: namespace, prefix, image host or client id. Belongs to the standard profile of the local target (identity, mail or Flux).'
+  - paths:
+      - 'local/tests/static/s41-access.sh'
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [project_name, targets]
+    raw: true
+    why: 'Names the project: namespace, prefix, image host or client id. The control of task access, rendered with access.sh in every render of the local target since spec 003, D23: it plays the lite and the standard cases on fakes. It reads gcp/ only when the render has it, so that a local-only render names nothing of that layer (D17).'
   - paths:
       - 'local/tests/e2e/e33-api-token.sh'
     layer: local
@@ -859,19 +881,23 @@ patterns:
     why: 'Names the project: namespace, prefix, image host or client id.'
   - paths:
       - 'tests/scan/e27-pulled-images.sh'
+      - 'tests/scan/image-classes.sh'
+      - 'tests/static/fakes/docker'
+      - 'tests/static/fakes/trivy'
     layer: common
     owner: blueprint
-    template: true
-    variables: [targets]
-    why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
+    template: false
+    when_targets: [local]
+    why: 'Exists only in a render that has the local target: its callers (e2e.yml, task test:images, sections 5 to 7 of S26, S25) and the inventory of the images are local (E14-11; spec 003, D28).'
   - paths:
       - 'tests/scan/scan-images.sh'
     layer: common
     owner: blueprint
     template: true
-    variables: [project_name, targets]
+    variables: [project_name]
     raw: true
-    why: 'Names the project: namespace, prefix, image host or client id. Names a layer path, so the lines of an absent target drop out of a one-target render.'
+    when_targets: [local]
+    why: 'Names the project: namespace, prefix, image host or client id. Exists only in a render that has the local target: it reads the inventory of local/scripts/image-inventory.sh and the build of local/scripts/app.sh (E14-11; spec 003, D28).'
   - paths:
       - 'tests/static/s01-image-digests.sh'
     layer: common
@@ -1008,7 +1034,7 @@ patterns:
     layer: common
     owner: blueprint
     template: true
-    variables: [targets]
+    variables: [targets, profile]
     neutralize: 'The value is the CELIAN path golden/saas-b2b, not the project name: the render has no golden/ folder, so the text is reworded.'
     why: 'Names a layer path, so the lines of an absent target drop out of a one-target render. The value is the CELIAN path golden/saas-b2b, not the project name: the render has no golden/ folder, so the text is reworded.'
   - paths:
@@ -1082,6 +1108,12 @@ patterns:
     owner: blueprint
     template: false
     why: Root files that do not carry a project value (hooks of commit, editor, ignore rules, release-please, shared platform values).
+  - paths: ['local/tests/preflight/p03-memory.sh']
+    layer: local
+    owner: blueprint
+    template: true
+    variables: [profile]
+    why: 'The choice of the profile by memory: a lite render retains lite whatever the memory and refuses PROFILE=standard, so its cases differ from those of a standard render (spec 003, D23).'
   - paths: ['local/tests/preflight/p08-pull-wait.sh']
     layer: local
     owner: blueprint

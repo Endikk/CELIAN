@@ -2,18 +2,25 @@
 # control: P03
 # carries: FR-006; ADR-004, condition 6; research RS-08
 #
-# The memory that the engine declares picks the profile: from 3584 MiB the
+{% if profile == 'standard' %}# The memory that the engine declares picks the profile: from 3584 MiB the
 # standard, from 2048 MiB the lite, announced, and below that a refusal
 # that gives the memory missing (VM of 3.5 and 2.0 GiB, research RS-08 and step 15).
 # PROFILE forces a profile under the same checks, and an invalid PROFILE is
 # shown without control characters. The standard profile is delivered since
 # step 12 of spec 001, with Flux: it is announced and accepted. Simulated binaries only
 # (lib/harness.sh).
-set -uo pipefail
+{% else %}# This project holds the lite profile alone (spec 003, D23): from 2048 MiB the
+# lite, announced with that reason whatever the memory, and below that a
+# refusal that gives the memory missing (VM of 2.0 GiB, research RS-08).
+# PROFILE=lite forces the lite profile under the same check; PROFILE=standard
+# is refused before any call, since the project has neither Flux nor the
+# identity layer; an invalid PROFILE is shown without control characters.
+# Simulated binaries only (lib/harness.sh).
+{% endif %}set -uo pipefail
 # shellcheck disable=SC1091 # lib/harness.sh is checked on its own
 . "$(dirname "${BASH_SOURCE[0]}")/lib/harness.sh"
 
-run_case "4 GiB: standard, announced and accepted" FAKE_DOCKER_MEM_TOTAL=$((4 * GIB))
+{% if profile == 'standard' %}run_case "4 GiB: standard, announced and accepted" FAKE_DOCKER_MEM_TOTAL=$((4 * GIB))
 expect_ok
 expect_output "Profile: standard"
 expect_output "the engine declares 4096 MiB"
@@ -30,7 +37,24 @@ expect_ok
 expect_output "Profile: lite"
 expect_output "the engine declares 2304 MiB"
 expect_output "the standard profile needs 3584 MiB"
+{% else %}run_case "16 GiB: lite, the profile that the project holds" FAKE_DOCKER_MEM_TOTAL=$((16 * GIB))
+expect_ok
+expect_output "Profile: lite"
+expect_output "the engine declares 16384 MiB"
+expect_output "this project holds the lite profile alone"
+expect_no_output "Profile: standard"
 
+run_case "3584 MiB exactly: lite" FAKE_DOCKER_MEM_TOTAL=$((3584 * MIB))
+expect_ok
+expect_output "Profile: lite"
+expect_no_output "Profile: standard"
+
+run_case "2304 MiB: lite, announced" FAKE_DOCKER_MEM_TOTAL=$((2304 * MIB))
+expect_ok
+expect_output "Profile: lite"
+expect_output "the engine declares 2304 MiB"
+expect_output "this project holds the lite profile alone"
+{% endif %}
 run_case "2048 MiB exactly: lite" FAKE_DOCKER_MEM_TOTAL=$((2048 * MIB))
 expect_ok
 expect_output "Profile: lite"
@@ -55,7 +79,7 @@ expect_refused
 expect_output "the lite profile needs 2048 MiB"
 expect_output "148 MiB more"
 
-run_case "PROFILE=standard with 2304 MiB: refused, 1280 MiB missing" \
+{% if profile == 'standard' %}run_case "PROFILE=standard with 2304 MiB: refused, 1280 MiB missing" \
   PROFILE=standard FAKE_DOCKER_MEM_TOTAL=$((2304 * MIB))
 expect_refused
 expect_output "the standard profile needs 3584 MiB"
@@ -66,7 +90,21 @@ run_case "PROFILE=standard with 4 GiB: standard, forced" \
 expect_ok
 expect_output "Profile: standard, forced by PROFILE"
 expect_no_output "not delivered"
+{% else %}run_case "PROFILE=standard with 16 GiB: refused before any call" \
+  PROFILE=standard FAKE_DOCKER_MEM_TOTAL=$((16 * GIB))
+expect_refused
+expect_output "PROFILE=standard: this project holds the lite profile alone"
+expect_output "PROFILE=lite"
+expect_no_output "Profile: standard"
+expect_not_called docker
 
+run_case "profile alone, PROFILE=standard: no profile, a refusal" \
+  PROFILE=standard FAKE_DOCKER_MEM_TOTAL=$((16 * GIB)) -- profile
+expect_refused
+expect_output "this project holds the lite profile alone"
+expect_no_output "Profile:"
+expect_not_called docker
+{% endif %}
 run_case "PROFILE empty: chosen by memory" PROFILE= FAKE_DOCKER_MEM_TOTAL=$((2304 * MIB))
 expect_ok
 expect_output "Profile: lite"
@@ -74,12 +112,17 @@ expect_output "Profile: lite"
 # "preflight.sh profile": the profile alone, for the steps of task up that
 # depend on it. Nothing else on the output, and no profile when the checks
 # would refuse.
-run_case "profile alone, 4 GiB: standard and nothing else" FAKE_DOCKER_MEM_TOTAL=$((4 * GIB)) -- profile
+{% if profile == 'standard' %}run_case "profile alone, 4 GiB: standard and nothing else" FAKE_DOCKER_MEM_TOTAL=$((4 * GIB)) -- profile
 expect_ok
 if [ "$OUTPUT" != "standard" ]; then
   fail_case "expected the output \"standard\" and nothing else, got: $OUTPUT"
 fi
-
+{% else %}run_case "profile alone, 16 GiB: lite and nothing else" FAKE_DOCKER_MEM_TOTAL=$((16 * GIB)) -- profile
+expect_ok
+if [ "$OUTPUT" != "lite" ]; then
+  fail_case "expected the output \"lite\" and nothing else, got: $OUTPUT"
+fi
+{% endif %}
 run_case "profile alone, 2304 MiB: lite and nothing else" FAKE_DOCKER_MEM_TOTAL=$((2304 * MIB)) -- profile
 expect_ok
 if [ "$OUTPUT" != "lite" ]; then

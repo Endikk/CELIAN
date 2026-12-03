@@ -3,8 +3,10 @@
 # network and no container engine:
 # - scripts/ci/changed-code.sh: which changed files let a pull request skip
 #   the tests on kind (documentation alone, never the README that S18 reads);
-# - scripts/ci/e2e-verdict.sh: the verdict of the job e2e-lite, the one that
-#   the ruleset of main requires, on the result of the parts;
+# - scripts/ci/e2e-verdict.sh: the verdict of the jobs e2e-lite and
+#   e2e-standard, the ones that the ruleset of main requires, on the result of
+#   the parts; its messages name the check that calls it (spec 003, T012),
+#   never another one;
 # - the shape of the workflow and of the ruleset that the verdict relies on:
 #   the aggregate job keeps the required name and runs even when a part
 #   fails or is skipped (research RS-17), the matrix lists the parts of
@@ -38,11 +40,12 @@ expect_code() {
   [ "$got" = "code=$expected" ] || fail "$name: expected code=$expected, got: $got"
 }
 
-# expect_verdict NAME EXPECTED CHANGES CODE PARTS: EXPECTED is ok or refused.
+# expect_verdict NAME EXPECTED CHANGES CODE PARTS: EXPECTED is ok or refused,
+# for the check e2e-lite.
 expect_verdict() {
   local name="$1" expected="$2" got status=0
   shift 2
-  bash "$verdict" "$@" >/dev/null 2>&1 || status=$?
+  bash "$verdict" e2e-lite "$@" >/dev/null 2>&1 || status=$?
   if [ "$expected" = ok ] && [ "$status" -ne 0 ]; then
     fail "$name: refused, expected the verdict ok"
   elif [ "$expected" = refused ] && [ "$status" -eq 0 ]; then
@@ -64,6 +67,8 @@ expect_code "the workflow itself" true .github/workflows/golden-saas-b2b.yml
 expect_code "a script named like a document" true scripts/ci/notes.md.sh
 expect_code "a Taskfile" true golden/saas-b2b/Taskfile.yml
 expect_code "a test of the e2e suite" true golden/saas-b2b/local/tests/e2e/e01-up-from-scratch.sh
+expect_code "markdown that the blueprint renders" true "blueprints/saas-b2b/.github/pull_request_template.md"
+expect_code "the README of the blueprints folder, never rendered" false blueprints/README.md
 
 # No path at all: the diff could not be read, so the tests run.
 got="$(printf '' | bash "$changed_code" 2>&1)" || got="the script failed: $got"
@@ -81,6 +86,35 @@ expect_verdict "the change check failed" refused failure "" skipped
 expect_verdict "the change check failed, parts skipped" refused failure true skipped
 expect_verdict "the change check was cancelled" refused cancelled "" skipped
 expect_verdict "no answer of the change check" refused success "" skipped
+
+# The messages name the check given as the first argument, and no other.
+# expect_named CHECK CHANGES CODE PARTS: every line of the output starts with
+# "CHECK: ", and none names the other check.
+expect_named() {
+  local check="$1" other got
+  shift
+  other=e2e-lite
+  [ "$check" != e2e-lite ] || other=e2e-standard
+  got="$(bash "$verdict" "$check" "$@" 2>&1)" || true
+  if [ -z "$got" ]; then
+    fail "$check $*: the verdict said nothing"
+  elif grep -q -v -e "^$check: " <<<"$got"; then
+    fail "$check $*: a line does not start with \"$check: \": $got"
+  elif grep -q -F -e "$other" <<<"$got"; then
+    fail "$check $*: the message names $other: $got"
+  fi
+}
+for check in e2e-lite e2e-standard; do
+  expect_named "$check" success true success
+  expect_named "$check" success true failure
+  expect_named "$check" success false skipped
+  expect_named "$check" success false success
+  expect_named "$check" failure "" skipped
+  expect_named "$check" success maybe skipped
+done
+status=0
+bash "$verdict" success true success >/dev/null 2>&1 || status=$?
+[ "$status" -ne 0 ] || fail "the verdict accepted a call without the name of the check"
 
 # --- workflow and ruleset --------------------------------------------------------
 
@@ -116,8 +150,20 @@ else
     fail "the job e2e-lite does not need e2e-lite-part"
   block_has "$aggregate" -E '^    needs:.*changes' ||
     fail "the job e2e-lite does not need changes"
-  block_has "$aggregate" -F -e 'scripts/ci/e2e-verdict.sh' ||
-    fail "the job e2e-lite does not call scripts/ci/e2e-verdict.sh"
+  # shellcheck disable=SC2016 # the text of the workflow, matched as written
+  block_has "$aggregate" -F -e 'scripts/ci/e2e-verdict.sh e2e-lite "$CHANGES_RESULT"' ||
+    fail "the job e2e-lite does not call scripts/ci/e2e-verdict.sh with its own name"
+fi
+
+# e2e-standard calls the same verdict under its own name, so that a failure of
+# the standard parts is never reported as one of e2e-lite.
+standard="$(job_block e2e-standard)"
+if [ -z "$standard" ]; then
+  fail "the workflow has no job e2e-standard"
+else
+  # shellcheck disable=SC2016 # the text of the workflow, matched as written
+  block_has "$standard" -F -e 'scripts/ci/e2e-verdict.sh e2e-standard "$CHANGES_RESULT"' ||
+    fail "the job e2e-standard does not call scripts/ci/e2e-verdict.sh with its own name"
 fi
 
 if [ -z "$part" ]; then

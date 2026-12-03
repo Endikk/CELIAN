@@ -73,6 +73,8 @@ jobs:
   # hash required, nothing else, then runs the tests of the CLI, the spec, the
   # blueprint and the generation matrix. The pre-commit job already runs the
   # cli-tests and blueprint-tests hooks on pinned copies of the same packages.
+  # The render of each combination, with its path tests, runs in a workflow of
+  # its own, blueprint-matrix.yml (spec 003, D24).
   cli:
     name: cli
     runs-on: ubuntu-latest
@@ -162,107 +164,3 @@ jobs:
         env:
           CELIAN_PYTHON: ${{ runner.temp }}/venv/bin/python
         run: bash scripts/golden/compare.sh
-
-  # The generation matrix (spec 002, T097; FR-016; SC-005): each of the five
-  # combinations of targets and profile is rendered by the celian CLI, then the
-  # path tests of the render run on it, with no cluster (kind is installed as a
-  # binary only, by the script that also installs kubectl, and never started)
-  # and no cloud credential. No step calls gh or the GitHub API, and the token
-  # of the job is read-only: no repository is created (principle X). The
-  # parity control is generated, and expected, with two targets only.
-  # Every entry runs even when another fails (fail-fast off), so that the
-  # result of each combination can be read.
-  blueprint-matrix:
-    name: blueprint-matrix (${{ matrix.name }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    env:
-      # The kubectl of the golden repo jobs (golden-saas-b2b.yml), copied: S06
-      # and S09 render Kustomizations with it. Same rule as there: Renovate
-      # proposes KUBECTL_VERSION, and the sum is written by hand.
-      # renovate: datasource=github-releases depName=kubernetes/kubernetes
-      KUBECTL_VERSION: v1.36.6
-      KUBECTL_SHA256: 29818b6729dc9262b692307470d0558d027725e738be5dd47c760261868a2634
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: local-lite
-            spec: local-lite.yaml
-            parity: "no"
-          - name: local-standard
-            spec: local-standard.yaml
-            parity: "no"
-          - name: both-lite
-            spec: both-lite.yaml
-            parity: "yes"
-          - name: both-standard
-            spec: golden.yaml
-            parity: "yes"
-          - name: gcp-only
-            spec: gcp-only.yaml
-            parity: "no"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-
-      - name: Install the lock
-        run: |
-          uv venv "$RUNNER_TEMP/venv"
-          uv pip install --python "$RUNNER_TEMP/venv/bin/python" --require-hashes --only-binary :all: --no-deps -r cli/requirements.lock
-
-      # The tools of the static controls, from the installer of the golden repo
-      # (each archive checked against its SHA256SUMS), without any third-party
-      # action; kubectl from the script of the e2e-lite job.
-      - name: Install the tools of the static controls
-        run: |
-          bash golden/saas-b2b/tests/tools/install.sh "$RUNNER_TEMP/tools" conftest kubeconform kustomize tofu trivy betterleaks
-          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
-          bash scripts/ci/install-kind-kubectl.sh "$RUNNER_TEMP/kind-tools"
-          echo "$RUNNER_TEMP/kind-tools" >> "$GITHUB_PATH"
-
-      # The CLI is run from the checkout (PYTHONPATH), not installed: it finds
-      # the blueprint relative to its own files (REPO_ROOT). Copier clones the
-      # checked-out commit; the identity only lets Copier commit in its scratch
-      # clone.
-      - name: Render the combination with celian generate
-        env:
-          PYTHONPATH: cli/src
-          GIT_AUTHOR_NAME: matrix
-          GIT_AUTHOR_EMAIL: matrix@example.invalid
-          GIT_COMMITTER_NAME: matrix
-          GIT_COMMITTER_EMAIL: matrix@example.invalid
-        run: |
-          "$RUNNER_TEMP/venv/bin/python" -m celian generate \
-            --schema schema/spec.schema.json --catalog catalog \
-            "schema/examples/valid/${{ matrix.spec }}" "$RUNNER_TEMP/render"
-
-      # S06 (no layer names a service of another, no file outside local/ names
-      # a tool of the PC) and the controls around it, without a cluster.
-      - name: Run the path tests on the render
-        working-directory: ${{ runner.temp }}/render
-        run: bash tests/run-static.sh
-
-      - name: Check that the parity control exists with two targets only
-        working-directory: ${{ runner.temp }}/render
-        env:
-          PARITY: ${{ matrix.parity }}
-        run: |
-          if [ "$PARITY" = yes ]; then
-            test -f tests/static/s07-parity.sh
-          else
-            test ! -e tests/static/s07-parity.sh
-          fi
-
-      # Folders of the layers, parity file, refusal of a combination outside
-      # the table. The static run is the step above, on the render of the CLI.
-      - name: Run the matrix tests of the combination
-        run: |
-          "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q \
-            tests/matrix/test_matrix_combinations.py \
-            -k "${{ matrix.name }} and not path_tests"

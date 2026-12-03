@@ -8,11 +8,14 @@ request both point at it, the way the CLI points them at the real repository.
 
 from __future__ import annotations
 
+import os
+import re
 import shutil
 import subprocess
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from celian.generate import GenerateRequest
 from celian_catalog_testing import REAL_CATALOG
@@ -22,6 +25,13 @@ FIXTURE = REPO / "tests" / "blueprint" / "trial" / "fixture"
 GOLDEN_SPEC = REPO / "schema" / "examples" / "valid" / "golden.yaml"
 SCHEMA = REPO / "schema" / "spec.schema.json"
 MINI = "blueprints/mini"
+
+# Written here as a literal, not imported: the tests hold the CLI to it (spec 003, D26).
+CELIAN_URL = "https://github.com/Endikk/CELIAN.git"
+FULL_SHA = re.compile(r"[0-9a-f]{40}")
+# A closed port of the loopback: a probe that escapes the protocol rule stays on the machine.
+LOOPBACK_URL = "https://127.0.0.1:9/celian.git"
+PROBED_SETTINGS = ("protocol.allow", "protocol.file.allow", "core.abbrev")
 
 
 @dataclass(frozen=True)
@@ -83,3 +93,68 @@ def tree(root: Path) -> dict[str, bytes]:
         for path in sorted(root.rglob("*"))
         if path.is_file() and ".git" not in path.relative_to(root).parts
     }
+
+
+@dataclass(frozen=True)
+class GitView:
+    """What the Git of Copier sees during a call (spec 003, T015).
+
+    `plumbum` is the environment that Copier gives its Git, `process` the one
+    of the process (dunamai and Copier's own settings read it). `settings`
+    holds the Git settings read back by `git config --get`, `insteadOf` for
+    the clone. The two https probes run only once `protocol.allow` reads
+    `never`, so no state of the code under test lets them reach the network.
+    """
+
+    plumbum: Mapping[str, str]
+    process: Mapping[str, str]
+    settings: Mapping[str, str | None]
+    refused_https: str | None
+    public_refs: str | None
+
+
+def git_view(root: Path, where: Path) -> GitView:
+    from plumbum import local
+
+    git_command = local["git"].with_cwd(where)
+
+    def setting(key: str) -> str | None:
+        code, out, _ = git_command.run(["config", "--get", key], retcode=None)
+        return out.strip() if code == 0 else None
+
+    settings = {key: setting(key) for key in PROBED_SETTINGS}
+    settings["insteadOf"] = setting(f"url.{root.resolve()}.insteadOf")
+    refused = refs = None
+    if settings["protocol.allow"] == "never":
+        _, _, refused = git_command.run(["ls-remote", LOOPBACK_URL], retcode=None)
+        code, out, _ = git_command.run(["ls-remote", CELIAN_URL], retcode=None)
+        refs = out if code == 0 else None
+    return GitView(dict(local.env.items()), dict(os.environ), settings, refused, refs)
+
+
+@dataclass(frozen=True)
+class SpyCall:
+    args: tuple[Any, ...]
+    kwargs: Mapping[str, Any]
+    git: GitView
+    settings_text: str | None
+
+
+@dataclass
+class CopierSpy:
+    """Stands in front of a function of Copier: records what it would see, then calls `real`.
+
+    `root` is the clone that the CLI points the public address at, `where` a
+    folder outside any repository, for the Git probes.
+    """
+
+    real: Callable[..., Any]
+    root: Path
+    where: Path
+    calls: list[SpyCall] = field(default_factory=list)
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        settings = os.environ.get("COPIER_SETTINGS_PATH")
+        text = Path(settings).read_text(encoding="utf-8") if settings else None
+        self.calls.append(SpyCall(args, kwargs, git_view(self.root, self.where), text))
+        return self.real(*args, **kwargs)

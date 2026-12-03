@@ -1,0 +1,64 @@
+# The steps of task up and task app:down that belong to the standard profile:
+# Flux, and the identity layer with Keycloak (spec 003, D23). The tasks of
+# local/tasks/local.yml call each one at its place: the checks, before
+# anything is created; Flux, once the platform is up; the database of the
+# identity layer, once the database of the application is; the wait for
+# Keycloak, once the cache answers; and the suspension of Flux, before task
+# app:down removes the application. The image references stay in local.yml,
+# which is not a template, so that Renovate reads them there (research RS-02
+# of spec 002).
+#
+# Each step runs only when the preflight checks retain the standard profile
+# (PROFILE_OF of local.yml), with the PROFILE of the call, as in task up. A
+# task of a file that an included file includes runs in the folder of that
+# file without dir: ROOT_DIR, the folder of the root Taskfile, is where every
+# command of the layer runs (Task 3.54.0, tried on 2026-12-03).
+
+version: '3'
+
+tasks:
+  check:
+    dir: '{{.ROOT_DIR}}'
+    silent: true
+    env:
+      PROFILE: '{{.PROFILE}}'
+    cmds:
+      - cmd: bash local/scripts/flux.sh check
+        if: '[ "$({{.PROFILE_OF}})" = standard ]'
+      - cmd: bash local/scripts/identity.sh check
+        if: '[ "$({{.PROFILE_OF}})" = standard ]'
+
+  platform:
+    dir: '{{.ROOT_DIR}}'
+    silent: true
+    env:
+      PROFILE: '{{.PROFILE}}'
+    cmds:
+      - cmd: bash local/scripts/steps.sh run flux -- bash local/scripts/flux.sh up
+        if: '[ "$({{.PROFILE_OF}})" = standard ]'
+
+  database:
+    dir: '{{.ROOT_DIR}}'
+    silent: true
+    env:
+      PROFILE: '{{.PROFILE}}'
+    cmds:
+      - cmd: bash local/scripts/steps.sh run identity-database -- bash local/scripts/identity.sh database
+        if: '[ "$({{.PROFILE_OF}})" = standard ]'
+
+  ready:
+    dir: '{{.ROOT_DIR}}'
+    silent: true
+    env:
+      PROFILE: '{{.PROFILE}}'
+    cmds:
+      - cmd: bash local/scripts/steps.sh run identity -- bash local/scripts/identity.sh ready '{{.GATEWAY_HTTP_PORT}}'
+        if: '[ "$({{.PROFILE_OF}})" = standard ]'
+
+  # flux.sh says so, and does nothing, in a cluster without Flux: no
+  # condition on the profile here.
+  app-down:
+    dir: '{{.ROOT_DIR}}'
+    silent: true
+    cmds:
+      - bash local/scripts/flux.sh suspend

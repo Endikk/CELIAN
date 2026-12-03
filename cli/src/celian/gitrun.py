@@ -19,9 +19,27 @@ class GitFailed(Exception):
 
 def run_git(repo: Path, *args: str) -> str:
     """Run `git <args>` in `repo` and return its output without the final newline."""
+    done = _run(repo, args)
+    if done.returncode != 0:
+        raise GitFailed(_failure(args, done))
+    return done.stdout.rstrip("\n")
+
+
+def git_says_yes(repo: Path, *args: str) -> bool:
+    """Run a Git command that answers by its exit code: 0 is yes, 1 is no, any other a failure.
+
+    `git merge-base --is-ancestor` answers that way (spec 003, T018).
+    """
+    done = _run(repo, args)
+    if done.returncode in (0, 1):
+        return done.returncode == 0
+    raise GitFailed(_failure(args, done))
+
+
+def _run(repo: Path, args: tuple[str, ...]) -> subprocess.CompletedProcess[str]:
     environment = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", "")}
     try:
-        done = subprocess.run(
+        return subprocess.run(
             ["git", *args],
             cwd=repo,
             env=environment,
@@ -31,7 +49,8 @@ def run_git(repo: Path, *args: str) -> str:
         )
     except OSError as exc:
         raise GitFailed(f"git cannot run: {exc}") from exc
-    if done.returncode != 0:
-        detail = " ".join(done.stderr.split()) or f"exit code {done.returncode}"
-        raise GitFailed(f"git {args[0]}: {detail}")
-    return done.stdout.rstrip("\n")
+
+
+def _failure(args: tuple[str, ...], done: subprocess.CompletedProcess[str]) -> str:
+    detail = " ".join(done.stderr.split()) or f"exit code {done.returncode}"
+    return f"git {args[0]}: {detail}"

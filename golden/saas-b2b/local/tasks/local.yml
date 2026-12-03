@@ -7,6 +7,15 @@
 
 version: '3'
 
+includes:
+  # The steps of the standard profile, Flux and the identity layer, called
+  # below at their place (spec 003, D23). A template: a project rendered with
+  # the lite profile holds the same tasks, which run nothing, and this file
+  # calls no script that such a project does not hold.
+  profile:
+    taskfile: ./profile.yml
+    internal: true
+
 vars:
   # The zot mirror, by tag and digest (ADR-011, condition 8). A variable of
   # this file wins over the environment and the command line (research
@@ -43,8 +52,10 @@ tasks:
   # with the host ports of the gateway; then the cluster, the mirror, the
   # namespace of the application with the Secrets, the platform, Flux (standard
   # profile only, step 12), the images, the application layer, and the wait for
-  # "ready" (plan, "Ce que fait task up", points 1 to 9). PROFILE forces the
-  # profile, given either way:
+  # "ready" (plan, "Ce que fait task up", points 1 to 9). The steps of the
+  # standard profile are the tasks profile:* of local/tasks/profile.yml, and
+  # its checks come after those of the application (spec 003, D23). PROFILE
+  # forces the profile, given either way:
   # PROFILE=lite task up, or task up PROFILE=lite. Task does not export a
   # command-line variable to the commands, hence env; a PROFILE already in
   # the environment wins over it (research RS-08). The checks of the mirror,
@@ -69,25 +80,19 @@ tasks:
       - bash local/scripts/steps.sh run preflight -- bash local/scripts/preflight.sh '{{.GATEWAY_HTTP_PORT}}' '{{.GATEWAY_HTTPS_PORT}}'
       - bash local/scripts/mirror.sh check '{{.MIRROR_IMAGE}}'
       - bash local/scripts/platform.sh check '{{.ENVOY_GATEWAY_IMAGE}}'
-      - cmd: bash local/scripts/flux.sh check
-        if: '[ "$({{.PROFILE_OF}})" = standard ]'
       - bash local/scripts/app.sh check "$({{.PROFILE_OF}})"
-      - cmd: bash local/scripts/identity.sh check
-        if: '[ "$({{.PROFILE_OF}})" = standard ]'
+      - task: profile:check
       - bash local/scripts/steps.sh run cluster -- bash local/scripts/cluster.sh up
       - bash local/scripts/steps.sh run mirror -- bash local/scripts/mirror.sh up '{{.MIRROR_IMAGE}}'
       - task: secrets
       - bash local/scripts/steps.sh run platform -- bash local/scripts/platform.sh up '{{.ENVOY_GATEWAY_IMAGE}}'
-      - cmd: bash local/scripts/steps.sh run flux -- bash local/scripts/flux.sh up
-        if: '[ "$({{.PROFILE_OF}})" = standard ]'
+      - task: profile:platform
       - bash local/scripts/steps.sh run images -- bash local/scripts/app.sh images "$({{.PROFILE_OF}})"
       - bash local/scripts/steps.sh run application -- bash local/scripts/app.sh apply "$({{.PROFILE_OF}})"
       - bash local/scripts/steps.sh run database -- bash local/scripts/app.sh database
-      - cmd: bash local/scripts/steps.sh run identity-database -- bash local/scripts/identity.sh database
-        if: '[ "$({{.PROFILE_OF}})" = standard ]'
+      - task: profile:database
       - bash local/scripts/steps.sh run cache -- bash local/scripts/cache.sh wait
-      - cmd: bash local/scripts/steps.sh run identity -- bash local/scripts/identity.sh ready '{{.GATEWAY_HTTP_PORT}}'
-        if: '[ "$({{.PROFILE_OF}})" = standard ]'
+      - task: profile:ready
       - bash local/scripts/steps.sh run ready -- bash local/scripts/app.sh ready '{{.GATEWAY_HTTP_PORT}}' "$({{.PROFILE_OF}})"
       - bash local/scripts/mirror.sh size
       - bash local/scripts/steps.sh total '{{.UP_START}}'
@@ -125,15 +130,15 @@ tasks:
 
   # The cluster stays; the mirror container goes as with task down, then the
   # namespace of the application, with the database, its volume and its
-  # Secrets (contracts/task-cli.md). Flux first: its binding is suspended, if
-  # it is not already, so that nothing of Flux acts on the namespace as it
-  # goes (step 12; flux.sh says so, and does nothing, in a cluster without
-  # Flux). The next task up recreates the Secrets, then the platform, whose
-  # Role in the namespace went with it (tasks.md, gap 93).
+  # Secrets (contracts/task-cli.md). Flux first, in the standard profile
+  # (profile:app-down): its binding is suspended, if it is not already, so
+  # that nothing of Flux acts on the namespace as it goes (step 12). The next
+  # task up recreates the Secrets, then the platform, whose Role in the
+  # namespace went with it (tasks.md, gap 93).
   app-down:
     silent: true
     cmds:
-      - bash local/scripts/flux.sh suspend
+      - task: profile:app-down
       - bash local/scripts/mirror.sh down
       - bash local/scripts/app.sh down
 

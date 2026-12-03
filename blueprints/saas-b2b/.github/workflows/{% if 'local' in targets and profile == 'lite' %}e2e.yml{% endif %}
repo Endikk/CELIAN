@@ -1,0 +1,104 @@
+name: e2e
+
+# The tests on kind of the lite profile, and the scan of the images that the
+# lite profile pulls and builds (spec 001, tasks.md, gaps 26 and 40): what the
+# project promises, played by the CI. Each job calls a task or a test script of
+# this project, so that the logic exists once.
+# This project holds the lite profile alone (spec 003, D23): it has no job of
+# the standard profile, which needs Flux and the identity layer. A project
+# rendered with the standard profile receives the same file with those jobs.
+# kind, kubectl, Task, conftest and Trivy come from tests/tools/install.sh,
+# each checked against its SHA-256 in tests/tools/SHA256SUMS, with no
+# third-party action: the project needs nothing from CELIAN to run this.
+# Cost: e2e-lite creates a cluster from cold on every run, up to 45 minutes of
+# runner time. On a private repository that is billed minutes.
+# Principle X: no cloud credential, and no plan, apply or destroy; test S17
+# (tests/static/s17-workflows.sh) enforces both. Test S32
+# (tests/static/s32-generated-ci.sh) enforces these jobs.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # E19, E22, E24 and the parts of E03 and E08 that the steps deliver, then
+  # what the next steps add. Same delay as the job of CELIAN.
+  e2e-lite:
+    name: e2e-lite
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Before the kind and the kubectl of the runner on PATH: task up compares
+      # them with KIND_VERSION and with the minor of platform.yaml.
+      - name: Install Task, kind, kubectl, Trivy and conftest
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/tools" task kind kubectl trivy conftest
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      # task test:e2e ends with task test:images (E25 to E27) on the complete
+      # environment, before the cluster goes: the images that run are in the
+      # inventory, the scan reads them, each built image has its SBOM.
+      - name: Run the tests on kind (lite profile)
+        env:
+          PROFILE: lite
+          IMAGES_SBOM_DIR: ${{ runner.temp }}/sbom-running
+        run: task test:e2e
+
+      - name: Keep the SBOM of the running images
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-running-lite
+          path: ${{ runner.temp }}/sbom-running
+          if-no-files-found: warn
+          retention-days: 90
+
+  # E27 on the images of the lite profile, without a cluster, pulled and built: first
+  # with a database repository under .invalid, where the scan must fail and say
+  # so, then for real, with the database downloaded in this run (research
+  # RS-22). Trivy comes from tests/tools/install.sh, never from an action of
+  # Aqua Security (S26). kubectl renders local/k8s/<profile> for the
+  # inventory; its Kustomize reads no kubeconfig (research RS-24). Anonymous
+  # pulls from Docker Hub and ghcr.io: no credential (tasks.md, gaps 64 and 70).
+  scan-images:
+    name: scan-images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Trivy, conftest and kubectl
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/tools" trivy conftest kubectl
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      # The scan builds the API and the front, scans them and the lock file of
+      # the front, and writes their CycloneDX SBOM in the directory given. It
+      # needs the engine of the runner, and the platform of the run: linux/amd64.
+      # The lite profile is the one that this project holds.
+      - name: Scan the images and write their SBOM (E27)
+        env:
+          SCAN_PROFILE: lite
+        run: bash tests/scan/e27-pulled-images.sh --platform linux/amd64 --sbom-dir "$RUNNER_TEMP/sbom"
+
+      - name: Keep the SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-amd64
+          path: ${{ runner.temp }}/sbom
+          if-no-files-found: error
+          retention-days: 90

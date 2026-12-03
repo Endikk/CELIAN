@@ -1,0 +1,440 @@
+name: blueprint-matrix
+
+# The validation matrix of the blueprint (spec 003, D24, research RS-04): each
+# combination of targets and profile rendered by the celian CLI, then checked.
+# One explicit job per part, no strategy.matrix: a matrix job gives needs a
+# single result for all its entries, and the verdict must name the part that
+# failed (FR-006). The steps that the parts share live in the composite action
+# .github/actions/render-combination.
+#
+# No path filter: a required check whose workflow does not start stays pending
+# and blocks the merge (spec 001, research RS-17). The job changes lets a pull
+# request of documentation alone skip the parts, with the rule of
+# scripts/ci/changed-code.sh. Not on the edited event of ci.yml: a new title
+# would start the matrix again. tests/ci/matrix-workflow-test.sh keeps this
+# shape.
+#
+# Principle X: no cloud credential, no plan, apply or destroy, no repository
+# created; the token of every job reads the repository only.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  # The kubectl of the jobs of golden-saas-b2b.yml, copied: S06 and S09 render
+  # Kustomizations with it. Same rule as there: Renovate proposes
+  # KUBECTL_VERSION, and the sum is written by hand. Given to the composite
+  # action as inputs.
+  # renovate: datasource=github-releases depName=kubernetes/kubernetes
+  KUBECTL_VERSION: v1.36.6
+  KUBECTL_SHA256: 29818b6729dc9262b692307470d0558d027725e738be5dd47c760261868a2634
+
+concurrency:
+  group: blueprint-matrix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Whether the pull request changes more than documentation, as the job
+  # changes of golden-saas-b2b.yml says it. A pull request is checked out as a
+  # merge commit: its first parent is the base, so the diff of the two is what
+  # the pull request changes, and two commits of history are enough. Without
+  # that merge commit, or on a push, the answer is code=true.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Tell code from documentation
+        id: classify
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ] && git rev-parse --verify --quiet 'HEAD^2' >/dev/null; then
+            git -c core.quotePath=false diff --name-only --no-renames 'HEAD^1' HEAD > "$RUNNER_TEMP/changed-files"
+            bash scripts/ci/changed-code.sh < "$RUNNER_TEMP/changed-files" >> "$GITHUB_OUTPUT"
+          else
+            echo 'code=true' >> "$GITHUB_OUTPUT"
+          fi
+
+  # The static parts (spec 002, T097; FR-001): the render of one combination by
+  # the CLI, then the path tests of the render with no cluster (kind is
+  # installed as a binary only, and never started), the parity control, which
+  # exists with two targets only, and the matrix tests of the combination. The
+  # path tests run once, here, on the render of the CLI: pytest skips its own
+  # copy of them (E13-16). The combinations are those of
+  # tests/matrix/test_matrix_combinations.py.
+  static-local-lite:
+    name: matrix-static (local-lite)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: local-lite.yaml
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Run the path tests on the render
+        working-directory: ${{ runner.temp }}/render
+        run: bash tests/run-static.sh
+
+      - name: Check that the parity control is absent with one target
+        working-directory: ${{ runner.temp }}/render
+        run: test ! -e tests/static/s07-parity.sh
+
+      # The calls of the render, its shellcheck SC2154 (spec 003, T023) and the
+      # shellcheck hook of the project run on the render (T038):
+      # CELIAN_MATRIX_TOOLS=1 makes a missing shellcheck fail instead of skip;
+      # the runner image provides it (test_render_calls.py says where it was read).
+      - name: Run the matrix tests of the combination
+        env:
+          CELIAN_MATRIX_TOOLS: "1"
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q \
+            tests/matrix/test_matrix_combinations.py tests/matrix/test_render_calls.py \
+            -k "local-lite and not path_tests"
+
+  static-local-standard:
+    name: matrix-static (local-standard)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: local-standard.yaml
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Run the path tests on the render
+        working-directory: ${{ runner.temp }}/render
+        run: bash tests/run-static.sh
+
+      - name: Check that the parity control is absent with one target
+        working-directory: ${{ runner.temp }}/render
+        run: test ! -e tests/static/s07-parity.sh
+
+      # The calls of the render, its shellcheck SC2154 (spec 003, T023) and the
+      # shellcheck hook of the project run on the render (T038):
+      # CELIAN_MATRIX_TOOLS=1 makes a missing shellcheck fail instead of skip;
+      # the runner image provides it (test_render_calls.py says where it was read).
+      - name: Run the matrix tests of the combination
+        env:
+          CELIAN_MATRIX_TOOLS: "1"
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q \
+            tests/matrix/test_matrix_combinations.py tests/matrix/test_render_calls.py \
+            -k "local-standard and not path_tests"
+
+  static-both-lite:
+    name: matrix-static (both-lite)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: both-lite.yaml
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Run the path tests on the render
+        working-directory: ${{ runner.temp }}/render
+        run: bash tests/run-static.sh
+
+      - name: Check that the parity control exists with two targets
+        working-directory: ${{ runner.temp }}/render
+        run: test -f tests/static/s07-parity.sh
+
+      # The calls of the render, its shellcheck SC2154 (spec 003, T023) and the
+      # shellcheck hook of the project run on the render (T038):
+      # CELIAN_MATRIX_TOOLS=1 makes a missing shellcheck fail instead of skip;
+      # the runner image provides it (test_render_calls.py says where it was read).
+      - name: Run the matrix tests of the combination
+        env:
+          CELIAN_MATRIX_TOOLS: "1"
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q \
+            tests/matrix/test_matrix_combinations.py tests/matrix/test_render_calls.py \
+            -k "both-lite and not path_tests"
+
+  static-both-standard:
+    name: matrix-static (both-standard)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: golden.yaml
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Run the path tests on the render
+        working-directory: ${{ runner.temp }}/render
+        run: bash tests/run-static.sh
+
+      - name: Check that the parity control exists with two targets
+        working-directory: ${{ runner.temp }}/render
+        run: test -f tests/static/s07-parity.sh
+
+      # The calls of the render, its shellcheck SC2154 (spec 003, T023) and the
+      # shellcheck hook of the project run on the render (T038):
+      # CELIAN_MATRIX_TOOLS=1 makes a missing shellcheck fail instead of skip;
+      # the runner image provides it (test_render_calls.py says where it was read).
+      - name: Run the matrix tests of the combination
+        env:
+          CELIAN_MATRIX_TOOLS: "1"
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q \
+            tests/matrix/test_matrix_combinations.py tests/matrix/test_render_calls.py \
+            -k "both-standard and not path_tests"
+
+  static-gcp-only:
+    name: matrix-static (gcp-only)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: gcp-only.yaml
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Run the path tests on the render
+        working-directory: ${{ runner.temp }}/render
+        run: bash tests/run-static.sh
+
+      - name: Check that the parity control is absent with one target
+        working-directory: ${{ runner.temp }}/render
+        run: test ! -e tests/static/s07-parity.sh
+
+      # The calls of the render, its shellcheck SC2154 (spec 003, T023) and the
+      # shellcheck hook of the project run on the render (T038):
+      # CELIAN_MATRIX_TOOLS=1 makes a missing shellcheck fail instead of skip;
+      # the runner image provides it (test_render_calls.py says where it was read).
+      - name: Run the matrix tests of the combination
+        env:
+          CELIAN_MATRIX_TOOLS: "1"
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q \
+            tests/matrix/test_matrix_combinations.py tests/matrix/test_render_calls.py \
+            -k "gcp-only and not path_tests"
+
+  # The boot parts (FR-002, research RS-01): the render of one combination with
+  # the local target, then its single start command on kind, without PROFILE,
+  # by scripts/ci/boot-render.sh: every pod ready, GET /api/healthz 200 through
+  # the gateway, then task down. One cluster per job: the ports of the gateway
+  # are fixed. Task comes from the installer of the golden repo, kind and
+  # kubectl from the composite action. Each start builds the API and the front
+  # and pulls images from public registries: a network failure fails the part,
+  # and nothing retries it blindly (research, open points). The 30 minutes are
+  # an order of magnitude (research RS-01), to replace by the measure of SC-007.
+  boot-local-lite:
+    name: matrix-boot (local-lite)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: local-lite.yaml
+          tools: task
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Start the render on kind
+        run: bash scripts/ci/boot-render.sh "$RUNNER_TEMP/render" local-lite
+
+  boot-local-standard:
+    name: matrix-boot (local-standard)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: local-standard.yaml
+          tools: task
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Start the render on kind
+        run: bash scripts/ci/boot-render.sh "$RUNNER_TEMP/render" local-standard
+
+  boot-both-lite:
+    name: matrix-boot (both-lite)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: both-lite.yaml
+          tools: task
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Start the render on kind
+        run: bash scripts/ci/boot-render.sh "$RUNNER_TEMP/render" both-lite
+
+  # The update trial (FR-010, SC-004, research RS-06): `celian update` of a
+  # project generated from golden.yaml, from HEAD^1 to HEAD, then from HEAD to
+  # a commit N+1 that conflicts on purpose, made in a clone by
+  # scripts/ci/update-trial.sh, which then runs tests/run-static.sh of the
+  # project. The whole history: N and HEAD^1 must be in the clone that Copier
+  # reproduces, and a shallow clone skews the version that refuses a
+  # downgrade. The composite action installs the lock and the tools of the
+  # static checks and renders nothing (spec ""): the trial renders N and N+1.
+  update:
+    name: matrix-update
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: ""
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Update a generated project from N to N+1
+        env:
+          CELIAN_PYTHON: ${{ runner.temp }}/venv/bin/python
+        run: bash scripts/ci/update-trial.sh golden.yaml
+
+  # The check that the ruleset of main requires for the matrix (D24,
+  # contracts/matrix-verdict.md). It stands for every part, runs whatever
+  # happens to them (if: always(): a part that fails or is skipped never leaves
+  # it pending, spec 001, research RS-17), and names each part that did not
+  # pass, with its result. Each part is a job of its own, so needs gives one
+  # result per part. A pull request of documentation alone passes in seconds,
+  # its parts skipped. tests/ci/matrix-verdict-test.sh keeps this shape: every
+  # job named matrix-... is in needs and in the call of the script.
+  blueprint-matrix:
+    name: blueprint-matrix
+    needs:
+      - changes
+      - static-local-lite
+      - static-local-standard
+      - static-both-lite
+      - static-both-standard
+      - static-gcp-only
+      - boot-local-lite
+      - boot-local-standard
+      - boot-both-lite
+      - update
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check every part of the matrix
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          STATIC_LOCAL_LITE: ${{ needs.static-local-lite.result }}
+          STATIC_LOCAL_STANDARD: ${{ needs.static-local-standard.result }}
+          STATIC_BOTH_LITE: ${{ needs.static-both-lite.result }}
+          STATIC_BOTH_STANDARD: ${{ needs.static-both-standard.result }}
+          STATIC_GCP_ONLY: ${{ needs.static-gcp-only.result }}
+          BOOT_LOCAL_LITE: ${{ needs.boot-local-lite.result }}
+          BOOT_LOCAL_STANDARD: ${{ needs.boot-local-standard.result }}
+          BOOT_BOTH_LITE: ${{ needs.boot-both-lite.result }}
+          UPDATE: ${{ needs.update.result }}
+        run: |
+          bash scripts/ci/matrix-verdict.sh "$CHANGES_RESULT" "$CODE" \
+            "matrix-static (local-lite)=$STATIC_LOCAL_LITE" \
+            "matrix-static (local-standard)=$STATIC_LOCAL_STANDARD" \
+            "matrix-static (both-lite)=$STATIC_BOTH_LITE" \
+            "matrix-static (both-standard)=$STATIC_BOTH_STANDARD" \
+            "matrix-static (gcp-only)=$STATIC_GCP_ONLY" \
+            "matrix-boot (local-lite)=$BOOT_LOCAL_LITE" \
+            "matrix-boot (local-standard)=$BOOT_LOCAL_STANDARD" \
+            "matrix-boot (both-lite)=$BOOT_BOTH_LITE" \
+            "matrix-update=$UPDATE"

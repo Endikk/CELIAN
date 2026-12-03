@@ -22,6 +22,14 @@ from render import EXAMPLES, rendered, tree
 
 SECOND_SPEC = EXAMPLES / "second-project.yaml"
 GOLDEN_NAME = "saas-b2b"
+# A link into the tree of CELIAN at a fixed commit (D27, spec 003) names the
+# folders of CELIAN, such as specs/001-golden-repo-saas-b2b: a name of a folder
+# of CELIAN, not of the project, left out of the scan. Any other place still counts.
+CELIAN_LINK = re.compile(rb"https://github\.com/Endikk/CELIAN/(?:blob|tree)/[0-9a-f]{40}/[^\s)>\]`]*")
+
+
+def _without_celian_links(built: dict[str, bytes]) -> dict[str, bytes]:
+    return {name: CELIAN_LINK.sub(b"", data) for name, data in built.items()}
 
 
 @pytest.fixture(scope="module")
@@ -47,6 +55,17 @@ def test_the_helper_finds_a_string_and_skips_the_ignored_files() -> None:
     assert files_matching(built, GOLDEN_NAME, DEPENDS_ON_THE_COMMIT) == ["a"]
 
 
+
+def test_a_link_into_celian_at_a_commit_is_left_out_and_nothing_else() -> None:
+    """D27 (spec 003): a link into the tree of CELIAN names a folder of CELIAN."""
+    sha = "0" * 40
+    built = {
+        "a": f"[x](https://github.com/Endikk/CELIAN/tree/{sha}/specs/001-golden-repo-saas-b2b)".encode(),
+        "b": f"[x](https://github.com/Endikk/CELIAN/tree/{sha}/specs/x) saas-b2b".encode(),
+        "c": b"https://github.com/Endikk/CELIAN/tree/main/saas-b2b",
+    }
+    assert files_matching(_without_celian_links(built), GOLDEN_NAME, DEPENDS_ON_THE_COMMIT) == ["b", "c"]
+
 def test_the_helper_reads_a_list_field_as_strings() -> None:
     assert values_of({"project": {"owners": ["@a", "@b"]}}, "project.owners") == ["@a", "@b"]
     assert values_of({"project": {"name": "n"}}, "project.name") == ["n"]
@@ -54,7 +73,7 @@ def test_the_helper_reads_a_list_field_as_strings() -> None:
 
 @pytest.mark.usefixtures("isolated_environment")
 def test_the_render_of_the_second_spec_holds_no_golden_name() -> None:
-    found = files_matching(tree(rendered(SECOND_SPEC)), GOLDEN_NAME, DEPENDS_ON_THE_COMMIT)
+    found = files_matching(_without_celian_links(tree(rendered(SECOND_SPEC))), GOLDEN_NAME, DEPENDS_ON_THE_COMMIT)
     assert found == [], f"{len(found)} file(s) still name {GOLDEN_NAME}:\n" + "\n".join(found)
 
 
@@ -64,7 +83,7 @@ def test_each_variable_carries_the_value_of_the_second_spec(
     name: str, inventory: dict[str, Any], spec: dict[str, Any]
 ) -> None:
     entry = variables_of(inventory)[name]
-    built = tree(rendered(SECOND_SPEC))
+    built = _without_celian_links(tree(rendered(SECOND_SPEC)))
     stale = files_matching(built, entry["scan"], DEPENDS_ON_THE_COMMIT)
     assert stale == [], f"{name}: the golden value is still in {len(stale)} file(s):\n" + "\n".join(stale)
     for value in values_of(spec, entry["spec_field"]):

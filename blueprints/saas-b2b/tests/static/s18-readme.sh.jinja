@@ -41,19 +41,19 @@ if [ "$#" -gt 2 ]; then
 fi
 
 here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-catalog=""
-if [ "$#" -ge 1 ]; then
+{% if 'local' in targets %}catalog=""
+{% endif %}if [ "$#" -ge 1 ]; then
   root="$(CDPATH='' cd -- "$1" && pwd)"
-  catalog="${2:-}"
-else
+{% if 'local' in targets %}  catalog="${2:-}"
+{% endif %}else
   root="$(CDPATH='' cd -- "$here/../.." && pwd)"
-  catalog="$root/../../catalog/kubernetes-cluster.yaml"
-  bash "$here/s18-cases/cases.sh"
+{% if 'local' in targets %}  catalog="$root/../../catalog/kubernetes-cluster.yaml"
+{% endif %}  bash "$here/s18-cases/cases.sh"
 fi
 
 readme="$root/docs/blueprint.md"
-checks="$root/local/scripts/lib/preflight-checks.sh"
-problems=0
+{% if 'local' in targets %}checks="$root/local/scripts/lib/preflight-checks.sh"
+{% endif %}problems=0
 
 report() {
   problems=$((problems + 1))
@@ -289,7 +289,8 @@ if [ -n "$https_port" ]; then
 fi
 {% endif %}
 # ---- differences between the targets, secrets, teardown -------------------
-for headline in {% if 'local' in targets and 'gcp' in targets %}'## Écarts entre les cibles' {% endif %}{% if 'local' in targets %}'## Sécurité' '## Dépannage' {% endif %}{% if 'gcp' in targets %}'### Démontage en deux temps'{% endif %}; do
+headlines=({% if 'local' in targets and 'gcp' in targets %}'## Écarts entre les cibles' {% endif %}{% if 'local' in targets %}'## Sécurité' '## Dépannage' {% endif %}{% if 'gcp' in targets %}'### Démontage en deux temps'{% endif %})
+for headline in "${headlines[@]}"; do
   has_heading "$headline" || report "no section \"$headline\"."
 done
 {% if 'local' in targets and 'gcp' in targets %}differences="$(section '## Écarts entre les cibles')"

@@ -280,11 +280,16 @@ def test_the_ruleset_requires_only_jobs_that_the_render_carries(target: str) -> 
     assert missing == [], f"required checks that no job of the render carries: {missing}"
 
 
-def test_the_required_checks_follow_the_targets() -> None:
-    local_jobs = {"e2e-lite", "e2e-standard", "scan-images"}
+def test_the_required_checks_follow_the_targets_and_the_profile() -> None:
+    """The two renders with `local` here are of the lite profile, which requires no e2e-standard (spec 003, D23).
+
+    test_lite_profile.py checks that a render of the standard profile still requires it.
+    """
+    local_jobs = {"e2e-lite", "scan-images"}
     assert local_jobs <= set(_required(rendered(LOCAL)))
     assert local_jobs <= set(_required(rendered(BOTH)))
-    assert not local_jobs & set(_required(rendered(GCP)))
+    assert "e2e-standard" not in set(_required(rendered(LOCAL))) | set(_required(rendered(BOTH)))
+    assert not (local_jobs | {"e2e-standard"}) & set(_required(rendered(GCP)))
 
 
 @pytest.mark.parametrize("target", sorted(ALL))

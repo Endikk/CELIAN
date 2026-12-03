@@ -83,21 +83,23 @@ targets:
         read_on: "2026-12-01"
         establishes: Identity Platform sans frais jusqu'à 50 000 MAU, au-delà selon les tarifs de Google Cloud ; SAML et OIDC sans frais jusqu'à 50 MAU. Aucune date de mise à jour sur la page.
     pending:
+      # Three blocking fields since 2026-12-03 (ADR-022, E5a-36). The schema refuses
+      # blocking_reason on a blocking field: each reason is the comment under it.
       - topic: parcours-reel
         owner: OPS
         note: Parcours réel, connexion puis appel accepté par l'API et refus d'un autre projet, à passer au premier déploiement (ADR-013).
-        blocking: false
-        blocking_reason: "Option ni couverte ni proposée (offered: false), qu'aucune combinaison ne tire sur gcp : le champ n'arrête aucun rendu et se ferme avant que l'option soit proposée."
+        blocking: true
+        # Raison du blocage : sans ressources d'Identity Platform dans la couche OpenTofu, ni la connexion ni le jeton accepté par l'API ne se jouent sur gcp.
       - topic: ressources-opentofu
         owner: OPS
         note: Ressources google_identity_platform_* et restriction de la clé d'API, à écrire dans la couche OpenTofu (ADR-008).
-        blocking: false
-        blocking_reason: "Option ni couverte ni proposée (offered: false), qu'aucune combinaison ne tire sur gcp : le champ n'arrête aucun rendu et se ferme avant que l'option soit proposée."
+        blocking: true
+        # Raison du blocage : la couche OpenTofu n'écrit ni ressource google_identity_platform_* ni restriction de clé d'API, l'option ne se déploie pas.
       - topic: acces-noeuds-prives
         owner: OPS
         note: Accès des nœuds privés GKE à l'adresse des clés publiques, non vérifié (ADR-013).
-        blocking: false
-        blocking_reason: "Option ni couverte ni proposée (offered: false), qu'aucune combinaison ne tire sur gcp : le champ n'arrête aucun rendu et se ferme avant que l'option soit proposée."
+        blocking: true
+        # Raison du blocage : sans ressources d'Identity Platform dans la couche OpenTofu, l'accès des nœuds privés GKE à l'adresse des clés publiques ne peut pas s'essayer.
       - topic: prix-hors-franchise
         owner: FINOPS
         note: Prix au-delà de la franchise non lu (R-05).

@@ -22,7 +22,9 @@
 #   permissions of its own, so that it keeps the contents: read of the
 #   workflow;
 # - no workflow calls scripts/ci/ or catalog/, which exist in CELIAN only.
-{% if 'local' in targets %}# The versions have one source each: kind in local/scripts/lib/preflight-checks.sh,
+{% if profile == 'lite' %}# This project holds the lite profile alone (spec 003, D23): it has neither
+# e2e-standard nor offline-standard, and scan-images scans the lite profile.
+{% endif %}{% if 'local' in targets %}# The versions have one source each: kind in local/scripts/lib/preflight-checks.sh,
 {% endif %}# kubectl in tests/tools/install.sh, whose minor is the one of platform.yaml, and
 # both sums in tests/tools/SHA256SUMS. Actions pinned by SHA and the absence of
 # plan, apply and cloud credential are S17; Renovate comments are S23.
@@ -173,7 +175,7 @@ installs_with() {
 
 check_workflows() {
   local job file
-  for job in check unit{% if 'local' in targets %} e2e-lite e2e-standard offline-standard scan-images{% endif %}; do
+  for job in check unit{% if 'local' in targets %} e2e-lite{% if profile == 'standard' %} e2e-standard offline-standard{% endif %} scan-images{% endif %}; do
     check_shared "$job"
   done
 
@@ -191,7 +193,7 @@ check_workflows() {
   require_line e2e-lite '^[[:space:]]+timeout-minutes:[[:space:]]*45[[:space:]]*$' \
     "has no 'timeout-minutes: 45', the delay of the job of CELIAN."
 
-  # The same on the standard profile, with Flux (step 12, T146): the same tools,
+{% if profile == 'standard' %}  # The same on the standard profile, with Flux (step 12, T146): the same tools,
   # the same delay, PROFILE: standard.
   installs_with e2e-standard kind
   installs_with e2e-standard kubectl
@@ -200,18 +202,29 @@ check_workflows() {
   require_line e2e-standard '^[[:space:]]+timeout-minutes:[[:space:]]*45[[:space:]]*$' \
     "has no 'timeout-minutes: 45', the delay of the job of CELIAN."
 
-  # task test:e2e ends with task test:images (E25 to E27, step 18 and T146): it
+{% else %}  # No job of the standard profile in a project of the lite profile, which
+  # holds neither Flux nor the identity layer (spec 003, D23).
+  for job in e2e-standard offline-standard; do
+    file="$(file_of_job "$job")"
+    if [ -n "$file" ]; then
+      report "$file, job $job: this project holds the lite profile alone, and runs no job of the standard profile (spec 003, D23)."
+    fi
+  done
+
+{% endif %}  # task test:e2e ends with task test:images (E25 to E27, step 18 and T146): it
   # needs Trivy and conftest on the runner, a directory for the SBOM of the
   # images that run (IMAGES_SBOM_DIR), and the SBOM kept as an artifact of the
-  # run for 90 days (FR-020).
-  for job in e2e-lite e2e-standard; do
+  # run for 90 days (FR-020). The list names the e2e jobs of the project, one
+  # in a project of the lite profile.
+  local e2e_jobs="e2e-lite{% if profile == 'standard' %} e2e-standard{% endif %}"
+  for job in $e2e_jobs; do
     installs_with "$job" trivy
     installs_with "$job" conftest
     require_line "$job" '^[[:space:]]+IMAGES_SBOM_DIR:' "does not set IMAGES_SBOM_DIR: task test:images writes the SBOM of the running images there (FR-020)."
     require_line "$job" '^[[:space:]]+retention-days:[[:space:]]*90[[:space:]]*$' "does not keep the SBOM of the running images 90 days (retention-days: 90)."
   done
 
-  # The tests without a public registry on the standard profile (step 12,
+{% if profile == 'standard' %}  # The tests without a public registry on the standard profile (step 12,
   # T146): `task test:offline`, one cluster, an hour at most.
   installs_with offline-standard kind
   installs_with offline-standard kubectl
@@ -220,13 +233,16 @@ check_workflows() {
   require_line offline-standard '^[[:space:]]+timeout-minutes:[[:space:]]*60[[:space:]]*$' \
     "has no 'timeout-minutes: 60', the delay of the job of CELIAN."
 
-  # Scan of the pulled images.
+{% endif %}  # Scan of the pulled images.
   require_line scan-images 'tests/scan/e27-pulled-images\.sh' "does not run tests/scan/e27-pulled-images.sh (E27)."
   installs_with scan-images trivy
-  # The job scans the standard profile, which holds every image of lite and adds
+{% if profile == 'standard' %}  # The job scans the standard profile, which holds every image of lite and adds
   # the controllers of Flux (step 12).
   require_line scan-images '^[[:space:]]+SCAN_PROFILE:[[:space:]]*standard[[:space:]]*$' "does not set SCAN_PROFILE: standard: the scan covers the standard profile, Flux included."
-  # The scan refuses to run without a directory for the SBOM, and the SBOM is
+{% else %}  # The job scans the lite profile, the one that the project holds (spec 003,
+  # D23): the inventory of standard needs files that the project does not have.
+  require_line scan-images '^[[:space:]]+SCAN_PROFILE:[[:space:]]*lite[[:space:]]*$' "does not set SCAN_PROFILE: lite: the scan covers the profile that the project holds."
+{% endif %}  # The scan refuses to run without a directory for the SBOM, and the SBOM is
   # kept as an artifact for 90 days (FR-020; blueprint decision, 2026-11-26).
   require_line scan-images '--sbom-dir' "does not pass --sbom-dir to the scan: it refuses to run without a directory for the SBOM (FR-020)."
   require_line scan-images '^[[:space:]]+retention-days:[[:space:]]*90[[:space:]]*$' "does not keep the SBOM 90 days (retention-days: 90)."

@@ -1,16 +1,85 @@
 # Feuille de route
 
-Mise à jour le 03/12/2026, GATE 3 passée, phase 4 à planifier. Le DSI tient
+Mise à jour le 03/12/2026, GATE 3 passée, phase 4 planifiée. Le DSI tient
 ce fichier à jour à la fin de chaque session.
 
 ## Phase en cours : 4, pipeline de validation blueprint et cible
 
 GATE 3 passée le 03/12/2026 : Lucas a validé le rapport et les propositions
-des seize questions (« je valide ! »). Le plan court de la phase 4 se présente
-et se valide avant tout travail. Déjà connu pour cette phase : E14-11, le
-`_src_path` du projet généré (question 12), un job qui regroupe les cinq
-combinaisons de `blueprint-matrix` pour pouvoir l'exiger dans le ruleset
-(D22), et un premier passage réel de Renovate sur le blueprint.
+des seize questions (« je valide ! »). Le même jour, Lucas a lancé
+`scripts/github/apply-settings.sh` : le ruleset en ligne exige désormais
+`cli`, `e2e-standard` et `golden-render`, identique au fichier sur ses onze
+contrôles (vérifié par le DSI).
+
+### Plan de la phase 4, validé le 03/12/2026
+
+Spécification : [specs/003-validation-pipeline/spec.md](specs/003-validation-pipeline/spec.md).
+
+1. [QA] Tableau combinaison par contrôle, puis spec 003 par Spec Kit.
+2. [OPS] Démarrage sur kind des rendus qui ne démarrent jamais dans la CI.
+3. [OPS] Job de verdict qui regroupe la matrice (D22), puis entrée dans le
+   ruleset ; Lucas relance `apply-settings.sh`.
+4. [DEV] Dettes de la phase 3 : E14-11, `_src_path` (question 12), D6.
+5. Renovate : Lucas installe l'app après la relecture [SECU] de ses droits.
+
+Décisions de Lucas du 03/12/2026 :
+
+- Démarrage court (commande unique de démarrage, pods prêts, route de santé
+  de l'API) sur `local-lite`, `local-standard` et `both-lite`. Le bout en bout
+  complet reste au golden repo ; `gcp-only` passe E16.
+- Le catalogue (T033, T041, T042, T043 de la spec 002) avance en lot
+  parallèle, confié à [ARCHI].
+
+Ajout du DSI, signalé à Lucas le 03/12/2026 : la mise à jour d'un projet de
+N à N+1 par la CLI (US3 de la spec 003). Le plan court ne la nommait pas, mais
+le PRD (US-011), l'ADR-002 (conditions 4 et 9) et H12 de la spec 002 la
+placent dans la matrice de la phase 4. Elle porte la question 12
+(`_src_path`).
+
+Décisions de Lucas du 03/12/2026, sur les recherches du plan :
+
+- `gcp-only` : preuve d'identité de sa couche `gcp` avec celle du golden, au
+  lieu d'E16 (D25). E16 n'est pas rendu sans `local` et Config Sync ne lit
+  qu'un commit poussé.
+- E5a-36 : les trois champs ouverts d'`identity` sur `gcp` passent
+  `blocking: true`, sans effet sur aucun rendu.
+- E5a-33 : [OPS] cherche en lecture seule un contournement au jeton du cache
+  sur GKE ; la décision vient avant la GATE 6.
+- E5a-13 : le chart `valkey` garde la gouvernance `foundation`.
+
+Décisions du DSI du 03/12/2026, détaillées dans
+[le plan de la spec 003](specs/003-validation-pipeline/plan.md) :
+
+- D23 : un rendu `lite` démarre toujours en `lite`. Aujourd'hui, au-delà de
+  3584 Mio, il choisit `standard` et appelle `flux.sh`, absent de son rendu.
+- D24 : workflow `blueprint-matrix.yml` à parties explicites, verdict
+  `blueprint-matrix`.
+- D26 : `_src_path` vaut l'adresse publique de CELIAN, redirigée vers le clone
+  de la CLI sans réseau ; `_commit` porte le SHA complet ; `celian update`
+  rend 3 quand la mise à jour laisse des conflits, ce qui étend D9.
+- D27 : tout lien relatif d'un rendu mène à un fichier du rendu (6 liens morts
+  dans le golden au 03/12/2026).
+- D28 : un test refuse dans les cinq rendus l'appel d'un fichier absent et la
+  lecture d'une variable jamais affectée (E14-11).
+
+### Lot 1 de la phase 4, 03/12/2026
+
+Étapes 15 à 21 et 16b de la spec 003, intégrées et poussées en une PR :
+profil `lite` réparé (D23), workflow `blueprint-matrix.yml` à parties
+explicites et verdict exigé (D24), identité des couches `gcp` (D25),
+`celian update` (D26), liens morts et appels absents (D27, D28), shellcheck
+des projets rendus (E16-6). Le lot catalogue est fusionné par #132. Le
+ruleset du fichier exige `blueprint-matrix` et `gcp-on-kind`, et chaque
+contrôle requis porte `integration_id` 15368 (P2 de [SECU]) ; Lucas relance
+`apply-settings.sh` après la fusion.
+
+Reste pour la GATE 4 : les durées de trois runs (SC-007), l'essai de SC-003,
+la comparaison du ruleset en ligne. Suites de [SECU] pour le lot 2 : un job de
+scan d'images pour `gcp-only` avant toute livraison (E22-14), le refus des
+liens symboliques par `celian update` avant la phase 5 (E22-12), la version
+de uv figée (E22-17). Décision avant la GATE 6 : le jeton du cache sur GKE
+(R5, E5a-33). À Lucas : révoquer l'ancien jeton `ghp_`, puis installer
+Renovate selon `docs/securite/renovate-installation.md`.
 
 ## Phase 3, terminée le 03/12/2026 (GATE 3)
 
@@ -744,7 +813,7 @@ choisir ») :
 | 1 | Benchmarks BENCH-001 à 009, ADR, catalogue daté | BENCH, ARCHI | ADR validés | Terminée le 20/11/2026 (GATE 1) |
 | 2 | Golden repo SaaS B2B construit à la main | DEV, OPS, SECU | Démo du golden repo | Terminée le 01/12/2026 (GATE 2) |
 | 3 | Template Copier, JSON Schema de la spec v1, schéma C4 | ARCHI, DEV | Génération depuis un exemple de spec | Terminée le 03/12/2026 (GATE 3) |
-| 4 | Pipeline de validation blueprint et cible | QA, OPS | Matrice verte | À planifier |
+| 4 | Pipeline de validation blueprint et cible | QA, OPS | Matrice verte | En cours, spec 003 |
 | 5 | Plugin Claude Code : entretien, génération, validation | ARCHI, DEV, PO | Projet généré de bout en bout | À venir |
 | 6 | Acceptation avec une personne extérieure, démo | QA, DOC, DSI | MVP livré | À venir |
 

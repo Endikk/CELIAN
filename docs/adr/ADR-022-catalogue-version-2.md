@@ -3,7 +3,7 @@
 | Champ | Valeur |
 | --- | --- |
 | Statut | accepté le 2026-12-03, à la GATE 3 |
-| Date | 2026-12-01, mise à jour le 2026-12-03 (T042) |
+| Date | 2026-12-01, mise à jour le 2026-12-03 (T042, puis T030 de la spec 003) |
 | Auteur | [ARCHI], rédigé par [DEV] à l'étape 5a, complété par [ARCHI] le 2026-12-03 |
 | Décideur | Lucas, à la GATE 3 du 2026-12-03 : il a validé le rapport et les propositions des seize questions (« je valide ! », `ROADMAP.md`), dont les questions 1, 4, 5 et 7, qui portent sur cet ADR |
 | BENCH lié | aucun : le schéma prolonge le format de l'[ADR-009](ADR-009-catalogue.md), et la décision sur les champs ouverts (H14) se lit dans les principes, elle ne se mesure pas |
@@ -87,6 +87,8 @@ Deux points ne figuraient pas dans les seize questions de la GATE 3. Ils revienn
 1. Gouvernance du chart `valkey` (E5a-13). Proposition [ARCHI] : garder `foundation`, `body: LF Projects`. Le chart est publié dans l'organisation `valkey-io` du projet Valkey, et `individual` désigne une personne sans organisation : la valeur ne s'applique pas. Que le dépôt `valkey-io/valkey-helm` suive la gouvernance du projet n'est pas vérifié : sa prochaine relecture le dit, et une valeur de plus ne s'ajoute que si elle montre l'inverse.
 2. Les trois champs de `identity` sur `gcp` (`parcours-reel`, `ressources-opentofu`, `acces-noeuds-prives`) empêchent réellement l'usage d'Identity Platform : la couche OpenTofu n'a pas ses ressources. Proposition [ARCHI] : les repasser à `blocking: true`. Aucun rendu ne change, puisque l'option n'est jamais tirée ; le contrôle dirait alors « no blueprint may use this target yet » pour cette cible, ce qui est exact. Les tests qui listent les dix champs reclassés suivraient.
 
+2026-12-03 : Lucas a tranché les deux points, sur les recherches du plan de la spec 003 (`ROADMAP.md`). Le chart `valkey` garde `foundation`, `body: LF Projects` (E5a-13). Les trois champs de `identity` sur `gcp` passent `blocking: true` (E5a-36), appliqué par T030 de la spec 003 : le schéma refusant `blocking_reason` sur un champ bloquant, chaque raison s'écrit en commentaire sous le champ. Aucune question ne reste ouverte.
+
 ## Conséquences
 
 ### Positives
@@ -147,6 +149,7 @@ Aucun fait technique externe nouveau n'entre dans cet ADR : les faits des entré
 | `specs/002-blueprint-spec-cli/spec.md`, H14 | 2026-12-01 | Recommandation retenue sur les champs ouverts |
 | `specs/002-blueprint-spec-cli/tasks.md`, E5a-24, E5a-27, E5b-1 à E5b-3, E5b-12, E5b-14, E5b-17 | 2026-12-03 | Constat de l'étape 5b et règle du 2026-12-02 |
 | `ROADMAP.md`, « GATE 3, passée le 03/12/2026 » et « Questions pour la GATE 3 » | 2026-12-03 | Validation de Lucas, questions 1, 4, 5 et 7 |
+| `ROADMAP.md`, « Décisions de Lucas du 03/12/2026, sur les recherches du plan » | 2026-12-03 | E5a-36 (`blocking: true` pour trois champs de `identity` sur `gcp`) et E5a-13 (`foundation` gardé) |
 | `specs/002-blueprint-spec-cli/catalog-review-load.md` | 2026-12-03 | Résultat de T041, temps mesuré sur `gateway`, constat du DSI |
 | [ADR-009](ADR-009-catalogue.md), section « 1. Format du catalogue » ; [ADR-013](ADR-013-fournisseur-identite.md), « Entrée au catalogue » ; [ADR-021](ADR-021-spec-projet-v1.md), « Décision » | 2026-12-03 | Phrase sur les `pending` que cet ADR change ; `declared_by: spec` de l'ADR-013 ; `identity` déduite de la cible (H7) |
 | `cli/src/celian/resolve.py`, `_deduced` | 2026-12-03 | `identity` et `test-mail` tirées par `local` en profil `standard` seulement |

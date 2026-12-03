@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Stand-in for Task, used by tests/ci/boot-render-test.sh. It starts nothing:
+# it writes each call to FAKE_LOG, with the PROFILE and the HOME it sees and
+# the folder it runs in, and answers with the status the test asks for.
+#   task up    FAKE_TASK_UP_STATUS, 0 by default
+#   task down  FAKE_TASK_DOWN_STATUS, 0 by default
+set -euo pipefail
+
+: "${FAKE_LOG:?}"
+case "${1:-}" in
+  up)
+    printf 'task up PROFILE=%s HOME=%s DOCKER_CONFIG=%s KUBECONFIG=%s PWD=%s\n' \
+      "${PROFILE-<unset>}" "$HOME" "${DOCKER_CONFIG-<unset>}" "${KUBECONFIG-<unset>}" "$(pwd -P)" >>"$FAKE_LOG"
+    exit "${FAKE_TASK_UP_STATUS:-0}"
+    ;;
+  down)
+    printf 'task down PWD=%s\n' "$(pwd -P)" >>"$FAKE_LOG"
+    exit "${FAKE_TASK_DOWN_STATUS:-0}"
+    ;;
+  *)
+    printf 'task %s\n' "$*" >>"$FAKE_LOG"
+    echo "fake task: only up and down are simulated" >&2
+    exit 2
+    ;;
+esac

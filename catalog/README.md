@@ -93,9 +93,9 @@ On n'invente jamais une valeur. Un champ obligatoire inconnu empêche l'entrée 
 
 Une cible qui a des `pending` est une entrée valide du catalogue. Le contrôle du catalogue les liste sans échouer, en comptant les champs bloquants et les autres.
 
-Depuis la version 2 (décision du DSI sur H14, à confirmer par Lucas dans l'ADR-022), chaque champ ouvert dit s'il bloque l'usage de l'option :
+Depuis la version 2 (décision du DSI sur H14, confirmée par Lucas à la GATE 3, ADR-022), chaque champ ouvert dit s'il bloque l'usage de l'option :
 
-- `blocking: true`, valeur par défaut quand la clé manque : le champ empêche la résolution de l'option, et aucun blueprint ne peut encore s'en servir (principe IV). Le catalogue n'en porte plus aucun depuis la décision du DSI du 2026-12-02 (ADR-022) ;
+- `blocking: true`, valeur par défaut quand la clé manque : le champ empêche la résolution de l'option, et aucun blueprint ne peut encore s'en servir (principe IV). Le schéma refuse alors `blocking_reason` : la raison s'écrit en commentaire sous le champ. Depuis la décision de Lucas du 2026-12-03 (ADR-022, E5a-36), le catalogue en porte trois, sur `identity` en `gcp`, option qu'aucune combinaison ne tire ;
 - `blocking: false` : l'option reste utilisable, et `blocking_reason` dit en une ligne pourquoi le champ n'y change rien. La clé est obligatoire avec `false` et refusée sinon ;
 - la résolution refuse un champ bloquant (`[pending]`) et avertit pour un champ non bloquant : `celian validate` écrit `warning: <brique> on <cible>: <champ> open, owner <porteur>`. Le champ bloquant d'un compagnon ne refuse que les profils qui en ont besoin (`profiles`).
 
@@ -125,7 +125,7 @@ Le standard est ce que la cible `local` et la cible `gcp` ont en commun, donc ce
 
 ## Briques du catalogue
 
-État au 2026-12-03, neuf entrées. Les champs ouverts bloquants de chaque cible se lisent dans la sortie du contrôle (`pre-commit run catalog-check --all-files`) ; ils décident si un blueprint peut s'en servir (ADR-022, accepté le 2026-12-03). Au 2026-12-03, le contrôle rend 0 erreur et 11 avertissements : 36 champs ouverts, tous non bloquants, et `secret-scanner` sans standard commun aux deux cibles.
+État au 2026-12-03, neuf entrées. Les champs ouverts bloquants de chaque cible se lisent dans la sortie du contrôle (`pre-commit run catalog-check --all-files`) ; ils décident si un blueprint peut s'en servir (ADR-022, accepté le 2026-12-03). Au 2026-12-03, le contrôle rend 0 erreur et 11 avertissements : 36 champs ouverts, dont 3 bloquants (`identity` sur `gcp`, E5a-36), et `secret-scanner` sans standard commun aux deux cibles.
 
 | Brique | Déclarée par | Valeur abstraite | `local` | `gcp` |
 | --- | --- | --- | --- | --- |

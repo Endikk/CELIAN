@@ -1,10 +1,13 @@
 # celian, la CLI
 
-Deux commandes : `validate` vérifie une spec de projet, `generate` rend un
-projet depuis le blueprint. Le nom de l'exécutable et des commandes est
+Trois commandes : `validate` vérifie une spec de projet, `generate` rend un
+projet depuis le blueprint, `update` met un projet généré à jour vers un commit
+plus récent du blueprint. Le nom de l'exécutable et des commandes est
 provisoire, les noms définitifs se fixent en phase 5 (ADR-003).
 
-Contrat complet : [contracts/cli.md](../specs/002-blueprint-spec-cli/contracts/cli.md).
+Contrats complets : [contracts/cli.md](../specs/002-blueprint-spec-cli/contracts/cli.md),
+et [contracts/cli-update.md](../specs/003-validation-pipeline/contracts/cli-update.md)
+pour `update`.
 
 ## Prérequis
 
@@ -100,9 +103,44 @@ Copier tourne sans confiance (`unsafe` faux, aucune option `--trust`), avec un
 fichier de réglages temporaire sans liste `trust`, quel que soit celui du poste
 (ADR-002, conditions 5 et 7).
 
+`.copier-answers.yml` porte l'adresse publique de CELIAN
+(`https://github.com/Endikk/CELIAN.git`) en `_src_path`, et le SHA complet du
+commit rendu en `_commit`. Aucun chemin du poste n'y figure. Pendant l'appel à
+Copier, Git redirige cette adresse vers le clone qui porte la CLI et n'autorise
+que le protocole `file` : la génération ne touche pas au réseau.
+
+## `celian update`
+
+```bash
+celian update <dossier> [--blueprint-ref SHA] [--schema FILE] [--catalog DIR]
+```
+
+Met à jour le projet généré `<dossier>`, racine de son dépôt Git, du commit N
+qu'il porte vers le commit N+1 (`--blueprint-ref`, par défaut le `HEAD` du
+dépôt qui porte la CLI). Les réponses sont recalculées depuis
+`celian.spec.yaml`, sans entretien.
+
+Avant tout appel à Copier, la commande refuse, sans rien écrire : un dépôt sans
+commit ou qui n'est pas propre, un `.copier-answers.yml` absent ou illisible,
+un `_src_path` autre que l'adresse publique, un `_commit` hors des formes
+acceptées, inconnu du clone, différent du `blueprint_sha` de `celian.lock.yaml`
+ou qui ne précède pas N+1, un blueprint N ou N+1 qui exécuterait du code.
+
+- code 0 : `ok: <dossier>: <sha N> -> <sha N+1>`, ou `already at <sha>` si N
+  égale N+1 ;
+- code 1 : `celian.spec.yaml` refusée, rien d'écrit ;
+- code 2 : refus avant écriture, ou échec de Copier ou de Git, sur une ligne
+  `error: <champ ou étape>: <raison>` ;
+- code 3 : mise à jour écrite, une ligne `conflict: <fichier>` par fichier à
+  résoudre, sur la sortie d'erreur.
+
+Un fichier que N+1 supprime alors que le projet l'avait modifié est un conflit :
+Copier l'efface sans le signaler, la CLI le compare à son rendu en N et donne la
+commande `git restore` qui le ramène. `celian.lock.yaml` suit N+1, conflit ou
+non. La CLI ne committe rien.
+
 ## Ce que la CLI ne fait pas
 
-- Pas de `update` : la mise à jour d'un projet est de la phase 4.
 - Aucun appel à `tofu`, `gcloud`, `kubectl` ni `docker`, aucune connexion réseau,
   aucune lecture de secret. Le seul processus lancé est `git`.
 - Pas d'entretien ni de modèle de langage : la CLI part d'une spec déjà écrite.
