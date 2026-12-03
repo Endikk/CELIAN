@@ -89,6 +89,12 @@ jobs:
         working-directory: .
         run: bash tests/ci/matrix-workflow-test.sh
 
+      # scripts/ci/boot-render.sh, the short start of the boot parts, with
+      # stand-ins for task, kubectl, curl, kind and docker (spec 003, T009).
+      - name: Test the short start of a render
+        working-directory: .
+        run: bash tests/ci/boot-render-test.sh
+
   # U01 and U02: unit tests of the API and of the front, each in its build
   # image (research RS-06). The runner's Docker builds the test stages of
   # src/Api/Dockerfile and src/front/Dockerfile; neither .NET SDK nor
