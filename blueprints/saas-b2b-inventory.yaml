@@ -616,9 +616,9 @@ patterns:
     layer: local
     owner: blueprint
     template: true
-    variables: [project_name]
+    variables: [project_name, targets]
     raw: true
-    why: 'Names the project: namespace, prefix, image host or client id. The control of task access, rendered with access.sh in every render of the local target since spec 003, D23: it plays the lite and the standard cases on fakes.'
+    why: 'Names the project: namespace, prefix, image host or client id. The control of task access, rendered with access.sh in every render of the local target since spec 003, D23: it plays the lite and the standard cases on fakes. It reads gcp/ only when the render has it, so that a local-only render names nothing of that layer (D17).'
   - paths:
       - 'local/tests/e2e/e33-api-token.sh'
     layer: local
