@@ -35,6 +35,8 @@ Le script pose la fusion en squash seule, les permissions des workflows en lectu
 
 Tant qu'il n'a pas tourné, rien n'impose la relecture des propriétaires. Sur un dépôt privé, GitHub peut refuser les rulesets selon l'offre : le script le dit et liste les règles à poser à la main. Si vous êtes le seul propriétaire et l'auteur de toutes les PR, vérifiez sur une PR d'essai que la relecture obligatoire ne vous bloque pas : GitHub ne documente pas ce cas, et CELIAN ne l'a pas testé.
 
+Le ruleset demande zéro approbation et la relecture des propriétaires. La documentation de GitHub ne dit pas si cette relecture s'applique à zéro approbation : rien ne prouve qu'elle soit exigée. Si l'équipe compte deux personnes, passez `required_approving_review_count` à 1 dans `.github/rulesets/main.json`, relancez le script et essayez sur une PR. Le script pose aussi `can_approve_pull_request_reviews=true` (release-please en a besoin) : un workflow du dépôt peut donc approuver une PR, alors gardez des personnes, jamais le compte d'un workflow, dans `.github/CODEOWNERS`. Si GitHub refuse la lecture des rulesets, le script sort en code 3 : les autres réglages sont posés, le ruleset ne l'est pas.
+
 ## Pour aller plus loin
 
 [docs/blueprint.md](docs/blueprint.md) décrit le blueprint : prérequis, commandes, profils, sécurité, intégration continue et dépannage.

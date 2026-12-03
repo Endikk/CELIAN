@@ -40,25 +40,32 @@
         "strict_required_status_checks_policy": false,
         "required_status_checks": [
           {
-            "context": "pre-commit"
+            "context": "pre-commit",
+            "integration_id": 15368
           },
           {
-            "context": "secrets (full history)"
+            "context": "secrets (full history)",
+            "integration_id": 15368
           },
           {
-            "context": "check"
+            "context": "check",
+            "integration_id": 15368
           },
           {
-            "context": "unit"
+            "context": "unit",
+            "integration_id": 15368
           }{% if 'local' in targets %},
           {
-            "context": "e2e-lite"
+            "context": "e2e-lite",
+            "integration_id": 15368
           },
           {
-            "context": "e2e-standard"
+            "context": "e2e-standard",
+            "integration_id": 15368
           },
           {
-            "context": "scan-images"
+            "context": "scan-images",
+            "integration_id": 15368
           }{% endif %}
         ]
       }
