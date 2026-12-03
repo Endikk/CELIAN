@@ -214,6 +214,31 @@ while read -r combination spec; do
     fail "matrix-static ($combination) does not run the matrix tests of its combination"
 done <<<"$table"
 
+# --- the boot parts --------------------------------------------------------------
+
+# A short start on kind for local-lite, local-standard and both-lite (FR-002,
+# research RS-01), and for no other combination: one cluster per job, since the
+# ports of the gateway are fixed.
+readonly BOOT_COMBINATIONS="local-lite local-standard both-lite"
+for combination in $BOOT_COMBINATIONS; do
+  spec="$(awk -v name="$combination" '$1 == name { print $2 }' <<<"$table")"
+  check_part "matrix-boot ($combination)"
+  block="$part_block"
+  [ -n "$block" ] || continue
+  block_has "$block" -x -F -e "          spec: $spec" ||
+    fail "matrix-boot ($combination) does not render $spec"
+  block_has "$block" -x -F -e "          tools: task" ||
+    fail "matrix-boot ($combination) does not install Task through the composite action (tools: task)"
+  block_has "$block" -F -e "bash scripts/ci/boot-render.sh \"\$RUNNER_TEMP/render\" $combination" ||
+    fail "matrix-boot ($combination) does not start its render with scripts/ci/boot-render.sh"
+  if block_has "$block" -F -e 'PROFILE'; then
+    fail "matrix-boot ($combination) sets PROFILE: the render chooses its own profile (D23)"
+  fi
+done
+boots="$(grep -c -E -e '^    name: matrix-boot \(' "$workflow" || true)"
+[ "$boots" -eq 3 ] ||
+  fail "$boots boot parts, expected three: $BOOT_COMBINATIONS (FR-002)"
+
 # --- ci.yml ----------------------------------------------------------------------
 
 if job_block "$ci" blueprint-matrix | grep -q .; then
