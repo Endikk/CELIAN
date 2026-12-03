@@ -62,6 +62,25 @@ Décisions du DSI du 03/12/2026, détaillées dans
 - D28 : un test refuse dans les cinq rendus l'appel d'un fichier absent et la
   lecture d'une variable jamais affectée (E14-11).
 
+### Lot 1 de la phase 4, 03/12/2026
+
+Étapes 15 à 21 et 16b de la spec 003, intégrées et poussées en une PR :
+profil `lite` réparé (D23), workflow `blueprint-matrix.yml` à parties
+explicites et verdict exigé (D24), identité des couches `gcp` (D25),
+`celian update` (D26), liens morts et appels absents (D27, D28), shellcheck
+des projets rendus (E16-6). Le lot catalogue est fusionné par #132. Le
+ruleset du fichier exige `blueprint-matrix` et `gcp-on-kind`, et chaque
+contrôle requis porte `integration_id` 15368 (P2 de [SECU]) ; Lucas relance
+`apply-settings.sh` après la fusion.
+
+Reste pour la GATE 4 : les durées de trois runs (SC-007), l'essai de SC-003,
+la comparaison du ruleset en ligne. Suites de [SECU] pour le lot 2 : un job de
+scan d'images pour `gcp-only` avant toute livraison (E22-14), le refus des
+liens symboliques par `celian update` avant la phase 5 (E22-12), la version
+de uv figée (E22-17). Décision avant la GATE 6 : le jeton du cache sur GKE
+(R5, E5a-33). À Lucas : révoquer l'ancien jeton `ghp_`, puis installer
+Renovate selon `docs/securite/renovate-installation.md`.
+
 ## Phase 3, terminée le 03/12/2026 (GATE 3)
 
 GATE 2 passée le 01/12/2026. Lucas a joué la démo avec le fil rouge du DSI (D01,
