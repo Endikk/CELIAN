@@ -47,6 +47,17 @@ def test_the_helper_finds_a_string_and_skips_the_ignored_files() -> None:
     assert files_matching(built, GOLDEN_NAME, DEPENDS_ON_THE_COMMIT) == ["a"]
 
 
+
+def test_a_link_into_celian_at_a_commit_is_left_out_and_nothing_else() -> None:
+    """D27 (spec 003): a link into the tree of CELIAN names a folder of CELIAN."""
+    sha = "0" * 40
+    built = {
+        "a": f"[x](https://github.com/Endikk/CELIAN/tree/{sha}/specs/001-golden-repo-saas-b2b)".encode(),
+        "b": f"[x](https://github.com/Endikk/CELIAN/tree/{sha}/specs/x) saas-b2b".encode(),
+        "c": b"https://github.com/Endikk/CELIAN/tree/main/saas-b2b",
+    }
+    assert files_matching(_without_celian_links(built), GOLDEN_NAME, DEPENDS_ON_THE_COMMIT) == ["b", "c"]
+
 def test_the_helper_reads_a_list_field_as_strings() -> None:
     assert values_of({"project": {"owners": ["@a", "@b"]}}, "project.owners") == ["@a", "@b"]
     assert values_of({"project": {"name": "n"}}, "project.name") == ["n"]
