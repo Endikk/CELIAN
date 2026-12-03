@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Stand-in for curl, used by tests/ci/boot-render-test.sh. It opens no
+# connection: it writes its arguments to FAKE_LOG and prints FAKE_HTTP_CODE,
+# 200 by default, as --write-out '%{http_code}' would. With 000 it fails as
+# curl does when it cannot connect (exit code 7).
+set -euo pipefail
+
+: "${FAKE_LOG:?}"
+printf 'curl %s\n' "$*" >>"$FAKE_LOG"
+code="${FAKE_HTTP_CODE:-200}"
+printf '%s' "$code"
+[ "$code" != 000 ] || exit 7

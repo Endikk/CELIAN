@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Stand-in for the interpreter that runs the celian CLI, used by
+# tests/ci/update-trial-test.sh through CELIAN_PYTHON. It runs no Python and no
+# Copier: `-m celian generate` and `-m celian update` act out the contract of
+# specs/003-validation-pipeline/contracts/cli-update.md on two files only,
+# Taskfile.yml and README.md, read from the blueprint of the repository that
+# PYTHONPATH points into (<repository>/cli/src). Each call goes to FAKE_LOG.
+#
+# generate --blueprint-ref <sha> ... <spec> <destination>: a project whose
+#   Taskfile.yml starts with line 1 of blueprints/saas-b2b/Taskfile.yml.jinja at
+#   <sha>, a README.md, celian.lock.yaml and .copier-answers.yml at <sha>, and a
+#   tests/run-static.sh that exits FAKE_STATIC_STATUS (0 by default); a Git
+#   repository without a commit, as the CLI leaves it.
+# update <project> --blueprint-ref <sha> ...: FAKE_UPDATE_MODE says how.
+#   contract (default)  line 1 of Taskfile.yml follows the template; when the
+#                       project and the blueprint both changed it, a conflict
+#                       block (before updating, then after updating), the line
+#                       "conflict: Taskfile.yml" on stderr and exit 3; else exit 0;
+#                       blueprint_sha and _commit rewritten
+#   no-conflict         takes the line of the blueprint, exit 0
+#   lose-readme         as contract, and README.md back to the render
+#   no-lock             as contract, without rewriting celian.lock.yaml
+#   refuse              writes nothing, "error: ..." and exit 2
+set -euo pipefail
+
+: "${FAKE_LOG:?}"
+: "${PYTHONPATH:?}"
+repository="${PYTHONPATH%/cli/src}"
+template="blueprints/saas-b2b/Taskfile.yml.jinja"
+printf 'python %s\n' "$*" >>"$FAKE_LOG"
+
+[ "${1:-}" = -m ] && [ "${2:-}" = celian ] || {
+  echo "fake python: only -m celian is simulated" >&2
+  exit 2
+}
+command="${3:-}"
+shift 3
+
+ref=""
+positional=()
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --blueprint-ref) ref="$2"; shift 2 ;;
+    --schema | --catalog) shift 2 ;;
+    *) positional+=("$1"); shift ;;
+  esac
+done
+[ -n "$ref" ] || { echo "fake python: --blueprint-ref is required here" >&2; exit 2; }
+
+line_of() {
+  git -C "$repository" show "$1:$template" | head -n 1
+}
+
+case "$command" in
+  generate)
+    destination="${positional[1]}"
+    mkdir -p "$destination/tests"
+    {
+      line_of "$ref"
+      printf "version: '3'\n"
+    } >"$destination/Taskfile.yml"
+    printf '# demo\n\nA project.\n' >"$destination/README.md"
+    printf 'blueprint_sha: %s\n' "$ref" >"$destination/celian.lock.yaml"
+    printf '_commit: %s\n' "$ref" >"$destination/.copier-answers.yml"
+    # shellcheck disable=SC2016 # the text of the stand-in script, written as is
+    printf '#!/usr/bin/env bash\necho "fake run-static"\nexit "${FAKE_STATIC_STATUS:-0}"\n' >"$destination/tests/run-static.sh"
+    git -C "$destination" init -q -b main
+    echo "ok: generated $destination, blueprint $ref"
+    ;;
+  update)
+    project="${positional[0]}"
+    mode="${FAKE_UPDATE_MODE:-contract}"
+    if [ "$mode" = refuse ]; then
+      echo "error: _src_path: refused by the stand-in" >&2
+      exit 2
+    fi
+    old="$(sed -n -E 's/^_commit: //p' "$project/.copier-answers.yml")"
+    before="$(line_of "$old")"
+    after="$(line_of "$ref")"
+    current="$(head -n 1 "$project/Taskfile.yml")"
+    rest="$(tail -n +2 "$project/Taskfile.yml")"
+    code=0
+    if [ "$mode" != no-conflict ] && [ "$current" != "$before" ] && [ "$after" != "$before" ]; then
+      printf '<<<<<<< before updating\n%s\n=======\n%s\n>>>>>>> after updating\n%s\n' \
+        "$current" "$after" "$rest" >"$project/Taskfile.yml"
+      echo "conflict: Taskfile.yml" >&2
+      code=3
+    else
+      printf '%s\n%s\n' "$after" "$rest" >"$project/Taskfile.yml"
+    fi
+    [ "$mode" != lose-readme ] || printf '# demo\n\nA project.\n' >"$project/README.md"
+    [ "$mode" = no-lock ] || printf 'blueprint_sha: %s\n' "$ref" >"$project/celian.lock.yaml"
+    printf '_commit: %s\n' "$ref" >"$project/.copier-answers.yml"
+    [ "$code" -ne 0 ] || echo "ok: $project: $old -> $ref"
+    exit "$code"
+    ;;
+  *)
+    echo "fake python: only generate and update are simulated" >&2
+    exit 2
+    ;;
+esac

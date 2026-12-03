@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Stand-in for kind, used by tests/ci/boot-render-test.sh through the guard of
+# the render (local/tests/e2e/lib/guard.sh). kind get clusters prints
+# FAKE_KIND_CLUSTERS, empty by default: no cluster exists.
+set -euo pipefail
+
+: "${FAKE_LOG:?}"
+printf 'kind %s\n' "$*" >>"$FAKE_LOG"
+if [ "${1:-}" = get ] && [ "${2:-}" = clusters ]; then
+  [ -z "${FAKE_KIND_CLUSTERS:-}" ] || printf '%s\n' "$FAKE_KIND_CLUSTERS"
+  exit 0
+fi
+echo "fake kind: only get clusters is simulated" >&2
+exit 2
