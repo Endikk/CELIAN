@@ -127,7 +127,7 @@ Seul `bucket` passe par `-backend-config`. Ne passez jamais `prefix` : il est é
 tofu plan -var-file=plan.tfvars
 ```
 
-L'apply de cette racine est votre choix, sur votre terminal : lisez le plan en entier, puis lancez `tofu apply -var-file=plan.tfvars` quand vous l'acceptez. Le démontage à deux temps est décrit dans [le README du projet](../README.md#démontage-en-deux-temps). Après l'apply, les valeurs que seul l'apply produit (hôte et autorité de Cloud SQL et de Memorystore) se recopient dans `k8s/values/`, dans une PR relue, comme le dit le README du projet.
+L'apply de cette racine est votre choix, sur votre terminal : lisez le plan en entier, puis lancez `tofu apply -var-file=plan.tfvars` quand vous l'acceptez. Le démontage à deux temps est décrit dans [la page du blueprint](../docs/blueprint.md#démontage-en-deux-temps). Après l'apply, les valeurs que seul l'apply produit (hôte et autorité de Cloud SQL et de Memorystore) se recopient dans `k8s/values/`, dans une PR relue, comme le dit cette même page.
 
 ## Projet existant
 
@@ -162,7 +162,7 @@ Ce que chaque objet réutilisé doit avoir, et que la racine ne gère pas :
 - le réseau : des plages libres pour le sous-réseau (`10.0.0.0/20`, pods `10.16.0.0/14`, services `10.20.0.0/20`) et pour la connexion de services privés. Un chevauchement se voit à l'apply, par une erreur de Google. Si le réseau a déjà une connexion de services privés vers `servicenetworking.googleapis.com`, la racine veut la sienne : c'est un point non résolu, à traiter par un import de `google_service_networking_connection.private_services` (identifiant `<réseau>:servicenetworking.googleapis.com`, page du provider 8.12.0 lue le 2026-12-01) ou à signaler avant d'appliquer ;
 - les secrets : la racine ajoute une version dans chaque secret réutilisé, et lit seulement leurs noms, jamais leurs versions (S15 refuse la source `google_secret_manager_secret_version`, qui mettrait une valeur en clair dans le state).
 
-Le cas `existing-secret` du catalogue (`catalog/secrets.yaml`) est un autre sujet : c'est la conduite de la synchronisation de GKE face à un Secret Kubernetes de même nom (`db-auth`, `cache-auth`) déjà présent dans le cluster. La page de Google sur la synchronisation (lue le 2026-12-01 pour cette tâche) ne le dit pas, et le test de la condition 3 de l'ADR-007 ne l'a pas encore tranché. Sur un cluster réutilisé qui a déjà un Secret de ce nom, ne pas déployer avant ce test.
+Le cas `existing-secret` du catalogue de CELIAN (brique `secrets`) est un autre sujet : c'est la conduite de la synchronisation de GKE face à un Secret Kubernetes de même nom (`db-auth`, `cache-auth`) déjà présent dans le cluster. La page de Google sur la synchronisation (lue le 2026-12-01 pour cette tâche) ne le dit pas, et le test de la condition 3 de l'ADR-007 ne l'a pas encore tranché. Sur un cluster réutilisé qui a déjà un Secret de ce nom, ne pas déployer avant ce test.
 
 ### Reprendre en gestion
 
