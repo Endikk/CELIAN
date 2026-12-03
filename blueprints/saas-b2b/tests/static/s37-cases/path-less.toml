@@ -1,0 +1,7 @@
+# expect: [[allowlists]] without paths
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "no path"
+targetRules = ["generic-password"]

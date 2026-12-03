@@ -5,7 +5,7 @@
 # vulnerability at or above the threshold without one, naming both (story 7,
 # scenario 3).
 #
-# Scope (decision of the DSI of 2026-11-25, reversible, to be confirmed by Lucas
+# Scope (blueprint decision of 2026-11-25, reversible, to be confirmed by the project team
 # at GATE 2; spec 001, FR-021 and FR-022): the scan blocks what goes to
 # production, and reports the third-party images that run on the local
 # cluster only. data.scan_policy.image_classes holds two lists of
@@ -36,7 +36,7 @@
 #   report. The reported images are not judged on this: nothing of what they
 #   carry blocks;
 # - the same images are refused when Metadata.OS.EOSL is true: a system at the
-#   end of its life gets no fixes (decision of the DSI, 2026-11-26);
+#   end of its life gets no fixes (blueprint decision, 2026-11-26);
 # - a report of type filesystem is the report of a lock file (trivy fs, the
 #   front: react and react-dom are compiled into dist/, so no image scan sees
 #   them). It is named by a path under the host of the built images, so that
@@ -45,7 +45,7 @@
 #   Results;
 # - levels in the order of Trivy: UNKNOWN, LOW, MEDIUM, HIGH, CRITICAL. A
 #   finding at or above the threshold blocks; UNKNOWN never blocks and is
-#   listed (research RS-23, to be confirmed by [SECU]); a missing severity
+#   listed (research RS-23, to be confirmed in a security review); a missing severity
 #   reads UNKNOWN, as in Trivy; a severity outside the list blocks, since
 #   nothing ranks it;
 # - the class of an image decides whether its findings block: blocking and
@@ -54,7 +54,7 @@
 #   without tag or digest, as the exceptions name it;
 # - warnings list the findings that an exception covers, the exceptions
 #   that do not hold or match nothing, and the count per image and level,
-#   which [SECU] reads to review the threshold.
+#   which the security reviewer reads to review the threshold.
 package scan_decision
 
 import data.scan_exceptions
@@ -229,7 +229,7 @@ deny contains msg if {
 	])
 }
 
-# Decision of the DSI of 2026-11-26 (SECU review of #90): a system at the end
+# Blueprint decision of 2026-11-26 (security review of #90): a system at the end
 # of its life gets no fixes, so an image that blocks is refused on it.
 deny contains msg if {
 	some file in judged_reports

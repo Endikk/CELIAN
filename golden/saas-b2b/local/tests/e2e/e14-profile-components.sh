@@ -6,11 +6,11 @@
 # (spec 001, T142 and T151; the layers that steps 15 and 16 enter extend it):
 # - lite: no Flux. No namespace flux-system, no CRD of a toolkit.fluxcd.io
 #   group, no pod that runs an image of Flux: the lite profile carries no GitOps
-#   tool (answer of Lucas at GATE 1, ADR-010);
+#   tool (blueprint decision at GATE 1, ADR-010);
 # - standard: Flux with its four controllers (source, kustomize, helm and
 #   notification), each Deployment available, no other controller, the
 #   binding of the local environment there and suspended (research RS-14,
-#   decision of Lucas of 2026-11-21).
+#   blueprint decision of 2026-11-21).
 # Step 15 adds the identity layer: the lite profile has no StatefulSet keycloak
 # and no Secret idp-admin nor idp-db; the standard profile has Keycloak Ready, by
 # digest from quay.io, its Secrets and its route (ADR-013).

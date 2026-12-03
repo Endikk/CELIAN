@@ -1,0 +1,6 @@
+# Failing case of S34: a test listed in two parts would run twice.
+# expect: e01-up-from-scratch.sh is in 2 parts
+part_a="e24-decoy-kubeconfig.sh e19-kubeconfig.sh e01-up-from-scratch.sh e03-loopback.sh e05-secrets-kept.sh e12-postgres.sh e13-cache-auth.sh"
+part_b="e02-note-cache.sh e09-warm-no-pull.sh e17-durations.sh e18-warm-under-90s.sh e11-running-images.sh e06-secrets-not-in-repo.sh e07-reload.sh"
+part_c="e21-volume-without-secrets.sh e04-secrets-fresh.sh e01-up-from-scratch.sh"
+part_d="e22-foreign-container.sh e08-down.sh"

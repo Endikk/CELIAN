@@ -1,0 +1,5 @@
+# Failing case of S15 (protection inputs): a workflow that exports the value.
+# expect: TF_VAR_deletion_protection is set in a file of the repository
+
+env:
+  TF_VAR_deletion_protection: "false"

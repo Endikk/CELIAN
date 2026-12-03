@@ -1,0 +1,7 @@
+# expect: [[allowlists]] without targetRules
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "no rule"
+paths = ['''^a\.cs$''']

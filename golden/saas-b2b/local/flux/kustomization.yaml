@@ -3,7 +3,7 @@
 # SHA-256 (local/vendor/flux/, S02), with what the decisions of the project
 # change, all in this file, so that the vendored file stays what the release
 # says:
-# - four controllers, not seven (decision of [OPS] at T139, research RS-14):
+# - four controllers, not seven (decision of the platform engineer at T139, research RS-14):
 #   source, kustomize, helm and notification. The image automation of
 #   ADR-010 is out of scope, and source-watcher serves ArtifactGenerator,
 #   which nothing here uses. Their Deployments, service accounts, Service and

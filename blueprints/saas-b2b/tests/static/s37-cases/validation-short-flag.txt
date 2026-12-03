@@ -1,0 +1,2 @@
+# expect: short flag -v or -a
+        run: betterleaks git . -v

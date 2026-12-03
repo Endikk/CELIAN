@@ -26,6 +26,7 @@ MAX_BYTES = 64 * 1024
 MERGE_TAG = "tag:yaml.org,2002:merge"
 ALIAS_MESSAGE = "anchors and aliases are not allowed in a spec"
 MERGE_MESSAGE = "merge keys (<<) are not allowed in a spec"
+DEPTH_MESSAGE = "the document is nested too deeply to be read"
 NEWLINE_MESSAGE = (
     'the string ends with a line break: write it on one line, or end the block with ">-" or "|-"'
 )
@@ -57,22 +58,39 @@ def load_spec(path: Path, shown: str) -> LoadedSpec:
     return _load_text(text, shown)
 
 
-def _load_text(text: str, shown: str) -> LoadedSpec:
+def compose_document(text: str, shown: str) -> tuple[yaml.Node | None, tuple[Finding, ...]]:
+    """Compose the one document of `text` into a node tree, building no Python object.
+
+    yaml.compose_all is recursive: a document nested a few hundred levels deep
+    raises RecursionError, which becomes a `yaml-depth` finding.
+    """
     try:
         roots = list(yaml.compose_all(text, Loader=yaml.SafeLoader))
     except yaml.YAMLError as exc:
-        return _refused(shown, "yaml-syntax", _one_line(exc))
+        return None, (error(shown, ROOT_PATH, "yaml-syntax", _one_line(exc)),)
+    except RecursionError:
+        return None, (error(shown, ROOT_PATH, "yaml-depth", DEPTH_MESSAGE),)
     if not roots:
-        return _refused(shown, "empty-document", "the file holds no YAML document")
+        return None, (error(shown, ROOT_PATH, "empty-document", "the file holds no YAML document"),)
     if len(roots) > 1:
-        return _refused(shown, "multiple-documents", "the file holds more than one YAML document")
-    findings = structure_findings(roots[0], shown)
+        message = "the file holds more than one YAML document"
+        return None, (error(shown, ROOT_PATH, "multiple-documents", message),)
+    return roots[0], ()
+
+
+def _load_text(text: str, shown: str) -> LoadedSpec:
+    root, refusals = compose_document(text, shown)
+    if root is None:
+        return LoadedSpec(None, refusals)
+    findings = structure_findings(root, shown)
     if findings:
         return LoadedSpec(None, findings)
     try:
         data = yaml.safe_load(text)
     except yaml.YAMLError as exc:
         return _refused(shown, "yaml-syntax", _one_line(exc))
+    except RecursionError:
+        return _refused(shown, "yaml-depth", DEPTH_MESSAGE)
     newlines = tuple(trailing_newline_findings(data, shown))
     return LoadedSpec(None if newlines else data, newlines)
 

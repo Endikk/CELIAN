@@ -4,7 +4,7 @@
 # sentence that says so.
 #
 # Inventory of the commands that create or remove a container, a network, a
-# volume or a cluster (ADR-011, condition 11), reviewed by [SECU]. One line
+# volume or a cluster (ADR-011, condition 11), reviewed for security. One line
 # per command and file, checked by S04 (local/tests/static/s04-taskfile.sh).
 # Each removal is preceded by a check of the name and the label, and of the
 # image for a container: nothing that is not the project's is removed.

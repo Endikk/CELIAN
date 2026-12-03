@@ -1,0 +1,28 @@
+# The standard profile of the local target (contracts/layers.md, "Composition
+# Kustomize"; spec 001, step 12): the composition of the lite profile, and the
+# layers that the standard profile enters on top of it, Keycloak (step 15) and
+# Mailpit (step 16). Both are in the composition below.
+#
+# Flux is not part of it. Its controllers and its binding are applied by
+# local/scripts/flux.sh, outside this composition (contracts/layers.md), and
+# the binding that points at this folder is suspended: task up and task
+# reload apply it with kubectl apply -k, and stay the only owners of the
+# objects of the application (research RS-14).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../lite
+  - ../../identity
+  - ../../mail
+# The standard profile has Keycloak, so the API checks every token (ADR-019). The lite
+# composition ships AUTH_MODE Disabled in the app-config of the local component; this
+# is the only place that sets Enforce for the local target, and AU31 reads both.
+patches:
+  - target:
+      version: v1
+      kind: ConfigMap
+      name: app-config
+    patch: |-
+      - op: replace
+        path: /data/AUTH_MODE
+        value: Enforce

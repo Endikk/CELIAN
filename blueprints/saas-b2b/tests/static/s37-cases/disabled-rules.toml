@@ -1,0 +1,4 @@
+# expect: global exception
+[extend]
+useDefault = true
+disabledRules = ["generic-password"]

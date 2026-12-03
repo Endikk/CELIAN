@@ -11,7 +11,10 @@
 # is the controller of local/tasks/local.yml, the render is of the chart that
 # local.yml names, and it holds the 21 objects that envoy_render.rego freezes
 # by kind, namespace and name, with no binding to cluster-admin and no verb
-# *. The controller watches its namespace and the one of the application,
+# *. The vendored render names the namespace of the application by the token
+# celian-app-namespace: the check reads the render with the token
+# replaced by the name in k8s/base/namespace.yaml, the render that
+# platform.sh applies. The controller watches its namespace and the one of the application,
 # k8s/base/namespace.yaml, and no other; no ClusterRole of the render
 # grants a right on Secrets or pods (ADR-005, complement of 2026-11-25). The
 # namespace of Envoy Gateway enforces Pod Security. A Renovate PR that moves
@@ -65,9 +68,27 @@ trap 'rm -rf "${work:?}"' EXIT
 printf '{"envoy_gateway":{"controller":"%s","helm_chart":"%s","crds_chart":"%s"}}\n' \
   "$controller" "$helm_chart" "$crds_chart" >"$work/references.json"
 
+# The render holds the token where the namespace of the application
+# goes: the policy reads the render that platform.sh applies, with the name of
+# k8s/base/namespace.yaml in its place. A render without the token, or a name
+# that is not a namespace name, stops here.
+token="celian-app-namespace"
+app_namespace="$(awk '$1 == "name:" { print $2; exit }' "$app_namespace_file")"
+if ! [[ $app_namespace =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]]; then
+  echo "$app_namespace_file names \"$app_namespace\": a namespace name is expected." >&2
+  exit 1
+fi
+if ! grep -q -F -e "$token" "$helm_render"; then
+  echo "$helm_render holds no $token: the render of the controller names the namespace of the application by that token." >&2
+  exit 1
+fi
+mkdir -p "$work/applied/local/vendor/envoy-gateway"
+applied_render="$work/applied/$helm_render"
+sed -e "s/$token/$app_namespace/g" "$helm_render" >"$applied_render"
+
 conftest verify --no-color --policy local/policy --namespace envoy_render || exit 1
 conftest test --no-color --combine --policy local/policy --namespace envoy_render \
-  --data "$work/references.json" "$gateway_api" "$crds_render" "$helm_render" "$namespace_file" \
+  --data "$work/references.json" "$gateway_api" "$crds_render" "$applied_render" "$namespace_file" \
   "$app_namespace_file" || exit 1
 
 if [ ! -f "$platform_script" ]; then

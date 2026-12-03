@@ -1,0 +1,6 @@
+# expect: the default install holds Betterleaks or cosign
+BETTERLEAKS_VERSION="1.10.1"
+COSIGN_VERSION="3.1.4"
+if [ "$#" -eq 0 ]; then
+  tools=" task conftest betterleaks "
+fi

@@ -50,7 +50,7 @@ test_s23_accepts_the_delay_of_the_constitution if {
 }
 
 test_s23_accepts_a_renovate_json_under_a_folder if {
-	accepted([{"path": "golden/saas-b2b/renovate.json", "contents": valid_config}])
+	accepted([{"path": "project/renovate.json", "contents": valid_config}])
 }
 
 # Shape of the input.
@@ -669,4 +669,39 @@ test_s23_names_the_delay_in_each_message if {
 	every msg in msgs {
 		startswith(msg, "S23 (FR-013")
 	}
+}
+
+# The one ignorePaths accepted at the top (D15, spec 002): the Renovate of
+# CELIAN reads the blueprint and ignores golden/**, so its list is the preset
+# :ignoreModulesAndTests and golden/**, to the letter. Any other list stays
+# refused: it can hide a file from the security updates.
+celian_ignore_paths := [
+	"**/node_modules/**",
+	"**/bower_components/**",
+	"**/vendor/**",
+	"**/examples/**",
+	"**/__tests__/**",
+	"**/test/**",
+	"**/tests/**",
+	"**/__fixtures__/**",
+	"golden/**",
+]
+
+test_s23_accepts_the_ignore_paths_of_celian_at_the_top if {
+	accepted(checked(with_value(valid_config, "ignorePaths", celian_ignore_paths)))
+}
+
+test_s23_rejects_one_more_path_in_the_ignore_paths_of_celian if {
+	renovate := with_value(valid_config, "ignorePaths", array.concat(celian_ignore_paths, ["catalog/**"]))
+	denied_with(checked(renovate), changes_lookup("[\"ignorePaths\"]"))
+}
+
+test_s23_rejects_the_ignore_paths_of_celian_in_a_manager if {
+	renovate := with_value(valid_config, "dockerfile", {"ignorePaths": celian_ignore_paths})
+	denied_with(checked(renovate), changes_lookup("[\"dockerfile\", \"ignorePaths\"]"))
+}
+
+test_s23_rejects_the_preset_paths_without_golden_at_the_top if {
+	paths := [path | some path in celian_ignore_paths; path != "golden/**"]
+	denied_with(checked(with_value(valid_config, "ignorePaths", paths)), changes_lookup("[\"ignorePaths\"]"))
 }

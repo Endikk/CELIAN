@@ -2,7 +2,7 @@
 # the front under saas-b2b.invalid (spec 001, FR-022; research RS-23). The
 # images of the local layer have theirs in local/security/scan-exceptions.yaml.
 #
-# One entry per vulnerability and image, written and renewed by [SECU]:
+# One entry per vulnerability and image, written and renewed by the security reviewer:
 #   - vulnerability: CVE-2099-0001        # VulnerabilityID in the Trivy report
 #     image: docker.io/example/app        # repository in full, no tag or digest
 #     justification: why it cannot reach the users, and what lifts it

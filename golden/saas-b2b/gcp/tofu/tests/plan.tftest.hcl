@@ -242,7 +242,7 @@ run "quota_and_cost_bounds_hold" {
 
   # T161 (quota.tf): the regional vCPU quota is lowered, in the region of the
   # layer, and the usage check of the API stays on. Never the exact value: the
-  # number is a proposal of [FINOPS] that S15 and the GATE 2 own.
+  # number is a proposal of the cost review that S15 and the GATE 2 own.
   assert {
     condition     = google_cloud_quotas_quota_preference.cpus.dimensions["region"] == var.region && google_cloud_quotas_quota_preference.cpus.quota_config[0].preferred_value > 0
     error_message = "The quota preference must target the region of the layer with a positive value."

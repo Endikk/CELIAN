@@ -65,6 +65,9 @@
           },
           {
             "context": "envoy-render"
+          },
+          {
+            "context": "golden-render"
           }
         ]
       }

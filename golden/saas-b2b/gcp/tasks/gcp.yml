@@ -6,8 +6,8 @@
 #
 # Principle X: no task here creates, changes or removes a cloud resource, and
 # test S17 refuses one (tests/static/s17-workflows.sh). The first deployment
-# is run by the user, with the agreement of Lucas and a budget validated by
-# [FINOPS].
+# is run by the user, with the agreement of the project team and a budget validated by
+# the project team.
 
 version: '3'
 

@@ -15,9 +15,12 @@
 #   helm template eg <chart> -n envoy-gateway-system --set crds.enabled=false \
 #     --set global.images.envoyGateway.image=<controller image by digest> \
 #     --set config.envoyGateway.provider.kubernetes.watch.type=Namespaces \
-#     --set 'config.envoyGateway.provider.kubernetes.watch.namespaces={envoy-gateway-system,<application>}'
-# <application> is the namespace of the application, the name of
-# k8s/base/namespace.yaml of the golden repo.
+#     --set 'config.envoyGateway.provider.kubernetes.watch.namespaces={envoy-gateway-system,celian-app-namespace}'
+# celian-app-namespace is a fixed token, not the namespace of a project: the
+# vendored render is the same file for every project (D16 of 2026-12-02,
+# ADR-005). local/scripts/platform.sh replaces it by the name of
+# k8s/base/namespace.yaml when it applies the render, and S22 reads the render
+# with the same replacement.
 # Each chart is pulled by digest, so what Helm renders is the artifact that
 # the reference names. Helm runs with its cache, config and data in a
 # temporary folder, without any registry login.
@@ -34,7 +37,6 @@ root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 golden="${1:-$root/golden/saas-b2b}"
 tasks_file="$golden/local/tasks/local.yml"
 vendor="$golden/local/vendor/envoy-gateway"
-namespace_file="$golden/k8s/base/namespace.yaml"
 # The namespace of the controller, which the watch always names.
 readonly CONTROLLER_NAMESPACE="envoy-gateway-system"
 
@@ -70,12 +72,8 @@ controller_ref="$(checked_ref ENVOY_GATEWAY_IMAGE gateway)"
 chart_ref="$(checked_ref ENVOY_GATEWAY_HELM_IMAGE gateway-helm)"
 crds_ref="$(checked_ref ENVOY_GATEWAY_CRDS_HELM_IMAGE gateway-crds-helm)"
 
-# The namespace of the application, which the controller watches with its
-# own: the first name: of k8s/base/namespace.yaml, metadata.name.
-[ -f "$namespace_file" ] || die "$namespace_file is missing: it names the namespace of the application, which the controller watches."
-app_namespace="$(awk '$1 == "name:" { print $2; exit }' "$namespace_file")"
-[[ $app_namespace =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] ||
-  die "the name of $namespace_file is \"$app_namespace\": a namespace name is expected."
+# The token that the render names where the namespace of the application goes.
+readonly APP_NAMESPACE_TOKEN="celian-app-namespace"
 
 workdir="$(mktemp -d)"
 trap 'rm -rf "$workdir"' EXIT
@@ -109,7 +107,7 @@ chart_archive="$(pull_chart "$chart_ref" "$workdir/pull/chart")"
 helm template eg "$chart_archive" -n "$CONTROLLER_NAMESPACE" --set crds.enabled=false \
   --set "global.images.envoyGateway.image=$controller_ref" \
   --set config.envoyGateway.provider.kubernetes.watch.type=Namespaces \
-  --set "config.envoyGateway.provider.kubernetes.watch.namespaces={$CONTROLLER_NAMESPACE,$app_namespace}" \
+  --set "config.envoyGateway.provider.kubernetes.watch.namespaces={$CONTROLLER_NAMESPACE,$APP_NAMESPACE_TOKEN}" \
   >"$workdir/render/gateway-helm.yaml" || die "helm template of the controller chart failed."
 
 failures=0

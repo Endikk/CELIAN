@@ -2,7 +2,7 @@
 # cluster mode, no replica, one node of the smallest type, no commitment. The
 # values that make the bill are literals checked by gcp/policy/
 # tofu_memorystore.rego (S15): any other value goes through a reviewed change
-# of that policy and a budget validated by [FINOPS] (principle X, R-05).
+# of that policy and a budget validated by the project team (principle X, R-05).
 # Attributes: provider page at v8.12.0, read on 2026-11-26 (research RS-11).
 #
 # Not here yet: the token of the `default` user. google_memorystore_auth_token

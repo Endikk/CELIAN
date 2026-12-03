@@ -14,13 +14,13 @@
 # - app-config: the closed list of the keys of contracts/layers.md, nothing
 #   else, every value a string. DATABASE_SSL_MODE is VerifyCA or VerifyFull:
 #   Disable, Allow and Prefer encrypt nothing or fall back, and Require
-#   encrypts without checking the server (decision of the DSI, 2026-11-26,
+#   encrypts without checking the server (blueprint decision, 2026-11-26,
 #   gap 95; Npgsql, security page). CACHE_TLS_MODE is VerifyCA or VerifyFull
 #   as well: Disable is refused on gcp (gap 128). A host is a placeholder
 #   under .invalid (RFC 6761) or a private IPv4 address of RFC 1918, nothing
 #   else: the outputs of OpenTofu are addresses, and any other name, a public
 #   one, localhost.localdomain, a name of a resolver that answers 127.0.0.1,
-#   the metadata server, sends the connection elsewhere (SECU review of the
+#   the metadata server, sends the connection elsewhere (security review of the
 #   PR 87). No URL, no port.
 # - no pod runs as the service account of the sync: an account that reads
 #   the secrets of Secret Manager is not an account that a workload may take

@@ -80,7 +80,7 @@ expect_only_call docker "$context_call"
 run_case "no docker command" --without docker
 expect_refused
 expect_output "no container engine found: the docker command is not on PATH"
-expect_output "README.md"
+expect_output "docs/blueprint.md"
 expect_output "Nothing was created"
 
 run_case "engine stopped" FAKE_DOCKER_STATE=stopped
@@ -128,7 +128,7 @@ expect_no_output "kind is not installed"
 
 # kind runs another engine than docker when KIND_EXPERIMENTAL_PROVIDER
 # names one, and the checks above would read the wrong engine (research
-# RS-08); decision of the DSI of 2026-11-25: any value but docker is
+# RS-08); blueprint decision of 2026-11-25: any value but docker is
 # refused, and named. An empty value is unset for kind.
 for provider in podman nerdctl finch nerdctl.lima unknown-engine; do
   run_case "KIND_EXPERIMENTAL_PROVIDER=$provider: refused before docker" KIND_EXPERIMENTAL_PROVIDER="$provider"

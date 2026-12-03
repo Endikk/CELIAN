@@ -5,7 +5,7 @@ using static Api.Tests.Http;
 namespace Api.Tests;
 
 /// <summary>
-/// AU19 (ADR-019, condition 8, review [SECU] of 2026-12-01): the provider reads
+/// AU19 (ADR-019, condition 8, security review of 2026-12-01): the provider reads
 /// the keys with an asynchronous call, one read at a time, and the lookup of a key
 /// made inside the validation never waits for the network.
 /// </summary>

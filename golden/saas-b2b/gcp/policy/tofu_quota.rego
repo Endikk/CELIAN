@@ -13,9 +13,9 @@
 package tofu_quota
 
 # Ceiling of the demo profile, in vCPUs of the region. It is a proposal of
-# [FINOPS], not a value deduced from the code: the pods declare 0.06 vCPU in
+# the project team, not a value deduced from the code: the pods declare 0.06 vCPU in
 # all (k8s/base, requests of api and front, one replica each) and the size of
-# the nodes that Autopilot picks is not documented (research RS-16). Lucas
+# the nodes that Autopilot picks is not documented (research RS-16). The project team
 # validates it at the GATE 2, with the budget (principle X).
 max_regional_cpus := 8
 

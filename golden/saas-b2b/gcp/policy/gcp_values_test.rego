@@ -329,7 +329,7 @@ test_s31_rejects_an_empty_host if {
 }
 
 # The outputs of OpenTofu are IP addresses: a DNS name other than the
-# placeholder is a way to send the connection elsewhere (SECU review of
+# placeholder is a way to send the connection elsewhere (security review of
 # the PR 87).
 test_s31_rejects_localhost_localdomain if {
 	denied_with(config_with("DATABASE_HOST", "localhost.localdomain"), "DATABASE_HOST is \"localhost.localdomain\"")

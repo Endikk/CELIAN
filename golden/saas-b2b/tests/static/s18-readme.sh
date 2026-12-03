@@ -2,7 +2,8 @@
 # control: S18
 # carries: FR-018; ADR-004, conditions 5, 6 and 8; ADR-006, condition 5; ADR-011, conditions 3 and 12
 #
-# The README of the golden repo keeps what it promises. It is read against
+# The blueprint page of the project (docs/blueprint.md, the text of the former
+# README of the golden repo, D5) keeps what it promises. It is read against
 # the files that hold the facts, so that a version, a threshold, a port or a
 # task cannot change in one place and stay old in the other:
 # - the table of tools gives, for Docker Engine, kind, kubectl, Task and Git,
@@ -50,13 +51,13 @@ else
   bash "$here/s18-cases/cases.sh"
 fi
 
-readme="$root/README.md"
+readme="$root/docs/blueprint.md"
 checks="$root/local/scripts/lib/preflight-checks.sh"
 problems=0
 
 report() {
   problems=$((problems + 1))
-  printf 'README.md: %s\n' "$1"
+  printf 'docs/blueprint.md: %s\n' "$1"
 }
 
 for file in "$readme" "$checks" "$root/platform.yaml" "$root/Taskfile.yml" \
@@ -124,6 +125,11 @@ heading_line() {
   return 1
 }
 
+# True when text $1 holds the fixed string $2.
+has() {
+  grep -q -F -- "$2" <<<"$1"
+}
+
 # ---- the section that the refusals of task up name -----------------------
 ref="$(awk -F'section "' '/^readonly README_REF=/ { split($2, part, "\""); print part[1]; exit }' "$checks")"
 if [ -z "$ref" ]; then
@@ -150,11 +156,6 @@ for pair in "kind_version:KIND_VERSION" "engine_min:DOCKER_ENGINE_LINUX_MIN" \
     report "${pair##*:} is not found in the files that hold it: the README cannot be compared."
   fi
 done
-
-# True when text $1 holds the fixed string $2.
-has() {
-  grep -q -F -- "$2" <<<"$1"
-}
 
 tools_table="$(section '### Outils' | grep '^|' | tail -n +3 || true)"
 if [ -z "$tools_table" ]; then

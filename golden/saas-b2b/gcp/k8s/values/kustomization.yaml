@@ -7,11 +7,11 @@
 #
 # They ship as placeholders that fail closed: a host under .invalid never
 # resolves, an empty CA bundle stops the API at start, a project named
-# PROJECT_ID reads no secret. S31 accepts the placeholders and the real values
+# celian-golden-example reads no secret. S31 accepts the placeholders and the real values
 # and refuses the dangerous ones (TLS modes, loopback hosts, a private key in
 # a CA bundle, a version that is not a number).
 #
-# A change here is meant to go through a pull request that [SECU] and the owner
+# A change here is meant to go through a pull request that the security reviewer and the owner
 # read. What exists: .github/CODEOWNERS names the owner of /gcp/k8s/values/ on
 # its own line. What does not exist in this repository: the setting that makes
 # the review of the owners mandatory (branch protection, "Require review from

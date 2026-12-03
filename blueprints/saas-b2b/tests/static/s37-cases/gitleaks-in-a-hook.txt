@@ -1,0 +1,4 @@
+# expect: gitleaks is replaced by Betterleaks
+  - repo: https://github.com/gitleaks/gitleaks
+    hooks:
+      - id: gitleaks

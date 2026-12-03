@@ -6,6 +6,7 @@ project:
   name: demo-self-hosted
   description: Cas invalide de résolution, base auto-hébergée non couverte.
   owners: ["@celian-owners"]
+  repository: celian-owners/example
 targets: [gcp]
 gcp:
   project_id: celian-self-hosted

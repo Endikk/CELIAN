@@ -25,6 +25,8 @@
 OFFLINE_TESTS_DIR="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck disable=SC1091 # lib/e2e.sh is checked on its own
 . "$OFFLINE_TESTS_DIR/../e2e/lib/e2e.sh"
+# shellcheck disable=SC1091 # lib/witness-images.sh is checked on its own
+. "$OFFLINE_TESTS_DIR/lib/witness-images.sh"
 
 # The dead end of the cut, and the registries of local/mirror/registries.
 OFFLINE_DEAD_END="https://127.0.0.1:9"
@@ -39,12 +41,9 @@ OFFLINE_FAIL_LIMIT_SECONDS=300
 # How long a pod gets to end, or to fail its pull.
 OFFLINE_POD_WAIT_SECONDS=120
 OFFLINE_POD_PAUSE_SECONDS=2
-# The pods that prove the cut: images of registries that exist, which no cache
-# holds, by digest (BENCH-010, tests/bench/bench-010/witness.yaml, read on
-# 2026-11-20). Offline, each pull fails, and the error names the dead end.
+# The images of the pods that prove the cut (OFFLINE_WITNESS_DOCKER and
+# OFFLINE_WITNESS_QUAY) are in lib/witness-images.sh, read here.
 OFFLINE_WITNESS_NAMESPACE="e2e-offline-witness"
-OFFLINE_WITNESS_DOCKER="docker.io/library/hello-world:latest@sha256:1e4c05b897a751332ce85c7e9449da2d93514ea2dea6dbb0e2753c9e949b2bfa"
-OFFLINE_WITNESS_QUAY="quay.io/prometheus/busybox:latest@sha256:7379672d53c28113469275f2eb48adffa19954f39f8ef20c1e2992278f658e6c"
 # The digest of the empty JSON, a blob that the requests of the probes name.
 OFFLINE_EMPTY_BLOB="sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
 

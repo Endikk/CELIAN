@@ -8,12 +8,17 @@
 # of the contract, Secrets by mounted files, the label that the
 # NetworkPolicies admit, routes that reach their Services
 # (policy/app_workloads.rego). Runs the tests of the policy, then the policy
-# on the render of the common layer, k8s/overlays/local, made with the
+# on the render of the common layer, k8s/overlays/local, or k8s/overlays/prod in
+# a render without the local target, made with the
 # Kustomize of kubectl.
 set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root"
+
+# The overlay that the targets leave: local, or prod without the local target.
+overlay=k8s/overlays/local
+[ -d "$overlay" ] || overlay=k8s/overlays/prod
 
 for tool in conftest kubectl; do
   if ! command -v "$tool" >/dev/null 2>&1; then
@@ -24,8 +29,8 @@ done
 
 work="$(mktemp -d)"
 trap 'rm -rf "${work:?}"' EXIT
-if ! kubectl kustomize k8s/overlays/local >"$work/common.yaml" 2>"$work/render.err"; then
-  echo "kubectl kustomize k8s/overlays/local failed:" >&2
+if ! kubectl kustomize "$overlay" >"$work/common.yaml" 2>"$work/render.err"; then
+  echo "kubectl kustomize $overlay failed:" >&2
   cat "$work/render.err" >&2
   exit 1
 fi

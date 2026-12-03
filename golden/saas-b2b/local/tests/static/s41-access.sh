@@ -35,7 +35,7 @@ CDPATH='' cd -- "$root" || exit 2
 script="local/scripts/access.sh"
 taskfile="Taskfile.yml"
 local_tasks="local/tasks/local.yml"
-readme="README.md"
+readme="docs/blueprint.md"
 problems=0
 
 report() {

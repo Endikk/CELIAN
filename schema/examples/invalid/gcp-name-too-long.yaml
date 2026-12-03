@@ -1,0 +1,30 @@
+# Invalid example: a project name of 21 characters under gcp (the OpenTofu name takes 4 to 20, D2 of 2026-12-02)
+# expect: /project/name maxLength
+schema_version: 1
+project:
+  name: abcdefghijklmnopqrstu
+  repository: celian-owners/example
+  description: Cas invalide minimal.
+  owners: ["@celian-owners"]
+targets: [gcp]
+gcp:
+  project_id: celian-invalid-case
+  region: europe-west9
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret
+hosting:
+  database:
+    mode: managed
+    reason: Seule option couverte.
+  cache:
+    mode: managed
+    reason: Seule option couverte.
+  gateway:
+    mode: managed
+    reason: Seule option couverte.
+  secrets:
+    mode: managed
+    reason: Seule option couverte.

@@ -1,0 +1,2 @@
+# expect: a rule switched off or a baseline
+        run: betterleaks git . --disable-rule generic-password

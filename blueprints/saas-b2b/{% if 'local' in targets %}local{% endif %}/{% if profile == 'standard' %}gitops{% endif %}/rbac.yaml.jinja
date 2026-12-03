@@ -1,0 +1,66 @@
+# The rights of reconciler-local (ADR-010, condition 3; S10; E15): the kinds
+# that the composition local/k8s/standard renders, in the namespace of the
+# application and nowhere else. Never cluster-admin, never a wildcard, never a
+# Secret (S03: no Secret is versioned, so Flux has none to apply), never a Role
+# or a binding. The layers that steps 15 and 16 enter add their kinds here.
+#
+# The Namespace object of the common layer is cluster-wide: a ClusterRole
+# names the namespace of the application, and gets, updates and patches it,
+# never creates nor deletes (a create cannot be limited to a name, Kubernetes
+# documentation, "Using RBAC Authorization", read on 2026-11-30). task up
+# creates the namespace with the Secrets, before Flux.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: reconciler-local
+  namespace: {{ project_name }}
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["services", "configmaps"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["gateway.networking.k8s.io"]
+    resources: ["gateways", "httproutes"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: reconciler-local
+  namespace: {{ project_name }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: reconciler-local
+subjects:
+  - kind: ServiceAccount
+    name: reconciler-local
+    namespace: flux-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: reconciler-local-namespace
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    resourceNames: ["{{ project_name }}"]
+    verbs: ["get", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: reconciler-local-namespace
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: reconciler-local-namespace
+subjects:
+  - kind: ServiceAccount
+    name: reconciler-local
+    namespace: flux-system

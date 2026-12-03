@@ -1,0 +1,42 @@
+# {{ project_name }}
+
+{{ project_description }}
+
+Ce projet a été généré par CELIAN à partir de `celian.spec.yaml`, qui reste la source de vérité : le catalogue de CELIAN en a tiré les services de chaque cible, et le blueprint SaaS B2B a rendu ce dépôt. Cette page est la vôtre, elle n'est pas écrasée à la mise à jour. Le texte du blueprint est dans [docs/blueprint.md](docs/blueprint.md).
+
+## Démarrer
+
+{% if 'local' in targets %}Depuis la racine du dépôt, sur un poste qui a Docker, kind, kubectl et Task :
+
+```text
+task up
+```
+
+`task up` crée le cluster local et démarre l'application. `task check` joue les contrôles statiques, `task test` les tests unitaires, `task down` retire le cluster.
+{% endif %}{% if 'gcp' in targets %}{% if 'local' in targets %}
+{% endif %}La couche GCP est du code OpenTofu : le guide pas à pas est dans [gcp/README.md](gcp/README.md). Rien ne la déploie à votre place.
+{% endif %}
+## À faire avant le premier apply
+
+Chaque ligne est un champ que le catalogue de CELIAN laisse ouvert pour une brique et une cible. Il ne bloque pas la génération, mais personne n'a encore tranché : la personne nommée sur la ligne le ferme, ou accepte le risque par écrit, avant le premier apply sur la cible nommée.
+
+{% for one in open_fields %}- `{{ one.brick }}` sur `{{ one.target }}` : `{{ one.field }}` est ouvert, à fermer par {{ one.owner }}{% if one.reason %}. {{ one.reason | trim | replace("\n", " ") }}{% endif %}
+{% endfor %}{% if not open_fields %}Aucun champ ne reste ouvert pour les options retenues.
+{% endif %}
+## Régler le dépôt GitHub
+
+Une fois le dépôt créé sur GitHub et le premier commit poussé, lancez une fois, depuis un terminal où `gh` est connecté avec un compte qui a les droits d'administration du dépôt :
+
+```text
+scripts/github/apply-settings.sh
+```
+
+Le script pose la fusion en squash seule, les permissions des workflows en lecture, l'approbation des contributeurs externes et le ruleset de `.github/rulesets/main.json`, qui demande la relecture des propriétaires de `.github/CODEOWNERS` (ce que cela garantit à zéro approbation est dit plus bas). Aucun workflow ne le lance et il ne contient aucun jeton : un workflow qui poserait ces réglages demanderait un secret d'administration dans le dépôt. Relancez-le après un `copier update`.
+
+Tant qu'il n'a pas tourné, rien n'impose la relecture des propriétaires. Sur un dépôt privé, GitHub peut refuser les rulesets selon l'offre : le script le dit et liste les règles à poser à la main. Si vous êtes le seul propriétaire et l'auteur de toutes les PR, vérifiez sur une PR d'essai que la relecture obligatoire ne vous bloque pas : GitHub ne documente pas ce cas, et CELIAN ne l'a pas testé.
+
+Le ruleset demande zéro approbation et la relecture des propriétaires. La documentation de GitHub ne dit pas si cette relecture s'applique à zéro approbation : rien ne prouve qu'elle soit exigée. Si l'équipe compte deux personnes, passez `required_approving_review_count` à 1 dans `.github/rulesets/main.json`, relancez le script et essayez sur une PR. Le script pose aussi `can_approve_pull_request_reviews=true` (release-please en a besoin) : un workflow du dépôt peut donc approuver une PR, alors gardez des personnes, jamais le compte d'un workflow, dans `.github/CODEOWNERS`. Si GitHub refuse la lecture des rulesets, le script sort en code 3 : les autres réglages sont posés, le ruleset ne l'est pas.
+
+## Pour aller plus loin
+
+[docs/blueprint.md](docs/blueprint.md) décrit le blueprint : prérequis, commandes, profils, sécurité, intégration continue et dépannage.

@@ -26,7 +26,7 @@ locals {
     "sqladmin.googleapis.com",
     "sts.googleapis.com",
     # pending (2026-11-25): the API of the configmanagement fleet feature.
-    # No page read names it; the first apply agreed by Lucas tells whether
+    # No page read names it; the first apply agreed by the project team tells whether
     # the fleet feature enables it alone (research RS-16).
   ]
 }

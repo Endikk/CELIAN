@@ -1,0 +1,8 @@
+# expect: paths must be one file each
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "an escaped folder with a quantified wildcard that covers many file names"
+targetRules = ["generic-password"]
+paths = ['''^templates/app/src/Api\.Tests/.{20}\.cs$''']

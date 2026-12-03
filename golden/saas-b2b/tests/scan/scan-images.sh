@@ -29,13 +29,13 @@
 #   package-lock.json, with the same options, writes the report as one more
 #   report of the policy (named saas-b2b.invalid/front/package-lock.json, the
 #   class blocking) and an SBOM to <sbom-dir>/front-lock-<arch>.cdx.json
-#   (decision of the DSI, 2026-11-26);
+#   (blueprint decision, 2026-11-26);
 # - conftest runs policy/scan_decision.rego on the reports, the two
 #   exception files, the policy of security/scan-policy.yaml, the date of
 #   the day in UTC and the platform of the run. It refuses each image and
 #   vulnerability at or above the threshold without a valid exception, naming
 #   both, on the images that go to production or that no class holds
-#   (blocking and unclassified, decision of the DSI of 2026-11-25), and every
+#   (blocking and unclassified, blueprint decision of 2026-11-25), and every
 #   report of such an image that is empty or of another platform. The reported
 #   images, third-party images of the local cluster, do not block: a table of
 #   them (image, CRITICAL, HIGH, distinct identifiers, with a fix) goes to the
@@ -122,7 +122,7 @@ profile="$1"
 
 case "$platform" in
   linux/amd64 | linux/arm64) ;;
-  *) fail "$platform is not a platform of the scan: linux/amd64 or linux/arm64, the two variants that a Mac and a runner build and run (decision of the DSI, 2026-11-26)." ;;
+  *) fail "$platform is not a platform of the scan: linux/amd64 or linux/arm64, the two variants that a Mac and a runner build and run (blueprint decision, 2026-11-26)." ;;
 esac
 arch="${platform#linux/}"
 [ -n "$sbom_dir" ] || fail "--sbom-dir is required: the SBOM of each built image is written there, and the CI keeps it as an artifact of the run (FR-020)."
@@ -312,7 +312,7 @@ trivy_failed() {
     fail "the vulnerability database could not be downloaded${db_repository:+ from $db_repository}: the scan fails, and never passes without a database fetched in this run (spec 001, edge case; research RS-22)."
   fi
   if grep -q 'no child with platform' "$work/trivy.err"; then
-    fail "$ref has no variant for $platform: its index lists none, so the scan has nothing to read for that platform (decision of the DSI, 2026-11-26)."
+    fail "$ref has no variant for $platform: its index lists none, so the scan has nothing to read for that platform (blueprint decision, 2026-11-26)."
   fi
   fail "Trivy could not scan $ref for $platform (message above)."
 }
@@ -371,7 +371,7 @@ conftest test --no-color --combine --policy policy --namespace scan_decision \
 cat "$work/decision.txt"
 
 # The reported images, third-party images of the local cluster that do not
-# block (decision of the DSI, 2026-11-25): one row each, from the "reported:"
+# block (blueprint decision, 2026-11-25): one row each, from the "reported:"
 # lines of the decision, in the output and in the summary of the job.
 awk '
   BEGIN {
@@ -413,7 +413,7 @@ awk -v platform="$platform" '
 ' "$work/decision.txt" >"$work/blocking.md"
 printf '\nE27: blocking images for %s (a finding at or above the threshold without a valid exception fails the scan):\n' "$platform"
 cat "$work/blocking.md"
-printf '\nE27: reported images for %s (not blocking; [SECU] reads them at the monthly review of the advisories):\n' "$platform"
+printf '\nE27: reported images for %s (not blocking; the security reviewer reads them at the monthly review of the advisories):\n' "$platform"
 cat "$work/table.md"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   {
@@ -421,13 +421,13 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     printf 'The images that the project builds, and every image that no class holds. A finding at or above the threshold without a valid exception fails the scan.\n\n'
     cat "$work/blocking.md"
     printf '\n### Image scan, %s: reported images\n\n' "$platform"
-    printf 'Third-party images that run on the local cluster only. Their findings at or above the threshold do not block; [SECU] reads this table.\n\n'
+    printf 'Third-party images that run on the local cluster only. Their findings at or above the threshold do not block; the security reviewer reads this table.\n\n'
     cat "$work/table.md"
     printf '\n'
   } >>"$GITHUB_STEP_SUMMARY"
 fi
 
 if [ "$decision" -ne 0 ]; then
-  fail "the scan refuses the images above: each vulnerability at or above the threshold of $policy_file, on an image that goes to production or that no class holds, needs a fix or a valid exception written by [SECU] (FR-022); a report that is empty or of another platform is refused too."
+  fail "the scan refuses the images above: each vulnerability at or above the threshold of $policy_file, on an image that goes to production or that no class holds, needs a fix or a valid exception written by the security reviewer (FR-022); a report that is empty or of another platform is refused too."
 fi
 printf 'E27: %s pulled and %s built images scanned for %s; %s.\n' "$pulled" "$built" "$platform" "$pass_line"

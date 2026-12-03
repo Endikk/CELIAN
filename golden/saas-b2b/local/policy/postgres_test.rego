@@ -1,8 +1,6 @@
 # Tests of S12 (postgres.rego), run by `conftest verify`.
 package postgres
 
-image := "docker.io/library/postgres:18.7-trixie@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a"
-
 container := {
 	"name": "postgres",
 	"image": image,
@@ -125,7 +123,7 @@ test_s12_rejects_the_image_by_tag if {
 }
 
 test_s12_rejects_the_alpine_variant if {
-	alpine := "docker.io/library/postgres:18.7-alpine@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a"
+	alpine := alpine_image
 	denied_with(lite(with_container(object.union(container, {"image": alpine}))), "Debian variant")
 }
 

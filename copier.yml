@@ -1,0 +1,85 @@
+# Copier template of the saas-b2b blueprint (ADR-020, spec 002 T067).
+# `celian generate` gives every answer as data and asks nothing (RS-03), so no
+# question has a prompt of its own. The blueprint runs no code at render time:
+# no hook, no migration, no extension (ADR-002, condition 6). A test refuses
+# any such key in this file and in the templates (tests/blueprint).
+_subdirectory: blueprints/saas-b2b
+
+# The files that the project owns. The same list as the project files of
+# blueprints/saas-b2b-inventory.yaml, a root file anchored by a slash so that
+# its name does not match deeper (gitignore syntax). Tested by
+# tests/blueprint/test_ownership_lists.py.
+_skip_if_exists:
+  - .github/CODEOWNERS
+  - gcp/k8s/values/app-ca.yaml
+  - gcp/k8s/values/app-config.yaml
+  - gcp/k8s/values/secret-provider-class.yaml
+  - gcp/k8s/values/kustomization.yaml
+  - security/scan-exceptions.yaml
+  - src/Api.Tests/AuthSettingsTests.cs
+  - src/Api.Tests/CacheSettingsTests.cs
+  - src/Api.Tests/DatabaseSettingsTests.cs
+  - src/Api.Tests/RespCacheTests.cs
+  - src/Api.Tests/TestAuth.cs
+  - src/Api/Caching/CacheSettings.cs
+  - src/Api/Configuration/DatabaseSettings.cs
+  - src/front/package-lock.json
+  - src/front/package.json
+  - src/front/src/auth/oidc.ts
+  - src/front/tests/auth/oidc.test.ts
+  - src/**
+  - /README.md
+  - /celian.spec.yaml
+
+# Answers, from the spec (contracts/blueprint-layout.md). A name without a
+# default is required: a missing answer stops the render instead of asking.
+project_name:
+  type: str
+
+project_description:
+  type: str
+
+owners:
+  type: yaml
+
+targets:
+  type: yaml
+
+# Absent from the spec when the target does not need them.
+profile:
+  type: str
+  default: ""
+
+gcp_project_id:
+  type: str
+  default: ""
+
+gcp_region:
+  type: str
+  default: ""
+
+repository:
+  type: str
+  default: ""
+
+# What the catalog resolved for each brick and each target.
+resolved:
+  type: yaml
+
+# The fields that stay open, for the README of the project.
+open_fields:
+  type: yaml
+  default: []
+
+# Mermaid texts of the C4 diagrams, from the CLI (contracts/c4-architecture.md).
+c4_context:
+  type: str
+  default: ""
+
+c4_containers_local:
+  type: str
+  default: ""
+
+c4_containers_gcp:
+  type: str
+  default: ""

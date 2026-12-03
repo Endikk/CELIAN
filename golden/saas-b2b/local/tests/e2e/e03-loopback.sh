@@ -331,7 +331,7 @@ done
 # complement of 2026-11-26): the EnvoyProxy of the cluster carries the field,
 # and the pod of the proxy runs exactly that reference.
 readonly PROXY_IMAGE_FIELD='{.spec.provider.kubernetes.envoyDeployment.container.image}'
-readonly ENVOY_PROXY_NAME="saas-b2b"
+readonly ENVOY_PROXY_NAME="local"
 readonly PROXY_POD_SELECTOR="gateway.envoyproxy.io/owning-gateway-name=$E2E_GATEWAY"
 expected_proxy="$(proxy_image)"
 if ! [[ $expected_proxy =~ ^docker\.io/envoyproxy/envoy:[A-Za-z0-9._-]+@sha256:[a-f0-9]{64}$ ]]; then
