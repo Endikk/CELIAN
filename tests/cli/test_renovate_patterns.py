@@ -31,9 +31,11 @@ BLUEPRINT = "blueprints/saas-b2b/"
 # 2026-12-03). No composite action lives in the repository yet: the pattern is
 # kept so that one added later is read.
 KEPT_WITHOUT_FILE = {r"/(^|/)action\.ya?ml$/"}
+# e2e.yml has one file per profile (spec 003, D23): both carry pinned actions.
 CONDITIONAL_FILES = [
     "{% if 'gcp' in targets %}gcp-plan.yml{% endif %}",
-    "{% if 'local' in targets %}e2e.yml{% endif %}",
+    "{% if 'local' in targets and profile == 'lite' %}e2e.yml{% endif %}",
+    "{% if 'local' in targets and profile == 'standard' %}e2e.yml{% endif %}",
     "{% if 'local' in targets and 'gcp' in targets %}gcp-on-kind.yml{% endif %}",
 ]
 PRECOMMIT_TEMPLATE = f"{BLUEPRINT}.pre-commit-config.yaml.jinja"
