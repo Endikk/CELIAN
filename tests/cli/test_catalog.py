@@ -160,6 +160,12 @@ CLOSED_BY_DECISION = [
     ("identity", "local", "quay-via-zot"),
     ("identity", "local", "chemin-interne-api"),
     ("identity", "local", "networkpolicy-kind"),
+]
+
+# Decision of Lucas of 2026-12-03 (E5a-36, ADR-022): these three fields stop the
+# use of Identity Platform, whose resources the OpenTofu layer does not hold.
+# No combination pulls identity on gcp, so no rendering changes.
+BLOCKING_BY_DECISION = [
     ("identity", "gcp", "parcours-reel"),
     ("identity", "gcp", "ressources-opentofu"),
     ("identity", "gcp", "acces-noeuds-prives"),
@@ -185,6 +191,16 @@ def test_the_fields_that_stopped_the_golden_repo_do_not_block_any_more(
 
     assert item.blocking is False
     assert item.reason
+
+
+@pytest.mark.parametrize(("brick", "target", "topic"), BLOCKING_BY_DECISION)
+def test_the_fields_that_stop_identity_platform_block_again(
+    brick: str, target: str, topic: str
+) -> None:
+    item = _open_fields(brick, target)[topic]
+
+    assert item.blocking is True
+    assert item.reason is None
 
 
 def test_the_mirror_layout_of_the_companion_does_not_block_any_more() -> None:
