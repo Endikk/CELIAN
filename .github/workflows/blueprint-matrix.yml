@@ -104,7 +104,8 @@ jobs:
         working-directory: ${{ runner.temp }}/render
         run: test ! -e tests/static/s07-parity.sh
 
-      # The calls of the render and its shellcheck SC2154 (spec 003, T023):
+      # The calls of the render, its shellcheck SC2154 (spec 003, T023) and the
+      # shellcheck hook of the project run on the render (T038):
       # CELIAN_MATRIX_TOOLS=1 makes a missing shellcheck fail instead of skip;
       # the runner image provides it (test_render_calls.py says where it was read).
       - name: Run the matrix tests of the combination
@@ -142,7 +143,8 @@ jobs:
         working-directory: ${{ runner.temp }}/render
         run: test ! -e tests/static/s07-parity.sh
 
-      # The calls of the render and its shellcheck SC2154 (spec 003, T023):
+      # The calls of the render, its shellcheck SC2154 (spec 003, T023) and the
+      # shellcheck hook of the project run on the render (T038):
       # CELIAN_MATRIX_TOOLS=1 makes a missing shellcheck fail instead of skip;
       # the runner image provides it (test_render_calls.py says where it was read).
       - name: Run the matrix tests of the combination
@@ -180,7 +182,8 @@ jobs:
         working-directory: ${{ runner.temp }}/render
         run: test -f tests/static/s07-parity.sh
 
-      # The calls of the render and its shellcheck SC2154 (spec 003, T023):
+      # The calls of the render, its shellcheck SC2154 (spec 003, T023) and the
+      # shellcheck hook of the project run on the render (T038):
       # CELIAN_MATRIX_TOOLS=1 makes a missing shellcheck fail instead of skip;
       # the runner image provides it (test_render_calls.py says where it was read).
       - name: Run the matrix tests of the combination
@@ -218,7 +221,8 @@ jobs:
         working-directory: ${{ runner.temp }}/render
         run: test -f tests/static/s07-parity.sh
 
-      # The calls of the render and its shellcheck SC2154 (spec 003, T023):
+      # The calls of the render, its shellcheck SC2154 (spec 003, T023) and the
+      # shellcheck hook of the project run on the render (T038):
       # CELIAN_MATRIX_TOOLS=1 makes a missing shellcheck fail instead of skip;
       # the runner image provides it (test_render_calls.py says where it was read).
       - name: Run the matrix tests of the combination
@@ -256,7 +260,8 @@ jobs:
         working-directory: ${{ runner.temp }}/render
         run: test ! -e tests/static/s07-parity.sh
 
-      # The calls of the render and its shellcheck SC2154 (spec 003, T023):
+      # The calls of the render, its shellcheck SC2154 (spec 003, T023) and the
+      # shellcheck hook of the project run on the render (T038):
       # CELIAN_MATRIX_TOOLS=1 makes a missing shellcheck fail instead of skip;
       # the runner image provides it (test_render_calls.py says where it was read).
       - name: Run the matrix tests of the combination
