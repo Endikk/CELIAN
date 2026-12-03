@@ -31,17 +31,28 @@ La moyenne cache la forme réelle. Les 68 lectures tombent en deux vagues de deu
 
 ## Temps d'une relecture
 
-Non mesuré. La tâche demande un temps relevé sur une entrée relue pour de bon, chronométré. Aucune relecture complète d'une entrée n'a été chronométrée dans cette étape : les agents de l'étape 5a ont écrit des entrées neuves, et un temps d'écriture n'est pas un temps de relecture. Écrire un chiffre à partir de ces durées serait inventer une mesure (principe VIII).
+Mesuré le 2026-12-03, sur la branche `docs/catalog-close`. Un agent [ARCHI] a relu pour de bon l'entrée `gateway`, et n'a rien fait d'autre dans sa tâche : 7 sources, 2 unités (`local` et `gcp`). Il a rouvert chaque source officielle, confirmé chaque fait, puis mis à jour les 7 `read_on` et les 2 `verified_on`. Les faits sont restés les mêmes ; une description du comité de pilotage a été précisée.
 
-À faire : [ARCHI] chronomètre la première relecture réelle, celle de `kubernetes-cluster` ou de `gateway` en mai 2027, et complète ce fichier. D'ici là, le coût d'une relecture se borne par le nombre de sources : une entrée porte de 5 à 14 sources (`grep -c read_on` sur les fichiers donne 76 : les 8 `read_on` des condensats, 4 dans `kubernetes-cluster` et 4 dans `secret-scanner`, ne figurent pas dans la sortie de `--list-expiry`).
+| Mesure | Valeur |
+| --- | --- |
+| Durée de la tâche, lue sur la notification de fin de l'agent | 92,4 s |
+| Appels d'outils | 21, dont 16 lectures web (7 sources, 9 pour finir des pages tronquées ou contrôler par l'API) |
+| Sources relues, confirmées, corrigées, injoignables | 7, 7, 0, 0 |
+| Temps par source | 13,2 s en moyenne |
+
+Ce que la mesure ne dit pas :
+
+- C'est un temps d'agent, et non d'une personne. La part humaine est la relecture du diff par Lucas avant la fusion, et elle n'est pas mesurée.
+- `gateway` est une entrée sans changement de fait. Une source qui a changé demande une correction, un écart et parfois un ADR : ce cas n'est pas mesuré.
+- Une seule entrée. `kubernetes-cluster` porte 18 `read_on` dans son fichier.
+
+Extrapolation linéaire, à titre d'ordre de grandeur et non de mesure : 68 sources font environ 15 minutes d'agent par vague complète, et la vague la plus lourde, 34 sources le 2027-06-01, environ 7 minutes et demie.
 
 ## Conclusion pour la condition de révision de l'ADR-009
 
 Condition : « la charge de relecture mesurée en phase 3 dépasse ce que l'équipe tient ».
 
-Provisoire, faute du temps mesuré. Le volume ne la déclenche pas : 68 sources et 21 unités pour neuf briques, deux relectures par an. Deux points demandent une décision plutôt qu'un constat :
+Constat du DSI, le 2026-12-03, à confirmer par Lucas à la GATE 4 : la condition n'est pas déclenchée. Le volume (68 sources, deux vagues par an) et le temps mesuré d'une relecture d'agent restent faibles. Ce qui reste coûteux, c'est la relecture humaine des diffs et le cas d'une source qui change. Les deux points ouverts restent :
 
-1. Les échéances se concentrent en deux fenêtres de deux semaines. Un lot de 34 lectures le même jour se tient mal. Proposition : étaler les relectures en relisant chaque entrée à son propre rythme dès la première échéance, ce qui désynchronise les dates sans changer la règle.
-2. Le catalogue va grandir avec le blueprint (observabilité, API, front). Le chiffre se remesure à la fermeture de l'étape 19, par la même commande, avec le temps cette fois.
-
-La condition reste donc ouverte. Elle se tranche quand le temps d'une relecture réelle est connu.
+1. Les échéances se concentrent en deux fenêtres de deux semaines. Proposition maintenue : relire chaque entrée à son propre rythme dès la première échéance, ce qui désynchronise les dates sans changer la règle. La relecture de `gateway` du 2026-12-03 commence ce décalage.
+2. Le catalogue va grandir avec le blueprint. Le chiffre se remesure avec la même commande quand une brique entre, et le temps se mesure de nouveau sur la première relecture d'une entrée dont une source a changé.
