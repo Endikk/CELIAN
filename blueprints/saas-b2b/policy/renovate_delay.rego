@@ -245,10 +245,13 @@ allowed_lookup_path(path) if path == ["regex", "ignorePaths"]
 
 # The one ignorePaths accepted at the top (D15, spec 002): the Renovate of
 # CELIAN reads the blueprint, so it ignores golden/**, and a top ignorePaths
-# replaces the list of the preset :ignoreModulesAndTests, restated here. The
-# list is accepted to the letter and package renovate_rules requires it in
-# CELIAN. Any other list stays refused, because it can hide a file from the
-# security updates.
+# replaces the list of the preset :ignoreModulesAndTests, restated here. It
+# also ignores **/policy/testdata/**: the test data of the policies of the gcp
+# layer declare made-up providers, such as evil/google, that the policies must
+# refuse and that Renovate fails to look up (spec 003, T041). The list is
+# accepted to the letter and package renovate_rules requires it in CELIAN. Any
+# other list stays refused, because it can hide a file from the security
+# updates.
 celian_top_ignore_paths := [
 	"**/node_modules/**",
 	"**/bower_components/**",
@@ -259,6 +262,7 @@ celian_top_ignore_paths := [
 	"**/tests/**",
 	"**/__fixtures__/**",
 	"golden/**",
+	"**/policy/testdata/**",
 ]
 
 allowed_lookup_path(path) if {

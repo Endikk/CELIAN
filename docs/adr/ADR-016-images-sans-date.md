@@ -271,3 +271,9 @@ La levée, registre par registre, ne rouvre pas la décision : la PR qui retire 
 | [ADR-010](ADR-010-gitops.md), conditions 5 et 6 ; [ADR-011](ADR-011-miroir-registres.md), tableau des registres, conditions 8 et 10 ; [ADR-013](ADR-013-fournisseur-identite.md), conditions 1 et 2, « Registre et miroir », dérogation | 2026-11-24 | Images des moteurs GitOps par condensat, Config Sync en forme libre dans un test sur kind ; registres de Flux, de zot et des images .NET ; image de zot suivie avec le délai ; liste unique des registres ; image de Keycloak, suivi du condensat, copie sur Docker Hub non vérifiée, dérogation qui nomme `quay.io/keycloak/keycloak` |
 | [docs/risques.md](../risques.md), R-07, R-25, R-34, R-36 | 2026-11-24 | Jeton des agents ; limite de Docker Hub ; mitigation de zot ; failles sans paquet |
 | [Constitution](../../.specify/memory/constitution.md), version 1.2.0 | 2026-11-24 | Principe VI et son exception ; dérogation justifiée dans un ADR, avec durée et condition de levée |
+
+## Note du 2026-12-04 : conditions 3 et 5
+
+Condition 3 remplie. Le 2026-12-04, Lucas a révoqué les deux jetons classiques et l'application OAuth GitHub CLI, et branché le jeton à grain fin `celian-agents` des sessions d'agents (`docs/securite/jeton-github.md`, R-07). Avec ce jeton, il a essayé lui-même de modifier le ticket de test #134 : `PATCH /repos/Endikk/CELIAN/issues/134` a rendu HTTP 403 (« Resource not accessible by personal access token »), et la mutation GraphQL `updateIssue` a rendu une erreur `FORBIDDEN`. Condition 5 vérifiée par ce même essai : la permission Pull requests en écriture ne suffit pas à modifier un ticket. Seul Lucas coche le tableau de bord ; la barrière ne tient plus par le seul filtre de motifs de `.claude/settings.json`.
+
+L'application Renovate est installée le même jour sur le seul dépôt `Endikk/CELIAN` (`docs/securite/renovate-installation.md`). Son tableau de bord est le ticket #137.

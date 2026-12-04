@@ -99,3 +99,26 @@ usage.
   fin. Le constater à l'étape 5, avant de supprimer l'ancien identifiant.
 - Un dépôt d'organisation demande son propre jeton : un jeton à grain fin ne
   couvre qu'un seul propriétaire.
+
+## Bascule faite le 2026-12-04
+
+Constat d'abord : jusqu'à cette date, `gh` tournait dans le terminal de Lucas et dans les sessions d'agents avec le jeton OAuth de `gh auth login` (scopes `repo`, `workflow`, `gist`, `read:org`), rangé dans le trousseau. La procédure ci-dessus n'avait pas été appliquée.
+
+Le 2026-12-04, Lucas a :
+
+- supprimé les deux jetons classiques (« MacBook », sans expiration, et « Android Studio », expiré), après avoir vérifié qu'aucun secret de CI ne s'en servait ;
+- créé le jeton à grain fin `celian-agents` selon le tableau du « Jeton du quotidien », expiration le 2027-03-04, et l'a rangé dans le trousseau ;
+- retiré le jeton OAuth (`gh auth logout`), exporté `GH_TOKEN`, et révoqué l'application OAuth GitHub CLI ;
+- essayé le jeton sur le ticket #134 : REST et GraphQL refusés (ADR-016, note du 2026-12-04).
+
+Un premier jeton, dont la valeur était apparue sur une capture d'écran, a été supprimé et remplacé ; un second, régénéré après une suppression faite pendant le ménage. Les tâches d'administration passent par un jeton temporaire limité à Administration, rangé dans le trousseau le temps de la commande puis supprimé :
+
+```sh
+security add-generic-password -U -a "$USER" -s gh-admin-temp -w
+GH_TOKEN="$(security find-generic-password -a "$USER" -s gh-admin-temp -w)" scripts/github/apply-settings.sh
+security delete-generic-password -a "$USER" -s gh-admin-temp
+```
+
+Constaté pendant la bascule : `read -rs` ne recevait pas le jeton collé dans le terminal de Lucas (longueur 0), d'où le passage par le trousseau. Effet sur les agents : `gh pr checks` échoue avec le jeton à grain fin ; l'état d'une PR se lit par `gh pr view --json statusCheckRollup`.
+
+Le jeton expire le 2027-03-04 : le renouveler à partir du 2027-02-25.

@@ -1,0 +1,60 @@
+name: scan-images
+
+# The scan of the images that this project builds and deploys on GCP, the API
+# and the front, and of the lock file of the front (spec 003, T039; spec 001,
+# FR-020 to FR-022). The images are built on the runner and pushed nowhere. The
+# threshold and the classes are those of security/scan-policy.yaml, the
+# exceptions those of security/scan-exceptions.yaml, and the CycloneDX SBOM of
+# each image is kept 90 days. The logic lives in
+# tests/scan/scan-built-images.sh, so that it runs the same on a machine.
+# Trivy and conftest come from tests/tools/install.sh, each checked against its
+# SHA-256 in tests/tools/SHA256SUMS, never from an action of Aqua Security (S26),
+# and no third-party action builds or pushes an image.
+# Principle X: no cloud credential, and no plan, apply or destroy; test S17
+# (tests/static/s17-workflows.sh) enforces both. Test S32
+# (tests/static/s32-generated-ci.sh) enforces this job, and the ruleset of the
+# project requires it.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scan-images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Anonymous pulls of the base images of the builds, from mcr.microsoft.com
+  # and Docker Hub: no credential. The vulnerability database is downloaded in
+  # each run, and kept in no cache (research RS-22).
+  scan-images:
+    name: scan-images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Trivy and conftest
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/tools" trivy conftest
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      # Scans the lock file of the front, then builds the API and the front with
+      # the engine of the runner, for its platform, scans them, and writes their
+      # CycloneDX SBOM in the directory given.
+      - name: Scan the images and write their SBOM
+        run: bash tests/scan/scan-built-images.sh --platform linux/amd64 --sbom-dir "$RUNNER_TEMP/sbom"
+
+      - name: Keep the SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-amd64
+          path: ${{ runner.temp }}/sbom
+          if-no-files-found: error
+          retention-days: 90

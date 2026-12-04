@@ -32,13 +32,33 @@ BLUEPRINT = "blueprints/saas-b2b/"
 # kept so that one added later is read.
 KEPT_WITHOUT_FILE = {r"/(^|/)action\.ya?ml$/"}
 # e2e.yml has one file per profile (spec 003, D23): both carry pinned actions.
+# scan-images.yml is the scan of a project without the local target (T039).
 CONDITIONAL_FILES = [
     "{% if 'gcp' in targets %}gcp-plan.yml{% endif %}",
+    "{% if 'local' not in targets %}scan-images.yml{% endif %}",
     "{% if 'local' in targets and profile == 'lite' %}e2e.yml{% endif %}",
     "{% if 'local' in targets and profile == 'standard' %}e2e.yml{% endif %}",
     "{% if 'local' in targets and 'gcp' in targets %}gcp-on-kind.yml{% endif %}",
 ]
 PRECOMMIT_TEMPLATE = f"{BLUEPRINT}.pre-commit-config.yaml.jinja"
+# The test data of the policies of the gcp layer holds providers made up to be
+# refused, such as evil/google: Renovate failed to look it up (dashboard #137,
+# spec 003, T041), so these files are hidden from every manager.
+POLICY_TESTDATA = "/policy/testdata/"
+FAKE_PROVIDER = f"{BLUEPRINT}{{% if 'gcp' in targets %}}gcp{{% endif %}}/policy/testdata/untrusted-provider-source.tf"
+# The top ignorePaths of CELIAN before T041: the list of the preset
+# :ignoreModulesAndTests, which a top list replaces, and golden/** (D15).
+PRESET_AND_GOLDEN = [
+    "**/node_modules/**",
+    "**/bower_components/**",
+    "**/vendor/**",
+    "**/examples/**",
+    "**/__tests__/**",
+    "**/test/**",
+    "**/tests/**",
+    "**/__fixtures__/**",
+    "golden/**",
+]
 
 
 def _tracked() -> list[str]:
@@ -68,6 +88,36 @@ def _selected(patterns: list[str], files: list[str]) -> list[str]:
     return [name for name in files if any(_python(_body(item)).search(name) for item in patterns)]
 
 
+def _glob(pattern: str) -> re.Pattern[str]:
+    """A glob of ignorePaths as minimatch reads it with dot: true: `**` spans folders, `*` and `?` stay in one."""
+    parts = pattern.split("/")
+    out = []
+    for index, part in enumerate(parts):
+        last = index == len(parts) - 1
+        if part == "**":
+            out.append(".*" if last else "(?:[^/]+/)*")
+            continue
+        body = "".join("[^/]*" if char == "*" else "[^/]" if char == "?" else re.escape(char) for char in part)
+        out.append(body if last else f"{body}/")
+    return re.compile("".join(out))
+
+
+def _hidden(ignore_paths: list[str], files: list[str]) -> list[str]:
+    """The files that ignorePaths hide: a path that holds the entry, or that the glob matches.
+
+    Same test as filterIgnoredFiles of lib/workers/repository/extract/file-match.ts,
+    Renovate tag 45.12.0, read on 2026-12-04.
+    """
+    return [name for name in files if any(item in name or _glob(item).fullmatch(name) for item in ignore_paths)]
+
+
+def _ignore_paths_of(manager: str) -> list[str]:
+    """The regex object holds the ignorePaths of the custom managers; the others read the top list."""
+    if manager.startswith("customManagers["):
+        return CONFIG["regex"]["ignorePaths"]
+    return CONFIG["ignorePaths"]
+
+
 def test_there_are_patterns_to_check() -> None:
     assert len(_patterns()) >= 12
 
@@ -78,6 +128,46 @@ def test_every_pattern_matches_at_least_one_tracked_file(manager: str, pattern: 
         pytest.skip("kept default pattern, no file yet")
     files = _tracked()
     assert any(_python(_body(pattern)).search(name) for name in files), f"{manager}: {pattern} matches no file of git ls-files"
+
+
+@pytest.mark.parametrize(("manager", "pattern"), _patterns(), ids=lambda value: str(value)[:60])
+def test_every_pattern_matches_a_file_that_the_ignore_paths_leave(manager: str, pattern: str) -> None:
+    """E14-10: Renovate drops the ignored files before it applies the patterns of a manager."""
+    if pattern in KEPT_WITHOUT_FILE:
+        pytest.skip("kept default pattern, no file yet")
+    files = _tracked()
+    hidden = set(_hidden(_ignore_paths_of(manager), files))
+    left = [name for name in files if name not in hidden]
+    assert any(_python(_body(pattern)).search(name) for name in left), f"{manager}: {pattern} matches only ignored files"
+
+
+def test_the_glob_reads_the_entries_as_minimatch_does() -> None:
+    assert _glob("**/tests/**").fullmatch("tests/tools/install.sh")
+    assert _glob("**/tests/**").fullmatch("a/b/tests/c/d.sh")
+    assert not _glob("**/tests/**").fullmatch("a/btests/c.sh")
+    assert _glob("golden/**").fullmatch("golden/saas-b2b/x.yml")
+    assert not _glob("golden/**").fullmatch("blueprints/golden/x.yml")
+
+
+def test_the_test_data_of_the_policies_is_hidden_from_every_manager() -> None:
+    """Dashboard #137: `Failed to look up terraform-provider package evil/google` (T041)."""
+    files = _tracked()
+    testdata = [name for name in files if POLICY_TESTDATA in name and not name.startswith("golden/")]
+    assert FAKE_PROVIDER in testdata
+    shown = sorted(set(testdata) - set(_hidden(CONFIG["ignorePaths"], testdata)))
+    assert shown == [], f"the top ignorePaths leave {len(shown)} file(s) of policy test data to the managers, {shown[:3]}"
+    # The regex object replaces the top list for the custom managers: none of
+    # their patterns may select these files.
+    for index, custom in enumerate(CONFIG["customManagers"]):
+        read = _selected(custom["managerFilePatterns"], testdata)
+        assert read == [], f"customManagers[{index}] reads policy test data: {read[:3]}"
+
+
+def test_the_top_ignore_paths_hide_nothing_but_the_preset_golden_and_the_policy_test_data() -> None:
+    files = _tracked()
+    before = set(_hidden(PRESET_AND_GOLDEN, files))
+    more = [name for name in _hidden(CONFIG["ignorePaths"], files) if name not in before and POLICY_TESTDATA not in name]
+    assert more == [], f"the top ignorePaths hide {len(more)} more file(s): {more[:3]}"
 
 
 def test_the_blueprint_files_that_a_default_manager_cannot_read_have_a_manager() -> None:

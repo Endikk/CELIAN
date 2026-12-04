@@ -14,7 +14,7 @@ ferme quand sa mitigation est en place et vérifiée.
 | R-04 | Critère des 15 minutes hors d'atteinte | Forte | Fort | OPS | Ouvert |
 | R-05 | Dépense GCP non maîtrisée | Moyenne | Fort | FINOPS | Ouvert |
 | R-06 | Catalogue qui se périme | Forte | Moyen | ARCHI | Ouvert |
-| R-07 | Agents capables de lire et d'exfiltrer des secrets | Forte | Fort | SECU | Règles en place (PR #6), jeton à changer |
+| R-07 | Agents capables de lire et d'exfiltrer des secrets | Forte | Fort | SECU | Règles en place (PR #6), jeton à grain fin en place et jeton classique révoqué le 2026-12-04 ; sandbox à venir |
 | R-08 | Checks contournables par le rôle admin | Certaine | Moyen | OPS | Corrigé dans la PR #2 |
 | R-09 | Outils trop jeunes | Moyenne | Faible | BENCH | Atténué |
 | R-10 | Artefacts AGPL copiés dans le générateur | Faible | Moyen | SECU | Ouvert |
@@ -317,6 +317,18 @@ les mesures de la phase 1 ; `git push` vers `origin` reste libre, seul un push
 vers une URL ou un nouveau remote demande confirmation. Le sandbox fera l'objet
 d'une PR à part, après un test avec Docker. Le risque reste ouvert tant que le
 jeton classique n'est pas révoqué.
+
+Constat du 2026-12-04 : jusqu'à cette date, `gh` tournait dans les sessions
+d'agents avec le jeton OAuth de `gh auth login` (scopes `repo`, `workflow`,
+`gist`, `read:org`), et non avec le jeton à grain fin de la procédure. Les
+agents pouvaient donc écrire dans les tickets. Le même jour, Lucas a révoqué
+les deux jetons classiques et l'application OAuth GitHub CLI, puis branché le
+jeton à grain fin `celian-agents` (`Endikk/CELIAN` seul, sans Administration
+ni Issues, expiration le 2027-03-04) par `GH_TOKEN`. Essai du même jour, avec
+ce jeton, sur le ticket #134 : `PATCH` REST et mutation GraphQL `updateIssue`
+refusés (HTTP 403, `FORBIDDEN`). Les tâches d'administration passent par un
+jeton temporaire limité à Administration, supprimé après usage. Reste ouvert :
+le sandbox.
 
 ### R-08. Checks contournables par le rôle admin
 

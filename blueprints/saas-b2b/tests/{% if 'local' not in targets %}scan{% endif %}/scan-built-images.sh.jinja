@@ -1,0 +1,268 @@
+#!/usr/bin/env bash
+# Scans the two images that this project builds, the API and the front, and the
+# lock file of the front, in a project that has no cluster on the machine
+# (spec 003, T039; spec 001, FR-020 to FR-022; research RS-22 and RS-23). The
+# project deploys these images on GCP: the job scan-images of
+# .github/workflows/scan-images.yml runs this scan on each pull request and on
+# main, and the ruleset of the project requires it.
+# - the lock file comes first, so that a vulnerability database that cannot be
+#   downloaded stops the run before any build. The front compiles react and
+#   react-dom into dist/, so neither the SBOM nor the scan of its image lists
+#   them (blueprint decision, 2026-11-26): trivy fs reads
+#   src/front/package-lock.json, copied under {{ project_name }}.invalid/front/
+#   and read by that relative path, so that the policy holds the class blocking
+#   and the exceptions for it, like for an image. Its SBOM goes to
+#   <sbom-dir>/front-lock-<arch>.cdx.json;
+# - each image is built on this machine, from its Dockerfile and its context
+#   (those of tests/unit/u01-api.sh and tests/unit/u02-front.sh), at the stage
+#   runtime, for the platform of the run, under the tag
+#   {{ project_name }}.invalid/<name>:scan, which the script removes at the end.
+#   Nothing is pushed: the host .invalid resolves to no registry (research
+#   RS-07), and the script asks the engine for nothing but build, rmi and
+#   context inspect;
+# - Trivy, installed and checked by tests/tools/install.sh, writes one JSON
+#   report per image, every severity kept, then the CycloneDX SBOM of the image
+#   to <sbom-dir>/<name>-<arch>.cdx.json. With --format cyclonedx Trivy
+#   disables the security scan and needs no database: the SBOM lists components
+#   and versions (FR-020). Trivy runs under env -i, with its cache and its HOME
+#   in a directory of this run, removed at the end: the database is downloaded
+#   in each run, from its default repositories, and kept nowhere. It gets
+#   DOCKER_HOST besides PATH and HOME, the one of the caller or else the address
+#   of the docker context, because under env -i it would not find the engine
+#   that holds the built images. The options are those of research RS-22; S26
+#   reads them through a fake trivy and a fake docker (tests/static/fakes/);
+# - conftest runs policy/scan_decision.rego on the reports, with the threshold
+#   and the classes of security/scan-policy.yaml, the exceptions of
+#   security/scan-exceptions.yaml, the date of the day in UTC and the platform
+#   of the run. It refuses each image and vulnerability at or above the
+#   threshold without a valid exception, naming both, and every report that is
+#   empty or of another platform. A table of the images goes to the output and
+#   to $GITHUB_STEP_SUMMARY when it is set.
+# Fails when a build or Trivy fails, saying so when the vulnerability database
+# could not be downloaded: the scan never passes without a database fetched in
+# this run (spec 001, edge case).
+#
+# Usage: tests/scan/scan-built-images.sh [--platform linux/amd64|linux/arm64] --sbom-dir <directory>
+# --platform is the variant that this run is for, linux/amd64 by default, the
+# one of the runner. Needs the network (the database, the base images of the
+# builds) and an engine that runs docker.
+set -euo pipefail
+
+root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+CDPATH='' cd -- "$root"
+
+policy_file="security/scan-policy.yaml"
+exception_file="security/scan-exceptions.yaml"
+lock_file="src/front/package-lock.json"
+# The images that the project builds: name, build context and Dockerfile.
+built_images="api|src|src/Api/Dockerfile front|src/front|src/front/Dockerfile"
+image_stage="runtime"
+# The images that the project builds sit under this host (research RS-07), and
+# the scan builds them under a tag of its own.
+built_host="{{ project_name }}.invalid"
+scan_tag="scan"
+# Trivy stops at 5m0s by default (research RS-22).
+trivy_timeout="10m"
+pass_line="no blocking image carries a vulnerability at or above the threshold without a valid exception"
+
+usage="usage: tests/scan/scan-built-images.sh [--platform linux/amd64|linux/arm64] --sbom-dir <directory>"
+
+fail() {
+  printf 'scan-images: %s\n' "$1" >&2
+  exit 1
+}
+
+platform="linux/amd64"
+sbom_dir=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --platform)
+      [ "$#" -ge 2 ] || fail "$usage"
+      platform="$2"
+      shift 2
+      ;;
+    --sbom-dir)
+      [ "$#" -ge 2 ] || fail "$usage"
+      sbom_dir="$2"
+      shift 2
+      ;;
+    *) fail "$usage" ;;
+  esac
+done
+
+case "$platform" in
+  linux/amd64 | linux/arm64) ;;
+  *) fail "$platform is not a platform of the scan: linux/amd64 or linux/arm64, the two variants that a Mac and a runner build and run (blueprint decision, 2026-11-26)." ;;
+esac
+arch="${platform#linux/}"
+[ -n "$sbom_dir" ] || fail "--sbom-dir is required: the SBOM of each built image is written there, and the CI keeps it as an artifact of the run (FR-020)."
+
+for tool in trivy conftest docker; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    fail "$tool is not installed: run tests/tools/install.sh <dir> trivy conftest, then put <dir> on PATH; docker builds the images of the project."
+  fi
+done
+for file in "$policy_file" "$exception_file" "$lock_file"; do
+  [ -f "$file" ] || fail "$file is missing: the scan reads its threshold, its exceptions and the packages of the front there."
+done
+for entry in $built_images; do
+  dockerfile="${entry##*|}"
+  [ -f "$dockerfile" ] || fail "$dockerfile is missing: the scan builds the image of the project from it (FR-020)."
+done
+
+work="$(mktemp -d)"
+built_tags=""
+# Removes the tags that this run made, and nothing else, then the directory of
+# the run. A tag already gone is not an error.
+cleanup() {
+  local tag
+  for tag in $built_tags; do
+    docker rmi "$tag" >/dev/null 2>&1 || true
+  done
+  rm -rf "${work:?}"
+}
+trap cleanup EXIT
+mkdir -p "$work/home" "$work/reports" "$sbom_dir"
+
+# Says why Trivy failed on $1, from its messages in $work/trivy.err, and stops.
+trivy_failed() {
+  cat "$work/trivy.err" >&2
+  if grep -q 'failed to download vulnerability DB' "$work/trivy.err"; then
+    fail "the vulnerability database could not be downloaded: the scan fails, and never passes without a database fetched in this run (spec 001, edge case; research RS-22)."
+  fi
+  fail "Trivy could not scan $1 for $platform (message above)."
+}
+
+# Stops unless $1 is a CycloneDX SBOM in JSON that lists components; $2 names
+# what it describes.
+check_sbom() {
+  local file="$1" what="$2"
+  if [ ! -s "$file" ] || ! grep -q -F '"bomFormat": "CycloneDX"' "$file" || ! grep -q -F '"components"' "$file"; then
+    fail "the SBOM of $what is empty or is not CycloneDX JSON with components: $file (FR-020)."
+  fi
+  printf 'scan-images: SBOM of %s for %s: %s, %s bytes\n' "$what" "$platform" "$file" "$(wc -c <"$file" | tr -d ' ')"
+}
+
+# The lock file of the front, with trivy fs, same policy and same options as the
+# images (research RS-22): its report, then its SBOM.
+scan_lock() {
+  local rel sbom
+  rel="$built_host/front/$(basename "$lock_file")"
+  mkdir -p "$work/lock/$built_host/front"
+  cp "$lock_file" "$work/lock/$rel"
+  n=$((n + 1))
+  printf 'scan-images: scanning %s\n' "$rel"
+  (
+    CDPATH='' cd -- "$work/lock"
+    env -i PATH="$PATH" HOME="$work/home" trivy fs --quiet --config '' --cache-dir "$work/cache" \
+      --disable-telemetry --skip-version-check --ignorefile '' --timeout "$trivy_timeout" \
+      --scanners vuln --offline-scan --exit-code 0 --format json --output "$work/reports/$n.json" "$rel"
+  ) 2>"$work/trivy.err" || trivy_failed "$rel"
+  sbom="$sbom_dir/front-lock-$arch.cdx.json"
+  (
+    CDPATH='' cd -- "$work/lock"
+    env -i PATH="$PATH" HOME="$work/home" trivy fs --quiet --config '' --cache-dir "$work/cache" \
+      --disable-telemetry --skip-version-check --ignorefile '' --timeout "$trivy_timeout" \
+      --format cyclonedx --output "$sbom" "$rel"
+  ) 2>"$work/trivy.err" || trivy_failed "$rel"
+  check_sbom "$sbom" "$rel"
+}
+
+# The address of the engine that holds the built images: DOCKER_HOST of the
+# caller, else the one of the current docker context.
+engine_host=""
+find_engine() {
+  if [ -n "${DOCKER_HOST:-}" ]; then
+    engine_host="$DOCKER_HOST"
+    return 0
+  fi
+  engine_host="$(docker context inspect --format '{% raw %}{{.Endpoints.docker.Host}}{% endraw %}' 2>/dev/null)" || engine_host=""
+  [ -n "$engine_host" ] || fail "no docker engine: docker context inspect gives no address, and DOCKER_HOST is not set. The built images are read from the engine."
+}
+
+# Builds the image $1 from the context $2 and the Dockerfile $3, for the
+# platform of the run, under the tag of the scan; sets built_ref. A build that
+# fails prints its own messages, and stops the scan here.
+build_image() {
+  local name="$1" context="$2" dockerfile="$3"
+  built_ref="$built_host/$name:$scan_tag"
+  printf 'scan-images: building %s for %s\n' "$built_ref" "$platform"
+  built_tags="$built_tags $built_ref"
+  docker build --quiet --platform "$platform" --target "$image_stage" --tag "$built_ref" \
+    --file "$root/$dockerfile" "$root/$context" >/dev/null ||
+    fail "the image $built_host/$name was not built; the messages of docker are above."
+}
+
+# Trivy on the built image $1, read from the engine, its JSON report written
+# to $2.
+scan_built() {
+  env -i PATH="$PATH" HOME="$work/home" DOCKER_HOST="$engine_host" trivy image --quiet --config '' \
+    --cache-dir "$work/cache" --disable-telemetry --skip-version-check --ignorefile '' \
+    --scanners vuln --offline-scan --timeout "$trivy_timeout" --exit-code 0 --format json \
+    --output "$2" --image-src docker "$1"
+}
+
+# The SBOM of the built image $1, CycloneDX JSON, written to $2. No
+# --scanners: the SBOM lists components and versions, and needs no database.
+sbom_built() {
+  env -i PATH="$PATH" HOME="$work/home" DOCKER_HOST="$engine_host" trivy image --quiet --config '' \
+    --cache-dir "$work/cache" --disable-telemetry --skip-version-check --ignorefile '' \
+    --timeout "$trivy_timeout" --image-src docker --format cyclonedx --output "$2" "$1"
+}
+
+n=0
+built=0
+scan_lock
+find_engine
+for entry in $built_images; do
+  IFS='|' read -r name context dockerfile <<<"$entry"
+  build_image "$name" "$context" "$dockerfile"
+  n=$((n + 1))
+  built=$((built + 1))
+  sbom="$sbom_dir/$name-$arch.cdx.json"
+  printf 'scan-images: scanning %s for %s\n' "$built_ref" "$platform"
+  scan_built "$built_ref" "$work/reports/$n.json" 2>"$work/trivy.err" || trivy_failed "$built_host/$name"
+  sbom_built "$built_ref" "$sbom" 2>"$work/trivy.err" || trivy_failed "$built_host/$name"
+  check_sbom "$sbom" "$built_host/$name"
+done
+
+printf '{"scan_today": "%s", "scan_platform": "%s"}\n' "$(date -u +%Y-%m-%d)" "$platform" >"$work/run.json"
+decision=0
+conftest test --no-color --combine --policy policy --namespace scan_decision \
+  --data "$policy_file" --data "$work/run.json" "$work"/reports/*.json "$exception_file" >"$work/decision.txt" 2>&1 || decision=$?
+cat "$work/decision.txt"
+
+# One row per image and for the lock file, from the count lines of the
+# decision, with how many findings are refused.
+awk -v platform="$platform" '
+  BEGIN {
+    print "| Image | Platform | CRITICAL | HIGH | MEDIUM | LOW | UNKNOWN | Refused |"
+    print "| --- | --- | --- | --- | --- | --- | --- | --- |"
+  }
+  /^WARN - [^ ]+ - [^ ]+ - [^ ]+: [0-9]+ CRITICAL, [0-9]+ HIGH, [0-9]+ MEDIUM, [0-9]+ LOW, [0-9]+ UNKNOWN; [0-9]+ at or above / {
+    line = $0
+    sub(/^WARN - [^ ]+ - [^ ]+ - /, "", line)
+    image = line
+    sub(/: [0-9]+ CRITICAL, .*$/, "", image)
+    rest = line
+    sub(/^[^ ]+: /, "", rest)
+    split(rest, p, /[ ,;]+/)
+    # p: 1, 3, 5, 7 and 9 count CRITICAL, HIGH, MEDIUM, LOW and UNKNOWN, 11 the refused
+    print "| " image " | " platform " | " p[1] " | " p[3] " | " p[5] " | " p[7] " | " p[9] " | " p[11] " |"
+  }
+' "$work/decision.txt" >"$work/blocking.md"
+printf '\nscan-images: images built by the project for %s (a finding at or above the threshold without a valid exception fails the scan):\n' "$platform"
+cat "$work/blocking.md"
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+  {
+    printf '### Image scan, %s\n\n' "$platform"
+    printf 'The images that the project builds and deploys, and the lock file of the front. A finding at or above the threshold without a valid exception fails the scan.\n\n'
+    cat "$work/blocking.md"
+    printf '\n'
+  } >>"$GITHUB_STEP_SUMMARY"
+fi
+
+if [ "$decision" -ne 0 ]; then
+  fail "the scan refuses the findings above: each vulnerability at or above the threshold of $policy_file needs a fix or a valid exception in $exception_file, written by the security reviewer (FR-022); a report that is empty or of another platform is refused too."
+fi
+printf 'scan-images: %s built images and the lock file of the front scanned for %s; %s.\n' "$built" "$platform" "$pass_line"

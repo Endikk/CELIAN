@@ -999,7 +999,8 @@ regex_ignore_paths := [
 
 # In CELIAN (D15, spec 002) the Renovate reads the blueprint, so golden/** is
 # ignored: at the top, where the list is the one that package renovate_delay
-# accepts, and in the regex object.
+# accepts, and in the regex object. The top list ends with
+# **/policy/testdata/**, which no regex manager reads (spec 003, T041).
 golden_ignore_path := "golden/**"
 
 regex_expected_paths := regex_ignore_paths if not blueprint_layout
@@ -1016,7 +1017,7 @@ deny contains msg if {
 	is_object(config)
 	blueprint_layout
 	not top_ignore_paths_found
-	msg := sprintf("%s: in CELIAN, ignorePaths must hold the list of preset :ignoreModulesAndTests and then %s, nothing else: %v", [label_tools, golden_ignore_path, celian_ignore_paths])
+	msg := sprintf("%s: in CELIAN, ignorePaths must hold the list of preset :ignoreModulesAndTests, then %s and the test data of the policies, nothing else: %v", [label_tools, golden_ignore_path, celian_ignore_paths])
 }
 
 regex_object_found if {

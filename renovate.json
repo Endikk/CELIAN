@@ -20,7 +20,7 @@
     "managerFilePatterns": ["/^cli/requirements\\.lock$/"]
   },
   "github-actions": {
-    "description": "The workflows of the blueprint that only some targets or one profile carry (four files since spec 003, D23: e2e.yml has one per profile) have a name that ends in a Jinja tag, which the default patterns of the manager do not select. A list replaces the default one, so the two default patterns of the manager are repeated (documentation of the manager read on 2026-12-03, https://docs.renovatebot.com/modules/manager/github-actions/), and a third reads the workflows of the blueprint named by a condition. tests/cli/test_renovate_patterns.py applies each pattern to git ls-files.",
+    "description": "The workflows of the blueprint that only some targets or one profile carry (five files since spec 003: e2e.yml has one per profile, D23, and scan-images.yml serves a project without the local target, T039) have a name that ends in a Jinja tag, which the default patterns of the manager do not select. A list replaces the default one, so the two default patterns of the manager are repeated (documentation of the manager read on 2026-12-03, https://docs.renovatebot.com/modules/manager/github-actions/), and a third reads the workflows of the blueprint named by a condition. tests/cli/test_renovate_patterns.py applies each pattern to git ls-files.",
     "managerFilePatterns": [
       "/(^|/)(workflow-templates|\\.(?:github|gitea|forgejo)/(?:workflows|actions))/.+\\.ya?ml$/",
       "/(^|/)action\\.ya?ml$/",
@@ -36,10 +36,11 @@
     "**/test/**",
     "**/tests/**",
     "**/__fixtures__/**",
-    "golden/**"
+    "golden/**",
+    "**/policy/testdata/**"
   ],
   "regex": {
-    "description": "The installer of the blueprint, blueprints/saas-b2b/tests/tools/install.sh.jinja, lives under tests/, which config:recommended hides from every manager (preset :ignoreModulesAndTests, **/tests/**). For the regex managers only, the same list without **/tests/**: Renovate replaces ignorePaths, it does not merge it. None of the files of the other regex managers lives under tests/.",
+    "description": "The installer of the blueprint, blueprints/saas-b2b/tests/tools/install.sh.jinja, lives under tests/, which config:recommended hides from every manager (preset :ignoreModulesAndTests, **/tests/**). For the regex managers only, the list of the preset without **/tests/**, then golden/**: Renovate replaces ignorePaths, it does not merge it. None of the files of the other regex managers lives under tests/. The top list also hides **/policy/testdata/**, the test data of the policies of the gcp layer, whose made-up providers such as evil/google Renovate cannot look up (spec 003, T041); no regex manager reads these files, so this list does not repeat it.",
     "ignorePaths": [
       "**/node_modules/**",
       "**/bower_components/**",
