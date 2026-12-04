@@ -89,6 +89,13 @@ jobs:
         working-directory: .
         run: bash tests/ci/matrix-workflow-test.sh
 
+      # Every call of astral-sh/setup-uv, in CELIAN and in the blueprint, fixes
+      # one exact version of uv (spec 003, T041; E22-17). Beside the test of the
+      # matrix workflow, for the same reason: static is a required check.
+      - name: Test the version of uv in each setup-uv call
+        working-directory: .
+        run: bash tests/ci/setup-uv-version-test.sh
+
       # scripts/ci/boot-render.sh, the short start of the boot parts, with
       # stand-ins for task, kubectl, curl, kind and docker (spec 003, T009).
       - name: Test the short start of a render
