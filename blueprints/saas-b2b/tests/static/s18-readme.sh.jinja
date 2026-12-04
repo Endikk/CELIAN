@@ -29,17 +29,26 @@
 # - a line marked "À venir" names the step that delivers it, so that the
 #   marks can be found and removed when the step lands.
 #
-# Usage: s18-readme.sh [root [catalog]]. Without an argument the root is the
+{% if 'local' in targets %}# Usage: s18-readme.sh [root [catalog]]. Without an argument the root is the
 # golden repo, the catalog the one of CELIAN when it exists, and the cases of
 # tests/static/s18-cases/cases.sh run first. With arguments, only that root
 # is checked; the cases use it.
-set -euo pipefail
+{% else %}# Usage: s18-readme.sh [root]. Without an argument the root is this project,
+# and the cases of tests/static/s18-cases/cases.sh run first. With an argument,
+# only that root is checked; the cases use it. A project without the local
+# target has no install procedure of kind, so no catalog to compare it with
+# (spec 003, E16b-5).
+{% endif %}set -euo pipefail
 
-if [ "$#" -gt 2 ]; then
+{% if 'local' in targets %}if [ "$#" -gt 2 ]; then
   echo "usage: s18-readme.sh [root [catalog]]" >&2
   exit 2
 fi
-
+{% else %}if [ "$#" -gt 1 ]; then
+  echo "usage: s18-readme.sh [root]" >&2
+  exit 2
+fi
+{% endif %}
 here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 {% if 'local' in targets %}catalog=""
 {% endif %}if [ "$#" -ge 1 ]; then

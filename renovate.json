@@ -20,7 +20,7 @@
     "managerFilePatterns": ["/^cli/requirements\\.lock$/"]
   },
   "github-actions": {
-    "description": "The workflows of the blueprint that only some targets or one profile carry (four files since spec 003, D23: e2e.yml has one per profile) have a name that ends in a Jinja tag, which the default patterns of the manager do not select. A list replaces the default one, so the two default patterns of the manager are repeated (documentation of the manager read on 2026-12-03, https://docs.renovatebot.com/modules/manager/github-actions/), and a third reads the workflows of the blueprint named by a condition. tests/cli/test_renovate_patterns.py applies each pattern to git ls-files.",
+    "description": "The workflows of the blueprint that only some targets or one profile carry (five files since spec 003: e2e.yml has one per profile, D23, and scan-images.yml serves a project without the local target, T039) have a name that ends in a Jinja tag, which the default patterns of the manager do not select. A list replaces the default one, so the two default patterns of the manager are repeated (documentation of the manager read on 2026-12-03, https://docs.renovatebot.com/modules/manager/github-actions/), and a third reads the workflows of the blueprint named by a condition. tests/cli/test_renovate_patterns.py applies each pattern to git ls-files.",
     "managerFilePatterns": [
       "/(^|/)(workflow-templates|\\.(?:github|gitea|forgejo)/(?:workflows|actions))/.+\\.ya?ml$/",
       "/(^|/)action\\.ya?ml$/",

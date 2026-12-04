@@ -22,7 +22,12 @@
 #   permissions of its own, so that it keeps the contents: read of the
 #   workflow;
 # - no workflow calls scripts/ci/ or catalog/, which exist in CELIAN only.
-{% if profile == 'lite' %}# This project holds the lite profile alone (spec 003, D23): it has neither
+{% if 'local' not in targets %}# This project has no cluster on the machine (spec 003, T039): it runs neither
+# e2e-lite nor a job of the standard profile, and its job scan-images runs
+# tests/scan/scan-built-images.sh on the API and the front that it builds, installs
+# Trivy and conftest from tests/tools/install.sh, passes --sbom-dir, and keeps
+# the SBOM 90 days with an upload step that fails when it finds no file.
+{% endif %}{% if profile == 'lite' %}# This project holds the lite profile alone (spec 003, D23): it has neither
 # e2e-standard nor offline-standard, and scan-images scans the lite profile.
 {% endif %}{% if 'local' in targets %}# The versions have one source each: kind in local/scripts/lib/preflight-checks.sh,
 {% endif %}# kubectl in tests/tools/install.sh, whose minor is the one of platform.yaml, and
@@ -175,7 +180,7 @@ installs_with() {
 
 check_workflows() {
   local job file
-  for job in check unit{% if 'local' in targets %} e2e-lite{% if profile == 'standard' %} e2e-standard offline-standard{% endif %} scan-images{% endif %}; do
+  for job in check unit{% if 'local' in targets %} e2e-lite{% if profile == 'standard' %} e2e-standard offline-standard{% endif %}{% endif %} scan-images; do
     check_shared "$job"
   done
 
@@ -246,6 +251,17 @@ check_workflows() {
   # kept as an artifact for 90 days (FR-020; blueprint decision, 2026-11-26).
   require_line scan-images '--sbom-dir' "does not pass --sbom-dir to the scan: it refuses to run without a directory for the SBOM (FR-020)."
   require_line scan-images '^[[:space:]]+retention-days:[[:space:]]*90[[:space:]]*$' "does not keep the SBOM 90 days (retention-days: 90)."
+
+{% else %}  # The scan of the images that the project builds and deploys on GCP (spec
+  # 003, T039): the script of the project, with Trivy and conftest checked by
+  # tests/tools/install.sh, a directory for the SBOM, and the SBOM kept 90 days
+  # by an upload step that fails when it finds no file (FR-020).
+  require_line scan-images '^[[:space:]]+run:[[:space:]]*bash tests/scan/scan-built-images\.sh[[:space:]]' "does not run tests/scan/scan-built-images.sh, the scan of the images that the project builds (T039)."
+  installs_with scan-images trivy
+  installs_with scan-images conftest
+  require_line scan-images '--sbom-dir' "does not pass --sbom-dir to the scan: it refuses to run without a directory for the SBOM (FR-020)."
+  require_line scan-images '^[[:space:]]+retention-days:[[:space:]]*90[[:space:]]*$' "does not keep the SBOM 90 days (retention-days: 90)."
+  require_line scan-images '^[[:space:]]+if-no-files-found:[[:space:]]*error[[:space:]]*$' "does not fail when the SBOM directory holds no file (if-no-files-found: error)."
 
 {% endif %}  # The project stands alone: nothing that only CELIAN has.
   for file in ${workflow_files[@]+"${workflow_files[@]}"}; do

@@ -390,7 +390,7 @@ def test_the_readme_does_not_claim_what_github_does_not_document(target: str) ->
 # (tests/static/fakes/), the ones that S26 reads it through.
 
 SCAN_JOB = "scan-images"
-SCAN_SCRIPT = "tests/scan/scan-images.sh"
+SCAN_SCRIPT = "tests/scan/scan-built-images.sh"
 SCAN_EXCEPTIONS = "security/scan-exceptions.yaml"
 FAKES = "tests/static/fakes"
 SBOM_DAYS = 90
