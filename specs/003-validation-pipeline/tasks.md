@@ -163,8 +163,8 @@ description: "Tâches de la fonctionnalité 003 : pipeline de validation bluepri
 **Independent Test** : la PR de Renovate est fusionnée ou refusée avec sa raison, golden régénéré.
 
 - [x] T026 [P] [US5] Rendre le verdict écrit de RS-09 dans `docs/securite/renovate-installation.md` : relire à la source la politique de confidentialité de Mend et le périmètre de `minimumReleaseAge` sur docs.renovatebot.com, datés ; comparer l'app hébergée et Renovate auto-hébergé avec une GitHub App créée par le propriétaire (jamais un PAT classique) ; recommander une option, installation sur ce seul dépôt, conditions. Étape : 22. Porteur : [SECU]. Trace : FR-014 ; RS-09 ; ADR-016.
-- [ ] T027 [US5] Choisir l'option et installer Renovate sur le seul dépôt CELIAN. Bloquée jusqu'à : T026 et la décision de Lucas. Porteur : Lucas. Trace : FR-014.
-- [ ] T028 [US5] Suivre la première PR de Renovate sur un fichier du blueprint : régénérer le golden dans cette PR (D15), CI verte, fusion ou refus avec sa raison noté en E22 ; ne jamais cocher le tableau de bord. Bloquée jusqu'à : T027. Porteur : DSI. Trace : SC-008 ; D15, ADR-016.
+- [x] T027 [US5] Choisir l'option et installer Renovate sur le seul dépôt CELIAN. Bloquée jusqu'à : T026 et la décision de Lucas. Porteur : Lucas. Trace : FR-014. Fait le 2026-12-04 par Lucas : app hébergée sur `Endikk/CELIAN` seul, détail dans `docs/securite/renovate-installation.md`.
+- [x] T028 [US5] Suivre la première PR de Renovate sur un fichier du blueprint : régénérer le golden dans cette PR (D15), CI verte, fusion ou refus avec sa raison noté en E22 ; ne jamais cocher le tableau de bord. Bloquée jusqu'à : T027. Porteur : DSI. Trace : SC-008 ; D15, ADR-016. Fait le 2026-12-04 : #136 (`markdownlint-cli2` v0.24.2, commit du 2026-11-20) fusionnée en 6d3e8d5 et #135 (condensat de `postgres:18.7-trixie` publié le 2026-11-26) en 50d12b9, golden régénéré dans chaque branche (D15), CI verte, délai de 7 jours vérifié à la source ; tableau de bord non coché.
 
 ---
 
