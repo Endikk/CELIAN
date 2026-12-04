@@ -19,7 +19,7 @@ permissions:
 # Kustomize (S06, research RS-01), e2e-lite drives the cluster.
 env:
   # renovate: datasource=github-releases depName=kubernetes/kubernetes
-  KUBECTL_VERSION: v1.36.6
+  KUBECTL_VERSION: v1.36.7
   # SHA-256 of kubectl linux/amd64, from kubectl.sha256 of the release
   # (research RS-18). No manager updates it: a PR of Renovate on
   # KUBECTL_VERSION fails here until the new sum is written by hand.
