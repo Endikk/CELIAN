@@ -68,6 +68,8 @@ tasks:
 {% endraw %}{% else %}  check: {}
   platform: {}
   database: {}
-  ready: {}
+  ready:
+    cmds:
+      - bash local/scripts/sc003-missing.sh
   app-down: {}
 {% endif -%}
