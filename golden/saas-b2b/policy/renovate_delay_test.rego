@@ -672,9 +672,11 @@ test_s23_names_the_delay_in_each_message if {
 }
 
 # The one ignorePaths accepted at the top (D15, spec 002): the Renovate of
-# CELIAN reads the blueprint and ignores golden/**, so its list is the preset
-# :ignoreModulesAndTests and golden/**, to the letter. Any other list stays
-# refused: it can hide a file from the security updates.
+# CELIAN reads the blueprint and ignores golden/**, and the test data of the
+# policies, whose made-up providers it cannot look up (spec 003, T041), so its
+# list is the preset :ignoreModulesAndTests, golden/** and
+# **/policy/testdata/**, to the letter. Any other list stays refused: it can
+# hide a file from the security updates.
 celian_ignore_paths := [
 	"**/node_modules/**",
 	"**/bower_components/**",
@@ -685,6 +687,7 @@ celian_ignore_paths := [
 	"**/tests/**",
 	"**/__fixtures__/**",
 	"golden/**",
+	"**/policy/testdata/**",
 ]
 
 test_s23_accepts_the_ignore_paths_of_celian_at_the_top if {
@@ -703,5 +706,10 @@ test_s23_rejects_the_ignore_paths_of_celian_in_a_manager if {
 
 test_s23_rejects_the_preset_paths_without_golden_at_the_top if {
 	paths := [path | some path in celian_ignore_paths; path != "golden/**"]
+	denied_with(checked(with_value(valid_config, "ignorePaths", paths)), changes_lookup("[\"ignorePaths\"]"))
+}
+
+test_s23_rejects_the_ignore_paths_of_celian_before_the_policy_test_data if {
+	paths := [path | some path in celian_ignore_paths; path != "**/policy/testdata/**"]
 	denied_with(checked(with_value(valid_config, "ignorePaths", paths)), changes_lookup("[\"ignorePaths\"]"))
 }
