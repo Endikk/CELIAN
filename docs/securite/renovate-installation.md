@@ -91,8 +91,8 @@ pour les versions transitives que régénèrent les fichiers de verrouillage
 - A2. Renovate n'entre jamais dans `bypass_actors`. Aucun `automerge`.
 - A3. Une PR de sécurité, qui passe sans délai (`vulnerabilityAlerts`,
   `osvVulnerabilityAlerts`), ne se fusionne que si la matrice entière est verte
-  sur la PR. Tant que `blueprint-matrix` n'est pas requis dans le ruleset
-  (T036), celui qui fusionne le vérifie et l'écrit dans la PR (C4).
+  sur la PR. Depuis le 2026-12-04 (T036), `blueprint-matrix` est requis dans le
+  ruleset ; avant, celui qui fusionnait le vérifiait et l'écrivait dans la PR (C4).
 - A4. Une PR de Renovate qui touche `cli/requirements.lock` ou un
   `packages.lock.json` du blueprint : celui qui fusionne relève la date de
   publication de chaque version nouvelle du fichier que Renovate n'a pas
@@ -394,3 +394,22 @@ chaque exécution.
 | G10 | <https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app> | 2026-12-03 | « Only on this account » ; webhook « Active » à décocher |
 | G11 | <https://docs.github.com/en/actions/deployment/targeting-different-environments/managing-environments-for-deployment> | 2026-12-03 | Secrets d'environnement réservés aux jobs de l'environnement ; branches de déploiement ; réviseurs |
 | Dépôt | `renovate.json`, `.github/rulesets/main.json`, `.github/workflows/`, `scripts/github/apply-settings.sh`, `scripts/renovate/check-renovate.sh`, `cli/requirements.lock`, `blueprints/saas-b2b/src/nuget.config`, Dockerfile, `versions.tf` et `.pre-commit-config.yaml` du blueprint, `ROADMAP.md`, `docs/risques.md` (R-07, R-09), ADR-016, ADR-017, `docs/securite/jeton-github.md` | 2026-12-03 | État du dépôt sur la branche `docs/p4-s26-renovate-verdict`, issue de `5fbda76` |
+
+## Installation faite le 2026-12-04
+
+Par Lucas, après P1 (jetons classiques révoqués, essai du 403 réussi, ADR-016, note du 2026-12-04) et P2 (`integration_id` 15368 sur les treize contrôles requis, ruleset appliqué le 2026-12-04 à 00:54).
+
+| Point | Constaté |
+| --- | --- |
+| App | « Renovate », développeur `mend`, depuis <https://github.com/apps/renovate> |
+| Dépôts | Only select repositories : `Endikk/CELIAN` seul |
+| Permissions en lecture | Dependabot alerts, Administration, Metadata, **Packages** |
+| Permissions en lecture et écriture | Checks, Code, Commit statuses, Issues, Pull requests, Workflows |
+| Permission utilisateur | Email addresses en lecture, à la connexion au portail de Mend |
+| Produit choisi dans le portail | « Renovate Only » (pas « Mend Application Security », sous licence) |
+| Mode | « Scan and Alert » : PR, tickets et checks ; « Scan Only » rendait Renovate silencieux |
+| Offre et version | Community (gratuite), Renovate 45.12.0 |
+
+Écart avec la liste attendue : l'écran demandait **Packages en lecture**, absent de la page <https://docs.renovatebot.com/security-and-permissions/> relue le 2026-12-04. Accepté par le DSI : lecture seule, limitée aux paquets liés à `Endikk/CELIAN`, dépôt public. La documentation ne dit pas pourquoi l'app le demande. À relire par [SECU] à sa lecture mensuelle.
+
+Premier passage le 2026-12-04 : tableau de bord #137, PR #135 (condensat de `postgres:18.7-trixie`, publié le 2026-11-26) et #136 (`markdownlint-cli2` v0.24.2, commit du 2026-11-20), toutes deux au-delà des 7 jours, vérifié à la source par le DSI ; golden régénéré dans chaque PR (D15). Alertes du tableau de bord : l'avertissement attendu sur `timestamp-optional`, un échec de recherche sur le faux fournisseur `evil/google` des données de test d'une politique (exclu par T041), et une erreur `pip-compile` disparue au passage suivant.
