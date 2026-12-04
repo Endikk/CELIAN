@@ -176,9 +176,21 @@ description: "Tâches de la fonctionnalité 003 : pipeline de validation bluepri
 - [ ] T032 Fusionner les branches du lot, vérifier les renommages contre `.betterleaks.toml`, régénérer le golden une seule fois, lancer les tests visés de chaque étape, pousser, ouvrir la PR, corriger la CI une seule fois. Dépend de : T031. Étape : 23. Porteur : DSI. Trace : SC-001.
 - [ ] T033 SC-003 : sur une branche d'essai, casser un fichier que seul `local-lite` contient ; vérifier que seule la partie `local-lite` échoue et que le verdict la nomme ; noter en E23 ; fermer la branche sans fusion. Dépend de : T032. Étape : 23. Porteur : DSI. Trace : SC-003.
 - [ ] T034 SC-007 : relever la durée de chaque partie sur trois runs verts et l'écrire dans `specs/003-validation-pipeline/matrix-timing.md`, avec les échecs réseau comptés à part ; proposer la cible de durée. Dépend de : T032. Étape : 23. Porteur : DSI. Trace : SC-007.
-- [ ] T035 Lancer `scripts/github/apply-settings.sh` après la fusion. Dépend de : T032. Étape : 24. Porteur : Lucas. Trace : FR-007.
-- [ ] T036 Comparer le ruleset en ligne au fichier `.github/rulesets/main.json` (contrôles exigés identiques, `blueprint-matrix` compris). Dépend de : T035. Étape : 24. Porteur : DSI. Trace : SC-002.
-- [ ] T037 Mettre à jour `ROADMAP.md` et écrire le rapport de la GATE 4 après les contrôles de la mémoire `celian-gate-checks` (ruleset en ligne, travail d'agent non poussé, renommages sous exception). Dépend de : T033 à T036. Porteur : DSI. Trace : SC-001 à SC-009.
+- [x] T035 Lancer `scripts/github/apply-settings.sh` après la fusion. Dépend de : T032. Étape : 24. Porteur : Lucas. Trace : FR-007. Fait le 2026-12-04 par Lucas, avec un jeton temporaire limité à Administration, supprimé après usage.
+- [x] T036 Comparer le ruleset en ligne au fichier `.github/rulesets/main.json` (contrôles exigés identiques, `blueprint-matrix` compris). Dépend de : T035. Étape : 24. Porteur : DSI. Trace : SC-002. Fait le 2026-12-04 : treize contrôles exigés identiques au fichier, chacun avec `integration_id` 15368, `blueprint-matrix` et `gcp-on-kind` compris ; mêmes règles et application active ; ruleset mis à jour à 00:54.
+- [ ] T037 Mettre à jour `ROADMAP.md` et écrire le rapport de la GATE 4 après les contrôles de la mémoire `celian-gate-checks` (ruleset en ligne, travail d'agent non poussé, renommages sous exception). Dépend de : T033 à T036, T039 à T045. Porteur : DSI. Trace : SC-001 à SC-009.
+
+### Lot 2 : suites de la relecture [SECU] et trace du lot 1
+
+Décidé par le DSI le 2026-12-04, Lucas absent. Même méthode que le lot 1 : worktrees, rouge en local avec le seul test visé, une PR en fin de lot.
+
+- [ ] T039 [P] [US4] Étape 25 (E22-14, E16b-5) : un projet `gcp-only` scanne ses images. Écrire en rouge, sur le rendu `gcp-only`, un test qui exige un job `scan-images` dans la CI du projet : il construit les images de l'API et du front sur le runner sans rien pousser, lance Trivy au seuil et avec les exceptions de `security/scan-policy.yaml` et `security/scan-exceptions.yaml`, scanne le verrou du front, garde le SBOM CycloneDX de chaque image 90 jours, et le ruleset rendu l'exige. Puis l'écrire dans le blueprint, sans changer le job `scan-images` des rendus avec `local` (golden inchangé). Corriger au passage E16b-5 : S18 n'accepte plus en `gcp-only` un argument de catalogue qu'il ignore, S26 ne garde plus de chemin de `tests/scan/` absent du rendu. Mettre à jour le paragraphe `gcp-only` de `docs/blueprint.md`. Étape : 25. Porteur : [DEV]. Trace : FR-012 ; RS-08 ; E22-14, E16b-5.
+- [ ] T040 [P] [US3] Étape 26 (E22-12) : écrire en rouge dans `tests/cli/test_update.py` les refus de `celian update` quand `.copier-answers.yml`, `celian.lock.yaml` ou `celian.spec.yaml` n'est pas un fichier ordinaire (lien symbolique, dossier, fichier spécial), avec un message qui nomme le fichier et ne recopie rien de sa cible ; puis le contrôle par `lstat` avant toute lecture, et l'écriture du verrou par un fichier temporaire du même dossier suivi de `os.replace`. Mettre à jour `contracts/cli-update.md`. Étape : 26. Porteur : [DEV]. Trace : FR-008 ; E22-12.
+- [ ] T041 [P] Étape 27 (E22-17, dashboard #137) : figer la version de uv dans chaque appel de `astral-sh/setup-uv` de CELIAN (workflows et `.github/actions/`) et du blueprint s'il l'utilise, avec un commentaire Renovate, la version lue à sa source et publiée depuis au moins 7 jours ; un test rouge d'abord, qui refuse un `setup-uv` sans `version`. Exclure de Renovate les fichiers de `policy/testdata/` (faux fournisseur `evil/google`), avec un test rouge dans les tests des motifs Renovate ; `scripts/renovate/check-renovate.sh` vert. Étape : 27. Porteur : [OPS]. Trace : principe VI ; E22-17.
+- [ ] T042 Consigner l'essai du 403 du 2026-12-04 (REST `PATCH` et GraphQL `updateIssue` refusés au jeton `celian-agents`) et la bascule du jeton : condition 3 de l'ADR-016 remplie, condition 5 vérifiée, R-07 de `docs/risques.md`, `docs/securite/jeton-github.md` ; consigner l'installation de Renovate dans `docs/securite/renovate-installation.md` (app hébergée, `Endikk/CELIAN` seul, « Renovate Only », mode « Scan and Alert », offre Community, Renovate 45.12.0 ; l'écran demandait aussi Packages en lecture, absent de la documentation lue le 2026-12-04). Porteur : DSI. Trace : FR-014 ; ADR-016.
+- [ ] T043 Préparer pour Lucas les deux mises à jour .NET en attente d'approbation sur le tableau de bord #137 : dates de publication lues à la source, ce qu'elles changent, recommandation. Ne rien cocher. Porteur : DSI. Trace : ADR-016.
+- [ ] T044 Relire le lot 2 en une passe. Dépend de : T039 à T043. Porteur : [SECU]. Trace : principe IX.
+- [ ] T045 Fusionner le lot 2, régénérer le golden si le blueprint change, pousser, ouvrir la PR, corriger la CI une fois. Dépend de : T044. Porteur : DSI.
 
 ---
 
@@ -334,3 +346,9 @@ Au lancement, sept agents dans sept worktrees :
 - E23-1. CI de #133 (run 47223037290), jobs `cli` et `pre-commit` : `test_second_project` (SC-006) trouve `saas-b2b` dans `docs/blueprint.md` du second projet. La cause est le lien absolu de D27 vers `specs/001-golden-repo-saas-b2b` de CELIAN : un nom de dossier de CELIAN, pas un nom du projet. Correction : le scan retire les liens vers l'arbre de CELIAN à un commit de 40 caractères, et un test prouve qu'un `saas-b2b` placé ailleurs, ou dans un lien sans SHA, reste trouvé. Leçon : `test_second_project` manquait aux tests visés de l'intégration, qui ne couvraient que les tests nommés par les étapes.
 
 ### Étape 24
+
+### Étape 25
+
+### Étape 26
+
+### Étape 27
