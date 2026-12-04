@@ -81,6 +81,26 @@ de uv figée (E22-17). Décision avant la GATE 6 : le jeton du cache sur GKE
 (R5, E5a-33). À Lucas : révoquer l'ancien jeton `ghp_`, puis installer
 Renovate selon `docs/securite/renovate-installation.md`.
 
+Fait le 04/12/2026 : #133 fusionnée (`c92f65d`) ; ruleset en ligne identique
+au fichier, treize contrôles exigés avec `integration_id` 15368 (T036) ;
+jetons classiques révoqués, jeton à grain fin `celian-agents` en place, essai
+du 403 réussi (ADR-016, condition 3) ; Renovate installé, premières PR #135
+et #136 fusionnées (T028) ; SC-003 prouvé par la PR d'essai #138 (T033) ; durées
+de la matrice relevées, 9 à 13 minutes par run (T034).
+
+### Lot 2 de la phase 4, 04/12/2026
+
+Décidé par le DSI, Lucas absent. Étapes 25 à 27 de la spec 003 et trace du
+lot 1 : job `scan-images` pour les projets `gcp-only` (E22-14 levée),
+`celian update` refuse un fichier qui n'est pas ordinaire et écrit son verrou
+par `os.replace` (E22-12), uv figé en 0.13.10 et données de test des
+politiques exclues de Renovate (E22-17). Relecture [SECU] favorable, réserve
+de rédaction E28-10 corrigée. Suites pour le lot 3 : mise en commun des deux
+scripts de scan, forme d'inventaire pour un fichier propre aux rendus
+`gcp-only`, un vrai passage du scan `gcp-only` avant de livrer un tel projet,
+la course `lstat` de `update` avant la phase 5, le faux fournisseur dans les
+projets générés avec `gcp` (E28-3, E28-5, E28-8).
+
 ## Phase 3, terminée le 03/12/2026 (GATE 3)
 
 GATE 2 passée le 01/12/2026. Lucas a joué la démo avec le fil rouge du DSI (D01,
