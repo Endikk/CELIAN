@@ -31,7 +31,14 @@ jobs:
         with:
           persist-credentials: false
 
+      # uv at one exact version, published 7 days before at least (principle
+      # VI, E22-17): without it, setup-uv installs the latest uv. Renovate
+      # reads this input itself, its github-actions manager knows setup-uv,
+      # so there is no "# renovate:" comment. One version in every call:
+      # tests/ci/setup-uv-version-test.sh.
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.10"
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
