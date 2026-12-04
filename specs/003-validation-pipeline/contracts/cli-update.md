@@ -25,7 +25,12 @@ Tous avant le premier appel à Copier. Un refus n'écrit rien.
 1. Planchers de Python, Copier et Jinja2 (existant).
 2. `<dossier>` est la racine d'un dépôt Git qui porte au moins un commit.
 3. Dépôt propre : aucun fichier modifié, indexé ou non suivi.
-4. `.copier-answers.yml` présent, lu par le chargeur strict de la CLI.
+4. `.copier-answers.yml`, `celian.lock.yaml` et `celian.spec.yaml` vus par
+   `lstat` avant toute lecture : un lien symbolique, qu'il mène dans le projet
+   ou hors de lui, un dossier ou un fichier spécial (FIFO) est refusé,
+   `error: <fichier>: not a regular file (<nature>)`, sans rien lire de la cible
+   (E22-12). Un fichier absent passe au contrôle qui le lit. Puis
+   `.copier-answers.yml` présent, lu par le chargeur strict de la CLI.
 5. `_src_path` égal à `https://github.com/Endikk/CELIAN.git`.
 6. `_commit` à une forme acceptée, résolu dans le clone, égal au `blueprint_sha`
    de `celian.lock.yaml`, ancêtre de N+1.
@@ -51,7 +56,9 @@ protocole `file` seul, configuration Git du poste isolée, cache de Copier jetab
    dans un dossier temporaire et compare au contenu d'avant. S'il diffère :
    `conflict: <fichier>: removed by the blueprint, changed by the project`, avec
    `git restore --source=HEAD -- <fichier>` pour le ramener.
-5. `celian.lock.yaml` réécrit en entier à N+1, conflit ou non (E17-9, accepté par le DSI le 2026-12-03).
+5. `celian.lock.yaml` réécrit en entier à N+1, conflit ou non (E17-9, accepté par le DSI le 2026-12-03),
+   dans un fichier temporaire du projet puis mis en place par `os.replace` :
+   un lien trouvé à sa place est remplacé, jamais suivi (E22-12).
 
 ## Sorties
 
@@ -59,7 +66,7 @@ protocole `file` seul, configuration Git du poste isolée, cache de Copier jetab
 | --- | --- | --- |
 | 0 | mise à jour faite sans conflit, ou rien à faire | `ok: <dossier>: <sha N> -> <sha N+1>` |
 | 1 | `celian.spec.yaml` refusée à N+1, rien d'écrit | erreurs de validation, comme `validate` |
-| 2 | refus avant écriture (environnement, dépôt sale, `_src_path`, `_commit`, verrou, garde) ou échec de Copier ou de Git | une ligne `error: <champ ou étape>: <raison>` |
+| 2 | refus avant écriture (environnement, dépôt sale, fichier lu qui n'est pas un fichier ordinaire, `_src_path`, `_commit`, verrou, garde) ou échec de Copier ou de Git | une ligne `error: <champ ou étape>: <raison>` |
 | 3 | mise à jour écrite, conflits à résoudre | une ligne `conflict: <fichier>` par fichier, sur la sortie d'erreur |
 
 Les codes 1 et 2 gardent le sens de D9. Le code 3 est propre à `update`
