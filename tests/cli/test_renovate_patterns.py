@@ -32,8 +32,10 @@ BLUEPRINT = "blueprints/saas-b2b/"
 # kept so that one added later is read.
 KEPT_WITHOUT_FILE = {r"/(^|/)action\.ya?ml$/"}
 # e2e.yml has one file per profile (spec 003, D23): both carry pinned actions.
+# scan-images.yml is the scan of a project without the local target (T039).
 CONDITIONAL_FILES = [
     "{% if 'gcp' in targets %}gcp-plan.yml{% endif %}",
+    "{% if 'local' not in targets %}scan-images.yml{% endif %}",
     "{% if 'local' in targets and profile == 'lite' %}e2e.yml{% endif %}",
     "{% if 'local' in targets and profile == 'standard' %}e2e.yml{% endif %}",
     "{% if 'local' in targets and 'gcp' in targets %}gcp-on-kind.yml{% endif %}",
