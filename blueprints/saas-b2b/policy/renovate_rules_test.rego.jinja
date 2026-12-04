@@ -194,7 +194,9 @@ checked(renovate, values) := [
 # What CELIAN adds to the ignored paths (D15): the Renovate of CELIAN reads the
 # blueprint, so golden/** is ignored, for every manager at the top and for the
 # regex managers in the regex object. The top list is the preset
-# :ignoreModulesAndTests, which this entry replaces.
+# :ignoreModulesAndTests, which this entry replaces, then golden/** and the
+# test data of the policies, whose made-up providers no manager may look up
+# (spec 003, T041); no regex manager reads them.
 celian_ignore_paths := [
 	"**/node_modules/**",
 	"**/bower_components/**",
@@ -205,6 +207,7 @@ celian_ignore_paths := [
 	"**/tests/**",
 	"**/__fixtures__/**",
 	"golden/**",
+	"**/policy/testdata/**",
 ]
 
 celian_regex_object := with_value(regex_object, "ignorePaths", array.concat(regex_object.ignorePaths, ["golden/**"]))

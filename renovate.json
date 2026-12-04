@@ -36,10 +36,11 @@
     "**/test/**",
     "**/tests/**",
     "**/__fixtures__/**",
-    "golden/**"
+    "golden/**",
+    "**/policy/testdata/**"
   ],
   "regex": {
-    "description": "The installer of the blueprint, blueprints/saas-b2b/tests/tools/install.sh.jinja, lives under tests/, which config:recommended hides from every manager (preset :ignoreModulesAndTests, **/tests/**). For the regex managers only, the same list without **/tests/**: Renovate replaces ignorePaths, it does not merge it. None of the files of the other regex managers lives under tests/.",
+    "description": "The installer of the blueprint, blueprints/saas-b2b/tests/tools/install.sh.jinja, lives under tests/, which config:recommended hides from every manager (preset :ignoreModulesAndTests, **/tests/**). For the regex managers only, the list of the preset without **/tests/**, then golden/**: Renovate replaces ignorePaths, it does not merge it. None of the files of the other regex managers lives under tests/. The top list also hides **/policy/testdata/**, the test data of the policies of the gcp layer, whose made-up providers such as evil/google Renovate cannot look up (spec 003, T041); no regex manager reads these files, so this list does not repeat it.",
     "ignorePaths": [
       "**/node_modules/**",
       "**/bower_components/**",
