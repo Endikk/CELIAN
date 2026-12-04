@@ -882,13 +882,18 @@ patterns:
   - paths:
       - 'tests/scan/e27-pulled-images.sh'
       - 'tests/scan/image-classes.sh'
+    layer: common
+    owner: blueprint
+    template: false
+    when_targets: [local]
+    why: 'Exists only in a render that has the local target: its callers (e2e.yml, task test:images, sections 5 to 8 of S26, S25) and the inventory of the images are local (E14-11; spec 003, D28).'
+  - paths:
       - 'tests/static/fakes/docker'
       - 'tests/static/fakes/trivy'
     layer: common
     owner: blueprint
     template: false
-    when_targets: [local]
-    why: 'Exists only in a render that has the local target: its callers (e2e.yml, task test:images, sections 5 to 7 of S26, S25) and the inventory of the images are local (E14-11; spec 003, D28).'
+    why: 'The fakes through which S26 reads what the scan passes to Trivy and to docker. In every render since spec 003, T039: a render without the local target scans the images that it builds with tests/scan/scan-built-images.sh, which the golden repo does not hold, and S26 reads it through the same fakes.'
   - paths:
       - 'tests/scan/scan-images.sh'
     layer: common

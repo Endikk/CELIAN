@@ -15,11 +15,18 @@ Three renders carry the checks: a PC and GCP (`both-lite`), a PC alone
   every render. The script passes `bash -n` and shellcheck, holds no token, and
   the README says when to run it. The ruleset asks for the review of the code
   owners and names, as required checks, only jobs that the render carries.
+- A render for GCP alone has its own `scan-images` (spec 003, T039; E22-14):
+  it builds the API and the front on the runner, pushes nothing, scans them
+  and the lock file of the front with the policy and the exceptions of the
+  project, keeps their SBOM 90 days, and its ruleset requires it. E16b-5:
+  S18 and S26 of that render name nothing that the render lacks.
 """
 
 from __future__ import annotations
 
+import datetime
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -284,12 +291,16 @@ def test_the_required_checks_follow_the_targets_and_the_profile() -> None:
     """The two renders with `local` here are of the lite profile, which requires no e2e-standard (spec 003, D23).
 
     test_lite_profile.py checks that a render of the standard profile still requires it.
+    A render for GCP alone requires its own scan-images (spec 003, T039), and no
+    job of the local cluster.
     """
     local_jobs = {"e2e-lite", "scan-images"}
     assert local_jobs <= set(_required(rendered(LOCAL)))
     assert local_jobs <= set(_required(rendered(BOTH)))
     assert "e2e-standard" not in set(_required(rendered(LOCAL))) | set(_required(rendered(BOTH)))
-    assert not (local_jobs | {"e2e-standard"}) & set(_required(rendered(GCP)))
+    gcp_required = set(_required(rendered(GCP)))
+    assert "scan-images" in gcp_required, "the ruleset of a gcp-only project does not require scan-images (T039)"
+    assert not {"e2e-lite", "e2e-standard"} & gcp_required
 
 
 @pytest.mark.parametrize("target", sorted(ALL))
@@ -364,3 +375,228 @@ def test_the_readme_does_not_claim_what_github_does_not_document(target: str) ->
     readme = (rendered(ALL[target]) / "README.md").read_text(encoding="utf-8")
     assert "zéro approbation" in readme
     assert "can_approve_pull_request_reviews" in readme
+
+
+# A project for GCP alone scans the images that it builds (spec 003, T039; E22-14, RS-08).
+#
+# The job scan-images of the renders with `local` lives in e2e.yml and reads the
+# inventory of the local layer, so a gcp-only project sent the API and the front
+# to production with no scan and no SBOM. Its own scan-images builds both images
+# on the runner and pushes nothing, runs Trivy with the threshold of
+# security/scan-policy.yaml and the exceptions of security/scan-exceptions.yaml,
+# scans the lock file of the front, keeps the CycloneDX SBOM of each image 90
+# days, and the ruleset of the project requires it (the test of the required
+# checks above). The script runs here against the fakes of the render
+# (tests/static/fakes/), the ones that S26 reads it through.
+
+SCAN_JOB = "scan-images"
+SCAN_SCRIPT = "tests/scan/scan-built-images.sh"
+SCAN_EXCEPTIONS = "security/scan-exceptions.yaml"
+FAKES = "tests/static/fakes"
+SBOM_DAYS = 90
+GCP_HOST = "demo-gcp.invalid"
+BUILT = {"api": "src/Api/Dockerfile", "front": "src/front/Dockerfile"}
+FIRST_PARTY_ACTIONS = ("actions/checkout@", "actions/upload-artifact@")
+PUSH = re.compile(r"docker\s+(push|login)|--push\b|docker/(login-action|build-push-action)|packages:\s*write")
+PASS_LINE = "no blocking image carries a vulnerability at or above the threshold without a valid exception"
+TOOLS_REQUIRED = "CELIAN_MATRIX_TOOLS"
+SCAN_TIMEOUT_SECONDS = 120
+EXCEPTION_DAYS = 30
+
+
+def _gcp_scan_job() -> tuple[Path, str, dict[str, Any]]:
+    root = rendered(GCP)
+    jobs = _jobs(root)
+    assert SCAN_JOB in jobs, (
+        "no job scan-images in the workflows of the gcp-only render: the API and the front go to production unscanned (E22-14)"
+    )
+    file, job = jobs[SCAN_JOB]
+    return root, file, job
+
+
+def _triggers(workflow: dict[Any, Any]) -> Any:
+    """`on:` of a workflow: YAML 1.1, which PyYAML reads, makes the key `on` the boolean true."""
+    return workflow.get("on", workflow.get(True))
+
+
+def _steps(job: dict[str, Any]) -> list[dict[str, Any]]:
+    return [step for step in job.get("steps", []) if isinstance(step, dict)]
+
+
+def test_a_gcp_only_project_has_a_scan_images_job_on_every_pull_request() -> None:
+    root, file, job = _gcp_scan_job()
+    workflow = _workflows(root)[file]
+    triggers = _triggers(workflow)
+    assert "pull_request" in triggers
+    assert triggers["push"]["branches"] == ["main"]
+    assert workflow["permissions"] == {"contents": "read"}
+    assert job.get("name") == SCAN_JOB
+    assert {"permissions", "if", "continue-on-error"}.isdisjoint(job), "the job keeps the read token and runs on every pull request"
+    assert isinstance(job.get("timeout-minutes"), int)
+    for step in _steps(job):
+        assert {"if", "continue-on-error"}.isdisjoint(step), step
+
+
+def test_the_scan_job_of_a_gcp_only_project_installs_its_tools_from_the_project() -> None:
+    _root, _file, job = _gcp_scan_job()
+    steps = _steps(job)
+    uses = [str(step["uses"]) for step in steps if "uses" in step]
+    assert uses and all(name.startswith(FIRST_PARTY_ACTIONS) for name in uses), f"third-party action in the scan job: {uses}"
+    checkouts = [step for step in steps if str(step.get("uses", "")).startswith("actions/checkout@")]
+    assert len(checkouts) == 1 and checkouts[0].get("with", {}).get("persist-credentials") is False
+    installs = [step for step in steps if "tests/tools/install.sh" in str(step.get("run", ""))]
+    assert len(installs) == 1, "Trivy and conftest come from tests/tools/install.sh, checked against SHA256SUMS (S17)"
+    assert {"trivy", "conftest"} <= set(str(installs[0]["run"]).split()), installs[0]["run"]
+
+
+def test_the_scan_job_of_a_gcp_only_project_keeps_the_sbom_90_days() -> None:
+    root, _file, job = _gcp_scan_job()
+    steps = _steps(job)
+    scans = [step for step in steps if f"bash {SCAN_SCRIPT}" in str(step.get("run", ""))]
+    assert len(scans) == 1, f"the job does not run {SCAN_SCRIPT}"
+    assert (root / SCAN_SCRIPT).is_file()
+    sbom_dir = re.search(r'--sbom-dir\s+"\$RUNNER_TEMP/([\w-]+)"', str(scans[0]["run"]))
+    assert sbom_dir, scans[0]["run"]
+    uploads = [step for step in steps if str(step.get("uses", "")).startswith("actions/upload-artifact@")]
+    assert len(uploads) == 1
+    kept = uploads[0]["with"]
+    assert kept["path"] == "${{ runner.temp }}/" + sbom_dir.group(1)
+    assert kept["retention-days"] == SBOM_DAYS
+    assert kept["if-no-files-found"] == "error"
+    assert steps.index(scans[0]) < steps.index(uploads[0])
+
+
+def test_nothing_in_the_scan_of_a_gcp_only_project_pushes_an_image() -> None:
+    root, file, _job = _gcp_scan_job()
+    found = [
+        f"{name}:{number}: {text.strip()}"
+        for name, path in ((file, root / WORKFLOWS / file), (SCAN_SCRIPT, root / SCAN_SCRIPT))
+        for number, text in _code_lines(path)
+        if PUSH.search(text)
+    ]
+    assert found == [], "\n".join(found)
+
+
+def test_the_blueprint_page_of_a_gcp_only_project_describes_its_scan() -> None:
+    root, file, _job = _gcp_scan_job()
+    page = (root / "docs" / "blueprint.md").read_text(encoding="utf-8")
+    assert f"`{SCAN_JOB}`" in page
+    assert file in page
+    assert "Aucun job de ce projet ne scanne" not in page
+
+
+def _scan_sandbox(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
+    """A copy of the gcp-only render, and a PATH where the fakes of the render stand for trivy and docker."""
+    conftest = shutil.which("conftest")
+    if conftest is None:
+        if os.environ.get(TOOLS_REQUIRED) == "1":
+            pytest.fail(f"{TOOLS_REQUIRED}=1 and conftest is not on PATH")
+        pytest.skip("conftest is not on PATH: the decision of the scan needs it")
+    project = tmp_path / "project"
+    shutil.copytree(rendered(GCP), project, symlinks=True)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name in ("trivy", "docker"):
+        fake = project / FAKES / name
+        assert fake.is_file(), f"{FAKES}/{name} is not in the gcp-only render: S26 reads the scan through it"
+        shutil.copy2(fake, bin_dir / name)
+        (bin_dir / name).chmod(0o755)
+    (bin_dir / "conftest").symlink_to(conftest)
+    modes = {"mode": "ok", "built-mode": "clean", "fs-mode": "clean", "docker-mode": "ok", "built-platform": "amd64"}
+    for name, value in modes.items():
+        (bin_dir / name).write_text(f"{value}\n", encoding="utf-8")
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path), "TMPDIR": str(tmp_path)}
+    return project, bin_dir, env
+
+
+def _run_scan(project: Path, env: dict[str, str], sbom: Path) -> tuple[int, str]:
+    done = subprocess.run(
+        ["bash", SCAN_SCRIPT, "--sbom-dir", str(sbom)],
+        cwd=project,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=SCAN_TIMEOUT_SECONDS,
+        check=False,
+    )
+    return done.returncode, done.stdout + done.stderr
+
+
+def test_the_scan_of_a_gcp_only_project_builds_both_images_and_keeps_their_sbom(tmp_path: Path) -> None:
+    project, bin_dir, env = _scan_sandbox(tmp_path)
+    sbom = tmp_path / "sbom"
+    status, output = _run_scan(project, env, sbom)
+    assert status == 0, output
+    assert PASS_LINE in output
+    docker = (bin_dir / "docker.log").read_text(encoding="utf-8").splitlines()
+    builds = [line for line in docker if line.startswith("ARGS build|")]
+    assert len(builds) == len(BUILT), docker
+    for name, dockerfile in BUILT.items():
+        assert any(
+            f"|--tag|{GCP_HOST}/{name}:scan|" in line
+            and "|--target|runtime|" in line
+            and "|--platform|linux/amd64|" in line
+            and f"/{dockerfile}|" in line
+            for line in builds
+        ), builds
+        assert f"ARGS rmi|{GCP_HOST}/{name}:scan" in docker
+    assert {line.split("|")[0] for line in docker} <= {"ARGS context", "ARGS build", "ARGS rmi"}, docker
+    for name in ("api-amd64", "front-amd64", "front-lock-amd64"):
+        kept = sbom / f"{name}.cdx.json"
+        assert kept.is_file() and kept.stat().st_size > 0, f"no SBOM {kept.name}"
+    trivy = [line for line in (bin_dir / "trivy.log").read_text(encoding="utf-8").splitlines() if line.startswith("ARGS ")]
+    assert any(line.startswith("ARGS fs|") and "|--scanners|vuln|" in line for line in trivy), "the lock file of the front is not scanned"
+
+
+def test_the_scan_of_a_gcp_only_project_blocks_a_finding_at_the_threshold(tmp_path: Path) -> None:
+    project, bin_dir, env = _scan_sandbox(tmp_path)
+    (bin_dir / "built-mode").write_text("high\n", encoding="utf-8")
+    status, output = _run_scan(project, env, tmp_path / "sbom")
+    assert status != 0, output
+    assert f"{GCP_HOST}/api: CVE-2099-1001 (HIGH)" in output
+    assert "class blocking" in output
+
+
+def test_the_scan_of_a_gcp_only_project_reads_the_exceptions_of_the_project(tmp_path: Path) -> None:
+    project, bin_dir, env = _scan_sandbox(tmp_path)
+    (bin_dir / "built-mode").write_text("high\n", encoding="utf-8")
+    today = datetime.datetime.now(datetime.timezone.utc).date()
+    entries = [
+        {
+            "vulnerability": "CVE-2099-1001",
+            "image": f"{GCP_HOST}/{name}",
+            "justification": "fixture of the test: the finding of the fake cannot reach a user",
+            "written": today.isoformat(),
+            "expires": (today + datetime.timedelta(days=EXCEPTION_DAYS)).isoformat(),
+        }
+        for name in BUILT
+    ]
+    (project / SCAN_EXCEPTIONS).write_text(yaml.safe_dump({"exceptions": entries}), encoding="utf-8")
+    status, output = _run_scan(project, env, tmp_path / "sbom")
+    assert status == 0, output
+    assert "covered by an exception" in output
+
+
+# E16b-5: two controls of a gcp-only render no longer name what the render lacks.
+
+
+def test_s18_of_a_gcp_only_project_takes_the_root_alone(tmp_path: Path) -> None:
+    """The catalog served the sums of kind, which a render without `local` does not check."""
+    root = rendered(GCP)
+    done = subprocess.run(
+        ["bash", str(root / "tests/static/s18-readme.sh"), str(root), str(tmp_path / "catalog.yaml")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert "usage: s18-readme.sh [root]" in done.stderr
+
+
+def test_s26_of_a_gcp_only_project_names_only_scan_files_of_the_render() -> None:
+    root = rendered(GCP)
+    text = (root / "tests/static/s26-scan-policy.sh").read_text(encoding="utf-8")
+    named = re.findall(r'^[a-z0-9_]+="(tests/scan/[^"]+)"', text, re.MULTILINE)
+    assert named, "S26 of a gcp-only render reads no scan script"
+    missing = [path for path in named if not (root / path).is_file()]
+    assert missing == [], f"S26 names files of tests/scan/ that the render lacks: {missing}"

@@ -12,7 +12,7 @@
 #   Security (CVE-2026-33634);
 # - no option skips the vulnerability database, swaps its source or hides
 #   the findings without a fix; the database comes from the default
-#   repositories, except for the E27 case under .invalid;
+{% if 'local' in targets %}#   repositories, except for the E27 case under .invalid;{% else %}#   repositories, and the scan takes no option that changes them;{% endif %}
 # - no cache of the database from one run to the next;
 # - the class of each image (blueprint decision, 2026-11-25, FR-021 and
 #   FR-022): security/scan-policy.yaml holds the classes blocking and
@@ -24,12 +24,14 @@
 #   images carry findings, and fails on an image that no class holds;
 # - the images that the project builds (second PR of step 18; FR-020): the
 {% if 'local' in targets %}#   scan builds each with the Dockerfile and the stage that local/scripts/
-{% endif %}#   app.sh names, for the platform of the run, reads it from the engine for the
-#   report and for the CycloneDX SBOM (no --scanners on the SBOM call, which
+#   app.sh names, for the platform of the run, reads it from the engine for the
+{% else %}#   scan builds each with its Dockerfile, at the stage runtime, for the
+#   platform of the run (spec 003, T039), reads it from the engine for the
+{% endif %}#   report and for the CycloneDX SBOM (no --scanners on the SBOM call, which
 #   needs no database), keeps the SBOM in the directory of --sbom-dir, removes
 #   the tag it made, and fails when the build, the report, the SBOM or the
-#   variant of the platform is missing, or when no built image is in the
-#   inventory;
+#   variant of the platform is missing{% if 'local' in targets %}, or when no built image is in the
+#   inventory{% endif %};
 # - the lock file of the front (blueprint decision, 2026-11-26): react and
 #   react-dom are compiled into dist/, so neither the SBOM nor the scan of the
 #   image sees them. The scan runs trivy fs on package-lock.json, with the
@@ -39,9 +41,10 @@
 # - the platform of the run: linux/amd64 or linux/arm64, nothing else, and
 #   each of the two is scanned by a job of its own, the arm64 one on an arm64
 #   runner that builds natively;
-# - when the golden repo sits in CELIAN, the CI jobs of the scan are among
+{% if 'local' in targets %}# - when the golden repo sits in CELIAN, the CI jobs of the scan are among
 #   the required checks of the ruleset of main, each keeps its SBOM as an
-#   artifact of the run, and one of them is the arm64 job.
+#   artifact of the run, and one of them is the arm64 job.{% else %}# - the job scan-images of the project is a required check of its ruleset,
+#   .github/rulesets/main.json (S32 reads the job itself).{% endif %}
 # The scan script runs against a fake trivy and a fake docker
 # (tests/static/fakes/), so that what it passes to them is read, not guessed,
 # and nothing goes out or is built.
@@ -52,13 +55,13 @@ CDPATH='' cd -- "$root"
 
 self="tests/static/s26-scan-policy.sh"
 policy_file="security/scan-policy.yaml"
-scan="tests/scan/scan-images.sh"
-e27="tests/scan/e27-pulled-images.sh"
-{% if 'local' in targets %}inventory="local/scripts/image-inventory.sh"
+scan="tests/scan/{% if 'local' in targets %}scan-images{% else %}scan-built-images{% endif %}.sh"
+{% if 'local' in targets %}e27="tests/scan/e27-pulled-images.sh"
+inventory="local/scripts/image-inventory.sh"
 classes="tests/scan/image-classes.sh"
 {% endif %}trivy_floor="0.71.1"
-{% if 'local' in targets %}pass_line="no blocking image carries a vulnerability at or above the threshold without a valid exception"
-{% endif %}problems=0
+pass_line="no blocking image carries a vulnerability at or above the threshold without a valid exception"
+problems=0
 
 report() {
   problems=$((problems + 1))
@@ -71,7 +74,7 @@ code_lines() {
   sed -e 's/^[[:space:]]*#.*$//' -e 's/[[:space:]]#.*$//' "$1" | grep -n -v '^[[:space:]]*$' || true
 }
 
-for file in "$policy_file" {% if 'local' in targets %}"$scan" "$e27" "$inventory" "$classes" {% endif %}policy/scan_decision.rego tests/tools/install.sh tests/tools/SHA256SUMS; do
+for file in "$policy_file" "$scan" {% if 'local' in targets %}"$e27" "$inventory" "$classes" {% endif %}policy/scan_decision.rego tests/tools/install.sh tests/tools/SHA256SUMS; do
   if [ ! -f "$file" ]; then
     echo "$file is missing (spec 001, T115 to T117)." >&2
     exit 1
@@ -167,7 +170,7 @@ for file in "${scanned[@]}"; do
   while IFS= read -r entry; do
     report "$file:${entry%%:*}: refused option of the scan: ${entry#*:}"
   done < <(code_lines "$file" | grep -E -e "$refused" || true)
-  case "$file" in
+{% if 'local' in targets %}  case "$file" in
     "./$scan" | "./$e27") ;;
     *)
       while IFS= read -r entry; do
@@ -175,16 +178,42 @@ for file in "${scanned[@]}"; do
       done < <(code_lines "$file" | grep -E -e '--db-repository' || true)
       ;;
   esac
-done
+{% else %}  # No E27 case here: the scan of the built images takes no database
+  # repository, and no file of the project names one.
+  while IFS= read -r entry; do
+    report "$file:${entry%%:*}: --db-repository: the database comes from the default repositories (research RS-22)."
+  done < <(code_lines "$file" | grep -E -e '--db-repository' || true)
+{% endif %}done
 
 {% if 'local' in targets %}# 5. What the scan passes to Trivy and to docker, read through the fakes.
-work="$(mktemp -d)"
+{% else %}# 5. What the scan passes to Trivy and to docker, read through the fakes. This
+# project has no cluster on the machine: the scan builds the API and the front
+# that it deploys on GCP, scans them and the lock file of the front, and pulls
+# no image (spec 003, T039).
+{% endif %}work="$(mktemp -d)"
 trap 'rm -rf "${work:?}"' EXIT
 mkdir -p "$work/bin"
-cp tests/static/fakes/trivy "$work/bin/trivy"
+{% if 'local' in targets %}cp tests/static/fakes/trivy "$work/bin/trivy"
 cp tests/static/fakes/docker "$work/bin/docker"
 chmod 0755 "$work/bin/trivy" "$work/bin/docker"
-log="$work/bin/trivy.log"
+{% else %}cp tests/static/fakes/trivy "$work/bin/trivy-fake"
+cp tests/static/fakes/docker "$work/bin/docker"
+# Fake trivy fails on a missing database for a pulled image only, and this scan
+# pulls none. In the mode dbfail, this wrapper fails on any call as Trivy 0.76.2
+# does when no database repository answers (research RS-22); it hands every
+# other call to the fake.
+cat >"$work/bin/trivy" <<'WRAPPER'
+#!/usr/bin/env bash
+set -euo pipefail
+here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+if [ "$(cat "$here/mode")" = dbfail ]; then
+  echo "FATAL Fatal error run error: init error: DB error: failed to download vulnerability DB: fake of S26" >&2
+  exit 1
+fi
+exec "$here/trivy-fake" "$@"
+WRAPPER
+chmod 0755 "$work/bin/trivy" "$work/bin/trivy-fake" "$work/bin/docker"
+{% endif %}log="$work/bin/trivy.log"
 docker_log="$work/bin/docker.log"
 # The behaviour of fake trivy for the built images and of fake docker; the
 # case that changes them sets these, and run_scan puts them back.
@@ -212,7 +241,7 @@ run_scan() {
   fs_mode=clean
 }
 
-pulled="$(bash "$inventory" lite | grep -c -v '^{{ project_name }}\.invalid/' || true)"
+{% if 'local' in targets %}pulled="$(bash "$inventory" lite | grep -c -v '^{{ project_name }}\.invalid/' || true)"
 built="$(bash "$inventory" lite | grep -c '^{{ project_name }}\.invalid/' || true)"
 if [ "$built" -lt 1 ]; then
   report "the inventory of lite holds no image under {{ project_name }}.invalid: the API and the front are built by task up, and the scan builds them (FR-020)."
@@ -222,7 +251,15 @@ if [ "$status" -ne 0 ]; then
   report "$scan lite fails with a fake trivy that finds nothing (status $status):"
   printf '%s\n' "$out"
 fi
-calls="$(grep -c '^ARGS ' "$log" || true)"
+{% else %}# No pulled image, and the two images that the project builds.
+pulled=0
+built=2
+run_scan ok
+if [ "$status" -ne 0 ] || ! printf '%s\n' "$out" | grep -q -F "$pass_line"; then
+  report "$scan fails with a fake trivy that finds nothing (status $status), or does not say: $pass_line"
+  printf '%s\n' "$out"
+fi
+{% endif %}calls="$(grep -c '^ARGS ' "$log" || true)"
 remote_calls="$(grep -c -F -e '|--image-src|remote|' "$log" || true)"
 engine_calls="$(grep -c -F -e '|--image-src|docker|' "$log" || true)"
 sbom_calls="$(grep '^ARGS image|' "$log" | grep -c -F -e '|--format|cyclonedx|' || true)"
@@ -230,7 +267,7 @@ lock_calls="$(grep -c '^ARGS fs|' "$log" || true)"
 lock_sbom_calls="$(grep '^ARGS fs|' "$log" | grep -c -F -e '|--format|cyclonedx|' || true)"
 if [ "$remote_calls" != "$pulled" ] || [ "$engine_calls" != "$((built * 2))" ] || [ "$sbom_calls" != "$built" ] ||
   [ "$lock_calls" -lt 2 ] || [ "$lock_sbom_calls" != "$((lock_calls / 2))" ] || [ "$calls" != "$((pulled + built * 2 + lock_calls))" ]; then
-  report "$scan called Trivy $calls times ($remote_calls pulled, $engine_calls from the engine, $sbom_calls SBOM, $lock_calls on lock files, $lock_sbom_calls lock SBOM) for $pulled pulled and $built built images of the lite inventory: one report per image, one SBOM per built image, and a report and an SBOM for each lock file (the front: package-lock.json)."
+  report "$scan called Trivy $calls times ($remote_calls pulled, $engine_calls from the engine, $sbom_calls SBOM, $lock_calls on lock files, $lock_sbom_calls lock SBOM) for $pulled pulled and $built built images of the{% if 'local' in targets %} lite inventory{% else %} project{% endif %}: one report per image, one SBOM per built image, and a report and an SBOM for each lock file (the front: package-lock.json)."
 fi
 while IFS= read -r line; do
   args="|${line#ARGS }|"
@@ -310,7 +347,7 @@ run_with_host() {
   : >"$docker_log"
   rm -rf "${work:?}/sbom"
   status=0
-  out="$(DOCKER_HOST=unix:///caller/docker.sock GITHUB_STEP_SUMMARY="$work/summary.md" PATH="$work/bin:$PATH" bash "$scan" --sbom-dir "$work/sbom" lite 2>&1)" || status=$?
+  out="$(DOCKER_HOST=unix:///caller/docker.sock GITHUB_STEP_SUMMARY="$work/summary.md" PATH="$work/bin:$PATH" bash "$scan" --sbom-dir "$work/sbom"{% if 'local' in targets %} lite{% endif %} 2>&1)" || status=$?
 }
 run_with_host
 if [ "$status" -ne 0 ] || ! grep -q -x -F 'ENV DOCKER_HOST=unix:///caller/docker.sock' "$log" ||
@@ -320,10 +357,10 @@ if [ "$status" -ne 0 ] || ! grep -q -x -F 'ENV DOCKER_HOST=unix:///caller/docker
 fi
 
 # What the scan asks of the engine: the build of each built image, for the
-# platform of the run, with the Dockerfile and the stage that app.sh names,
+# platform of the run, with the Dockerfile and the stage that {% if 'local' in targets %}app.sh names{% else %}the scan names{% endif %},
 # under a tag of its own; then the removal of that tag, and nothing else.
 if [ "$built" -ge 1 ]; then
-  run_scan ok lite
+  run_scan ok{% if 'local' in targets %} lite{% endif %}
   builds="$(grep -c '^ARGS build|' "$docker_log" || true)"
   removals="$(grep -c '^ARGS rmi|' "$docker_log" || true)"
   if [ "$builds" != "$built" ] || [ "$removals" != "$built" ]; then
@@ -342,6 +379,7 @@ if [ "$built" -ge 1 ]; then
     if ! grep '^ARGS build|' "$docker_log" | grep -F -e "|--tag|{{ project_name }}.invalid/$name:scan|" | grep -F -e '|--target|runtime|' |
       grep -F -e '|--platform|linux/amd64|' | grep -q -F -e "/$file|"; then
 {% if 'local' in targets %}      report "$scan does not build {{ project_name }}.invalid/$name:scan from $file, stage runtime, for linux/amd64 (the Dockerfile and the stage of local/scripts/app.sh)."
+{% else %}      report "$scan does not build {{ project_name }}.invalid/$name:scan from $file, stage runtime, for linux/amd64."
 {% endif %}    fi
     if ! grep -q -x -F "ARGS rmi|{{ project_name }}.invalid/$name:scan" "$docker_log"; then
       report "$scan does not remove the tag {{ project_name }}.invalid/$name:scan that it made."
@@ -371,9 +409,9 @@ fi{% endif %}
 # The platform of the run: the pulled images, the build and the file name of
 # the SBOM follow it; a platform that is neither amd64 nor arm64 is refused
 # before anything runs.
-run_scan ok --platform linux/arm64 lite
+run_scan ok --platform linux/arm64{% if 'local' in targets %} lite{% endif %}
 if [ "$status" -ne 0 ]; then
-  report "$scan --platform linux/arm64 lite fails with a fake trivy that finds nothing (status $status):"
+  report "$scan --platform linux/arm64{% if 'local' in targets %} lite{% endif %} fails with a fake trivy that finds nothing (status $status):"
   printf '%s\n' "$out"
 fi
 if [ "$(grep -c -F -e '|--platform|linux/arm64|' "$log" || true)" != "$pulled" ] || grep -q -F -e '|--platform|linux/amd64|' "$log"; then
@@ -388,7 +426,7 @@ for name in api front; do
   fi
 done
 
-run_scan ok --platform linux/riscv64 lite
+run_scan ok --platform linux/riscv64{% if 'local' in targets %} lite{% endif %}
 if [ "$status" -eq 0 ] || [ -s "$log" ] || [ -s "$docker_log" ] || ! printf '%s\n' "$out" | grep -q -F 'linux/amd64 or linux/arm64'; then
   report "$scan accepts linux/riscv64, or runs something before refusing it, or does not name the two platforms:"
   printf '%s\n' "$out"
@@ -399,7 +437,7 @@ fi
 : >"$log"
 : >"$docker_log"
 status=0
-out="$(PATH="$work/bin:$PATH" bash "$scan" lite 2>&1)" || status=$?
+out="$(PATH="$work/bin:$PATH" bash "$scan"{% if 'local' in targets %} lite{% endif %} 2>&1)" || status=$?
 if [ "$status" -eq 0 ] || [ -s "$log" ] || [ -s "$docker_log" ] || ! printf '%s\n' "$out" | grep -q -F -e '--sbom-dir'; then
   report "$scan runs without --sbom-dir, or runs something before refusing it, or does not name the option:"
   printf '%s\n' "$out"
@@ -408,7 +446,7 @@ fi
 # The failures of the built images: each must stop the scan and say which
 # image and which rule.
 built_mode=high
-run_scan ok lite
+run_scan ok{% if 'local' in targets %} lite{% endif %}
 if [ "$status" -eq 0 ] || ! printf '%s\n' "$out" | grep -q -F '{{ project_name }}.invalid/api: CVE-2099-1001 (HIGH)' ||
   ! printf '%s\n' "$out" | grep -q -F 'class blocking'; then
   report "$scan does not fail, naming the image and the vulnerability, when a built image carries a HIGH finding:"
@@ -416,7 +454,7 @@ if [ "$status" -eq 0 ] || ! printf '%s\n' "$out" | grep -q -F '{{ project_name }
 fi
 
 built_mode=empty
-run_scan ok lite
+run_scan ok{% if 'local' in targets %} lite{% endif %}
 if [ "$status" -eq 0 ] || ! printf '%s\n' "$out" | grep -q -F '{{ project_name }}.invalid/api' ||
   ! printf '%s\n' "$out" | grep -q -F 'the report holds no Results and no Metadata.OS'; then
   report "$scan does not fail, naming the image, on an empty report of a built image (tasks.md, gap 65):"
@@ -424,14 +462,14 @@ if [ "$status" -eq 0 ] || ! printf '%s\n' "$out" | grep -q -F '{{ project_name }
 fi
 
 built_mode=wrong-arch
-run_scan ok lite
+run_scan ok{% if 'local' in targets %} lite{% endif %}
 if [ "$status" -eq 0 ] || ! printf '%s\n' "$out" | grep -q -F '{{ project_name }}.invalid/api: scanned for linux/arm64, linux/amd64 expected'; then
   report "$scan does not fail when the report of a built image is that of the other variant (an arm64 report for an amd64 run):"
   printf '%s\n' "$out"
 fi
 
 built_mode=sbom-empty
-run_scan ok lite
+run_scan ok{% if 'local' in targets %} lite{% endif %}
 if [ "$status" -eq 0 ] || ! printf '%s\n' "$out" | grep -q -F 'the SBOM of {{ project_name }}.invalid/api'; then
   report "$scan does not fail, naming the image, when its SBOM is empty (FR-020):"
   printf '%s\n' "$out"
@@ -442,7 +480,7 @@ fi
 # sees them. A HIGH finding there blocks like one in an image, a report
 # without Results fails, and so does an empty SBOM.
 fs_mode=high
-run_scan ok lite
+run_scan ok{% if 'local' in targets %} lite{% endif %}
 if [ "$status" -eq 0 ] || ! printf '%s\n' "$out" | grep -q -F '{{ project_name }}.invalid/front/package-lock.json: CVE-2099-1001 (HIGH)' ||
   ! printf '%s\n' "$out" | grep -q -F 'class blocking'; then
   report "$scan does not fail, naming the lock file and the vulnerability, when package-lock.json of the front carries a HIGH finding:"
@@ -450,34 +488,34 @@ if [ "$status" -eq 0 ] || ! printf '%s\n' "$out" | grep -q -F '{{ project_name }
 fi
 
 fs_mode=empty
-run_scan ok lite
+run_scan ok{% if 'local' in targets %} lite{% endif %}
 if [ "$status" -eq 0 ] || ! printf '%s\n' "$out" | grep -q -F 'the report of the lock file holds no Results'; then
   report "$scan does not fail on a report of the lock file that holds no Results:"
   printf '%s\n' "$out"
 fi
 
 fs_mode=sbom-empty
-run_scan ok lite
+run_scan ok{% if 'local' in targets %} lite{% endif %}
 if [ "$status" -eq 0 ] || ! printf '%s\n' "$out" | grep -q -F 'the SBOM of {{ project_name }}.invalid/front/package-lock.json'; then
   report "$scan does not fail, naming the lock file, when its SBOM is empty (FR-020):"
   printf '%s\n' "$out"
 fi
 for arch in amd64 arm64; do
-  case "$arch" in amd64) run_scan ok lite ;; *) run_scan ok --platform linux/arm64 lite ;; esac
+  case "$arch" in amd64) run_scan ok{% if 'local' in targets %} lite{% endif %} ;; *) run_scan ok --platform linux/arm64{% if 'local' in targets %} lite{% endif %} ;; esac
   if [ ! -s "$work/sbom/front-lock-$arch.cdx.json" ]; then
     report "$scan keeps no SBOM of the lock file of the front at $work/sbom/front-lock-$arch.cdx.json."
   fi
 done
 
 docker_mode=build-fails
-run_scan ok lite
+run_scan ok{% if 'local' in targets %} lite{% endif %}
 if [ "$status" -eq 0 ] || ! printf '%s\n' "$out" | grep -q -F '{{ project_name }}.invalid/api was not built' ||
   grep -q -F -e '|--image-src|docker|' "$log"; then
   report "$scan does not fail, naming the image, when its build fails, or goes on to scan it:"
   printf '%s\n' "$out"
 fi
 
-# An image that has no variant for the platform of the run: Trivy fails, and
+{% if 'local' in targets %}# An image that has no variant for the platform of the run: Trivy fails, and
 # the scan says which image and which platform.
 run_scan novariant --platform linux/arm64 lite
 if [ "$status" -eq 0 ] || ! printf '%s\n' "$out" | grep -q -F 'has no variant for linux/arm64' ||
@@ -506,20 +544,27 @@ run_scan ok --db-repository registry.invalid/aquasec/trivy-db:2 lite
 if ! grep -q -F '|--db-repository|registry.invalid/aquasec/trivy-db:2|' "$log"; then
   report "$scan does not pass the E27 repository under .invalid to Trivy."
 fi
-
-run_scan dbfail lite
+{% else %}# The scan of the built images takes no database repository: an option that
+# would swap the source of the database is refused before anything runs.
+run_scan ok --db-repository registry.invalid/aquasec/trivy-db:2
+if [ "$status" -eq 0 ] || [ -s "$log" ] || [ -s "$docker_log" ]; then
+  report "$scan accepts --db-repository, or runs something before refusing it: the database comes from the default repositories of Trivy (research RS-22)."
+  printf '%s\n' "$out"
+fi
+{% endif %}
+run_scan dbfail{% if 'local' in targets %} lite{% endif %}
 if [ "$status" -eq 0 ] || printf '%s\n' "$out" | grep -q -F "$pass_line" ||
   ! printf '%s\n' "$out" | grep -q 'vulnerability database could not be downloaded'; then
   report "$scan does not fail, saying so, when the vulnerability database cannot be downloaded (E27; spec, edge case):"
   printf '%s\n' "$out"
 fi
-# The pulled images come first: without a database, the scan stops before it
+# The {% if 'local' in targets %}pulled images come{% else %}lock file comes{% endif %} first: without a database, the scan stops before it
 # builds anything.
 if grep -q '^ARGS build|' "$docker_log"; then
   report "$scan builds an image before it knows that the vulnerability database is reachable."
 fi
 
-# 6. The jobs of the scan are required checks of main.
+{% if 'local' in targets %}# 6. The jobs of the scan are required checks of main.
 if [ "$in_celian" -eq 1 ]; then
   ruleset="$celian_root/.github/rulesets/main.json"
   # One line per job that runs the scan: its name, then 1 or 0 for: the SBOM
@@ -880,6 +925,40 @@ if [ "{% raw %}${#repositories[@]}{% endraw %}" -gt 0 ]; then
     report "$scan passes an inventory that holds no image under {{ project_name }}.invalid, or does not say so:"
     printf '%s\n' "$out"
   fi
+fi
+{% else %}# 6. The job scan-images of the project is a required check of its ruleset
+# (spec 003, T039; FR-022). S32 reads the job, its script and its SBOM.
+ruleset=".github/rulesets/main.json"
+if [ ! -f "$ruleset" ] || ! grep -q -F '"context": "scan-images"' "$ruleset"; then
+  report "$ruleset: the job scan-images, the scan of the images that the project builds and deploys, is not a required check of the default branch (FR-022)."
+fi
+
+# 7. The threshold of the project decides. In a copy of the tree whose policy
+# says CRITICAL, the HIGH finding of each built image no longer blocks: the
+# scan reads the threshold of $policy_file, and Trivy filters nothing. With the
+# threshold of the project, the same finding fails the scan (section 5).
+copy_scan_tree() {
+  local dir="$1"
+  mkdir -p "$dir/src/Api" "$dir/src/front" "$dir/tests"
+  cp -R policy security "$dir/"
+  cp -R tests/scan "$dir/tests/"
+  cp src/Api/Dockerfile "$dir/src/Api/"
+  cp src/front/Dockerfile src/front/package-lock.json "$dir/src/front/"
+}
+copy_scan_tree "$work/scan-threshold"
+awk '/^[[:space:]]*severity_threshold:/ { print "  severity_threshold: CRITICAL"; next } { print }' \
+  "$policy_file" >"$work/scan-threshold/$policy_file"
+printf 'ok\n' >"$work/bin/mode"
+printf 'high\n' >"$work/bin/built-mode"
+printf 'ok\n' >"$work/bin/docker-mode"
+printf 'clean\n' >"$work/bin/fs-mode"
+printf 'amd64\n' >"$work/bin/built-platform"
+rm -rf "${work:?}/sbom"
+status=0
+out="$(CDPATH='' cd -- "$work/scan-threshold" && PATH="$work/bin:$PATH" bash "$scan" --sbom-dir "$work/sbom" 2>&1)" || status=$?
+if [ "$status" -ne 0 ] || ! printf '%s\n' "$out" | grep -q -F "$pass_line"; then
+  report "$scan does not take the threshold of $policy_file: with CRITICAL there, a HIGH finding of a built image still fails the scan:"
+  printf '%s\n' "$out"
 fi
 {% endif %}
 if [ "$problems" -gt 0 ]; then

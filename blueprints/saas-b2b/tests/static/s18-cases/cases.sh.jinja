@@ -13,8 +13,8 @@ set -euo pipefail
 here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 golden="$(CDPATH='' cd -- "$here/../../.." && pwd)"
 control="$here/../s18-readme.sh"
-catalog="$golden/../../catalog/kubernetes-cluster.yaml"
-
+{% if 'local' in targets %}catalog="$golden/../../catalog/kubernetes-cluster.yaml"
+{% endif %}
 work="$(mktemp -d)"
 trap 'rm -rf "${work:?}"' EXIT
 
@@ -56,7 +56,7 @@ make_root() {
 expect_fail() {
   local out status=0
   make_root "$1" "$2"
-  out="$(bash "$control" "$work/$1" "$catalog" 2>&1)" || status=$?
+  out="$(bash "$control" "$work/$1"{% if 'local' in targets %} "$catalog"{% endif %} 2>&1)" || status=$?
   if [ "$status" -eq 0 ]; then
     printf 'case %s: S18 passed a README that it must refuse.\n' "$1"
     failed=$((failed + 1))
@@ -69,7 +69,7 @@ expect_fail() {
 # The README as it is: it must pass.
 make_root unchanged "$golden/docs/blueprint.md"
 status=0
-out="$(bash "$control" "$work/unchanged" "$catalog" 2>&1)" || status=$?
+out="$(bash "$control" "$work/unchanged"{% if 'local' in targets %} "$catalog"{% endif %} 2>&1)" || status=$?
 if [ "$status" -ne 0 ]; then
   printf 'case unchanged: S18 refuses the README of the golden repo:\n%s\n' "$out"
   failed=$((failed + 1))
@@ -123,7 +123,7 @@ expect_fail awk-missing "$case_file" "look for awk"
 replace 'auto-signé' 'signé' >"$case_file"
 expect_fail https-certificate "$case_file" "auto-signé"
 {% endif %}
-# The sums of kind are compared with the catalog only where the catalog is.
+{% if 'local' in targets %}# The sums of kind are compared with the catalog only where the catalog is.
 if [ -f "$catalog" ]; then
   sum="$(awk '/- platform: linux-amd64$/ { wanted = 1; next } wanted && /sha256:/ { gsub(/"/, "", $2); print $2; exit }' "$catalog")"
   if [ -n "$sum" ]; then
@@ -131,7 +131,7 @@ if [ -f "$catalog" ]; then
     expect_fail kind-sum "$case_file" "differs from the catalog"
   fi
 fi
-
+{% endif %}
 if [ "$failed" -gt 0 ]; then
   exit 1
 fi
