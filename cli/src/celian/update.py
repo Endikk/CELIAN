@@ -19,8 +19,10 @@ Copier or Git; 3 updated, conflicts left to resolve.
 
 from __future__ import annotations
 
+import os
 import re
 import shlex
+import stat
 import sys
 import tempfile
 from collections.abc import Iterator, Mapping
@@ -38,6 +40,8 @@ from celian.resolve import Resolution
 from celian.strict_yaml import load_document
 
 ANSWERS_FILE = ".copier-answers.yml"
+READ_BACK = (ANSWERS_FILE, LOCK_FILE, SPEC_COPY)
+LOCK_MODE = 0o644
 CONDITION_4 = "ADR-002, condition 4"
 FULL_SHA = re.compile(r"[0-9a-f]{40}")
 TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+")
@@ -128,6 +132,7 @@ def _checks(request: UpdateRequest) -> _Commits:
     project = request.project
     _repository(project)
     _clean(project)
+    _regular_files(project)
     answers = _answers(project)
     source = answers.get("_src_path")
     if source != CELIAN_URL:
@@ -171,6 +176,34 @@ def _clean(project: Path) -> None:
         f"{project} has changes that are not committed ({', '.join(names[:NAMES_SHOWN])}{more}): "
         "commit or stash them first",
     )
+
+
+def _regular_files(project: Path) -> None:
+    """Each file that update reads back is a regular file, by lstat, before any read (E22-12).
+
+    A link may lead out of the project, and a refusal quotes a little of what
+    it read; a FIFO blocks the read. A missing file is left to the check that
+    reads it.
+    """
+    for name in READ_BACK:
+        try:
+            mode = (project / name).lstat().st_mode
+        except FileNotFoundError:
+            continue
+        if not stat.S_ISREG(mode):
+            raise Refused(
+                name,
+                f"not a regular file ({_kind(mode)}): celian update reads only the regular "
+                "file that celian generate wrote",
+            )
+
+
+def _kind(mode: int) -> str:
+    if stat.S_ISLNK(mode):
+        return "a symbolic link"
+    if stat.S_ISDIR(mode):
+        return "a directory"
+    return "a special file"
 
 
 def _answers(project: Path) -> Mapping[str, Any]:
@@ -283,9 +316,26 @@ def _apply(
     with steps.step("conflicts"):
         conflicts = _conflicts(project, request.celian_root, commits)
     with steps.step("write-lock"):
-        text = lock_text(commits.new, spec_data, resolution)
-        (project / LOCK_FILE).write_text(text, encoding="utf-8")
+        _write_lock(project, lock_text(commits.new, spec_data, resolution))
     return conflicts
+
+
+def _write_lock(project: Path, text: str) -> None:
+    """Write the lock in a temporary file of the project, then put it in place by os.replace.
+
+    os.replace renames over the name: a link found there is replaced, never
+    followed (E22-12). A failure leaves the old lock and no temporary file.
+    """
+    handle, name = tempfile.mkstemp(prefix=f".{LOCK_FILE}.", suffix=".tmp", dir=project)
+    temporary = Path(name)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            os.fchmod(stream.fileno(), LOCK_MODE)
+            stream.write(text)
+        os.replace(temporary, project / LOCK_FILE)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def _conflicts(project: Path, root: Path, commits: _Commits) -> list[str]:

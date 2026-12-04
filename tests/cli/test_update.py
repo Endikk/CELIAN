@@ -13,9 +13,12 @@ of `run_update` and `run_copy`.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
-from collections.abc import Callable, Mapping
+import threading
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -465,6 +468,87 @@ def test_a_lock_without_a_full_sha_is_refused(
     _refused(capsys, monkeypatch, project, blueprint, next_sha, LOCK)
 
 
+# The files that update reads back, when they are not regular files (E22-12, T040).
+
+TARGET_TEXT = "content-of-the-target-e22-12"
+# What each file quoted from a target outside the project before T040: the
+# `_src_path` or the `blueprint_sha` of its refusal, the YAML error of the spec.
+LEAKING_TARGETS = {
+    ANSWERS: f"_src_path: {TARGET_TEXT}\n",
+    LOCK: f"blueprint_sha: {TARGET_TEXT}\n",
+    SPEC: f"{TARGET_TEXT}: [\n",
+}
+
+
+def _not_regular(project: Path, name: str, kind: str, outside: Path) -> None:
+    """Put at `name` a file that is not a regular file, committed, so that the tree is clean."""
+    path = project / name
+    text = path.read_text(encoding="utf-8")
+    path.unlink()
+    if kind == "link-inside":
+        kept = project / "kept" / name
+        kept.parent.mkdir()
+        kept.write_text(text, encoding="utf-8")
+        path.symlink_to(Path("kept") / name)
+    elif kind == "link-outside":
+        outside.write_text(LEAKING_TARGETS[name], encoding="utf-8")
+        path.symlink_to(outside)
+    elif kind == "directory":
+        path.mkdir()
+        (path / "kept.txt").write_text(text, encoding="utf-8")
+    _commit_all(project, f"{name} as {kind}")
+    if kind == "fifo":
+        # Git neither tracks nor lists a FIFO: the tree stays clean.
+        os.mkfifo(path)
+
+
+@contextmanager
+def _end_of_file_for(fifo: Path | None) -> Iterator[None]:
+    """Give an end of file to the first reader of a FIFO, so that a read cannot hang the test.
+
+    A thread opens the FIFO to write, which waits for a reader, then closes it
+    at once. When nothing read it, a reader opened without waiting frees the
+    thread.
+    """
+    if fifo is None:
+        yield
+        return
+    writer = threading.Thread(target=lambda: os.close(os.open(fifo, os.O_WRONLY)), daemon=True)
+    writer.start()
+    try:
+        yield
+    finally:
+        reader = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)
+        writer.join()
+        os.close(reader)
+
+
+@pytest.mark.parametrize("kind", ["link-inside", "link-outside", "directory", "fifo"])
+@pytest.mark.parametrize("name", [ANSWERS, LOCK, SPEC])
+def test_a_file_read_back_that_is_not_a_regular_file_is_refused_unread(
+    project: Path,
+    blueprint: Blueprint,
+    next_sha: str,
+    tmp_path: Path,
+    capsys: Any,
+    monkeypatch: Any,
+    name: str,
+    kind: str,
+) -> None:
+    outside = tmp_path / "outside" / name
+    outside.parent.mkdir()
+    _not_regular(project, name, kind, outside)
+    target_before = outside.read_bytes() if outside.exists() else None
+
+    with _end_of_file_for(project / name if kind == "fifo" else None):
+        err = _refused(capsys, monkeypatch, project, blueprint, next_sha, name)
+
+    assert f"error: {name}: not a regular file" in err
+    assert TARGET_TEXT not in err
+    if target_before is not None:
+        assert outside.read_bytes() == target_before
+
+
 # The spec, and nothing to do (U16, U17).
 
 
@@ -657,6 +741,43 @@ def test_u25_a_rej_file_left_behind_is_a_conflict_even_when_ignored(
 
     assert code == 3
     assert "conflict: pipeline.yml.rej" in capsys.readouterr().err
+
+
+def test_the_lock_is_written_through_a_temporary_file_of_the_project_then_os_replace(
+    project: Path, blueprint: Blueprint, next_sha: str, tmp_path: Path, capsys: Any, monkeypatch: Any
+) -> None:
+    lock = project / LOCK
+    outside = tmp_path / "outside-lock.yaml"
+    outside_text = lock.read_text(encoding="utf-8")
+    outside.write_text(outside_text, encoding="utf-8")
+
+    def link_the_lock(root: Path) -> None:
+        # After the checks: a link at the name of the lock (E22-12).
+        (root / LOCK).unlink()
+        (root / LOCK).symlink_to(outside)
+
+    monkeypatch.setattr(copier_run, "run_update", _ReturnWatch(project, link_the_lock), raising=False)
+    replaced: list[tuple[Path, Path]] = []
+    real_replace = os.replace
+
+    def replace(source: Any, destination: Any, *args: Any, **kwargs: Any) -> None:
+        replaced.append((Path(source), Path(destination)))
+        real_replace(source, destination, *args, **kwargs)
+
+    monkeypatch.setattr(os, "replace", replace)
+    capsys.readouterr()
+
+    code = _update(project, blueprint, next_sha)
+
+    assert code == 0, capsys.readouterr().err
+    assert not lock.is_symlink()
+    assert lock.is_file()
+    assert _lock_sha(project) == next_sha
+    assert outside.read_text(encoding="utf-8") == outside_text
+    into_lock = [source for source, destination in replaced if destination == lock]
+    assert len(into_lock) == 1 and into_lock[0].parent == project
+    status = git(project, "status", "--porcelain", "--untracked-files=all").splitlines()
+    assert [line for line in status if line.startswith("??")] == []
 
 
 # The call to Copier (U26, U27).
