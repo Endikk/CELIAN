@@ -419,7 +419,7 @@ fichier indexé (X01 indexe tout avant de les lancer, `x01-standalone-copy.sh:77
 - **Commits signés.** Un `commit.gpgsign` du poste sans `SSH_AUTH_SOCK` ni
   `GPG_*` fait échouer `commit` (code 2). Question ouverte : passer la socket de
   l'agent SSH pour la seule entrée `commit`, ou laisser le tech lead committer
-  lui-même.
+  lui-même. Tranché par le DSI le 2026-12-05 : la seule entrée `commit` reçoit `SSH_AUTH_SOCK` et `GPG_AGENT_INFO` quand ils sont définis ; aucune autre entrée ne les voit.
 
 ## RS-08. Livraison
 
