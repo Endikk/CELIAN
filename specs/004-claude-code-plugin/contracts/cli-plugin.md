@@ -15,13 +15,27 @@ Contrôle chaque outil de `plugin/data/prerequisites.yaml`.
 
 ## `celian answers <réponses> --out <spec>`
 
-Traduit le fichier de réponses en spec v1, puis la valide.
+Traduit le fichier de réponses en spec v1, puis la valide. La spec ne remplace
+le fichier précédent qu'une fois valide.
+
+Options ajoutées à l'étape 31 (E31-2) :
+
+- `--set ID=VALUE`, répétable : écrit une réponse dans le fichier de réponses,
+  retire les réponses rendues caduques et fait suivre les défauts dérivés
+  (FR-007). Une liste prend des valeurs séparées par des virgules ;
+- `--pending` : affiche en JSON les questions affichées et sans réponse, dans
+  l'ordre, avec leur valeur par défaut (FR-017). Exclusive de `--out` ;
+- `--github-account` : le compte que le skill lit par
+  `gh api user --jq .login`. La CLI ne lance pas `gh` (verdict [SECU] du
+  2026-12-05, E31-1) ; sans compte, dépôt et propriétaires n'ont pas de
+  défaut ;
+- `--questions` : un autre fichier de questions que `plugin/data/questions.yaml`.
 
 | Code | Sens |
 | --- | --- |
-| 0 | spec écrite et valide |
-| 1 | réponses qui donnent une spec refusée ; erreurs de `validate` |
-| 2 | fichier illisible, question inconnue |
+| 0 | spec écrite et valide, ou réponse écrite, ou questions affichées |
+| 1 | réponses qui donnent une spec refusée ; erreurs de `validate` ; une ligne `missing: <id>` par réponse manquante |
+| 2 | fichier illisible, question inconnue ou non affichée, choix hors liste, environnement |
 
 ## `celian check <dossier> [--json]`
 

@@ -1,0 +1,116 @@
+# Réponses de CELIAN aux demandes hors du MVP (spec 004, FR-008 ; recherche R3
+# d'[ARCHI] du 2026-12-05, section 5). Le modèle repère la demande ; il reprend
+# la réponse et l'offre telles qu'écrites ici, sans les rédiger.
+#
+# `prd_row` nomme la ligne de la section 6 de docs/prd-mvp.md, par le texte de
+# sa première cellule : une réponse par ligne, et un test le vérifie
+# (tests/cli/test_out_of_scope.py). Les autres réponses citent leur source.
+# `topics` aide à repérer la demande, sans être une liste fermée.
+version: 1
+source: docs/prd-mvp.md, section 6, et les décisions citées par chaque réponse
+requests:
+  - id: aws-azure
+    prd_row: AWS et Azure
+    source: PRD, section 6
+    topics: [AWS, Azure, Amazon, Microsoft]
+    answer: "Le MVP de CELIAN couvre un PC et GCP seulement. AWS viendra en premier après le MVP, puis Azure."
+    offer: "Les cibles PC et GCP, PC seul, ou GCP seul."
+
+  - id: on-prem-sovereign
+    prd_row: On-prem serveurs et cloud souverain
+    source: PRD, section 6
+    topics: [on-prem, serveurs sur site, cloud souverain, Talos, RKE2, OVHcloud, Scaleway]
+    answer: Les serveurs sur site et le cloud souverain sont hors du MVP.
+    offer: "PC seul, ou GCP dans la région de votre choix."
+
+  - id: other-blueprints
+    prd_row: Autres blueprints
+    source: PRD, section 6
+    topics: [data, data platform, IoT, mobile, autre stack, autre langage]
+    answer: "Le MVP n'a qu'un blueprint : SaaS B2B en .NET et React, avec Postgres et un cache. Les blueprints data, IoT et mobile viendront après."
+    offer: Le blueprint SaaS B2B.
+
+  - id: comparator
+    prd_row: Agent comparateur intégré
+    source: PRD, section 6
+    topics: [comparer, comparatif, benchmark en direct]
+    answer: "L'entretien ne compare pas les technos en direct : chaque choix du blueprint vient d'un ADR de CELIAN, fondé sur un benchmark."
+    offer: "Les ADR et les benchmarks de CELIAN, dans docs/adr/ et docs/benchmarks/ de son dépôt."
+
+  - id: other-forms
+    prd_row: Interface web, application autonome, version hébergée
+    source: PRD, section 6
+    topics: [interface web, site, application autonome, version hébergée, SaaS de CELIAN]
+    answer: CELIAN n'existe que comme plugin Claude Code et CLI.
+    offer: Le plugin, dans Claude Code.
+
+  - id: other-ci
+    prd_row: Autres CI
+    source: PRD, section 6
+    topics: [GitLab CI, Forgejo Actions, Jenkins, autre CI]
+    answer: Le projet généré vit sur GitHub, avec GitHub Actions.
+    offer: La CI GitHub Actions livrée avec le projet.
+
+  - id: change-hosting-deployed
+    prd_row: Changer le mode d'hébergement d'une brique déployée
+    source: PRD, section 6 ; US-013
+    topics: [migration de données, changer le mode, passer en auto-hébergé, passer en managé]
+    answer: Changer le mode d'une brique déjà déployée demande une migration de données, hors du MVP.
+    offer: "Choisir le mode avant le premier apply : tant que rien n'est déployé, changer la réponse et régénérer suffit."
+
+  - id: brief-ideas
+    prd_row: Idées de la section 12 du brief
+    source: PRD, section 6
+    topics: [audit d'un projet existant, alertes catalogue, migration de cible, estimation des coûts, pack conformité, OpenSSF Scorecard, site de documentation]
+    answer: Ces idées sont gardées pour après le MVP.
+    offer: "Pour un projet GCP qui existe déjà : la section « Projet existant » du fichier gcp/README.md du projet généré."
+
+  - id: operations
+    prd_row: Exploitation du projet
+    source: PRD, section 6
+    topics: [supervision, astreinte, exploitation, monitoring]
+    answer: "CELIAN n'exploite pas le projet après la livraison : ni supervision ni astreinte."
+    offer: Le dépôt livré, que votre équipe exploite elle-même.
+
+  - id: business-code
+    prd_row: Code métier écrit par l'agent
+    source: PRD, section 6 ; question Q7 du PRD
+    topics: [code métier, écrire mon application, fonctionnalités]
+    answer: L'agent écrit les ADR et les textes propres au projet. Le code applicatif se limite à l'exemple du blueprint.
+    offer: "L'exemple Notes du blueprint, à remplacer par votre métier."
+
+  - id: hybrid
+    source: PRD, US-013
+    topics: [hybride, cloud et on-prem, cloud et serveurs sur site]
+    answer: Le montage hybride entre un cloud et des serveurs sur site est hors du MVP.
+    offer: "Sur GCP, un mode par brique, managé ou auto-hébergé, quand la matrice de validation couvre les deux options."
+
+  - id: uncovered-option
+    source: spec 004, FR-006 ; constitution, principe I
+    topics: [CloudNativePG, Valkey dans le cluster, option non couverte]
+    answer: Une option que la matrice de validation ne couvre pas n'est jamais proposée.
+    offer: "L'option managée, seule couverte aujourd'hui sur GCP."
+
+  - id: secret
+    source: spec 004, FR-004 ; constitution, principe IX
+    topics: [mot de passe, jeton, clé d'API, identifiants]
+    answer: CELIAN ne demande ni ne garde aucun secret pendant l'entretien.
+    offer: "En local, task up tire chaque mot de passe au hasard ; sur GCP, les secrets vivent dans Secret Manager."
+
+  - id: apply
+    source: PRD, question Q2 ; constitution, principe X
+    topics: [déployer, tofu apply, créer les ressources GCP]
+    answer: "CELIAN ne lance jamais tofu apply ni aucune commande cloud : l'apply revient à vous."
+    offer: Le guide gcp/README.md du projet généré et la liste de ses ressources payantes.
+
+  - id: license
+    source: décision de Lucas du 2026-12-05
+    topics: [licence, MIT, Apache]
+    answer: "Le choix de la licence du projet est hors du MVP : le blueprint ne livre aucun fichier de licence."
+    offer: Ajouter vous-même le fichier LICENSE après la génération.
+
+  - id: language
+    source: décision de Lucas du 2026-12-05
+    topics: [langue, anglais, documentation en anglais]
+    answer: "Le choix de la langue de la documentation est hors du MVP : la documentation du projet est livrée en français."
+    offer: La documentation en français, à traduire vous-même si besoin.
