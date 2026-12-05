@@ -383,6 +383,108 @@ jobs:
           CELIAN_PYTHON: ${{ runner.temp }}/venv/bin/python
         run: bash scripts/ci/update-trial.sh golden.yaml
 
+  # The CI replay parts (spec 004, T002; research RS-09; E25-5 of spec 003):
+  # the first push of a generated project, replayed on its render. GitHub runs
+  # no workflow of a render, so its job pre-commit of .github/workflows/ci.yml
+  # (blueprints/saas-b2b/.github/workflows/ci.yml, the only job of that file)
+  # runs here, its env and its steps copied as they are, each step in the
+  # render: the tools it installs, then pre-commit run on every file. The
+  # composite action puts no tool on the PATH (tools: "", kind-kubectl:
+  # "false") and installs the uv of that job; its actions run nowhere else: the
+  # checkout is the commit of the render, and a cache changes the time of a
+  # run, not its result. The step that runs on a pull request alone, the title
+  # checked by commitlint, is left out: this is a push of main.
+  # tests/ci/matrix-workflow-test.sh keeps the copy equal to that ci.yml.
+  ci-both-standard:
+    name: matrix-ci (both-standard)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=pypi depName=pre-commit
+      PRE_COMMIT_VERSION: 4.7.0
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: golden.yaml
+          tools: ""
+          kind-kubectl: "false"
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Commit the render, as the first push of the project
+        working-directory: ${{ runner.temp }}/render
+        env:
+          GIT_AUTHOR_NAME: matrix
+          GIT_AUTHOR_EMAIL: matrix@example.invalid
+          GIT_COMMITTER_NAME: matrix
+          GIT_COMMITTER_EMAIL: matrix@example.invalid
+        run: |
+          git add -A
+          git -c commit.gpgsign=false commit -q -m "chore: first commit of the project"
+
+      # From here, the steps of the job pre-commit of the CI of the render.
+      - name: Run every hook on every file
+        working-directory: ${{ runner.temp }}/render
+        run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --all-files --show-diff-on-failure
+
+      - name: Validate the Renovate configuration
+        working-directory: ${{ runner.temp }}/render
+        run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --hook-stage manual renovate-config-validator --all-files
+
+  ci-gcp-only:
+    name: matrix-ci (gcp-only)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=pypi depName=pre-commit
+      PRE_COMMIT_VERSION: 4.7.0
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: gcp-only.yaml
+          tools: ""
+          kind-kubectl: "false"
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Commit the render, as the first push of the project
+        working-directory: ${{ runner.temp }}/render
+        env:
+          GIT_AUTHOR_NAME: matrix
+          GIT_AUTHOR_EMAIL: matrix@example.invalid
+          GIT_COMMITTER_NAME: matrix
+          GIT_COMMITTER_EMAIL: matrix@example.invalid
+        run: |
+          git add -A
+          git -c commit.gpgsign=false commit -q -m "chore: first commit of the project"
+
+      # From here, the steps of the job pre-commit of the CI of the render.
+      - name: Run every hook on every file
+        working-directory: ${{ runner.temp }}/render
+        run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --all-files --show-diff-on-failure
+
+      - name: Validate the Renovate configuration
+        working-directory: ${{ runner.temp }}/render
+        run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --hook-stage manual renovate-config-validator --all-files
+
   # The check that the ruleset of main requires for the matrix (D24,
   # contracts/matrix-verdict.md). It stands for every part, runs whatever
   # happens to them (if: always(): a part that fails or is skipped never leaves
@@ -404,6 +506,8 @@ jobs:
       - boot-local-standard
       - boot-both-lite
       - update
+      - ci-both-standard
+      - ci-gcp-only
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -427,6 +531,8 @@ jobs:
           BOOT_LOCAL_STANDARD: ${{ needs.boot-local-standard.result }}
           BOOT_BOTH_LITE: ${{ needs.boot-both-lite.result }}
           UPDATE: ${{ needs.update.result }}
+          CI_BOTH_STANDARD: ${{ needs.ci-both-standard.result }}
+          CI_GCP_ONLY: ${{ needs.ci-gcp-only.result }}
         run: |
           bash scripts/ci/matrix-verdict.sh "$CHANGES_RESULT" "$CODE" \
             "matrix-static (local-lite)=$STATIC_LOCAL_LITE" \
@@ -437,4 +543,6 @@ jobs:
             "matrix-boot (local-lite)=$BOOT_LOCAL_LITE" \
             "matrix-boot (local-standard)=$BOOT_LOCAL_STANDARD" \
             "matrix-boot (both-lite)=$BOOT_BOTH_LITE" \
-            "matrix-update=$UPDATE"
+            "matrix-update=$UPDATE" \
+            "matrix-ci (both-standard)=$CI_BOTH_STANDARD" \
+            "matrix-ci (gcp-only)=$CI_GCP_ONLY"
