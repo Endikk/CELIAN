@@ -70,7 +70,7 @@ description: "Tâches de la fonctionnalité 004 : plugin Claude Code, de l'entre
 
 ### Étape 33 : `celian check` (RS-07)
 
-- [ ] T011 [US3] Obtenir le verdict de [SECU] sur la liste fermée des commandes que la CLI peut lancer (`pre-commit`, `task`), sans shell ni argument venu de l'entretien, et l'écrire dans RS-07. Étape : 33. Porteur : [SECU]. Trace : RS-07.
+- [x] T011 [US3] Obtenir le verdict de [SECU] sur la liste fermée des commandes que la CLI peut lancer (`pre-commit`, `task`), sans shell ni argument venu de l'entretien, et l'écrire dans RS-07. Étape : 33. Porteur : [SECU]. Trace : RS-07.
 - [ ] T012 [US3] Écrire en rouge les tests de `celian check` : codes 0 à 3 ; l'arbre de référence enregistré après `generate` ; un fichier modifié hors `docs/adr/` et de la spec rend 3 (`outside_zone`) ; un échec des hooks, du statique, des tests ou du démarrage rend 3 (`blueprint`) ou 2 (environnement) ; seul un ADR en échec rend 1 ; la quatrième correction rend 3 (`limit`) ; sortie `--json` conforme à `data-model.md`. Dépend de : T011, T003. Étape : 33. Porteur : [DEV]. Trace : FR-009 à FR-012 ; D32.
 - [ ] T013 [US3] Écrire `cli/src/celian/check.py` jusqu'au vert de T012. Dépend de : T012. Étape : 33. Porteur : [DEV]. Trace : FR-009 à FR-012.
 
@@ -122,6 +122,10 @@ description: "Tâches de la fonctionnalité 004 : plugin Claude Code, de l'entre
 ### Étape 32
 
 ### Étape 33
+
+- E33-1. Verdict [SECU] de T011 (RS-07, point 3) : `celian answers` ne lance pas `gh` ; le skill lit le compte par `gh api user --jq .login` et le passe comme valeur par défaut. T008, D31, RS-04 et `data-model.md` placent cette lecture dans `answers.py` : à aligner par le DSI.
+- E33-2. `celian doctor` ne lance aucun processus au MVP, sans lecture de version (RS-07, point 1) ; R2 (Q2) la laissait ouverte.
+- E33-3. `celian commit` lance `pre-commit install --overwrite` (entrée `hooks-install`), que R2 (Q6) laissait au plugin : sans lui, `git commit` tournerait sans les hooks du projet.
 
 ### Étape 34
 

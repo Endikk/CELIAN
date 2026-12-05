@@ -116,6 +116,311 @@ et un test le tient. `check`, `doctor` et `commit` lancent d'autres outils
 (`pre-commit`, `task`). Proposition : une liste fermée de commandes, sans shell,
 sans argument venu de l'entretien.
 
+### Verdict [SECU] du 2026-12-05
+
+**Accepté, sous les conditions qui suivent.** La règle « la CLI ne lance que
+`git` » devient « la CLI ne lance que `git` et les sept entrées d'une table
+fermée ». `doctor` et `answers` ne lancent aucun processus. Sources lues le
+2026-12-05 ; les chemins sous `golden/saas-b2b/` valent pour le projet rendu.
+
+Ces commandes exécutent le code du blueprint et les hooks du projet sur le
+poste du tech lead, avec ses droits et son moteur Docker. Sous Linux, le groupe
+`docker` « grants root-level privileges to the user »
+(<https://docs.docker.com/engine/install/linux-postinstall/>). Deux choses sont
+à tenir : que la CLI ne lance rien d'autre que ce code, et que ce code n'ait pas
+changé avant le lancement. La table tient la première, la zone d'écriture et
+les contrôles de `.git/` tiennent la seconde.
+
+#### 1. Liste fermée
+
+La table vit dans un seul module (`cli/src/celian/toolrun.py`, nom proposé), en
+constante. Un appelant passe un identifiant d'entrée, jamais un argv.
+
+| Entrée | Lancée par | argv exact | Raison |
+| --- | --- | --- | --- |
+| `hooks` | `check` | `pre-commit run --all-files --show-diff-on-failure` | La commande que joue la CI du projet (`golden/saas-b2b/.github/workflows/ci.yml:51`). Sans `--hook-stage`, le stade `manual` ne tourne pas : X01 doit le demander à part (`tests/golden/x01-standalone-copy.sh:81`). Ce stade installe Renovate depuis npm, dépendances transitives non figées (`golden/saas-b2b/.pre-commit-config.yaml:68-79`). |
+| `hooks-agent` | `check`, passage de correction | `pre-commit run --show-diff-on-failure --files <chemin>...` | Rejoue les hooks sur les seuls fichiers de l'agent (R2, Q5). Chaque chemin vient de `git status` du projet, jamais des réponses, et doit valoir `^docs/adr/[0-9A-Za-z][0-9A-Za-z._-]*\.md$` : ni option, ni `..`, ni chemin absolu. Entrée facultative. |
+| `static` | `check` | `task -x check` | Statique et couche GCP sans compte (FR-009). S14, S15 et S40 tournent déjà sous `env -i` avec un `HOME` jetable (`gcp/tests/static/s14-tofu-validate.sh:40`, `s15-tofu-policy.sh:279`, `s40-tofu-test.sh:43`) : aucun identifiant GCP n'y entre. |
+| `test` | `check` | `task -x test` | U01 à U03 (FR-009). |
+| `up` | `check`, si le rendu a `local/` | `task -x up` | Démarrage dans le profil du rendu (FR-009, D33). Aucune variable `PROFILE` : celle de l'environnement l'emporterait sur le rendu (`local/tasks/local.yml:57-61`). |
+| `hooks-install` | `commit` | `pre-commit install --overwrite` | Pose `pre-commit` et `commit-msg`, que liste `default_install_hook_types` (`.pre-commit-config.yaml:6`) ; `pre-commit install` les prend « if `--hook-type` is not specified on the command line » (<https://pre-commit.com/>). `--overwrite` « Replace any existing git hooks with the pre-commit script » (même page) : un hook posé avant ne survit pas. Sans `--install-hooks`, qui installerait aussi l'environnement du stade `manual`. Sans cette entrée, `git commit` tournerait sans hooks. |
+| `commit` | `commit` | `git commit -q -m "chore: generate the project from the CELIAN blueprint"` | Premier commit avec les hooks du projet (FR-014). Message constant, sans donnée de l'entretien. Le type `chore` et la longueur de l'en-tête se prouvent à T014 contre le vrai hook commitlint (R2, Q6, non vérifié). |
+
+`-x` : « Pass through the exit code of failed commands »
+(<https://taskfile.dev/docs/reference/cli>, page de Task 3.55.0). Sa présence
+dans Task 3.54.0, la version que fige le projet, se prouve à T012 sur le vrai
+binaire. Absente, l'entrée perd `-x` par un amendement de la table et de son
+test, sans nouveau verdict.
+
+Git passe par `gitrun.py`. Ses sous-commandes deviennent une liste fermée :
+celles d'aujourd'hui (`rev-parse`, `init`, `show`, `ls-tree`, `merge-base`,
+`diff`, `hash-object`, `status`), plus `add -A`, `write-tree` et `config` en
+lecture (`--get`, `--get-regexp`, `--list`) pour `check` et `commit`. `git
+commit` ne passe que par la table, pour en avoir l'environnement et le délai.
+Une sous-commande de lecture s'ajoute à la liste du test dans la même PR ; une
+sous-commande qui écrit ou qui joint le réseau demande un verdict [SECU].
+
+Refusés, hors table :
+
+- `task access` : il imprime les identifiants locaux (`Taskfile.yml:49-53`) et
+  il est déjà refusé aux agents de CELIAN (`.claude/settings.json:73-81`) ;
+- `task down`, `task app:down`, `task mirror:purge` : ils suppriment, la
+  décision revient au tech lead ; `task test:e2e`, `task test:offline`,
+  `task test:images` et `task reload`, hors FR-009 ;
+- `pre-commit install-hooks`, `--install-hooks`, `--hook-stage manual`, et
+  toute variable `SKIP` ;
+- `git commit -n` et `--no-verify`, qui « Bypass the pre-commit and commit-msg
+  hooks » (<https://git-scm.com/docs/git-commit>, page de Git 2.55.0, inchangée
+  jusqu'à 2.56.1) ; `git push`, `fetch`, `pull`, `clone`, `remote`,
+  `ls-remote`, `submodule`, `config` en écriture, et une option `-c` passée par
+  un appelant ;
+- tout appel à `gh` (point 3) et toute lecture de version d'outil.
+
+`doctor` ne lance rien : `shutil.which`, sur le `PATH` nettoyé du point 2f.
+Chaque `--version` a son propre comportement, à relire outil par outil, et
+FR-002 ne demande que l'outil manquant et son lien. Les versions qui comptent
+pour `task up` sont déjà contrôlées par son préalable
+(`local/scripts/lib/preflight-checks.sh:49-57`, R2, Q2). Une lecture de version
+entre par une ligne de la table et un verdict [SECU].
+
+#### 2. Conditions
+
+**a. Pas de shell.** Un argv en liste, jamais de chaîne. Les mots-clés
+`shell`, `executable` et `preexec_fn` sont absents de l'appel. La bibliothèque
+« will not implicitly choose to call a system shell »
+(<https://docs.python.org/3.12/library/subprocess.html>).
+
+**b. Aucun argument venu de l'entretien ni des réponses.** La seule partie
+variable de la table est la liste de chemins de `hooks-agent`, tirée de Git et
+filtrée par l'expression du point 1. Le message de commit est constant, le
+profil n'est pas passé.
+
+**c. Répertoire de travail.** Le dossier du projet, chemin absolu résolu, égal
+à `git rev-parse --show-toplevel`, qui porte `celian.lock.yaml` et le
+`Taskfile.yml` du rendu. Avant tout lancement, dans cet ordre :
+
+- la comparaison à l'arbre du rendu (zone d'écriture ci-dessus) couvre les
+  fichiers suivis, non suivis et ignorés ; seules échappent les sorties des
+  vérifications elles-mêmes, fixées par une mesure (`.task/` au moins). Un
+  `.env` neuf compte comme un fichier hors zone ;
+- `git config --local --list` ne porte que des clés d'une liste blanche
+  (`core.repositoryformatversion`, `core.filemode`, `core.bare`,
+  `core.logallrefupdates`, `core.ignorecase`, `core.precomposeunicode`,
+  `remote.*.url`, `remote.*.fetch`, `branch.*.remote`, `branch.*.merge`, liste à
+  confirmer sur le vrai `git init` à T012). `core.hooksPath` peut « disable all
+  hooks entirely » et `core.fsmonitor` peut nommer « the pathname of the
+  "fsmonitor" hook command » (<https://git-scm.com/docs/git-config>, page de
+  Git 2.56.1) ;
+- `.git/hooks/` ne contient que des `*.sample`, `pre-commit` et `commit-msg`,
+  contrôlé avant `check` et après `hooks-install` ; `.git/info/attributes`
+  n'existe pas.
+
+Un écart donne le code 3 sans rien lancer. Pour `commit`, un `core.hooksPath`
+effectif, quelle que soit sa portée (réglage global du poste compris), donne le
+code 2 : les hooks du projet ne tourneraient pas.
+
+**d. Environnement : une liste blanche, construite de zéro.** Passées si elles
+existent : `PATH` (nettoyé, point f), `HOME`, `USER`, `LOGNAME`, `TMPDIR`,
+`LANG`, `LC_ALL`, `LC_CTYPE`, `DOCKER_HOST`, `DOCKER_CONTEXT`, `DOCKER_CONFIG`,
+`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` et leurs formes en minuscules,
+`XDG_CACHE_HOME`, `PRE_COMMIT_HOME`. Posées par la CLI : `GIT_TERMINAL_PROMPT=0`,
+`NO_COLOR=1`. Rien d'autre. `DOCKER_HOST` et `DOCKER_CONTEXT` restent parce que
+le préalable de `task up` refuse ceux qui visent autre chose qu'une socket unix
+locale (`preflight-checks.sh:245-249`). Les proxys restent pour les réseaux
+d'entreprise ; leur valeur peut porter un identifiant, masqué en sortie (point g).
+
+Une liste noire laisserait passer une variable inconnue aujourd'hui. Exemples
+de ce que la liste blanche écarte :
+
+- `BASH_ENV`, lu et exécuté par tout Bash non interactif (« uses the expanded
+  value as the name of a file to read and execute »,
+  <https://www.gnu.org/software/bash/manual/html_node/Bash-Startup-Files.html>) ;
+  `task` lance `bash tests/run-static.sh` ;
+- `NODE_OPTIONS`, qui admet `--require` et `--import`
+  (<https://nodejs.org/api/cli.html>, page de Node.js 26.14.0) : les hooks Node
+  chargeraient un fichier arbitraire ;
+- `SKIP`, « a comma separated list of hook ids » que pre-commit saute
+  (<https://pre-commit.com/>) : FR-012 tomberait sans un mot ;
+- `TASK_DRY` et les autres `TASK_*` (page de Task 3.55.0) : un `task check` à
+  blanc ne lancerait aucun contrôle ;
+- `GIT_*` : `GIT_DIR` posé par un hook (`gitrun.py:3-5`), et les paires
+  `GIT_CONFIG_COUNT` qui « override values in configuration files »
+  (<https://git-scm.com/docs/git-config>), donc aussi un `core.hooksPath=/dev/null`
+  posé de l'extérieur ;
+- `COPIER_*` (`copier_run.py:53-76`), `PROFILE`, `KUBECONFIG` (`task up` a son
+  propre fichier, `local/scripts/lib/local-env.sh:51`) ;
+- `GH_TOKEN`, `GITHUB_TOKEN`, `GOOGLE_*`, `CLOUDSDK_*`, `TF_*`, `BETTERLEAKS_*`,
+  `SSH_AUTH_SOCK`, `GPG_*`, `PYTHON*`, `VIRTUAL_ENV`, `npm_config_*`, `LD_*`,
+  `DYLD_*`.
+
+**e. Délais.** Une constante par entrée, testée. Ce sont des plafonds tirés des
+mesures de R2 (Q3) ; [QA] les révise à l'étape 36 avec les mesures de FR-018,
+sans nouveau verdict. Seule la présence d'un délai relève de [SECU].
+
+| Entrée | Délai | Base |
+| --- | --- | --- |
+| `hooks`, `hooks-agent`, `commit` | 900 s | premier passage : environnements installés par le réseau, aucune mesure |
+| `static` | 1 200 s | 4 min 20 s par rendu sur le poste ; S14 seul jusqu'à 3 min 17 s |
+| `test` | 1 800 s | job `unit` plafonné à 20 min en CI, aucune mesure sur le poste |
+| `up` | 2 400 s | jusqu'à 940 s mesurées en standard, à froid, sur le poste en Wi-Fi |
+| `hooks-install` | 120 s | écrit deux fichiers |
+| appels de `gitrun.py` | 300 s | aucun délai aujourd'hui (`gitrun.py:42-49`), à poser à T013 |
+
+À l'échéance, `subprocess.run` ne tue que l'enfant (« the child process will be
+killed and waited for ») : le Bash et les outils lancés par `task`
+survivraient. Le lancement se fait donc avec `start_new_session=True` (« the
+setsid() system call will be made in the child process »), et l'échéance envoie
+SIGTERM au groupe, puis SIGKILL dix secondes plus tard. Résultat : code 2,
+raison `timeout`. Les conteneurs et le cluster appartiennent au démon Docker et
+restent : le message le dit et donne `task down`, que la CLI ne lance pas.
+
+**f. Exécutable.** Trouvé par le `PATH`, une seule fois, puis lancé par son
+chemin absolu : `shutil.which(nom, path=<PATH nettoyé>)`. Le `PATH` nettoyé ne
+garde que des dossiers absolus et existants, hors du dossier du projet, sans
+entrée vide ni `.`. Ce même `PATH` part dans l'environnement des enfants.
+Python recommande « a fully qualified path for the executable » et
+`shutil.which()` pour la recherche, et rappelle que *env* peut changer le
+`PATH` de la recherche sous POSIX (page citée). Un exécutable trouvé dans le
+dossier du projet est refusé (code 2). Le chemin résolu figure dans le résultat
+JSON. Ni chemin figé (Homebrew et Linux diffèrent), ni contrôle d'empreinte :
+ce sont les outils du tech lead, installés depuis les liens de `doctor` ;
+`tests/tools/install.sh` vérifie déjà les sommes de ceux qu'il installe.
+
+**g. Sortie.** `stdin=subprocess.DEVNULL`. Sortie standard et sortie d'erreur
+écrites au fil de l'eau dans `.git/celian/logs/<passage>-<entrée>.log`, dossier
+en 0700, fichier en 0600, jamais dans l'arbre. `output_tail` (data-model) : les
+50 dernières lignes, 8 Kio au plus, décodées en UTF-8 avec remplacement,
+caractères de contrôle retirés sauf saut de ligne et tabulation, identifiants
+d'URL masqués (`://***@`). Le JSON ne porte aucune valeur d'environnement. Les
+commandes qui impriment un identifiant sont hors table ; `secrets.sh`, que lance
+`task up`, n'imprime aucun mot de passe et S04 le vérifie
+(`local/tests/static/s04-taskfile.sh:21-40`).
+
+**h. Un seul `check` à la fois par projet**, par un verrou dans `.git/celian/` :
+deux `task up` simultanés se marcheraient dessus.
+
+#### 3. Compte GitHub par défaut : la CLI ne lance jamais `gh`
+
+Le skill lit le compte par l'outil Bash, avant la question des propriétaires, et
+seulement si `gh` est sur le `PATH` : `gh api user --jq .login`. `--jq` est une
+« Query to select values from the response using jq syntax »
+(<https://cli.github.com/manual/gh_api>) : la sortie ne porte que
+l'identifiant. Si `gh` manque, n'est pas connecté ou échoue, la question se pose
+sans valeur par défaut. Le skill montre l'identifiant comme proposition ; la
+valeur confirmée entre dans le fichier de réponses comme toute réponse, et
+`celian answers` la valide par le schéma (`schema/spec.schema.json:31-32`). Le
+skill ne lance aucune sous-commande `gh auth`.
+
+Raisons :
+
+- `gh api` « Makes an authenticated HTTP request to the GitHub API » ; la
+  méthode passe à `POST` « if any parameters were added », et les marqueurs
+  `{owner}` se remplissent depuis le dépôt du dossier courant (même page). Un
+  argv mal construit dans la CLI deviendrait une requête authentifiée, avec les
+  droits du tech lead ;
+- la CLI n'ouvre aucune connexion (`cli/README.md:142-145`,
+  `test_no_network_module_is_imported`) ; `gh` lui en ferait ouvrir une, avec
+  un identifiant ;
+- lancé par l'outil Bash, l'appel se voit dans la session et passe par les
+  règles de permission du tech lead ; lancé par la CLI, il se cacherait derrière
+  `celian answers` ;
+- le jeton ne traverse jamais la CLI : la liste blanche écarte `GH_TOKEN` et
+  `GITHUB_TOKEN`, qui « takes precedence over previously stored credentials »
+  (<https://cli.github.com/manual/gh_help_environment>).
+
+À aligner par le DSI : RS-04, D31 du plan, T008 (« lecture du compte GitHub par
+`gh` » dans `answers.py`) et `data-model.md`. Le marqueur `from: gh` reste dans
+`questions.yaml`, mais c'est le skill qui le lit.
+
+#### 4. Le test qui remplace « git seul »
+
+Deux tests remplacent `test_the_only_process_the_code_starts_is_git`
+(`tests/cli/test_no_cloud_no_secret.py:119-141`), dans le même fichier.
+
+**Statique, sur l'arbre syntaxique de chaque module :**
+
+- `subprocess` n'est importé que par `gitrun.py` et `toolrun.py` ; `pty`,
+  `pexpect`, `multiprocessing`, `ctypes` et `shlex` ne le sont nulle part ;
+- tout `os.system`, `os.popen`, `os.exec*`, `os.spawn*`, `os.posix_spawn*` et
+  `os.fork*` est refusé, par préfixe : la liste `OS_PROCESS` d'aujourd'hui
+  (ligne 32) oublie `execve`, `execvpe`, `execlp`, `posix_spawn` et `forkpty` ;
+- dans `gitrun.py`, l'argv littéral commence par `"git"`, comme aujourd'hui ; le
+  premier argument de chaque appel à `run_git` et `git_says_yes`, dans tous les
+  modules, appartient à la liste fermée des sous-commandes, et `config` porte
+  `--get`, `--get-regexp` ou `--list` ;
+- dans `toolrun.py`, un seul appel de processus, dont l'argv sort de la
+  constante `COMMANDS` du module ; `ast.literal_eval` de cette constante égale
+  la table écrite dans le test, copie du point 1. Changer une commande change
+  donc le test dans le même diff, que [SECU] relit (T020) ;
+- sur cet appel, `env=`, `cwd=`, `stdin=subprocess.DEVNULL` et
+  `start_new_session=True` sont présents, `shell`, `executable` et `preexec_fn`
+  absents ;
+- les noms refusés dans le code (`CLOUD_TOOLS`, ligne 23) gagnent `gh`.
+
+**Dynamique, pour ce que l'arbre syntaxique ne voit pas :** de faux `task`,
+`pre-commit` et `git` dans un dossier temporaire notent leur argv, leur dossier
+de travail, le chemin qui les a lancés et leur environnement. L'environnement du
+test porte des pièges : `SKIP`, `BASH_ENV`, `NODE_OPTIONS`, `TASK_DRY`,
+`PROFILE`, `GIT_DIR`, une paire `GIT_CONFIG_COUNT` qui pose
+`core.hooksPath=/dev/null`, `COPIER_SETTINGS_PATH`, `GH_TOKEN`,
+`GOOGLE_APPLICATION_CREDENTIALS`, `PYTHONPATH`, et un `PATH` avec une entrée
+vide et `.`. Attendus :
+
+- argv égal à la table, dossier de travail égal au projet, lancement par un
+  chemin absolu hors du projet ;
+- clés d'environnement dans la liste blanche, aucun piège,
+  `GIT_TERMINAL_PROMPT=0` présent ;
+- une spec dont le nom et la description portent un marqueur : aucun argv ne
+  le contient ;
+- un faux `task` qui lance un petit-enfant puis attend : après le délai, raccourci
+  par le test, aucun des deux ne survit, code 2 ;
+- une sortie de 1 Mio avec une URL de proxy qui porte un identifiant et une
+  séquence d'échappement :
+  `output_tail` borné, identifiant masqué, séquence retirée, journal complet en
+  0600 ;
+- un `core.hooksPath` ou un `core.fsmonitor` dans `.git/config`, un
+  `.git/hooks/post-checkout`, ou un `.env` neuf : code 3, et les faux outils ne
+  notent aucun appel.
+
+T012 ajoute, avec le vrai pre-commit, que `hooks` échoue sur un fichier en faute
+juste après `generate` : les hooks ne doivent pas passer à vide sur un dépôt sans
+fichier indexé (X01 indexe tout avant de les lancer, `x01-standalone-copy.sh:77`).
+
+#### 5. Risques qui restent
+
+- **Code du blueprint exécuté sur le poste.** `task up` crée un cluster kind et
+  un conteneur miroir, tire des images publiques, ouvre 18080 et 18443 sur
+  127.0.0.1, écrit `~/.kube/kind-<cluster>` et crée des Secrets ; `task test`
+  construit des images. C'est attendu (FR-009). Ce qui le borne : un blueprint
+  figé par SHA et passé par la matrice (principe I), la zone d'écriture
+  vérifiée avant tout lancement, l'inventaire des commandes qui créent ou
+  suppriment (`Taskfile.yml:6-30`, vérifié par S04).
+- **Les règles de permission voient `celian check`, pas `task up`.** Elles
+  filtrent le texte de la commande (`CLAUDE.md`, section « Garde-fous »).
+  Autoriser `celian` revient à autoriser toute la table. Le skill dit en une
+  phrase, avant le premier `check`, ce qui va démarrer (cluster, conteneurs,
+  images, mémoire, ports) ; le README du plugin reprend la table.
+- **Chaîne d'approvisionnement au premier passage.** pre-commit clone les dépôts
+  de hooks figés par SHA ; un hook Node « will be installed via `npm install .` »
+  (<https://pre-commit.com/>). Les dépendances transitives de markdownlint-cli2
+  et de commitlint ne sont pas relues ici (non vérifié). C'est l'exposition d'un
+  développeur qui lance `pre-commit install` sur le projet.
+- **Réseau ouvert par les enfants.** La CLI n'ouvre rien elle-même, ses enfants
+  si (hooks, registres, `tofu init`, base de Trivy). La phrase « aucune connexion
+  réseau » de `cli/README.md:142-145` se réécrit à T013.
+- **Restes après un délai dépassé** : conteneurs et cluster, voir le point 2e.
+- **Journaux.** Le message d'erreur d'un outil peut contenir une valeur. Seule la
+  fin envoyée à l'agent est filtrée ; le journal complet reste en 0600, et
+  l'agent peut le lire avec ses propres outils.
+- **Hooks qui corrigent des fichiers.** `trailing-whitespace`,
+  `end-of-file-fixer` et `mixed-line-ending` réécrivent des fichiers du rendu
+  pendant `check`. T012 doit attribuer ces changements à `blueprint`, et non à
+  l'agent au passage suivant (`outside_zone`).
+- **Commits signés.** Un `commit.gpgsign` du poste sans `SSH_AUTH_SOCK` ni
+  `GPG_*` fait échouer `commit` (code 2). Question ouverte : passer la socket de
+  l'agent SSH pour la seule entrée `commit`, ou laisser le tech lead committer
+  lui-même.
+
 ## RS-08. Livraison
 
 **Décision.** `celian commit <dossier>` fait le premier commit seulement si
@@ -156,4 +461,7 @@ n'entre pas dans cette spec, la GATE 6 juge.
 | Cache d'installation complet du plugin | [DEV] | lot 1 |
 | Champs exacts des skills et sous-agents | [DEV] | lot 1 |
 | Disponibilité générale de `claude plugin eval` | [QA] | lot 1 |
-| Liste fermée des commandes lancées par la CLI | [SECU] | avant le code de `check` |
+| Liste fermée des commandes lancées par la CLI | [SECU] | tranché le 2026-12-05 (RS-07, verdict [SECU]) |
+| Option `-x` de Task 3.54.0 | [DEV] | T012 |
+| Clés de `.git/config` posées par `git init`, sous macOS et Linux | [DEV] | T012 |
+| Type `chore` et longueur d'en-tête acceptés par commitlint | [DEV] | T014 |
