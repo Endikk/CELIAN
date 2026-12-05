@@ -1,9 +1,12 @@
-"""The one process the CLI starts: Git (spec 002, T057, T060; FR-018).
+"""Git, the process the CLI starts besides the closed table of toolrun.py (spec 002, T057, T060; FR-018; spec 004, T013).
 
-Git runs with a reduced environment: PATH and HOME only. A variable such as
-GIT_DIR, set by a Git hook that runs the CLI, would otherwise send the command
-to the wrong repository. No shell, no network: the commands used here read or
-create a local repository.
+Git runs with a reduced environment: a cleaned PATH and HOME only. A variable
+such as GIT_DIR, set by a Git hook that runs the CLI, would otherwise send the
+command to the wrong repository. The PATH keeps absolute folders outside the
+repository alone, so a `git` written in the project never runs (verdict of
+[SECU] of 2026-12-05, RS-07, point 2f). No shell, no network: the commands used
+here read or create a local repository, from a closed list of subcommands that
+the static test of test_no_cloud_no_secret.py holds. Each call has a ceiling.
 """
 
 from __future__ import annotations
@@ -11,6 +14,10 @@ from __future__ import annotations
 import os
 import subprocess
 from pathlib import Path
+
+from celian.toolrun import clean_path
+
+GIT_TIMEOUT_S = 300
 
 
 class GitFailed(Exception):
@@ -37,7 +44,7 @@ def git_says_yes(repo: Path, *args: str) -> bool:
 
 
 def _run(repo: Path, args: tuple[str, ...]) -> subprocess.CompletedProcess[str]:
-    environment = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", "")}
+    environment = {"PATH": clean_path(repo), "HOME": os.environ.get("HOME", "")}
     try:
         return subprocess.run(
             ["git", *args],
@@ -46,7 +53,10 @@ def _run(repo: Path, args: tuple[str, ...]) -> subprocess.CompletedProcess[str]:
             capture_output=True,
             text=True,
             check=False,
+            timeout=GIT_TIMEOUT_S,
         )
+    except subprocess.TimeoutExpired as exc:
+        raise GitFailed(f"git {args[0]}: no answer after {GIT_TIMEOUT_S} s") from exc
     except OSError as exc:
         raise GitFailed(f"git cannot run: {exc}") from exc
 

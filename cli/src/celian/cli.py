@@ -1,6 +1,7 @@
 """Command line of CELIAN (spec 002, FR-017; spec 003, T018; spec 004, T005, T008).
 
-Five commands and no other: `validate`, `generate`, `update`, `doctor` and `answers`.
+Six commands and no other: `validate`, `generate`, `update`, `doctor`, `answers`
+and `check`.
 
 `validate` reads the spec, checks it against the schema, then resolves it
 against the catalog (T048). `generate` does the same, then renders the
@@ -22,11 +23,17 @@ tool is found, 2 a tool is missing or the list cannot be read.
 0 done, 1 the answers give a refused spec or miss an answer, 2 a file that
 cannot be read, an unknown question, the environment. The GitHub account comes
 in by `--github-account`: the command starts no process.
+
+`check` runs the checks of a generated project, entries of the closed table of
+toolrun.py, and keeps the count of the corrections
+(specs/004-claude-code-plugin/contracts/cli-plugin.md). Codes: 0 every check
+passes, 1 only a file of the agent fails, 2 the environment, 3 a person must act.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -38,7 +45,7 @@ from celian.exitcodes import EXIT_CONFLICT, EXIT_ENVIRONMENT, EXIT_OK, EXIT_REFU
 from celian.questions import DEFAULT_QUESTIONS
 from celian.validate import DEFAULT_SCHEMA, REPO_ROOT
 
-COMMANDS = ("validate", "generate", "update", "doctor", "answers")
+COMMANDS = ("validate", "generate", "update", "doctor", "answers", "check")
 DEFAULT_BLUEPRINT = REPO_ROOT
 BLUEPRINT_REF_HELP = (
     "full 40-character commit SHA of the blueprint (default: HEAD of the repository)"
@@ -76,6 +83,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="the list of tools (default: plugin/data/prerequisites.yaml of the repository)",
     )
     _add_answers(subcommands)
+    check = subcommands.add_parser(
+        "check", help="run the checks of a generated project and count the corrections"
+    )
+    check.add_argument("project", help="the root of the generated project")
+    check.add_argument("--json", action="store_true", help="print the report as JSON")
     return parser
 
 
@@ -138,7 +150,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _doctor(args.prerequisites)
     if args.command == "answers":
         return _answers(args)
+    if args.command == "check":
+        return _check(Path(args.project), as_json=args.json)
     return _generate(args)
+
+
+def _check(project: Path, *, as_json: bool) -> int:
+    from celian.project_check import check_project, render_text
+
+    outcome = check_project(project)
+    if as_json:
+        print(json.dumps(outcome.report, ensure_ascii=False, indent=2))
+        return outcome.code
+    out, err = render_text(outcome.report)
+    for line in err:
+        print(line, file=sys.stderr)
+    for line in out:
+        print(line)
+    return outcome.code
 
 
 def _answers(args: argparse.Namespace) -> int:

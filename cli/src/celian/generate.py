@@ -2,10 +2,12 @@
 
 Order: the guards, then the validation and the resolution, then the rendering.
 The rendering is atomic: Copier renders into a folder next to the destination,
-the spec is copied and the lock written there, Git is initialised there, and
-only then does the folder take the name of the destination. A failure at any
-point removes the folder and leaves the destination as it was. Nothing is
-written before the guards and the validation pass.
+the spec is copied and the lock written there, Git is initialised there and
+the tree of the render recorded in `.git/celian/base-tree` (spec 004, T013:
+every file is staged, nothing is committed), and only then does the folder take
+the name of the destination. A failure at any point removes the folder and
+leaves the destination as it was. Nothing is written before the guards and
+the validation pass.
 
 Exit codes are those of `validate`: 1 when the spec is refused, 2 when the
 environment, a guard, the destination or Copier refuses.
@@ -25,7 +27,7 @@ from typing import Any
 
 import yaml
 
-from celian import copier_run, guards
+from celian import copier_run, guards, project_tree
 from celian.check import check_spec
 from celian.exitcodes import EXIT_ENVIRONMENT, EXIT_OK
 from celian.gitrun import GitFailed, run_git
@@ -140,6 +142,8 @@ def _render_atomically(
             (staged / LOCK_FILE).write_text(lock_text(sha, spec_data, resolution), encoding="utf-8")
         with steps.step("git-init"):
             run_git(staged, "init", "-q", "-b", "main")
+        with steps.step("base-tree"):
+            project_tree.record_base_tree(staged)
         _take_the_name(staged, destination)
     finally:
         shutil.rmtree(holder, ignore_errors=True)
