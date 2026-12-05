@@ -1,0 +1,9 @@
+# BENCH-018: the namespaces of the measure.
+# bench-api holds the API under test, with the restricted profile of the Pod
+# Security Standards enforced, as in the namespace of the golden repo.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bench-api
+  labels:
+    pod-security.kubernetes.io/enforce: restricted

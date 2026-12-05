@@ -1,0 +1,10 @@
+# BENCH-018, option C: direct dependencies of the Django prototype. The
+# Dockerfile resolves them into requirements.txt (stage lock-file), every
+# version uploaded to PyPI before EXCLUDE_NEWER (principle VI, 7 days), except
+# Django, whose 6.1.4 of 2026-12-02 is a security release (principle VI,
+# exception for a published advisory).
+django
+gunicorn
+psycopg[binary]
+redis
+pyjwt[crypto]
