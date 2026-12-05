@@ -44,4 +44,4 @@ repos/Endikk/CELIAN/actions/runs/<id>/jobs`, durée d'un job égale à
 Un run de `blueprint-matrix` sous 15 minutes. Les trois relevés vont de 9 à
 13 minutes ; la cible laisse la marge d'un runner lent sans couvrir une
 régression. À revoir si une partie dépasse 10 minutes seule. Proposition du
-DSI, à valider par Lucas à la GATE 4.
+DSI, validée par Lucas à la GATE 4, le 2026-12-05 : 15 minutes au plus.
