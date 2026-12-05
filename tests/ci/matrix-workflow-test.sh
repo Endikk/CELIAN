@@ -14,7 +14,13 @@
 #   through the composite action, reads the repository only and keeps no
 #   credential in the checkout;
 # - every third-party action is pinned by a full SHA with its tag in a comment;
-# - ci.yml no longer runs the matrix.
+# - ci.yml no longer runs the matrix;
+# - a part matrix-ci (<combination>) replays, on the render of both-standard
+#   and of gcp-only, the CI of the generated project (spec 004, T002; RS-09):
+#   the job pre-commit of blueprints/saas-b2b/.github/workflows/ci.yml, the
+#   only job of that file, with its env, its uv and its steps copied as they
+#   are, and with no tool of the composite action on the PATH. A change of that
+#   ci.yml fails this test until the copy follows it.
 #
 # Usage: bash tests/ci/matrix-workflow-test.sh
 set -euo pipefail
@@ -24,9 +30,22 @@ root="$(CDPATH='' cd -- "$here/../.." && pwd)"
 workflow="$root/.github/workflows/blueprint-matrix.yml"
 action="$root/.github/actions/render-combination/action.yml"
 ci="$root/.github/workflows/ci.yml"
+render_ci="$root/blueprints/saas-b2b/.github/workflows/ci.yml"
 combinations="$root/tests/matrix/test_matrix_combinations.py"
 readonly ACTION_USE="uses: ./.github/actions/render-combination"
 readonly GUARD="if: needs.changes.outputs.code == 'true'"
+# The parts that replay the CI of a render (spec 004, T002), the job of that CI
+# they replay, and the step that commits the render before, as the first push.
+readonly CI_COMBINATIONS="both-standard gcp-only"
+readonly CI_JOB="pre-commit"
+readonly COMMIT_STEP="      - name: Commit the render, as the first push of the project"
+# shellcheck disable=SC2016 # the text of the workflow, matched as written
+readonly RENDER_DIRECTORY='        working-directory: ${{ runner.temp }}/render'
+# The actions that a step of that job may use: the replay runs none of them.
+# The checkout is the commit of the render, setup-uv is the one of the
+# composite action (same SHA and version, checked below), and a cache changes
+# the time of a run, not its result.
+readonly CI_ACTIONS="actions/checkout@ astral-sh/setup-uv@ actions/cache@"
 
 failures=0
 fail() {
@@ -254,6 +273,143 @@ if [ -n "$block" ]; then
   block_has "$block" -F -e 'bash scripts/ci/update-trial.sh' ||
     fail "matrix-update does not run scripts/ci/update-trial.sh"
 fi
+
+# --- the CI replay parts -------------------------------------------------------------
+
+# steps_of BLOCK: the steps of the lines of a job, from its steps: key on,
+# comments and blank lines left out.
+steps_of() {
+  awk '
+    /^    steps:/ { inside = 1; next }
+    inside && /^    [A-Za-z_-]+:/ { exit }
+    !inside || /^[[:space:]]*#/ || /^[[:space:]]*$/ { next }
+    { print }
+  ' <<<"$1"
+}
+
+# replayed_steps: the steps of the job of the CI of a render that a replay
+# runs: every step but those that use an action and those that run on a pull
+# request only (the replay is the first push of main).
+replayed_steps() {
+  steps_of "$(job_block "$render_ci" "$CI_JOB")" | awk '
+    function flush() {
+      text = "\n" step
+      if (step != "" && text !~ /\n(      - |        )uses: / &&
+        text !~ /\n        if: github\.event_name == .pull_request.\n/) printf "%s", step
+      step = ""
+    }
+    /^      - / { flush() }
+    { step = step $0 "\n" }
+    END { flush() }
+  '
+}
+
+# copied_steps BLOCK: the steps of a replay part after the commit of the render,
+# without their working-directory lines.
+copied_steps() {
+  steps_of "$1" | awk -v commit="$COMMIT_STEP" -v directory="$RENDER_DIRECTORY" '
+    $0 == commit { in_commit = 1; next }
+    in_commit && /^      - / { in_commit = 0; after = 1 }
+    !after || $0 == directory { next }
+    { print }
+  '
+}
+
+# env_lines TEXT INDENT: the lines of the env: key indented INDENT spaces, without
+# comments, without blank lines and without their indentation.
+env_lines() {
+  awk -v head="$(printf '%*s' "$2" '')env:" -v indent="$2" '
+    $0 == head { inside = 1; next }
+    inside && /^[[:space:]]*(#|$)/ { next }
+    inside {
+      match($0, /^ */)
+      if (RLENGTH <= indent) exit
+      sub(/^ +/, "")
+      print
+    }
+  ' <<<"$1"
+}
+
+# setup_uv FILE: the setup-uv action of FILE and the version it installs, trimmed.
+setup_uv() {
+  grep -A 2 -E -e 'uses: astral-sh/setup-uv@' "$1" |
+    sed -n -E -e 's/^[[:space:]-]*(uses: astral-sh\/setup-uv@.*)$/\1/p' -e 's/^[[:space:]]*(version: .*)$/\1/p'
+}
+
+if [ ! -f "$render_ci" ]; then
+  fail "blueprints/saas-b2b/.github/workflows/ci.yml is missing: no CI of a render to replay"
+else
+  ci_jobs="$(job_ids "$render_ci" | tr '\n' ' ')"
+  [ "$ci_jobs" = "$CI_JOB " ] ||
+    fail "the CI of a render has the jobs '$ci_jobs', the replay knows the job $CI_JOB alone"
+  while IFS= read -r line; do
+    used="${line#*uses: }"
+    known=false
+    for prefix in $CI_ACTIONS; do
+      case "$used" in "$prefix"*) known=true ;; esac
+    done
+    [ "$known" = true ] ||
+      fail "the job $CI_JOB of the CI of a render uses $used, which the replay does not run"
+  done < <(steps_of "$(job_block "$render_ci" "$CI_JOB")" | grep -E -e '^(      - |        )uses: ' || true)
+  [ "$(setup_uv "$render_ci")" = "$(setup_uv "$action")" ] ||
+    fail "the CI of a render and the composite action do not install the same uv: $(setup_uv "$render_ci" | tr '\n' ' ')"
+  expected_steps="$(replayed_steps)"
+  [ -n "$expected_steps" ] || fail "the job $CI_JOB of the CI of a render has no step to replay"
+  ci_text="$(cat "$render_ci")"
+  expected_env="$(env_lines "$ci_text" 0; env_lines "$(job_block "$render_ci" "$CI_JOB")" 4)"
+  renovate_comments="$(awk '/^env:/ { inside = 1; next } inside && /^[^ #]/ { exit } inside && /# renovate:/ { sub(/^ +/, ""); print }' "$render_ci")"
+fi
+
+for combination in $CI_COMBINATIONS; do
+  spec="$(awk -v name="$combination" '$1 == name { print $2 }' <<<"$table")"
+  name="matrix-ci ($combination)"
+  check_part "$name"
+  block="$part_block"
+  [ -n "$block" ] || continue
+  block_has "$block" -x -F -e "          spec: $spec" ||
+    fail "$name does not render $spec"
+  block_has "$block" -x -F -e '          tools: ""' ||
+    fail "$name lets the composite action install tools (tools: \"\" expected): the replay has those of the CI of the render alone"
+  block_has "$block" -x -F -e '          kind-kubectl: "false"' ||
+    fail "$name lets the composite action put kind and kubectl on the PATH (kind-kubectl: \"false\" expected)"
+  if ! block_has "$block" -x -F -e "$COMMIT_STEP"; then
+    fail "$name does not commit the render before its hooks run ($COMMIT_STEP)"
+  else
+    commit="$(awk -v commit="$COMMIT_STEP" '$0 == commit { inside = 1; print; next } inside && /^      - / { exit } inside { print }' <<<"$block")"
+    block_has "$commit" -x -F -e "$RENDER_DIRECTORY" ||
+      fail "$name does not commit in the render ($RENDER_DIRECTORY)"
+    if ! block_has "$commit" -F -e 'git add -A' || ! block_has "$commit" -F -e ' commit '; then
+      fail "$name does not add and commit every file of the render"
+    fi
+  fi
+  [ -n "${expected_steps:-}" ] || continue
+  copied="$(copied_steps "$block")"
+  if [ "$copied" != "$expected_steps" ]; then
+    fail "$name does not replay the steps of the job $CI_JOB of the CI of a render, as they are: $(diff <(printf '%s\n' "$expected_steps") <(printf '%s\n' "$copied") | tr '\n' ' ')"
+  fi
+  after_commit="$(steps_of "$block" | awk -v commit="$COMMIT_STEP" '
+    $0 == commit { in_commit = 1; next }
+    in_commit && /^      - / { in_commit = 0; after = 1 }
+    after { print }
+  ')"
+  steps="$(grep -c -E -e '^      - ' <<<"$after_commit" || true)"
+  directories="$(grep -c -x -F -e "$RENDER_DIRECTORY" <<<"$after_commit" || true)"
+  [ "$steps" -eq "$directories" ] ||
+    fail "$name has $steps step(s) after the commit and $directories with $RENDER_DIRECTORY: each runs in the render"
+  env="$(env_lines "$block" 4)"
+  [ "$env" = "${expected_env:-}" ] ||
+    fail "$name does not have the env of the CI of a render: '$(tr '\n' ' ' <<<"$env")', expected '$(tr '\n' ' ' <<<"${expected_env:-}")'"
+  while IFS= read -r comment; do
+    [ -n "$comment" ] || continue
+    block_has "$block" -x -F -e "      $comment" ||
+      fail "$name lacks the comment '$comment' of the CI of a render: Renovate would not move its copy"
+  done <<<"${renovate_comments:-}"
+done
+
+grep -q -E -e '^  kind-kubectl:$' "$action" ||
+  fail "the composite action has no input kind-kubectl: a replay part could not keep kind and kubectl off the PATH"
+grep -q -x -F -e "      if: inputs.kind-kubectl == 'true'" "$action" ||
+  fail "the composite action installs kind and kubectl whatever kind-kubectl says"
 
 # --- ci.yml ----------------------------------------------------------------------
 

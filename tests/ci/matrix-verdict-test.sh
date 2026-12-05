@@ -6,7 +6,9 @@
 # - the shape of the job blueprint-matrix in .github/workflows/blueprint-matrix.yml:
 #   it keeps the required name, runs with if: always(), needs changes and every
 #   part, and gives the script the result of each part under its name; no part
-#   takes that name, and no other job of any workflow does;
+#   takes that name, and no other job of any workflow does; the parts
+#   matrix-ci (both-standard) and matrix-ci (gcp-only), which replay the CI of
+#   a render (spec 004, T002), are among them;
 # - .github/rulesets/main.json requires blueprint-matrix and names no part.
 #
 # Usage: bash tests/ci/matrix-verdict-test.sh
@@ -19,6 +21,7 @@ workflow="$root/.github/workflows/blueprint-matrix.yml"
 ruleset="$root/.github/rulesets/main.json"
 readonly REQUIRED="blueprint-matrix"
 readonly SKIPPED_LINE="blueprint-matrix: no file checked by the matrix changed"
+readonly CI_PARTS=("matrix-ci (both-standard)" "matrix-ci (gcp-only)")
 
 failures=0
 fail() {
@@ -180,6 +183,14 @@ else
     fi
   done < <(job_ids "$workflow")
   [ "$parts" -gt 0 ] || fail "the workflow has no part named matrix-..."
+
+  # The parts that replay the CI of a render (spec 004, T002; RS-09) exist, so
+  # the loop above holds them in the verdict: a red first push of a generated
+  # project fails blueprint-matrix.
+  for name in "${CI_PARTS[@]}"; do
+    grep -q -x -F -e "    name: $name" "$workflow" ||
+      fail "the workflow has no part $name, which the verdict must hold (RS-09)"
+  done
 fi
 
 # One job of that name, all workflows together.
