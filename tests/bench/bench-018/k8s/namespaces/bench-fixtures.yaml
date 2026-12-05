@@ -1,0 +1,6 @@
+# BENCH-018: bench-fixtures holds what the API needs to answer /api/readyz
+# (Postgres and Valkey), which the benchmark does not measure.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bench-fixtures

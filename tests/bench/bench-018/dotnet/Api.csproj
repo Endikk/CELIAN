@@ -1,0 +1,23 @@
+<!--
+  BENCH-018, option A: the API prototype in ASP.NET Core 10. Same packages and
+  versions as golden/saas-b2b/src/Api/Api.csproj (research RS-18 of spec 001),
+  same settings as golden/saas-b2b/src/Directory.Build.props, in one file.
+-->
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1903;NU1904</WarningsAsErrors>
+    <EnableDefaultContentItems>false</EnableDefaultContentItems>
+    <AssemblyName>Api</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+    <PackageReference Include="Npgsql" Version="10.0.3" />
+    <PackageReference Include="StackExchange.Redis" Version="3.4.35" />
+  </ItemGroup>
+</Project>
