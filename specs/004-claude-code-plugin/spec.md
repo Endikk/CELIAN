@@ -65,7 +65,7 @@ attendue.
 1. **Given** l'entretien par défaut, **When** le tech lead accepte chaque valeur proposée, **Then** il répond à douze questions au plus, et la spec écrite passe `celian validate`.
 2. **Given** une question, **When** elle s'affiche, **Then** elle porte une valeur par défaut et une phrase sur ce que la réponse change.
 3. **Given** la liste des questions, **When** elle est relue, **Then** aucune ne demande un secret (mot de passe, jeton, clé), et un test le vérifie.
-4. **Given** une cible GCP, **When** l'entretien pose les critères d'hébergement, **Then** la spec porte, pour chaque brique à plusieurs options couvertes, le mode retenu et sa raison en une phrase ; une brique à une seule option couverte ne pose aucune question.
+4. **Given** une cible GCP, **When** l'entretien pose les critères d'hébergement, **Then** la spec porte, pour chaque brique à plusieurs options couvertes, le mode retenu et sa raison en une phrase ; une brique à une seule option couverte ne pose aucune question (au MVP, c'est le cas de toutes, FR-006).
 5. **Given** une spec montrée, **When** le tech lead change une réponse, **Then** seule cette réponse et ce qui en dépend changent, sans recommencer l'entretien.
 6. **Given** une demande hors MVP (AWS, Azure, on-prem, cloud souverain, blueprint data, IoT, mobile), **When** elle arrive dans l'entretien, **Then** CELIAN dit que le MVP ne la couvre pas et propose ce qui est disponible.
 
@@ -123,9 +123,10 @@ dans les deux sens.
 ### User Story 5 - Recevoir le dépôt prêt à pousser (Priority: P2)
 
 Le dépôt validé reçoit un premier commit conforme aux conventions du projet.
-CELIAN pousse vers le dépôt GitHub que le tech lead nomme et confirme, où la CI
-tourne. Pour GCP, CELIAN montre la marche à suivre et les ressources payantes,
-sans rien appliquer.
+CELIAN crée le dépôt GitHub distant avec les droits du tech lead, puis pousse,
+seulement après sa confirmation (question Q3 du PRD) ; la CI y tourne. Pour
+GCP, CELIAN montre la marche à suivre et les ressources payantes, sans rien
+appliquer.
 
 **Why this priority**: le critère du MVP compte la CI du premier push ; la
 livraison ne doit jamais publier ni dépenser sans accord explicite
@@ -137,8 +138,9 @@ message du premier commit et que rien ne part sans confirmation.
 **Acceptance Scenarios**:
 
 1. **Given** un dépôt validé, **When** CELIAN prépare la livraison, **Then** le premier commit suit les Conventional Commits et passe les hooks du projet.
-2. **Given** aucun dépôt distant confirmé, **When** la livraison arrive, **Then** CELIAN ne pousse rien et dit comment pousser.
-3. **Given** une cible GCP, **When** la livraison se termine, **Then** CELIAN renvoie au guide de `gcp/` et liste les ressources payantes, sans lancer de commande cloud.
+2. **Given** un nom de dépôt proposé, **When** le tech lead ne confirme pas, **Then** CELIAN ne crée rien, ne pousse rien, garde le commit en local et dit comment pousser.
+3. **Given** un nom de dépôt confirmé, **When** CELIAN crée le dépôt et pousse, **Then** il le fait avec les droits du tech lead, sans en demander d'autres, et la CI du premier push tourne.
+4. **Given** une cible GCP, **When** la livraison se termine, **Then** CELIAN renvoie au guide de `gcp/` et liste les ressources payantes, sans lancer de commande cloud.
 
 ---
 
@@ -180,7 +182,7 @@ au suivant, avec et sans conflit.
 - **FR-003**: Les questions de l'entretien DOIVENT être décrites comme des données versionnées (question, valeur par défaut, effet de la réponse, champ de la spec visé, condition d'affichage), lues par le plugin et par la CLI. Le parcours par défaut DOIT tenir en douze questions au plus.
 - **FR-004**: Aucune question ne DOIT demander un secret. Un test DOIT le vérifier sur les données des questions.
 - **FR-005**: La traduction des réponses en spec DOIT être faite par la CLI, de façon déterministe et testée, et non par le modèle. La spec écrite DOIT passer `celian validate`.
-- **FR-006**: Sur une cible GCP, l'entretien DOIT poser une fois les critères d'hébergement et en tirer, pour chaque brique à plusieurs options couvertes par la matrice, le mode et sa raison en une phrase (US-013). Une option non couverte ne DOIT jamais être proposée.
+- **FR-006**: Sur une cible GCP, l'entretien DOIT poser une fois les critères d'hébergement et en tirer, pour chaque brique à plusieurs options couvertes par la matrice, le mode et sa raison en une phrase (US-013). Une option non couverte ne DOIT jamais être proposée. Au MVP, aucune brique n'a deux options couvertes : les questions d'hébergement ne s'affichent pas, chaque brique reçoit le mode managé avec la raison « seule option couverte », et le chemin à plusieurs options se prouve avec un catalogue de test (décision de Lucas du 2026-12-05).
 - **FR-007**: Le tech lead DOIT pouvoir changer une réponse avant la génération sans recommencer l'entretien ; les réponses rendues caduques DOIVENT être retirées.
 - **FR-008**: Une demande hors MVP DOIT recevoir une réponse qui le dit et propose ce qui est disponible.
 - **FR-009**: La génération DOIT passer par `celian generate`. La validation DOIT lancer les contrôles statiques du projet, la validation de la couche GCP sans compte, les tests et le démarrage local en profil standard, et rendre un résultat lisible par vérification.
@@ -188,7 +190,7 @@ au suivant, avec et sans conflit.
 - **FR-011**: La boucle DOIT s'arrêter après un nombre fixe de tentatives, fixé au plan, puis lister ce qui échoue et ce qui a été tenté. Aucun dépôt ne DOIT être annoncé comme livré avec une vérification en échec.
 - **FR-012**: Un test DOIT montrer que la boucle ne désactive aucune vérification ni aucun test (comparaison de leur configuration avant et après).
 - **FR-013**: L'agent DOIT écrire un ADR pour chaque champ de la spec qui modifie l'architecture, et pour chaque brique dotée d'un mode d'hébergement, depuis la spec et le catalogue, en reprenant la raison de l'entretien (US-010, US-014). La liste des champs concernés se fixe avec [ARCHI] au plan. Un test DOIT vérifier la correspondance dans les deux sens.
-- **FR-014**: La livraison DOIT faire un premier commit conforme aux conventions du projet, et ne pousser que vers un dépôt distant que le tech lead nomme et confirme.
+- **FR-014**: La livraison DOIT faire un premier commit conforme aux conventions du projet. CELIAN NE DOIT créer le dépôt GitHub distant et pousser qu'après la confirmation explicite du tech lead, avec ses seuls droits (question Q3 du PRD) ; sans confirmation, rien ne part.
 - **FR-015**: Aucune commande ne DOIT créer de ressource cloud ni lancer un apply (principe X). Pour GCP, CELIAN DOIT renvoyer au guide de `gcp/` et lister les ressources payantes.
 - **FR-016**: Le plugin DOIT exposer la mise à jour d'un projet par `celian update` et montrer ses conflits (US-011).
 - **FR-017**: Les réponses de l'entretien DOIVENT être gardées dans le dossier de travail pour reprendre une session interrompue, sans aucun secret.
@@ -223,4 +225,4 @@ au suivant, avec et sans conflit.
 - **H3, le modèle**. Le modèle mène la conversation et écrit les ADR ; tout ce qui doit être déterministe (traduction des réponses en spec, génération, vérifications, décision d'arrêt de la boucle) est fait par la CLI et testé.
 - **H4, la limite de tentatives**. Trois tentatives par défaut, à confirmer au plan.
 - **H5, le langage de l'API du blueprint**. Le BENCH-018 (.NET contre Python) peut changer le langage du blueprint. Le plugin n'en dépend pas : il pilote la CLI et lit les vérifications du projet généré.
-- Sont hors de cette spec : l'acceptation par une personne extérieure et la démo (phase 6), la création d'un dépôt GitHub par CELIAN, AWS, Azure, l'on-prem, les blueprints data.
+- Sont hors de cette spec : l'acceptation par une personne extérieure et la démo (phase 6), une option auto-hébergée couverte sur GCP, la licence et la langue du projet généré dans la spec (décisions de Lucas du 2026-12-05), AWS, Azure, l'on-prem, les blueprints data.
