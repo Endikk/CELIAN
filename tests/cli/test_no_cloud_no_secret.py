@@ -31,7 +31,8 @@ SECRET_NAME = re.compile(
 PROCESS_CALLS = frozenset({"run", "Popen", "call", "check_call", "check_output", "getoutput"})
 OS_PROCESS = frozenset({"system", "popen", "execv", "execvp", "execl", "spawnl", "spawnv", "fork"})
 # update.py writes the lock and renders N in a temporary folder (spec 003, T018).
-WRITING_MODULES = frozenset({"generate.py", "copier_run.py", "update.py"})
+# answers.py writes the answers file of the session and the spec (spec 004, T008).
+WRITING_MODULES = frozenset({"generate.py", "copier_run.py", "update.py", "answers.py"})
 WRITING_METHODS = frozenset(
     {"write_text", "write_bytes", "mkdir", "rename", "replace", "unlink", "rmdir", "touch"}
     | {"symlink_to", "hardlink_to", "chmod"}
