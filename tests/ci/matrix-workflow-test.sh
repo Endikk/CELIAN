@@ -15,8 +15,8 @@
 #   credential in the checkout;
 # - every third-party action is pinned by a full SHA with its tag in a comment;
 # - ci.yml no longer runs the matrix;
-# - a part matrix-ci (<combination>) replays, on the render of both-standard
-#   and of gcp-only, the CI of the generated project (spec 004, T002; RS-09):
+# - a part matrix-ci (<combination>) replays, on the render of each of the five
+#   combinations, the CI of the generated project (spec 004, T002; RS-09; E29-6):
 #   the job pre-commit of blueprints/saas-b2b/.github/workflows/ci.yml, the
 #   only job of that file, with its env, its uv and its steps copied as they
 #   are, and with no tool of the composite action on the PATH. A change of that
@@ -34,9 +34,8 @@ render_ci="$root/blueprints/saas-b2b/.github/workflows/ci.yml"
 combinations="$root/tests/matrix/test_matrix_combinations.py"
 readonly ACTION_USE="uses: ./.github/actions/render-combination"
 readonly GUARD="if: needs.changes.outputs.code == 'true'"
-# The parts that replay the CI of a render (spec 004, T002), the job of that CI
-# they replay, and the step that commits the render before, as the first push.
-readonly CI_COMBINATIONS="both-standard gcp-only"
+# The job of the CI of a render that the replay parts run (spec 004, T002),
+# and the step that commits the render before, as the first push.
 readonly CI_JOB="pre-commit"
 readonly COMMIT_STEP="      - name: Commit the render, as the first push of the project"
 # shellcheck disable=SC2016 # the text of the workflow, matched as written
@@ -360,7 +359,14 @@ else
   renovate_comments="$(awk '/^env:/ { inside = 1; next } inside && /^[^ #]/ { exit } inside && /# renovate:/ { sub(/^ +/, ""); print }' "$render_ci")"
 fi
 
-for combination in $CI_COMBINATIONS; do
+# One replay part per combination of the table, the five of them (decision of
+# the DSI of 2026-12-05, E29-6): the criterion of the MVP holds for every
+# generated project.
+ci_combinations="$(awk '{ print $1 }' <<<"$table" | tr '\n' ' ')"
+ci_parts="$(grep -c -E -e '^    name: matrix-ci \(' "$workflow" || true)"
+[ "$ci_parts" -eq "$(wc -l <<<"$table" | tr -d ' ')" ] ||
+  fail "$ci_parts CI replay parts, expected one per combination: $ci_combinations"
+for combination in $ci_combinations; do
   spec="$(awk -v name="$combination" '$1 == name { print $2 }' <<<"$table")"
   name="matrix-ci ($combination)"
   check_part "$name"
