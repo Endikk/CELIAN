@@ -384,7 +384,8 @@ jobs:
         run: bash scripts/ci/update-trial.sh golden.yaml
 
   # The CI replay parts (spec 004, T002; research RS-09; E25-5 of spec 003):
-  # the first push of a generated project, replayed on its render. GitHub runs
+  # the first push of a generated project, replayed on the render of each of
+  # the five combinations (decision of the DSI of 2026-12-05, E29-6). GitHub runs
   # no workflow of a render, so its job pre-commit of .github/workflows/ci.yml
   # (blueprints/saas-b2b/.github/workflows/ci.yml, the only job of that file)
   # runs here, its env and its steps copied as they are, each step in the
@@ -395,6 +396,159 @@ jobs:
   # run, not its result. The step that runs on a pull request alone, the title
   # checked by commitlint, is left out: this is a push of main.
   # tests/ci/matrix-workflow-test.sh keeps the copy equal to that ci.yml.
+  ci-local-lite:
+    name: matrix-ci (local-lite)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=pypi depName=pre-commit
+      PRE_COMMIT_VERSION: 4.7.0
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: local-lite.yaml
+          tools: ""
+          kind-kubectl: "false"
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Commit the render, as the first push of the project
+        working-directory: ${{ runner.temp }}/render
+        env:
+          GIT_AUTHOR_NAME: matrix
+          GIT_AUTHOR_EMAIL: matrix@example.invalid
+          GIT_COMMITTER_NAME: matrix
+          GIT_COMMITTER_EMAIL: matrix@example.invalid
+        run: |
+          git add -A
+          git -c commit.gpgsign=false commit -q -m "chore: first commit of the project"
+
+      # From here, the steps of the job pre-commit of the CI of the render.
+      - name: Install the tools that the hooks need
+        working-directory: ${{ runner.temp }}/render
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/tools" betterleaks
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      - name: Run every hook on every file
+        working-directory: ${{ runner.temp }}/render
+        run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --all-files --show-diff-on-failure
+
+      - name: Validate the Renovate configuration
+        working-directory: ${{ runner.temp }}/render
+        run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --hook-stage manual renovate-config-validator --all-files
+
+  ci-local-standard:
+    name: matrix-ci (local-standard)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=pypi depName=pre-commit
+      PRE_COMMIT_VERSION: 4.7.0
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: local-standard.yaml
+          tools: ""
+          kind-kubectl: "false"
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Commit the render, as the first push of the project
+        working-directory: ${{ runner.temp }}/render
+        env:
+          GIT_AUTHOR_NAME: matrix
+          GIT_AUTHOR_EMAIL: matrix@example.invalid
+          GIT_COMMITTER_NAME: matrix
+          GIT_COMMITTER_EMAIL: matrix@example.invalid
+        run: |
+          git add -A
+          git -c commit.gpgsign=false commit -q -m "chore: first commit of the project"
+
+      # From here, the steps of the job pre-commit of the CI of the render.
+      - name: Install the tools that the hooks need
+        working-directory: ${{ runner.temp }}/render
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/tools" betterleaks
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      - name: Run every hook on every file
+        working-directory: ${{ runner.temp }}/render
+        run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --all-files --show-diff-on-failure
+
+      - name: Validate the Renovate configuration
+        working-directory: ${{ runner.temp }}/render
+        run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --hook-stage manual renovate-config-validator --all-files
+
+  ci-both-lite:
+    name: matrix-ci (both-lite)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=pypi depName=pre-commit
+      PRE_COMMIT_VERSION: 4.7.0
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: both-lite.yaml
+          tools: ""
+          kind-kubectl: "false"
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Commit the render, as the first push of the project
+        working-directory: ${{ runner.temp }}/render
+        env:
+          GIT_AUTHOR_NAME: matrix
+          GIT_AUTHOR_EMAIL: matrix@example.invalid
+          GIT_COMMITTER_NAME: matrix
+          GIT_COMMITTER_EMAIL: matrix@example.invalid
+        run: |
+          git add -A
+          git -c commit.gpgsign=false commit -q -m "chore: first commit of the project"
+
+      # From here, the steps of the job pre-commit of the CI of the render.
+      - name: Install the tools that the hooks need
+        working-directory: ${{ runner.temp }}/render
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/tools" betterleaks
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      - name: Run every hook on every file
+        working-directory: ${{ runner.temp }}/render
+        run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --all-files --show-diff-on-failure
+
+      - name: Validate the Renovate configuration
+        working-directory: ${{ runner.temp }}/render
+        run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --hook-stage manual renovate-config-validator --all-files
+
   ci-both-standard:
     name: matrix-ci (both-standard)
     needs: changes
@@ -518,6 +672,9 @@ jobs:
       - boot-local-standard
       - boot-both-lite
       - update
+      - ci-local-lite
+      - ci-local-standard
+      - ci-both-lite
       - ci-both-standard
       - ci-gcp-only
     if: always()
@@ -543,6 +700,9 @@ jobs:
           BOOT_LOCAL_STANDARD: ${{ needs.boot-local-standard.result }}
           BOOT_BOTH_LITE: ${{ needs.boot-both-lite.result }}
           UPDATE: ${{ needs.update.result }}
+          CI_LOCAL_LITE: ${{ needs.ci-local-lite.result }}
+          CI_LOCAL_STANDARD: ${{ needs.ci-local-standard.result }}
+          CI_BOTH_LITE: ${{ needs.ci-both-lite.result }}
           CI_BOTH_STANDARD: ${{ needs.ci-both-standard.result }}
           CI_GCP_ONLY: ${{ needs.ci-gcp-only.result }}
         run: |
@@ -556,5 +716,8 @@ jobs:
             "matrix-boot (local-standard)=$BOOT_LOCAL_STANDARD" \
             "matrix-boot (both-lite)=$BOOT_BOTH_LITE" \
             "matrix-update=$UPDATE" \
+            "matrix-ci (local-lite)=$CI_LOCAL_LITE" \
+            "matrix-ci (local-standard)=$CI_LOCAL_STANDARD" \
+            "matrix-ci (both-lite)=$CI_BOTH_LITE" \
             "matrix-ci (both-standard)=$CI_BOTH_STANDARD" \
             "matrix-ci (gcp-only)=$CI_GCP_ONLY"

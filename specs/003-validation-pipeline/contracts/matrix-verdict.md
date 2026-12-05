@@ -14,7 +14,7 @@ push de `main`, sans filtre `paths:`.
 | parties statiques | génération par la CLI, `tests/run-static.sh`, tests de la combinaison | `matrix-static (<combinaison>)`, cinq |
 | parties de démarrage | démarrage court sur kind | `matrix-boot (<combinaison>)`, trois : `local-lite`, `local-standard`, `both-lite` |
 | épreuve de mise à jour | volets synthétique et réel, RS-06 | `matrix-update` |
-| rejeu de la CI d'un rendu | job `pre-commit` du `ci.yml` rendu, avec ses seuls outils (spec 004, T002, RS-09) | `matrix-ci (<combinaison>)`, deux : `both-standard`, `gcp-only` |
+| rejeu de la CI d'un rendu | job `pre-commit` du `ci.yml` rendu, avec ses seuls outils (spec 004, T002, RS-09) | `matrix-ci (<combinaison>)`, cinq (E29-6) |
 | verdict | `if: always()`, `needs:` toutes les parties et `changes` | `blueprint-matrix` |
 
 Le nom `blueprint-matrix` passe des parties au verdict. Aucune partie ne porte ce
