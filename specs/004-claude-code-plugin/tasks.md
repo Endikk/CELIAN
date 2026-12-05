@@ -51,9 +51,9 @@ description: "Tâches de la fonctionnalité 004 : plugin Claude Code, de l'entre
 
 ### Étape 31 : `questions.yaml` et `celian answers` (RS-04, RS-05)
 
-- [ ] T006 [P] [US2] Écrire en rouge les tests de `celian answers` : les réponses par défaut donnent une spec qui passe `celian validate` pour chacune des cinq combinaisons ; au plus douze questions par défaut ; aucune question ne nomme un secret ; une réponse caduque est retirée ; une réponse manquante est reposée ; les règles d'hébergement R0 à R4 donnent mode et raison sur un catalogue de test à deux options ; au MVP, `managed` et « seule option couverte » partout. Étape : 31. Porteur : [DEV]. Trace : FR-003 à FR-007, FR-017 ; US-002, US-003, US-013.
-- [ ] T007 [P] [US2] Écrire en rouge le test qui compare `plugin/data/out-of-scope.yaml` à la section 6 du PRD (une réponse par demande hors MVP). Étape : 31. Porteur : [DEV]. Trace : FR-008.
-- [ ] T008 [US2] Écrire `plugin/data/questions.yaml` (les huit questions de R3, D1, et les trois questions d'hébergement conditionnelles), `plugin/data/out-of-scope.yaml` et `cli/src/celian/answers.py` (lecture du compte GitHub par `gh` quand il est connecté, sinon aucun défaut), jusqu'au vert de T006 et T007. Dépend de : T006, T007. Étape : 31. Porteur : [DEV]. Trace : FR-003 à FR-008 ; D31.
+- [x] T006 [P] [US2] Écrire en rouge les tests de `celian answers` : les réponses par défaut donnent une spec qui passe `celian validate` pour chacune des cinq combinaisons ; au plus douze questions par défaut ; aucune question ne nomme un secret ; une réponse caduque est retirée ; une réponse manquante est reposée ; les règles d'hébergement R0 à R4 donnent mode et raison sur un catalogue de test à deux options ; au MVP, `managed` et « seule option couverte » partout. Étape : 31. Porteur : [DEV]. Trace : FR-003 à FR-007, FR-017 ; US-002, US-003, US-013.
+- [x] T007 [P] [US2] Écrire en rouge le test qui compare `plugin/data/out-of-scope.yaml` à la section 6 du PRD (une réponse par demande hors MVP). Étape : 31. Porteur : [DEV]. Trace : FR-008.
+- [x] T008 [US2] Écrire `plugin/data/questions.yaml` (les huit questions de R3, D1, et les trois questions d'hébergement conditionnelles), `plugin/data/out-of-scope.yaml` et `cli/src/celian/answers.py` (lecture du compte GitHub par `gh` quand il est connecté, sinon aucun défaut), jusqu'au vert de T006 et T007. Dépend de : T006, T007. Étape : 31. Porteur : [DEV]. Trace : FR-003 à FR-008 ; D31.
 
 ---
 
@@ -118,6 +118,17 @@ description: "Tâches de la fonctionnalité 004 : plugin Claude Code, de l'entre
 ### Étape 30
 
 ### Étape 31
+
+- **E31-1.** La CLI ne lance que `git`, et `test_the_only_process_the_code_starts_is_git` le tient : lancer `gh api user` l'aurait cassé. Le compte GitHub arrive donc par `--github-account`, que le skill remplit après `gh api user --jq .login` lancé par l'outil Bash. Le verdict [SECU] du 2026-12-05 sur T011 (commit b860088, autre branche) le confirme : la CLI ne lance jamais `gh`, et la règle « git seul » reste jusqu'à la liste fermée de l'étape 33. Sans compte, ni le dépôt ni les propriétaires n'ont de défaut (décision du DSI). D31 et T008 (« lecture du compte par `gh` ») se lisent « lu par le skill ».
+- **E31-2.** Contrat élargi : `celian answers` prend aussi `--set ID=VALUE`, `--pending`, `--github-account` et `--questions`. Sans `--set` ni `--pending`, le modèle écrirait lui-même le YAML des réponses, et ni le retrait des réponses caduques ni le suivi des défauts dérivés (FR-007) ne seraient déterministes (FR-005). Une réponse manquante à `--out` rend le code 1, avec `missing: <id>`. `contracts/cli-plugin.md` mis à jour.
+- **E31-3.** Identifiants des questions en minuscules et tirets, comme le veut `data-model.md`, et non avec les tirets bas de R3 (`project-name`, `hosting-operations`). Choix de `targets` : `local-and-gcp`, `local`, `gcp`.
+- **E31-4.** `stateful` de `gateway` (false) et de `secrets` (true) ajoutés : R3 ne le fixe que pour `database` et `cache`. Sans effet au MVP, une seule option par brique ; à relire par [ARCHI].
+- **E31-5.** Effet de `repository` : R3 annonce le marqueur `OWNER/REPO` dans le README quand le dépôt reste vide hors GCP. Ce marqueur n'existe plus dans `blueprints/saas-b2b/`, où le dépôt ne sert qu'à la couche `gcp/` ; l'effet dit seulement que la réponse peut rester vide hors GCP. Effet de la région : « les secrets » retirés du texte, pour que le test sans secret porte aussi sur les effets.
+- **E31-6.** Provenance des réponses (R3, 1.2) sans champ propre : une réponse égale au défaut qu'elle avait avant le changement suit sa source, une autre ne bouge jamais. Une valeur tapée identique au défaut compte comme un défaut accepté. Le fichier de réponses garde les trois champs de `data-model.md`.
+- **E31-7.** Le catalogue de test à deux options est la mutation `two-covered-options` de `tests/cli/celian_catalog_testing.py` : une copie du vrai catalogue écrite dans le dossier temporaire du test, jamais dans `catalog/`. Les douze combinaisons de réponses se testent en plus sur des catalogues typés.
+- **E31-8.** Le hook `cli-tests` lit aussi `plugin/data/` et `docs/prd-mvp.md` (filtre `files:`), sinon un changement des questions ou du PRD ne relance pas les tests en local. Deux tests existants ajustés : `test_packaging.py` (liste des commandes) et `test_no_cloud_no_secret.py` (`answers.py` écrit le fichier de réponses et la spec). Conflit attendu avec l'étape 30 (`doctor`) sur `COMMANDS` et sur ce test de la liste.
+- **E31-9.** Un test du commit rouge corrigé au vert : celui de la spec refusée laissait le dépôt vide, donc les propriétaires sans défaut ; il les tape désormais. Le code n'a pas changé pour ce test.
+- **E31-10.** `out-of-scope.yaml` couvre les dix lignes de la section 6 du PRD, plus six réponses : montage hybride, option non couverte, secret, apply, licence et langue (décisions de Lucas du 2026-12-05). La ligne « Créer le dépôt GitHub » de R3 est écartée : la spec 004 l'inclut depuis l'alignement sur Q3. Le plafond de budget n'y figure pas, il se règle au moment de l'apply (R-05). Q4 du PRD (langue posée à l'entretien) reste à aligner par [PO] (O3 de R3).
 
 ### Étape 32
 
