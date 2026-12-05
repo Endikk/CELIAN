@@ -156,7 +156,8 @@ lue. Le [README de CELIAN](../README.md#prérequis) reprend la liste.
 - code 2 : une ligne `missing: <outil>: <lien officiel>` par outil absent, dans
   l'ordre de la liste, sur la sortie d'erreur ; ou une ligne `error: ...` quand
   la liste est illisible ou qu'une entrée n'a pas un nom simple, un lien
-  `https://`, une date de lecture et au moins une étape.
+  `https://` sans espace ni caractère de contrôle, une date de lecture et au
+  moins une étape.
 
 ## Ce que la CLI ne fait pas
 

@@ -32,13 +32,18 @@ ENTRY_KEYS = frozenset({"name", "steps", "install", "read_on"})
 # A plain executable name: shutil.which looks a name with a slash up as a path,
 # outside the PATH.
 TOOL_NAME = re.compile(r"[a-z0-9][a-z0-9._-]*")
+# The link is printed on the terminal: printable ASCII, no space, so that a
+# list given by --prerequisites writes no control sequence there.
+INSTALL_LINK = re.compile(r"https://[\x21-\x7e]+")
 SHAPE_MESSAGE = "expected one key, tools, a list of one entry or more"
 ENTRY_MESSAGE = f"expected the keys {', '.join(sorted(ENTRY_KEYS))} and no other"
 NAME_MESSAGE = (
     "expected a plain executable name, looked up on the PATH: "
     "lower case letters, digits, dot, dash or underscore, no slash"
 )
-INSTALL_MESSAGE = "expected an https:// link to the official install page"
+INSTALL_MESSAGE = (
+    "expected an https:// link to the official install page, in printable ASCII without spaces"
+)
 READ_ON_MESSAGE = "expected the date the install link was read, as YYYY-MM-DD"
 STEPS_MESSAGE = f"expected a list of one step or more among {', '.join(sorted(STEPS))}"
 
@@ -129,7 +134,7 @@ def _is_plain_name(value: Any) -> bool:
 
 
 def _is_https(value: Any) -> bool:
-    return isinstance(value, str) and value.startswith("https://") and len(value) > len("https://")
+    return isinstance(value, str) and INSTALL_LINK.fullmatch(value) is not None
 
 
 def _is_date(value: Any) -> bool:
