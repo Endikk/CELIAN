@@ -125,3 +125,91 @@ def test_the_description_of_the_replace_rule_no_longer_says_the_policy_forbids_t
 
     assert "forbids an allowedVersions" not in rule["description"]
     assert "fails tests/cli instead" not in rule["description"]
+
+
+# Dependencies of the blueprint that stay on a branch until a decision moves
+# them by hand. Syntax read in the documentation of Renovate on 2026-12-05:
+# allowedVersions is "a version range or regex pattern", a regex begins and
+# ends with "/" (https://docs.renovatebot.com/configuration-options/), and the
+# identifier of the NuGet datasource is "nuget"
+# (https://docs.renovatebot.com/modules/datasource/nuget/).
+
+BLUEPRINT = REPO / "blueprints" / "saas-b2b"
+GUARD_KEYS = {"description", "matchDatasources", "matchPackageNames", "allowedVersions"}
+
+
+def _catches(rule: dict[str, Any], name: str) -> bool:
+    for pattern in rule.get("matchPackageNames", []):
+        if pattern.startswith("/") and pattern.endswith("/"):
+            if re.search(_regex_of(pattern), name):
+                return True
+        elif pattern.lower() == name.lower():
+            return True
+    return False
+
+
+def _version_rule(names: list[str], datasource: str) -> dict[str, Any]:
+    rules = [
+        rule
+        for rule in RULES
+        if "allowedVersions" in rule
+        and datasource in rule.get("matchDatasources", [])
+        and all(_catches(rule, name) for name in names)
+    ]
+    assert len(rules) == 1, f"one allowedVersions entry for {names[0]} expected, found {len(rules)}"
+    return rules[0]
+
+
+def _allows(rule: dict[str, Any], version: str) -> bool:
+    return re.search(_regex_of(rule["allowedVersions"]), version) is not None
+
+
+def _front_nginx_tag() -> str:
+    text = (BLUEPRINT / "src" / "front" / "Dockerfile").read_text(encoding="utf-8")
+    found = re.search(r"^FROM nginx:(\S+?)@sha256:", text, re.MULTILINE)
+    assert found, "src/front/Dockerfile of the blueprint names no nginx image"
+    return found.group(1)
+
+
+def _api_npgsql_version() -> str:
+    text = (BLUEPRINT / "src" / "Api" / "Api.csproj").read_text(encoding="utf-8")
+    found = re.search(r'<PackageReference Include="Npgsql" Version="([^"]+)"', text)
+    assert found, "src/Api/Api.csproj of the blueprint references no Npgsql"
+    return found.group(1)
+
+
+NGINX_NAMES = ["nginx", "library/nginx", "docker.io/library/nginx"]
+
+
+def test_nginx_stays_on_the_stable_branch() -> None:
+    rule = _version_rule(NGINX_NAMES, "docker")
+
+    assert set(rule) == GUARD_KEYS
+    assert "BENCH-005" in rule["description"]
+    assert _allows(rule, _front_nginx_tag())
+    assert _allows(rule, "1.30.8-alpine-slim")
+    assert _allows(rule, "1.32.0-alpine-slim")
+
+
+def test_nginx_refuses_the_mainline_branch_another_variant_and_another_major() -> None:
+    rule = _version_rule(NGINX_NAMES, "docker")
+
+    for refused in (
+        "1.31.10-alpine-slim",
+        "1.29.8-alpine-slim",
+        "1.30.8-alpine",
+        "1.30.8",
+        "2.0.0-alpine-slim",
+    ):
+        assert not _allows(rule, refused), refused
+
+
+def test_npgsql_stays_on_its_major_10() -> None:
+    rule = _version_rule(["Npgsql"], "nuget")
+
+    assert set(rule) == GUARD_KEYS
+    assert "ADR-024" in rule["description"]
+    assert _allows(rule, _api_npgsql_version())
+    assert _allows(rule, "10.0.5")
+    for refused in ("11.0.0", "100.0.0", "9.0.4"):
+        assert not _allows(rule, refused), refused
