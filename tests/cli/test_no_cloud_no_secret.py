@@ -9,6 +9,7 @@ change.
 from __future__ import annotations
 
 import ast
+import os
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -129,6 +130,9 @@ def _is_subprocess_use(node: ast.AST) -> bool:
 # tests below replace test_the_only_process_the_code_starts_is_git.
 PROCESS_MODULES = frozenset({"gitrun.py", "toolrun.py"})
 REFUSED_MODULES = frozenset({"pty", "pexpect", "multiprocessing", "ctypes", "shlex"})
+# One exception, E33-9: update.py quotes a path in the `git restore` command it
+# prints for the user (spec 003, T018), with shlex.quote and nothing else of shlex.
+QUOTING_ONLY = frozenset({("update.py", "shlex")})
 GIT_FUNCTIONS = frozenset({"run_git", "git_says_yes"})
 GIT_SUBCOMMANDS = frozenset(
     {"rev-parse", "init", "show", "ls-tree", "merge-base", "diff", "hash-object", "status"}
@@ -188,11 +192,25 @@ def _import_problems(path: Path, tree: ast.Module) -> list[str]:
             if names[0] == "subprocess":
                 problems.append(f"{path.name}:{node.lineno}: from subprocess import")
         for name in names:
-            if name in REFUSED_MODULES:
+            quotes_only = (path.name, name) in QUOTING_ONLY and isinstance(node, ast.Import)
+            if name in REFUSED_MODULES and not quotes_only:
                 problems.append(f"{path.name}:{node.lineno}: imports {name}")
             if name == "subprocess" and path.name not in PROCESS_MODULES:
                 problems.append(f"{path.name}:{node.lineno}: imports subprocess")
     return problems
+
+
+def _quoting_problems(path: Path, tree: ast.Module) -> list[str]:
+    """In the modules of QUOTING_ONLY, the module is used for its `quote` alone."""
+    modules = {module for name, module in QUOTING_ONLY if name == path.name}
+    return [
+        f"{path.name}:{node.lineno}: {node.value.id}.{node.attr}"  # type: ignore[attr-defined]
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id in modules
+        and node.attr != "quote"
+    ]
 
 
 def _os_problems(path: Path, tree: ast.Module) -> list[str]:
@@ -308,6 +326,7 @@ def test_only_process_starters_are_git_and_the_closed_table() -> None:
     problems = []
     for path, tree in _each_module():
         problems.extend(_import_problems(path, tree))
+        problems.extend(_quoting_problems(path, tree))
         problems.extend(_os_problems(path, tree))
         problems.extend(_git_call_problems(path, tree))
         if path.name == "gitrun.py":

@@ -129,7 +129,7 @@ def test_the_log_is_private_and_the_tail_is_short_masked_and_clean(folder: Path)
         folder,
         "task",
         "i=0\n"
-        "while [ $i -lt 16384 ]; do\n"
+        "while [ $i -lt 18000 ]; do\n"
         "  printf '%s\\n' \"line $i of a long output, padded to sixty-four bytes......\"\n"
         "  i=$((i + 1))\n"
         "done\n"

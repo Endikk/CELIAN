@@ -409,7 +409,8 @@ def test_a_timeout_is_code_2_and_leaves_no_process(
         "trap '' TERM\n"
         f"/bin/sleep 300 &\necho $! > '{pids}/grandchild'\necho $$ > '{pids}/child'\nwait\n",
     )
-    monkeypatch.setitem(toolrun.TIMEOUTS_S, "static", 1)
+    # Long enough for the fake to set its trap and write both pids on a busy machine.
+    monkeypatch.setitem(toolrun.TIMEOUTS_S, "static", 3)
     monkeypatch.setattr(toolrun, "KILL_GRACE_S", 1)
 
     outcome = _check(bench.project)
