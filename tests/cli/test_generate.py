@@ -216,7 +216,9 @@ def test_every_step_shows_its_duration(
     lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("step ")]
     names = [STEP_LINE.match(line).group("name") for line in lines if STEP_LINE.match(line)]
     assert len(names) == len(lines)
-    assert names == ["guards", "validate", "render", "copy-spec", "write-lock", "git-init"]
+    assert names == [
+        "guards", "validate", "render", "copy-spec", "write-lock", "git-init", "base-tree"
+    ]
 
 
 def test_the_command_line_generates(
