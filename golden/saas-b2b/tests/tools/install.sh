@@ -63,7 +63,7 @@ CONFTEST_VERSION="0.71.1"
 # renovate: datasource=github-releases depName=yannh/kubeconform
 KUBECONFORM_VERSION="0.8.0"
 # renovate: datasource=github-releases depName=opentofu/opentofu
-TOFU_VERSION="1.13.9"
+TOFU_VERSION="1.13.10"
 # renovate: datasource=github-releases depName=aquasecurity/trivy
 TRIVY_VERSION="0.76.2"
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
