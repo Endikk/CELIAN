@@ -1,15 +1,17 @@
 # celian, la CLI
 
-Quatre commandes : `validate` vérifie une spec de projet, `generate` rend un
+Sept commandes : `validate` vérifie une spec de projet, `generate` rend un
 projet depuis le blueprint, `update` met un projet généré à jour vers un commit
 plus récent du blueprint, `doctor` cherche sur le `PATH` les outils du parcours
-complet. Le nom de l'exécutable et des commandes est provisoire, les noms
-définitifs se fixent en phase 5 (ADR-003).
+complet, `answers` traduit les réponses de l'entretien en spec, `adr-write`
+écrit la partie factuelle des ADR du projet et `adr-check` les vérifie. Le nom
+de l'exécutable et des commandes est provisoire, les noms définitifs se fixent
+en phase 5 (ADR-003).
 
 Contrats complets : [contracts/cli.md](../specs/002-blueprint-spec-cli/contracts/cli.md),
 [contracts/cli-update.md](../specs/003-validation-pipeline/contracts/cli-update.md)
 pour `update`, et [contracts/cli-plugin.md](../specs/004-claude-code-plugin/contracts/cli-plugin.md)
-pour `doctor`.
+pour `doctor`, `answers`, `adr-write` et `adr-check`.
 
 ## Prérequis
 
@@ -84,8 +86,10 @@ destination : un échec laisse la destination comme elle était.
 Le dépôt rendu contient :
 
 - `celian.spec.yaml`, la spec copiée octet pour octet ;
-- `celian.lock.yaml`, le SHA du blueprint, la version du schéma et l'option
-  résolue de chaque brique avec sa date de vérification ;
+- `celian.lock.yaml`, le SHA du blueprint, la version du schéma, le catalogue
+  lu (`catalog.sha256`, empreinte SHA-256 de ses fichiers, et
+  `catalog.verified_on`, sa vérification la plus récente) et l'option résolue
+  de chaque brique avec sa date de vérification ;
 - un dépôt Git initialisé, sans commit.
 
 Chaque étape affiche sa durée (`step render: 0.482 s`). `--blueprint-ref` est un
@@ -158,6 +162,36 @@ lue. Le [README de CELIAN](../README.md#prérequis) reprend la liste.
   la liste est illisible ou qu'une entrée n'a pas un nom simple, un lien
   `https://` sans espace ni caractère de contrôle, une date de lecture et au
   moins une étape.
+
+## `celian adr-write` et `celian adr-check`
+
+```bash
+celian adr-write <dossier> [--questions FILE] [--catalog DIR] [--schema FILE]
+celian adr-check <dossier> [--questions FILE] [--catalog DIR] [--schema FILE]
+```
+
+`adr-write` écrit dans `docs/adr/` du projet généré un ADR par champ de la spec
+qui modifie l'architecture : les cibles avec la région, le profil, et un par
+brique dotée d'un mode d'hébergement. Soit 2 ADR pour un projet PC seul, 5 pour
+GCP seul, 6 pour les deux. La CLI rend les faits depuis la spec, les questions
+de l'entretien et le catalogue ; le contexte et les conséquences reviennent à
+l'agent du plugin, entre les lignes `<!-- celian:agent context -->` (ou
+`consequences`) et `<!-- celian:agent end -->`. Relancée, la commande garde ce
+texte et réécrit le reste.
+
+`adr-check` n'écrit rien. Il vérifie que chaque champ a son ADR et chaque ADR
+son champ, que la raison de l'entretien est reprise mot pour mot, que les faits
+sont ceux du catalogue et que l'agent a écrit ses deux sections.
+
+Les deux commandes refusent un catalogue dont l'empreinte diffère de celle que
+`celian.lock.yaml` a enregistrée à la génération.
+
+- code 0 : `ok: <dossier>: N ADR written in docs/adr`, ou `N ADR match the spec
+  and the catalog` ;
+- code 1 : spec refusée, ou une ligne `error: <fichier>: <champ>: [<règle>]
+  <raison>` par écart ;
+- code 2 : dossier, spec ou verrou absent, verrou sans empreinte du catalogue ou
+  avec une autre, catalogue ou questions illisibles.
 
 ## Ce que la CLI ne fait pas
 

@@ -1,6 +1,7 @@
-"""Command line of CELIAN (spec 002, FR-017; spec 003, T018; spec 004, T005, T008).
+"""Command line of CELIAN (spec 002, FR-017; spec 003, T018; spec 004, T005, T008, T010).
 
-Five commands and no other: `validate`, `generate`, `update`, `doctor` and `answers`.
+Seven commands and no other: `validate`, `generate`, `update`, `doctor`, `answers`,
+`adr-write` and `adr-check`.
 
 `validate` reads the spec, checks it against the schema, then resolves it
 against the catalog (T048). `generate` does the same, then renders the
@@ -22,6 +23,12 @@ tool is found, 2 a tool is missing or the list cannot be read.
 0 done, 1 the answers give a refused spec or miss an answer, 2 a file that
 cannot be read, an unknown question, the environment. The GitHub account comes
 in by `--github-account`: the command starts no process.
+
+`adr-write` writes the factual part of the ADR of a generated project, one per
+field of the spec that changes the architecture; `adr-check` checks that each
+field has its ADR, each ADR its field, and that the facts are those of the
+catalog (specs/004-claude-code-plugin/contracts/cli-plugin.md). Codes: 0 done,
+1 the spec is refused or an ADR differs, 2 the environment.
 """
 
 from __future__ import annotations
@@ -38,7 +45,7 @@ from celian.exitcodes import EXIT_CONFLICT, EXIT_ENVIRONMENT, EXIT_OK, EXIT_REFU
 from celian.questions import DEFAULT_QUESTIONS
 from celian.validate import DEFAULT_SCHEMA, REPO_ROOT
 
-COMMANDS = ("validate", "generate", "update", "doctor", "answers")
+COMMANDS = ("validate", "generate", "update", "doctor", "answers", "adr-write", "adr-check")
 DEFAULT_BLUEPRINT = REPO_ROOT
 BLUEPRINT_REF_HELP = (
     "full 40-character commit SHA of the blueprint (default: HEAD of the repository)"
@@ -76,6 +83,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="the list of tools (default: plugin/data/prerequisites.yaml of the repository)",
     )
     _add_answers(subcommands)
+    _add_adr(subcommands)
     return parser
 
 
@@ -110,6 +118,23 @@ def _add_answers(subcommands: argparse._SubParsersAction[argparse.ArgumentParser
     _add_shared_options(answers)
 
 
+def _add_adr(subcommands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    helps = {
+        "adr-write": "write the factual part of the ADR of a generated project",
+        "adr-check": "check that the ADR of a generated project match its spec and the catalog",
+    }
+    for name, help_text in helps.items():
+        adr = subcommands.add_parser(name, help=help_text)
+        adr.add_argument("project", type=Path, help="the folder of the generated project")
+        adr.add_argument(
+            "--questions",
+            type=Path,
+            default=DEFAULT_QUESTIONS,
+            help="the questions (default: plugin/data/questions.yaml of the repository)",
+        )
+        _add_shared_options(adr)
+
+
 def _add_shared_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--schema",
@@ -136,9 +161,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _update(args)
     if args.command == "doctor":
         return _doctor(args.prerequisites)
+    if args.command in ("adr-write", "adr-check"):
+        return _adr(args)
     if args.command == "answers":
         return _answers(args)
     return _generate(args)
+
+
+def _adr(args: argparse.Namespace) -> int:
+    from celian.adr_project import AdrRequest, check_adrs, write_adrs
+
+    request = AdrRequest(args.project, args.schema, args.catalog, args.questions)
+    outcome = write_adrs(request) if args.command == "adr-write" else check_adrs(request)
+    for line in outcome.err:
+        print(line, file=sys.stderr)
+    for line in outcome.out:
+        print(line)
+    return outcome.code
 
 
 def _answers(args: argparse.Namespace) -> int:

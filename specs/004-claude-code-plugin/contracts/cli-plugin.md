@@ -50,16 +50,56 @@ Lance, dans l'ordre : `pre-commit run --all-files`, `task check`, `task test`,
 | 2 | environnement : outil absent, mémoire du moteur insuffisante |
 | 3 | une personne doit agir : défaut du blueprint, limite de trois corrections atteinte, fichier hors zone modifié |
 
+## `celian adr-write <dossier>`
+
+Ajoutée à l'étape 32 (E32-2). Écrit dans `docs/adr/` du projet la partie
+factuelle de chaque ADR que la spec demande : `ADR-001-targets.md` toujours,
+`ADR-002-local-profile.md` avec `local`, `ADR-003` à `ADR-006`
+(`<brique>-hosting.md`) avec `gcp`. Soit 2, 5 ou 6 fichiers. Chaque ADR ouvre
+sur un en-tête YAML `spec_fields:`, la liste des champs qu'il couvre.
+
+La commande lit `celian.spec.yaml`, vérifiée comme par `validate`,
+`celian.lock.yaml`, dont l'empreinte du catalogue doit être celle du catalogue
+lu (E32-3), et les questions (`--questions`, défaut
+`plugin/data/questions.yaml`). Le contexte et les conséquences reviennent à
+l'agent, entre deux lignes marquées par section :
+
+```markdown
+<!-- celian:agent context -->
+texte de l'agent
+<!-- celian:agent end -->
+```
+
+La section `consequences` suit la même forme. Relancée, la commande garde le
+texte entre les marques et réécrit le reste. Elle n'écrit jamais à travers un
+lien.
+
+| Code | Sens |
+| --- | --- |
+| 0 | ADR écrits ; une ligne `wrote: docs/adr/<fichier>` par fichier |
+| 1 | spec refusée ; un ADR existant qui n'est pas un fichier ordinaire, ou dont les marques sont cassées ; rien n'est écrit |
+| 2 | environnement : dossier, spec ou verrou absent, verrou sans empreinte ou avec une autre, catalogue ou questions illisibles |
+
 ## `celian adr-check <dossier>`
 
 Vérifie que chaque champ concerné de la spec a son ADR, que chaque ADR nomme un
 champ, que la raison de l'entretien est reprise mot pour mot, et que les faits
-du catalogue sont identiques.
+du catalogue sont identiques. Tout ce qui se trouve hors des lignes marquées
+doit égaler, octet pour octet, le rendu de `adr-write` ; chaque section de
+l'agent doit être écrite (E32-4). N'écrit rien.
 
 | Code | Sens |
 | --- | --- |
 | 0 | correspondance complète |
-| 1 | un écart ; une ligne par écart |
+| 1 | un écart ; une ligne `error: <fichier>: <champ>: [<règle>] <raison>` par écart |
+| 2 | environnement, comme pour `adr-write` (ajouté à l'étape 32, E32-5) |
+
+Règles : `adr-missing` (champ sans ADR), `adr-duplicate` (champ nommé par deux
+ADR), `adr-field` (ADR qui nomme un champ que la spec n'a pas ou qui ne demande
+pas d'ADR), `adr-name` (ADR renommé), `adr-header`, `adr-file`, `adr-markers`,
+`adr-layout` (texte hors des marques), `adr-reason` (raison réécrite),
+`adr-decision`, `adr-facts` (fait du catalogue changé), `adr-text` (section de
+l'agent vide).
 
 ## `celian commit <dossier>`
 

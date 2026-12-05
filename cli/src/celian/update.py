@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from celian import copier_run, guards
+from celian.catalog import Catalog, catalog_stamp
 from celian.check import check_spec
 from celian.exitcodes import EXIT_CONFLICT, EXIT_ENVIRONMENT, EXIT_OK
 from celian.generate import LOCK_FILE, SPEC_COPY, Steps, default_blueprint_ref, lock_text
@@ -100,13 +101,15 @@ def update(request: UpdateRequest) -> int:
         )
     for line in checked.lines:
         print(line, file=sys.stderr)
-    if checked.code != EXIT_OK or checked.resolution is None:
+    if checked.code != EXIT_OK or checked.resolution is None or checked.catalog is None:
         return checked.code
     if commits.old == commits.new:
         print(f"ok: {request.project}: already at {commits.new}")
         return EXIT_OK
     try:
-        conflicts = _apply(request, commits, checked.data, checked.resolution, steps)
+        conflicts = _apply(
+            request, commits, checked.data, checked.resolution, checked.catalog, steps
+        )
     except (copier_run.RenderFailed, GitFailed, OSError) as exc:
         return _error(f"update: {exc}; {AFTER_A_FAILURE}")
     for line in conflicts:
@@ -307,6 +310,7 @@ def _apply(
     commits: _Commits,
     spec_data: Mapping[str, Any],
     resolution: Resolution,
+    catalog: Catalog,
     steps: Steps,
 ) -> list[str]:
     project = request.project
@@ -316,7 +320,8 @@ def _apply(
     with steps.step("conflicts"):
         conflicts = _conflicts(project, request.celian_root, commits)
     with steps.step("write-lock"):
-        _write_lock(project, lock_text(commits.new, spec_data, resolution))
+        stamp = catalog_stamp(request.catalog, catalog)
+        _write_lock(project, lock_text(commits.new, spec_data, resolution, stamp))
     return conflicts
 
 

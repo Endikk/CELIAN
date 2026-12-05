@@ -172,6 +172,11 @@ def _declared_demand(brick: str, target: str, hosting: Mapping[str, Any]) -> _De
     return _Demand(brick, target, mode, True, f"/hosting/{brick}/mode")
 
 
+def deduced_bricks(target: str, profile: str | None) -> tuple[str, ...]:
+    """The bricks a target and a profile bring along; the ADR of the profile lists them (spec 004, T010)."""
+    return tuple(_deduced(target, profile))
+
+
 def _deduced(target: str, profile: str | None) -> list[str]:
     """Bricks the target and the profile bring along (contracts/spec-v1.md, H7)."""
     bricks = ["kubernetes-cluster"]

@@ -63,3 +63,22 @@ La spec v1 de la phase 3 (`schema/spec.schema.json`), écrite par
 | raison de l'entretien | reprise mot pour mot de la spec |
 
 Nombre : 2 (PC seul), 5 (GCP seul), 6 (les deux).
+
+Précisions de l'étape 32 (E32-1 à E32-4) :
+
+| Élément | Règle |
+| --- | --- |
+| nom du fichier | `ADR-001-targets.md`, `ADR-002-local-profile.md`, `ADR-003-database-hosting.md` à `ADR-006-secrets-hosting.md`, numéro fixé par champ |
+| rendu | par `celian adr-write` (module `cli/src/celian/adr.py`), après `generate` ; relancé, il garde le texte de l'agent |
+| texte de l'agent | entre `<!-- celian:agent context -->` (ou `consequences`) et `<!-- celian:agent end -->` ; `adr-check` refuse une section vide |
+| reste du fichier | égal, octet pour octet, au rendu de la spec, des questions et du catalogue |
+
+## Verrou (`celian.lock.yaml`)
+
+| Champ | Règle |
+| --- | --- |
+| `catalog.sha256` | empreinte SHA-256 du catalogue lu : nom et SHA-256 de chaque `catalog/*.yaml`, dans l'ordre des noms |
+| `catalog.verified_on` | `verified_on` le plus récent des options du catalogue |
+
+Écrits par `generate` et `update`. `adr-write` et `adr-check` refusent (code 2)
+un catalogue dont l'empreinte diffère.

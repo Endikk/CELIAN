@@ -2,10 +2,16 @@
 
 `catalog/*.yaml` is read with the strict loader of the spec, then checked
 against the entry schema (version 2 accepts version 1 entries). The result keeps
-only what the resolution needs: who declares the brick, the abstract value it
+what the resolution needs: who declares the brick, the abstract value it
 serves, and for each target the service, version, status, the choice fields and
-the open fields. A catalog that cannot be read is an environment problem, not
-a problem of the spec (exit code 2).
+the open fields. It also keeps the facts that the ADR of a generated project
+cite: license or provider, governance, sources, ADR of CELIAN, criteria of
+choice (spec 004, T010). A catalog that cannot be read is an environment
+problem, not a problem of the spec (exit code 2).
+
+`catalog_stamp` dates the catalog for `celian.lock.yaml`: the SHA-256
+fingerprint of its files and the most recent `verified_on` of its options
+(ENF-06; risk R2 of research/r3-entretien-adr.md of spec 004).
 
 The date rules, the license allowlist and the links to the ADR stay in the
 catalog check (scripts/catalog/): this loader does not repeat them.
@@ -13,8 +19,9 @@ catalog check (scripts/catalog/): this loader does not repeat them.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -62,6 +69,27 @@ class Companion:
 
 
 @dataclass(frozen=True)
+class Source:
+    url: str
+    read_on: str
+    establishes: str | None = None
+
+
+@dataclass(frozen=True)
+class Facts:
+    """What an ADR of a generated project cites of an option, as the catalog writes it."""
+
+    license: str | None = None
+    provider: str | None = None
+    governance_model: str | None = None
+    governance_body: str | None = None
+    governance_detail: str | None = None
+    choose_when: str | None = None
+    sources: tuple[Source, ...] = ()
+    adr: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Option:
     """One option of a target: `oss`, `managed` or `absent`.
 
@@ -79,6 +107,7 @@ class Option:
     pending: tuple[PendingItem, ...] = ()
     companions: tuple[Companion, ...] = ()
     verified_on: str | None = None
+    facts: Facts = field(default_factory=Facts)
 
 
 @dataclass(frozen=True)
@@ -98,10 +127,48 @@ class Catalog:
         return self.entries.get(brick)
 
 
+@dataclass(frozen=True)
+class CatalogStamp:
+    """The catalog a project was generated from: fingerprint of its files, latest verification."""
+
+    sha256: str
+    verified_on: str | None
+
+
+def catalog_files(directory: Path) -> list[Path]:
+    """The entries of the catalog, in the order the loader and the fingerprint read them."""
+    return sorted(directory.glob("*.yaml"))
+
+
+def catalog_digest(directory: Path) -> str:
+    """SHA-256 over the name and the SHA-256 of each entry file, in name order."""
+    digest = hashlib.sha256()
+    for path in catalog_files(directory):
+        digest.update(path.name.encode("utf-8") + b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def catalog_stamp(directory: Path, catalog: Catalog) -> CatalogStamp:
+    """The fingerprint of `directory`, and the latest `verified_on` of the options of `catalog`."""
+    dates = [
+        option.verified_on
+        for entry in catalog.entries.values()
+        for option in _options(entry)
+        if option.verified_on is not None
+    ]
+    return CatalogStamp(catalog_digest(directory), max(dates, default=None))
+
+
+def _options(entry: Entry) -> tuple[Option, ...]:
+    local = (entry.local,) if entry.local is not None else ()
+    return (*local, *entry.gcp)
+
+
 def load_catalog(directory: Path, schema_path: Path = DEFAULT_ENTRY_SCHEMA) -> Catalog:
     if not directory.is_dir():
         raise CatalogUnavailable([f"catalog directory not found: {directory}"])
-    files = sorted(directory.glob("*.yaml"))
+    files = catalog_files(directory)
     if not files:
         raise CatalogUnavailable([f"no catalog entry (*.yaml) in {directory}"])
     validator = _validator(schema_path)
@@ -179,6 +246,24 @@ def _option(data: Mapping[str, Any]) -> Option:
         pending=_pending(data.get("pending", [])),
         companions=tuple(_companion(one) for one in data.get("companions", [])),
         verified_on=data.get("verified_on"),
+        facts=_facts(data),
+    )
+
+
+def _facts(data: Mapping[str, Any]) -> Facts:
+    governance = data.get("governance") or {}
+    return Facts(
+        license=data.get("license"),
+        provider=data.get("provider"),
+        governance_model=governance.get("model"),
+        governance_body=governance.get("body"),
+        governance_detail=governance.get("detail"),
+        choose_when=data.get("choose_when"),
+        sources=tuple(
+            Source(one["url"], one["read_on"], one.get("establishes"))
+            for one in data.get("sources", [])
+        ),
+        adr=tuple((data.get("decisions") or {}).get("adr", [])),
     )
 
 
