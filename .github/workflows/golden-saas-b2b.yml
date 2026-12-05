@@ -210,7 +210,7 @@ jobs:
   # of main, like scan-images.
   scan-images-arm64:
     name: scan-images-arm64
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
     defaults:
       run:
