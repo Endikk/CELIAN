@@ -39,16 +39,21 @@ Options ajoutées à l'étape 31 (E31-2) :
 
 ## `celian check <dossier> [--json]`
 
-Lance, dans l'ordre : `pre-commit run --all-files`, `task check`, `task test`,
-`task up` (profil du rendu), `celian adr-check`. Compare l'arbre au
-`base-tree` avant de commencer.
+Contrôle `.git/config`, `.git/hooks/` et `.git/info/attributes`, puis compare
+l'arbre au `base-tree` avant de commencer. Lance ensuite les entrées de la
+table fermée (RS-07, verdict [SECU]), dans l'ordre :
+`pre-commit run --show-diff-on-failure --files` sur les ADR de l'agent s'il y
+en a (E33-7), `pre-commit run --all-files --show-diff-on-failure`,
+`task -x check`, `task -x test`, `task -x up` si le rendu a `local/` (profil
+du rendu), puis `celian adr-check` quand la commande existe, sinon l'entrée
+est notée `absent`. Un échec arrête les suivantes. Rapport `--json` : `data-model.md`.
 
 | Code | Sens |
 | --- | --- |
 | 0 | toutes les vérifications passent |
 | 1 | seul un fichier de l'agent (ADR) échoue ; l'agent peut corriger |
-| 2 | environnement : outil absent, mémoire du moteur insuffisante |
-| 3 | une personne doit agir : défaut du blueprint, limite de trois corrections atteinte, fichier hors zone modifié |
+| 2 | environnement : outil absent ou trouvé dans le projet, refus du préalable de `task up` (moteur, mémoire, ports), délai dépassé, autre `check` en cours, dossier qui n'est pas un rendu |
+| 3 | une personne doit agir : défaut du blueprint (`blueprint`), limite de trois corrections atteinte (`limit`), fichier hors zone modifié ou `.git/` modifié (`outside_zone`) |
 
 ## `celian adr-check <dossier>`
 

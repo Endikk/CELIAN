@@ -41,17 +41,29 @@ La spec v1 de la phase 3 (`schema/spec.schema.json`), écrite par
 | Champ | Règle |
 | --- | --- |
 | `attempt` | numéro du passage, 0 pour l'initial, 3 au plus |
-| `checks` | liste de `{name, status, duration_s, output_tail, files}` |
+| `checks` | liste de `{name, status, duration_s, output_tail, files, executable, log}` |
 | `status` | `pass`, `fix` (code 1), `env` (code 2), `human` (code 3) |
-| `reason` | pour `human` : `blueprint`, `limit`, `outside_zone` |
+| `reason` | pour `human` : `blueprint`, `limit`, `outside_zone` ; pour `env` : `missing_tool`, `tool_in_project`, `preflight`, `timeout`, `busy`, `not_a_project`, `launch`, `git`, `adr_check` ; `null` sinon |
+
+Une vérification : `name` est une entrée de la table fermée (`hooks-agent`,
+`hooks`, `static`, `test`, `up`), `adr-check`, ou `zone`, `repository`,
+`project`, `lock`, `git` pour un refus avant tout lancement. `status` vaut
+`pass`, `fail`, `skipped`, `absent` (commande pas encore livrée), `missing`,
+`timeout` ou `error`. `executable` est le chemin absolu de l'outil lancé,
+`log` le journal relatif au projet ; les deux valent `null` sans outil.
+`files` : les chemins donnés à l'entrée, ceux qu'elle a modifiés, ou ceux
+qu'un refus nomme. Ajouts de l'étape 33 (E33-8).
 
 ## Tentative (`.git/celian/`)
 
 | Fichier | Contenu |
 | --- | --- |
 | `base-tree` | arbre du rendu enregistré juste après `generate` |
-| `attempts` | nombre de passages faits |
-| `last-check.json` | dernier résultat, pour `commit` |
+| `attempts` | nombre de passages faits, un par arbre différent |
+| `last-check.json` | dernier résultat d'un passage qui a lancé les vérifications, avec l'arbre vérifié (`tree`), pour `commit` |
+| `checks-left.json` | arbre et fichiers ignorés laissés par une vérification : le passage suivant les attribue au blueprint |
+| `lock` | verrou d'un seul `check` à la fois |
+| `logs/` | journaux complets, `<passage>-<entrée>.log`, 0600 dans un dossier 0700 |
 
 ## ADR du projet (`docs/adr/` du rendu)
 
