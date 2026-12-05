@@ -1,0 +1,171 @@
+# Questions de l'entretien de CELIAN (spec 004, RS-04 et RS-05 ; recherche R3
+# d'[ARCHI] du 2026-12-05, sections 1.2 et 2.3). `celian answers` les lit et en
+# tire la spec ; le skill les obtient par `celian answers <réponses> --pending`.
+#
+# Champs d'une question : data-model.md, section Question. `default` vaut une
+# valeur, un `template` tiré des réponses précédentes, ou `from: folder` (le nom
+# du dossier du fichier de réponses, mis au motif du nom de projet).
+#
+# Deux noms de gabarit ne sont pas des questions :
+# - `{github-account}` : le compte que le skill lit par `gh api user --jq .login`
+#   et passe par `--github-account`. La CLI ne lance pas `gh` (verdict [SECU] du
+#   2026-12-05) ; sans compte, la question n'a pas de valeur par défaut ;
+# - `{repository-owner}` : la partie avant la barre oblique du dépôt.
+#
+# `when` liste des conditions qui doivent toutes tenir : `<id> contains <valeur>`,
+# `<id> is not <valeur>`, ou `hosting has a choice` (une brique a deux options
+# couvertes et proposées sur GCP). Une condition ou un gabarit ne lit qu'une
+# question placée avant. Aucune question ne demande un secret (FR-004).
+version: 1
+
+constants:
+  schema_version: 1
+  components:
+    database: postgres
+    cache: redis
+    gateway: gateway-api
+    secrets: kubernetes-secret
+
+questions:
+  - id: targets
+    kind: choice
+    text: "Où le projet doit-il tourner : PC et GCP, PC seul, ou GCP seul ?"
+    choices:
+      - id: local-and-gcp
+        label: PC et GCP
+        value: [local, gcp]
+      - id: local
+        label: PC seul
+        value: [local]
+      - id: gcp
+        label: GCP seul
+        value: [gcp]
+    default: local-and-gcp
+    effect: "PC seul retire le dossier gcp/ et le code OpenTofu, GCP seul retire le dossier local/ et task up, les deux gardent les deux couches."
+    spec_field: targets
+
+  - id: project-name
+    kind: text
+    text: Nom court du projet ?
+    default:
+      from: folder
+      fallback: mon-projet
+    effect: "Il nomme le namespace et préfixe les ressources ; sur GCP, il tient en 4 à 20 caractères."
+    spec_field: project.name
+
+  - id: project-description
+    kind: text
+    text: Le projet, en une ligne ?
+    default:
+      template: "Application SaaS B2B {project-name}."
+    effect: Elle devient la ligne d'en-tête du README du projet.
+    spec_field: project.description
+
+  - id: profile
+    kind: choice
+    text: "Profil de l'environnement local : standard ou lite ?"
+    choices:
+      - id: standard
+        label: Standard
+      - id: lite
+        label: Lite
+    default: standard
+    when: ["targets contains local"]
+    effect: "Standard ajoute Flux, Keycloak et Mailpit et demande 3584 Mio au moteur de conteneurs ; lite demande 2048 Mio, et l'API y tourne sans authentification."
+    spec_field: profile
+
+  - id: repository
+    kind: text
+    text: "Dépôt GitHub qui recevra le projet, sous la forme compte/nom ?"
+    default:
+      template: "{github-account}/{project-name}"
+    effect: "CELIAN y pousse le projet après votre confirmation ; sur GCP, Config Sync lit ce dépôt, et hors GCP la réponse peut rester vide."
+    spec_field: project.repository
+
+  - id: owners
+    kind: list
+    text: "Qui relit le code : des comptes @compte ou des équipes @org/équipe ?"
+    default:
+      template: ["@{repository-owner}"]
+    effect: Ils entrent dans .github/CODEOWNERS, dont la relecture est exigée sur la branche principale.
+    spec_field: project.owners
+
+  - id: gcp-project-id
+    kind: text
+    text: Identifiant du projet GCP où vous lancerez OpenTofu ?
+    default:
+      template: "{project-name}-prod"
+    when: ["targets contains gcp"]
+    effect: "Le code OpenTofu vise ce projet ; CELIAN n'y crée rien."
+    spec_field: gcp.project_id
+
+  - id: gcp-region
+    kind: text
+    text: Région GCP ?
+    default: europe-west9
+    when: ["targets contains gcp"]
+    effect: "Le cluster, la base, le cache et le registre tournent dans cette région : elle fixe la résidence des données."
+    spec_field: gcp.region
+
+  # Questions d'hébergement (US-013, R3 section 2.2) : affichées seulement quand
+  # une brique a deux options proposables. Au MVP, aucune ne s'affiche
+  # (décision de Lucas du 2026-12-05). Leurs réponses ne vont pas telles quelles
+  # dans la spec : la CLI en tire `hosting.<brique>` par les règles R0 à R4.
+  - id: hosting-compliance
+    kind: choice
+    text: Une règle de conformité ou de souveraineté interdit-elle de confier les données du projet à un service managé de Google ?
+    choices:
+      - id: "no"
+        label: Non
+      - id: "yes"
+        label: Oui
+    default: "no"
+    when: ["targets contains gcp", "hosting has a choice"]
+    effect: Oui fait passer dans le cluster chaque brique qui a une option auto-hébergée couverte.
+    spec_field: hosting
+
+  - id: hosting-operations
+    kind: choice
+    text: "Votre équipe exploitera-t-elle elle-même des briques dans le cluster (sauvegardes, montées de version, reprise) : aucune, seulement celles sans état, ou toutes ?"
+    choices:
+      - id: none
+        label: Aucune
+      - id: stateless
+        label: Seulement celles sans état
+      - id: all
+        label: Toutes
+    default: none
+    when: ["targets contains gcp", "hosting has a choice"]
+    effect: "Aucune garde tout en managé, sans état laisse passer dans le cluster les seules briques qui ne gardent pas de données, et toutes laisse la question suivante trancher."
+    spec_field: hosting
+
+  - id: hosting-priority
+    kind: choice
+    text: "Qu'est-ce qui pèse le plus : moins d'exploitation, ou moins de dépendance à Google ?"
+    choices:
+      - id: less-operations
+        label: Moins d'exploitation
+      - id: less-lock-in
+        label: Moins de dépendance à Google
+    default: less-operations
+    when: ["targets contains gcp", "hosting has a choice", "hosting-operations is not none"]
+    effect: Moins de dépendance fait passer dans le cluster les briques que l'équipe sait exploiter.
+    spec_field: hosting
+
+# Règles d'hébergement R0 à R4 (R3, section 2.3), appliquées par la CLI.
+# `stateful` : la brique garde des données d'un redémarrage à l'autre.
+# database et cache viennent de R3 ; gateway et secrets sont ajoutés (E31-4).
+hosting:
+  stateful:
+    database: true
+    cache: false
+    gateway: false
+    secrets: true
+  reasons:
+    R0: Seule option couverte par la matrice de validation de CELIAN sur GCP.
+    R0c: "Seule option couverte sur GCP ; la contrainte de conformité déclarée n'est pas tenue pour cette brique."
+    R1: "Contrainte de conformité déclarée : les données restent dans le cluster du projet, hors service managé."
+    R2: "L'équipe n'exploitera aucune brique elle-même : service managé, exploité par le fournisseur."
+    R2b: "L'équipe n'exploite que des briques sans état, et celle-ci garde des données : service managé."
+    R3: "Équipe prête à exploiter et priorité à la portabilité : composant libre dans le cluster."
+    R4: "Équipe capable d'exploiter, mais priorité à moins d'exploitation : service managé."
