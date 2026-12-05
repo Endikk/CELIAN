@@ -30,7 +30,7 @@
 # by name, which only that job does; its own sums come from cosign_checksums.txt of
 # its release, whose bundle cosign verified (signer
 # keyless@projectsigstore.iam.gserviceaccount.com, issuer https://accounts.google.com,
-# read in its certificate on 2026-12-01). A new Betterleaks version needs its
+# read in its certificate on 2026-12-05 for 3.1.6). A new Betterleaks version needs its
 # checksums.txt and bundle kept, verified, and the lines of its archives in SHA256SUMS.
 # Then put <directory> on PATH. Linux and macOS, amd64 and arm64.
 #
@@ -80,10 +80,12 @@ KUBECTL_VERSION="1.36.7"
 # conditions 2 and 9). 2.0.0 changes the command line: it comes after a new benchmark.
 # renovate: datasource=github-releases depName=betterleaks/betterleaks
 BETTERLEAKS_VERSION="1.10.1"
-# Verifies the signature of the checksums of Betterleaks. 3.1.4 was published on
-# 2026-10-20, more than the 7 days of principle VI before it was pinned.
+# Verifies the signature of the checksums of Betterleaks. 3.1.6 was published on
+# 2026-11-25, more than the 7 days of principle VI before it was pinned on
+# 2026-12-05, and fixes four advisories (GHSA-2x42-5f92-cm4x, GHSA-vv3j-mww7-7h5p,
+# GHSA-m887-h3mp-ww97, GHSA-8984-84r5-8mvx; release notes read on 2026-12-05).
 # renovate: datasource=github-releases depName=sigstore/cosign
-COSIGN_VERSION="3.1.4"
+COSIGN_VERSION="3.1.6"
 # The Kustomize that stands for the one of Config Sync 1.25.2 in S09: the
 # upstream release under the build that Config Sync runs, v5.4.2-gke.11, which
 # Google publishes in a bucket and not on GitHub (research RS-14, read on
