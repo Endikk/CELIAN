@@ -179,8 +179,11 @@ def test_a_tool_name_that_is_not_a_plain_name_is_refused(
         ("read_on: 2026-12-05\n  - name: beta", "read_on: soon\n  - name: beta", "/tools/0/read_on"),
         ("steps: [generate]", "steps: []", "/tools/0/steps"),
         ("name: beta", "name: alpha", "/tools/1/name"),
+        # The link is printed on the terminal: no space, no control sequence.
+        ("https://alpha.example.invalid/install", '"https://alpha.example.invalid/a b"', "/tools/0/install"),
+        ("https://alpha.example.invalid/install", '"https://alpha.example.invalid/\\x1b[31m"', "/tools/0/install"),
     ],
-    ids=["http-link", "no-date", "no-step", "duplicate-name"],
+    ids=["http-link", "no-date", "no-step", "duplicate-name", "space-in-link", "escape-in-link"],
 )
 def test_an_entry_without_a_https_link_a_date_or_a_step_is_refused(
     stub_path: Path,
