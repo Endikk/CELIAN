@@ -96,7 +96,7 @@ repos:
         pass_filenames: true
         # Explicit language lets Renovate update additional_dependencies.
         language: node
-        additional_dependencies: ["@commitlint/config-conventional@21.2.4"]
+        additional_dependencies: ["@commitlint/config-conventional@21.3.0"]
 
   # Catalog check (ADR-009): scripts/catalog/check_catalog.py and its tests.
   # Versions are exact, transitive dependencies included, so that pip builds
