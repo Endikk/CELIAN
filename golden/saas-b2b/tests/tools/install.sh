@@ -36,7 +36,8 @@
 # the one that task up compares with the kind of the machine. kubectl: the
 # constant below, on the Kubernetes minor of platform.yaml (S32). Both sums are
 # in SHA256SUMS, from the files that the releases publish (kind-linux-amd64.sha256sum
-# of the kind release, kubectl.sha256 of dl.k8s.io), read on 2026-11-26.
+# of the kind release, kubectl.sha256 of dl.k8s.io), read on 2026-11-26 for kind
+# and on 2026-12-05 for kubectl.
 #
 # Versions and sums: research RS-09 (Task) and RS-18 (conftest), read on
 # 2026-11-23, RS-16 (OpenTofu) and RS-22 (Trivy), read on 2026-11-25, and RS-18
