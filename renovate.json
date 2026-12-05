@@ -142,6 +142,18 @@
       "allowedVersions": "/^v?1\\./"
     },
     {
+      "description": "BENCH-005 (S38) kept the stable branch of nginx for the front image of blueprints/saas-b2b/src/front/Dockerfile: the even minors, in the alpine-slim variant (https://nginx.org/en/download.html, read on 2026-12-05: stable 1.30.8, mainline 1.31.10). The mainline branch, another variant or another major goes by hand. In CELIAN only: the renovate.json of the blueprint has no such entry. Checked by the S23 policy (renovate_rules.rego) and tests/cli/test_renovate_cli_rules.py.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["/^(docker\\.io/)?(library/)?nginx$/"],
+      "allowedVersions": "/^1\\.[0-9]*[02468]\\.[0-9]+-alpine-slim$/"
+    },
+    {
+      "description": "ADR-024: Npgsql of blueprints/saas-b2b/src/Api/Api.csproj stays on its major 10, because the move to .NET 11 is not decided and Npgsql 11 waits with it. The major moves by hand, with that decision. In CELIAN only: the renovate.json of the blueprint has no such entry. Checked by the S23 policy (renovate_rules.rego) and tests/cli/test_renovate_cli_rules.py.",
+      "matchDatasources": ["nuget"],
+      "matchPackageNames": ["Npgsql"],
+      "allowedVersions": "/^10\\./"
+    },
+    {
       "description": "ADR-004, version rule, point 5, for the files of blueprints/saas-b2b/: kind and its node image move in one PR. Renovate cannot refuse a PR that holds only one of them: complete it by hand before merging.",
       "matchPackageNames": ["kubernetes-sigs/kind", "/^(docker\\.io/)?kindest/node$/"],
       "groupName": "kind and its node image"
