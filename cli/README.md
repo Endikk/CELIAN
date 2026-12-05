@@ -1,13 +1,15 @@
 # celian, la CLI
 
-Trois commandes : `validate` vérifie une spec de projet, `generate` rend un
+Quatre commandes : `validate` vérifie une spec de projet, `generate` rend un
 projet depuis le blueprint, `update` met un projet généré à jour vers un commit
-plus récent du blueprint. Le nom de l'exécutable et des commandes est
-provisoire, les noms définitifs se fixent en phase 5 (ADR-003).
+plus récent du blueprint, `doctor` cherche sur le `PATH` les outils du parcours
+complet. Le nom de l'exécutable et des commandes est provisoire, les noms
+définitifs se fixent en phase 5 (ADR-003).
 
 Contrats complets : [contracts/cli.md](../specs/002-blueprint-spec-cli/contracts/cli.md),
-et [contracts/cli-update.md](../specs/003-validation-pipeline/contracts/cli-update.md)
-pour `update`.
+[contracts/cli-update.md](../specs/003-validation-pipeline/contracts/cli-update.md)
+pour `update`, et [contracts/cli-plugin.md](../specs/004-claude-code-plugin/contracts/cli-plugin.md)
+pour `doctor`.
 
 ## Prérequis
 
@@ -138,6 +140,24 @@ Un fichier que N+1 supprime alors que le projet l'avait modifié est un conflit 
 Copier l'efface sans le signaler, la CLI le compare à son rendu en N et donne la
 commande `git restore` qui le ramène. `celian.lock.yaml` suit N+1, conflit ou
 non. La CLI ne committe rien.
+
+## `celian doctor`
+
+```bash
+celian doctor [--prerequisites FILE]
+```
+
+Cherche sur le `PATH` chaque outil de la liste, par défaut
+`plugin/data/prerequisites.yaml` du dépôt, avant l'entretien. La recherche se
+fait par `shutil.which` : aucun outil n'est lancé, donc aucune version n'est
+lue. Le [README de CELIAN](../README.md#prérequis) reprend la liste.
+
+- code 0 : `ok: <liste>: N tools found on the PATH` ;
+- code 2 : une ligne `missing: <outil>: <lien officiel>` par outil absent, dans
+  l'ordre de la liste, sur la sortie d'erreur ; ou une ligne `error: ...` quand
+  la liste est illisible ou qu'une entrée n'a pas un nom simple, un lien
+  `https://` sans espace ni caractère de contrôle, une date de lecture et au
+  moins une étape.
 
 ## Ce que la CLI ne fait pas
 

@@ -42,8 +42,8 @@ description: "Tâches de la fonctionnalité 004 : plugin Claude Code, de l'entre
 
 ### Étape 30 : `celian doctor` (RS-03)
 
-- [ ] T004 [P] [US1] Écrire en rouge les tests de `celian doctor` : un outil absent rend le code 2 avec `missing: <outil>: <lien>` ; tout présent rend 0 ; `plugin/data/prerequisites.yaml` contient la même liste que le README de CELIAN. Étape : 30. Porteur : [DEV]. Trace : FR-002 ; US-001.
-- [ ] T005 [US1] Écrire `plugin/data/prerequisites.yaml` (outils du parcours complet, lien officiel lu et daté) et `cli/src/celian/doctor.py`, jusqu'au vert de T004 ; mettre le README de CELIAN à jour. Dépend de : T004. Étape : 30. Porteur : [DEV]. Trace : FR-002.
+- [x] T004 [P] [US1] Écrire en rouge les tests de `celian doctor` : un outil absent rend le code 2 avec `missing: <outil>: <lien>` ; tout présent rend 0 ; `plugin/data/prerequisites.yaml` contient la même liste que le README de CELIAN. Étape : 30. Porteur : [DEV]. Trace : FR-002 ; US-001.
+- [x] T005 [US1] Écrire `plugin/data/prerequisites.yaml` (outils du parcours complet, lien officiel lu et daté) et `cli/src/celian/doctor.py`, jusqu'au vert de T004 ; mettre le README de CELIAN à jour. Dépend de : T004. Étape : 30. Porteur : [DEV]. Trace : FR-002.
 
 ---
 
@@ -125,6 +125,14 @@ description: "Tâches de la fonctionnalité 004 : plugin Claude Code, de l'entre
 - E29-8. `SKIP=blueprint-tests` sur chaque commit de l'étape, après le test visé (rouge prouvé, puis vert). La suite `blueprint-tests` complète et `run-static.sh` sur les cinq rendus restent à la CI.
 
 ### Étape 30
+
+- E30-1 : `doctor` ne lit aucune version. Le test `test_the_only_process_the_code_starts_is_git` (`tests/cli/test_no_cloud_no_secret.py`) refuse tout autre processus que `git`, et je ne l'ai pas élargi : la présence se lit par `shutil.which`, sans processus, et un test le vérifie (aucun outil simulé n'est lancé). Les versions restent contrôlées par le projet rendu (`task up`, `tests/tools/install.sh`, contrôles de `task check`). Lire une version demande le verdict [SECU] de T011 sur la liste fermée.
+- E30-2 : le test des commandes de `test_packaging.py` passe de trois à quatre (`doctor`), suivant `contracts/cli-plugin.md`. Le hook `cli-tests` se déclenche aussi sur `plugin/data/` et `README.md`, sinon la comparaison avec le README ne tournerait pas en local quand seul le README change.
+- E30-3 : le lien de Betterleaks est la page de la release v1.10.1, pas le README du projet : ce README installe la version 2 (Homebrew, `go install` du module v2), que le hook du projet refuse (ADR-017). Le lien suit `BETTERLEAKS_VERSION` de `tests/tools/install.sh` à la main ; aucun test ne les lie, une PR de Renovate qui monte la version doit le changer.
+- E30-4 : `doctor` contrôle les quatorze outils avant l'entretien, donc avant de connaître les cibles. Un projet GCP seul se voit demander `kind` et `openssl`, qui ne servent qu'à `task up`. FR-002 place le contrôle avant toute question ; une option `--targets`, ou un second passage après la question des cibles, est à trancher par [PO].
+- E30-5 : risque pour T012. Le contrôle S09 de `task check` exige un `kubectl` qui embarque Kustomize v5.8.1 et un `kustomize` 5.4.2 exactement, et son message renvoie à `scripts/ci/install-kind-kubectl.sh`, un script de CELIAN que le projet rendu ne porte pas. Sur le poste d'un utilisateur, `task check` peut échouer en S09 alors que `doctor` passe. À voir par [OPS].
+- E30-6 : hors de la liste, `gh`, Claude Code et Python. Le push ne demande que Git et les identifiants du tech lead (FR-014, FR-015) ; si le skill `deliver` (T018) crée le dépôt par `gh`, `gh` entre dans la liste à ce moment. Claude Code fait tourner le plugin, et `bin/celian` vérifie Python lui-même (RS-02 ; R2, Q2, point 2).
+- E30-7 : à la relecture, le lien d'installation est restreint à l'ASCII imprimable sans espace. Il s'affiche dans la ligne `missing:`, et une liste passée par `--prerequisites` pourrait sinon écrire une séquence de contrôle dans le terminal. Test rouge et correctif dans deux commits.
 
 ### Étape 31
 
