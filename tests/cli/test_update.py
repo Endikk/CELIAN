@@ -13,6 +13,7 @@ of `run_update` and `run_copy`.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -922,3 +923,88 @@ def test_u28_the_command_line_has_no_trust_option(project: Path, capsys: Any) ->
 
     assert excinfo.value.code == 2
     assert "unrecognized arguments: --trust" in capsys.readouterr().err
+
+
+# The state of `celian check` after an update (spec 004, decision of the DSI of
+# 2026-12-05, E33-18): a written update gives check a new tree of reference and
+# a count back at zero; any other code leaves .git/celian/ as it was.
+
+CHECK_STATE = Path(".git") / "celian"
+OLD_TREE = "f" * 40
+
+
+def _seed_check_state(project: Path) -> None:
+    folder = project / CHECK_STATE
+    (folder / "base-tree").write_text(OLD_TREE + "\n", encoding="utf-8")
+    (folder / "attempts").write_text("3\n", encoding="utf-8")
+    (folder / "checks-left.json").write_text(
+        '{"tree": null, "ignored": [".env.cache"]}\n', encoding="utf-8"
+    )
+
+
+def _check_state(project: Path) -> dict[str, bytes]:
+    folder = project / CHECK_STATE
+    return {path.name: path.read_bytes() for path in sorted(folder.iterdir()) if path.is_file()}
+
+
+def _recorded_tree(project: Path) -> str:
+    return (project / CHECK_STATE / "base-tree").read_text(encoding="utf-8").strip()
+
+
+def test_a_written_update_gives_check_a_new_tree_and_a_count_at_zero(
+    project: Path, blueprint: Blueprint, next_sha: str
+) -> None:
+    _seed_check_state(project)
+
+    assert _update(project, blueprint, next_sha) == 0
+
+    recorded = _recorded_tree(project)
+    assert recorded != OLD_TREE
+    assert git(project, "diff", "--name-only", recorded) == ""
+    assert set(git(project, "ls-tree", "-r", "--name-only", recorded).splitlines()) == set(
+        git(project, "ls-files").splitlines()
+    )
+    assert (project / CHECK_STATE / "attempts").read_text(encoding="utf-8") == "0\n"
+    left = json.loads((project / CHECK_STATE / "checks-left.json").read_text(encoding="utf-8"))
+    assert left == {"tree": None, "ignored": []}
+
+
+def test_the_update_for_check_leaves_the_index_of_the_team_alone(
+    project: Path, blueprint: Blueprint, next_sha: str
+) -> None:
+    assert _update(project, blueprint, next_sha) == 0
+
+    assert git(project, "diff", "--cached", "--name-only") == ""
+    assert "Taskfile.yml" in git(project, "diff", "--name-only").splitlines()
+
+
+def test_already_at_n_plus_1_gives_check_the_tree_of_head(
+    project: Path, blueprint: Blueprint
+) -> None:
+    _seed_check_state(project)
+
+    assert _update(project, blueprint, blueprint.sha) == 0
+
+    assert _recorded_tree(project) == git(project, "rev-parse", "HEAD^{tree}")
+    assert (project / CHECK_STATE / "attempts").read_text(encoding="utf-8") == "0\n"
+
+
+@pytest.mark.parametrize(("case", "expected"), [("refused-spec", 1), ("dirty", 2), ("conflict", 3)])
+def test_an_update_that_is_not_code_0_leaves_the_state_of_check_alone(
+    project: Path, blueprint: Blueprint, next_sha: str, case: str, expected: int
+) -> None:
+    ref = next_sha
+    if case == "refused-spec":
+        _edit(project, SPEC, "schema_version: 1\ntargets: [aws]\n")
+    if case == "conflict":
+        rest = TASKFILE_TEXT.split("\n", 1)[1]
+        _edit(project, "Taskfile.yml", 'version: "3" # team\n' + rest)
+        ref = _change(blueprint, {TASKFILE: 'version: "3" # blueprint\n' + rest})
+    _seed_check_state(project)
+    if case == "dirty":
+        (project / "stray.txt").write_text("not committed\n", encoding="utf-8")
+    before = _check_state(project)
+
+    assert _update(project, blueprint, ref) == expected
+
+    assert _check_state(project) == before

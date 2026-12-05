@@ -32,7 +32,8 @@ REPORT_KEYS = {"attempt", "status", "reason", "checks"}
 CHECK_KEYS = {"name", "status", "duration_s", "output_tail", "files", "executable", "log"}
 STATUSES = {"pass", "fix", "env", "human"}
 CHECK_STATUSES = {"pass", "fail", "skipped", "absent", "missing", "timeout", "error"}
-FULL_ORDER = ["hooks", "static", "test", "up", "adr-check"]
+# adr-check first, before any tool (decision of the DSI of 2026-12-05, E33-16).
+FULL_ORDER = ["adr-check", "hooks", "static", "test", "up"]
 TREE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 CREDENTIAL = "hunter2"
 
@@ -220,7 +221,7 @@ def test_new_and_changed_adr_and_the_spec_are_in_the_zone(bench: Bench) -> None:
             "docs/adr/0002-cache.md",
         )
     ]
-    assert _names(outcome)[0] == "hooks-agent"
+    assert _names(outcome)[:2] == ["adr-check", "hooks-agent"]
 
 
 def test_a_file_the_hooks_rewrite_is_blamed_on_the_blueprint_on_the_next_pass(
@@ -250,6 +251,55 @@ def test_a_check_that_leaves_an_ignored_file_is_blamed_on_the_blueprint(bench: B
         ".env.cache"
     ]
     assert (second.code, second.report["reason"]) == (3, "blueprint")
+
+
+# The noise of the system (decision of the DSI of 2026-12-05, E33-17) -----------
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".DS_Store",
+        "docs/adr/.DS_Store",
+        "src/deep/folder/.DS_Store",
+        "Thumbs.db",
+        "docs/adr/Thumbs.db",
+        "src/deep/folder/Thumbs.db",
+    ],
+)
+def test_the_noise_of_the_system_is_no_change_and_stays_out_of_the_index(
+    bench: Bench, path: str
+) -> None:
+    bench.write(path, "written by the file manager\n")
+
+    outcome = _check(bench.project)
+
+    assert outcome.code == 0, outcome.report
+    assert path not in git(bench.project, bench.home, "ls-files").splitlines()
+
+
+@pytest.mark.parametrize(
+    "path", ["DS_Store", "src/.DS_Store.txt", "Thumbs.db.bak", "src/Thumbs.db/notes.txt"]
+)
+def test_a_file_that_only_looks_like_noise_still_counts(bench: Bench, path: str) -> None:
+    bench.write(path, "changed by the agent\n")
+
+    outcome = _check(bench.project)
+
+    assert (outcome.code, outcome.report["reason"]) == (3, "outside_zone")
+    assert outcome.report["checks"][0]["files"] == [path]
+
+
+def test_noise_left_by_a_check_is_not_blamed_on_the_blueprint(bench: Bench) -> None:
+    bench.fake(
+        "task",
+        task_body(output='if [ "$2" = test ]; then : > src/Thumbs.db; : > .DS_Store; fi'),
+    )
+
+    first = _check(bench.project)
+    second = _check(bench.project)
+
+    assert (first.code, second.code) == (0, 0), (first.report, second.report)
 
 
 # The repository itself (verdict of [SECU], point 2c) -----------------------
@@ -362,7 +412,7 @@ def test_a_failure_of_a_blueprint_check_is_code_3_and_stops_the_next_ones(
 
     assert (outcome.code, outcome.report["reason"]) == (3, "blueprint")
     assert _status_of(outcome, entry) == "fail"
-    after = FULL_ORDER[FULL_ORDER.index(entry) + 1 : -1]
+    after = FULL_ORDER[FULL_ORDER.index(entry) + 1 :]
     assert all(_status_of(outcome, name) == "skipped" for name in after)
     ran = {call.argv[-1] for call in bench.calls("task")}
     assert not ran & {"check" if name == "static" else name for name in after}
@@ -494,15 +544,49 @@ def test_hooks_failing_on_the_files_of_the_agent_is_code_1(
     assert _status_of(outcome, "adr-check") == "pass"
 
 
-def test_a_blueprint_failure_wins_over_an_adr_failure(
+def test_adr_check_runs_before_any_tool(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[int] = []
+
+    def fake_main(argv: list[str]) -> int:
+        seen.append(len(bench.tool_calls()))
+        return 0
+
+    monkeypatch.setattr(cli, "COMMANDS", (*cli.COMMANDS, "adr-check"))
+    monkeypatch.setattr(cli, "main", fake_main)
+    bench.write("docs/adr/0002-cache.md", "# ADR 0002\n")
+
+    outcome = _check(bench.project)
+
+    assert outcome.code == 0
+    assert seen == [0]
+    assert _names(outcome) == ["adr-check", "hooks-agent", *FULL_ORDER[1:]]
+
+
+def test_an_adr_failure_stops_before_the_checks_of_the_blueprint(
     bench: Bench, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _adr_check(monkeypatch, 1)
+    bench.write("docs/adr/0002-cache.md", "# ADR 0002\n")
     bench.fake("task", task_body("test"))
 
     outcome = _check(bench.project)
 
-    assert (outcome.code, outcome.report["reason"]) == (3, "blueprint")
+    assert (outcome.code, outcome.report["status"]) == (1, "fix")
+    assert _status_of(outcome, "hooks-agent") == "pass"
+    assert all(_status_of(outcome, name) == "skipped" for name in FULL_ORDER[1:])
+    assert bench.calls("task") == []
+    assert not [call for call in bench.calls("pre-commit") if "--all-files" in call.argv]
+
+
+def test_an_adr_check_that_cannot_run_is_code_2_and_runs_no_tool(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _adr_check(monkeypatch, 2)
+
+    outcome = _check(bench.project)
+
+    assert (outcome.code, outcome.report["reason"]) == (2, "adr_check")
+    assert bench.tool_calls() == []
 
 
 # The limit (D32) -------------------------------------------------------------

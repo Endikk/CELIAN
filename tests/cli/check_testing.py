@@ -31,7 +31,8 @@ SHELL_ADDED = frozenset({"PWD", "OLDPWD", "SHLVL", "_", "__CF_USER_TEXT_ENCODING
 PREFLIGHT_DONE = "Step preflight: 1 s."
 
 RENDER = {
-    ".gitignore": ".env\n.env.*\n.task/\nnode_modules/\n",
+    # .DS_Store is ignored, as in the golden repo; Thumbs.db is not.
+    ".gitignore": ".DS_Store\n.env\n.env.*\n.task/\nnode_modules/\n",
     "celian.spec.yaml": (
         f"schema_version: 1\nname: {SPEC_MARKER}\ndescription: {SPEC_MARKER} of the interview\n"
     ),
