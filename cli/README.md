@@ -142,7 +142,10 @@ ou qui ne précède pas N+1, un blueprint N ou N+1 qui exécuterait du code.
 Un fichier que N+1 supprime alors que le projet l'avait modifié est un conflit :
 Copier l'efface sans le signaler, la CLI le compare à son rendu en N et donne la
 commande `git restore` qui le ramène. `celian.lock.yaml` suit N+1, conflit ou
-non. La CLI ne committe rien.
+non. La CLI ne committe rien. Sur le code 0 seulement, elle enregistre de
+nouveau l'arbre de référence de `celian check` dans `.git/celian/base-tree`,
+par un index à elle, sans toucher à celui de l'équipe, et remet à zéro le
+compte des corrections.
 
 ## `celian doctor`
 
@@ -181,20 +184,22 @@ Avant de lancer quoi que ce soit, la commande refuse :
 - un changement hors de la zone de l'agent : il ajoute ou modifie des fichiers
   Markdown placés directement sous `docs/adr/`, et modifie la spec avec
   l'accord du tech lead. Un fichier ignoré neuf compte aussi, sauf sous
-  `.task/` (code 3) ;
+  `.task/` (code 3). `.DS_Store` et `Thumbs.db`, à toute profondeur, ne
+  comptent pas et n'entrent jamais dans l'index ;
 - un outil absent du `PATH`, ou qui se trouve dans le projet (code 2).
 
-Viennent ensuite, dans l'ordre, les entrées de la table fermée de
-`toolrun.py` : les hooks sur les seuls ADR de l'agent s'il y en a
+Vient d'abord `celian adr-check`, quand la commande existe : un ADR mal relié
+sort en quelques secondes, et son échec saute les vérifications du blueprint.
+Puis, dans l'ordre, les entrées de la table fermée de `toolrun.py` : les hooks
+sur les seuls ADR de l'agent s'il y en a
 (`pre-commit run --show-diff-on-failure --files`), les hooks sur tout le dépôt
 (`pre-commit run --all-files --show-diff-on-failure`), `task -x check`,
-`task -x test`, `task -x up` si le rendu a `local/`, puis `celian adr-check`
-quand la commande existe. Un échec arrête les suivantes. Chaque outil reçoit un
-environnement construit depuis une liste blanche, sans `SKIP` ni variable
-`GIT_*`, `TASK_*` ou `PROFILE`, et a un délai : à l'échéance, tout son groupe de
-processus est arrêté. Le journal complet va dans
-`.git/celian/logs/<passage>-<entrée>.log`, lisible par son seul propriétaire ;
-le rapport n'en garde que la fin, nettoyée et masquée.
+`task -x test` et `task -x up` si le rendu a `local/`. Un échec du blueprint
+arrête les suivantes. Chaque outil reçoit un environnement construit depuis
+une liste blanche, sans `SKIP` ni variable `GIT_*`, `TASK_*` ou `PROFILE`, et
+a un délai : à l'échéance, tout son groupe de processus est arrêté. Le journal
+complet va dans `.git/celian/logs/<passage>-<entrée>.log`, lisible par son
+seul propriétaire ; le rapport n'en garde que la fin, nettoyée et masquée.
 
 - code 0 : tout passe ;
 - code 1 : seul un fichier de l'agent échoue (hooks sur ses ADR, `adr-check`) ;
@@ -206,7 +211,8 @@ le rapport n'en garde que la fin, nettoyée et masquée.
 
 Le passage initial porte le numéro 0, chaque changement de l'arbre en ajoute
 un, trois corrections au plus. Un nouveau passage sur le même arbre garde son
-numéro : installer un outil après un code 2 ne coûte pas de correction.
+numéro : installer un outil après un code 2 ne coûte pas de correction. Une
+mise à jour réussie par `celian update` remet le compte à zéro.
 `--json` imprime le rapport décrit dans `data-model.md`. Sans `--json`, une
 ligne par vérification avec sa durée, puis `result: <statut>, attempt N of 3`.
 

@@ -15,6 +15,10 @@ changed, the `*.rej` files, and each removed file against its render at N.
 Exit codes: 0 updated without conflict, or nothing to do; 1 the spec is
 refused at N+1, nothing written; 2 a refusal before writing, or a failure of
 Copier or Git; 3 updated, conflicts left to resolve.
+
+On code 0 alone, the tree of reference of `celian check` is recorded again,
+through an index of the CLI so that the index of the team does not move, and
+the count of its corrections goes back to zero (spec 004, E33-18).
 """
 
 from __future__ import annotations
@@ -30,7 +34,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from celian import copier_run, guards
+from celian import copier_run, guards, project_tree
 from celian.check import check_spec
 from celian.exitcodes import EXIT_CONFLICT, EXIT_ENVIRONMENT, EXIT_OK
 from celian.generate import LOCK_FILE, SPEC_COPY, Steps, default_blueprint_ref, lock_text
@@ -103,8 +107,8 @@ def update(request: UpdateRequest) -> int:
     if checked.code != EXIT_OK or checked.resolution is None:
         return checked.code
     if commits.old == commits.new:
-        print(f"ok: {request.project}: already at {commits.new}")
-        return EXIT_OK
+        message = f"ok: {request.project}: already at {commits.new}"
+        return _restart_check(request.project, steps, message)
     try:
         conflicts = _apply(request, commits, checked.data, checked.resolution, steps)
     except (copier_run.RenderFailed, GitFailed, OSError) as exc:
@@ -113,7 +117,18 @@ def update(request: UpdateRequest) -> int:
         print(f"conflict: {line}", file=sys.stderr)
     if conflicts:
         return EXIT_CONFLICT
-    print(f"ok: {request.project}: {commits.old} -> {commits.new}")
+    message = f"ok: {request.project}: {commits.old} -> {commits.new}"
+    return _restart_check(request.project, steps, message)
+
+
+def _restart_check(project: Path, steps: Steps, message: str) -> int:
+    """Code 0 only: a new tree of reference for `celian check`, its count at zero (E33-18)."""
+    try:
+        with steps.step("check-state"):
+            project_tree.restart_after_update(project)
+    except (GitFailed, OSError) as exc:
+        return _error(f"check-state: {exc}; the update itself is written")
+    print(message)
     return EXIT_OK
 
 

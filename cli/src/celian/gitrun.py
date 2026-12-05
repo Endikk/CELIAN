@@ -1,6 +1,7 @@
 """Git, the process the CLI starts besides the closed table of toolrun.py (spec 002, T057, T060; FR-018; spec 004, T013).
 
-Git runs with a reduced environment: a cleaned PATH and HOME only. A variable
+Git runs with a reduced environment: a cleaned PATH and HOME only, plus
+GIT_INDEX_FILE when a caller names an index file of its own. A variable
 such as GIT_DIR, set by a Git hook that runs the CLI, would otherwise send the
 command to the wrong repository. The PATH keeps absolute folders outside the
 repository alone, so a `git` written in the project never runs (verdict of
@@ -24,9 +25,14 @@ class GitFailed(Exception):
     """A Git command exited with an error: the message is its error output."""
 
 
-def run_git(repo: Path, *args: str) -> str:
-    """Run `git <args>` in `repo` and return its output without the final newline."""
-    done = _run(repo, args)
+def run_git(repo: Path, *args: str, index: Path | None = None) -> str:
+    """Run `git <args>` in `repo` and return its output without the final newline.
+
+    `index` names an index file of the CLI instead of the one of the repository
+    (GIT_INDEX_FILE): `celian update` records the tree for `check` without
+    touching the index of the team (spec 004, E33-18).
+    """
+    done = _run(repo, args, index)
     if done.returncode != 0:
         raise GitFailed(_failure(args, done))
     return done.stdout.rstrip("\n")
@@ -37,14 +43,17 @@ def git_says_yes(repo: Path, *args: str) -> bool:
 
     `git merge-base --is-ancestor` answers that way (spec 003, T018).
     """
-    done = _run(repo, args)
+    done = _run(repo, args, None)
     if done.returncode in (0, 1):
         return done.returncode == 0
     raise GitFailed(_failure(args, done))
 
 
-def _run(repo: Path, args: tuple[str, ...]) -> subprocess.CompletedProcess[str]:
-    environment = {"PATH": clean_path(repo), "HOME": os.environ.get("HOME", "")}
+def _run(
+    repo: Path, args: tuple[str, ...], index: Path | None
+) -> subprocess.CompletedProcess[str]:
+    own_index = {"GIT_INDEX_FILE": str(index.resolve())} if index is not None else {}
+    environment = {"PATH": clean_path(repo), "HOME": os.environ.get("HOME", ""), **own_index}
     try:
         return subprocess.run(
             ["git", *args],

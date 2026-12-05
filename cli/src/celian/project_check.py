@@ -4,9 +4,12 @@ Order of a pass. Nothing runs before the project is a render (`.git/`,
 `celian.lock.yaml`, the tree recorded by `generate`), `.git/` holds nothing
 that would run a command, and no other `check` holds the lock. Then the
 snapshot of the tree and the zone of the agent: a change outside it stops the
-pass with code 3. Then the entries of the closed table: `hooks-agent` on the
+pass with code 3; `.DS_Store` and `Thumbs.db` never count. Then `adr-check`,
+when the CLI has that command, before any tool: its failure skips the checks
+of the blueprint. Then the entries of the closed table: `hooks-agent` on the
 files of the agent when there are some, `hooks`, `static`, `test`, and `up`
-when the render has `local/`; `adr-check` last, when the CLI has that command.
+when the render has `local/`. `celian update` records a new tree and sets the
+count back to zero.
 
 Codes: 0 every check passes; 1 only a file of the agent fails, the agent may
 correct it; 2 the environment (a missing tool, the preflight of `up`, a
@@ -38,7 +41,6 @@ from celian.project_tree import Left, Problem, Zone
 
 MAX_CORRECTIONS = 3
 LOCK_FILE = "celian.lock.yaml"
-ATTEMPTS = "attempts"
 LAST_CHECK = "last-check.json"
 LOCK = "lock"
 ADR_COMMAND = "adr-check"
@@ -125,7 +127,7 @@ def _checked(root: Path) -> Outcome:
         current = project_tree.snapshot(root)
         left = project_tree.read_left(root)
         found = project_tree.zone(root, base, current, left)
-        ignored_now = frozenset(project_tree.ignored(root))
+        ignored_now = frozenset(project_tree.outside_index(root))
     except GitFailed as exc:
         return _finish("env", "git", 0, [_note("git", str(exc))])
     attempt = _attempt_for(root, current)
@@ -168,15 +170,13 @@ def _run_pass(state: _Pass, plan: Sequence[tuple[str, tuple[str, ...]]]) -> Outc
     root = state.root
     _write_attempts(root, state.attempt)
     logs = project_tree.private_folder(root / project_tree.STATE / project_tree.LOGS)
+    # adr-check first: a badly linked ADR shows in seconds, not after `task up` (E33-16).
+    _run_adr_check(state, logs / f"{state.attempt}-{ADR_COMMAND}.log")
     for entry, paths in plan:
         if state.stop or (state.agent_failed and entry in BLUEPRINT_ENTRIES):
             state.checks.append(_entry(entry, "skipped"))
             continue
         _run_entry(state, entry, paths, logs / f"{state.attempt}-{entry}.log")
-    if state.stop:
-        state.checks.append(_entry(ADR_COMMAND, "skipped"))
-    else:
-        _run_adr_check(state, logs / f"{state.attempt}-{ADR_COMMAND}.log")
     status, reason = state.stop or ("fix" if state.agent_failed else "pass", None)
     outcome = _finish(status, reason, state.attempt, state.checks)
     last = {**outcome.report, "tree": state.tree}
@@ -192,7 +192,7 @@ def _run_entry(state: _Pass, entry: str, paths: tuple[str, ...], log: Path) -> N
     try:
         done = toolrun.run(entry, root, log, paths)
         after = project_tree.snapshot(root)
-        ignored_after = frozenset(project_tree.ignored(root))
+        ignored_after = frozenset(project_tree.outside_index(root))
         diffs = project_tree.changes(root, state.now, after) if after != state.now else {}
     except (toolrun.ToolUnavailable, GitFailed, OSError) as exc:
         state.checks.append(_entry(entry, "error", output_tail=str(exc)))
@@ -276,11 +276,11 @@ def _attempt_for(root: Path, tree: str) -> int:
     last = _read_json(state / LAST_CHECK)
     if last.get("tree") == tree and isinstance(last.get("attempt"), int):
         return int(last["attempt"])
-    return _read_count(state / ATTEMPTS)
+    return _read_count(state / project_tree.ATTEMPTS)
 
 
 def _write_attempts(root: Path, attempt: int) -> None:
-    path = root / project_tree.STATE / ATTEMPTS
+    path = root / project_tree.STATE / project_tree.ATTEMPTS
     count = max(_read_count(path), attempt + 1)
     project_tree.write_private(path, f"{count}\n")
 

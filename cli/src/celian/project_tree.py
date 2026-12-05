@@ -6,8 +6,11 @@ SHA. Nothing is committed. `celian check` takes the same snapshot and compares
 it with that tree. The agent may add or change a direct child of `docs/adr/`
 in Markdown, and change the spec; any other change, an ignored file included,
 is outside its zone. The outputs of the checks escape the comparison: `.task/`,
-the fingerprints of Task. A change that a check made itself is recorded, so
-that the next pass blames the blueprint and not the agent.
+the fingerprints of Task. So does the noise of file managers, `.DS_Store` and
+`Thumbs.db` at any depth, which never goes to the index either. A change that
+a check made itself is recorded, so that the next pass blames the blueprint
+and not the agent. After a written update, `celian update` records the tree
+again, through an index of its own, and sets the count of `check` to zero.
 
 Before Git reads the index, `.git/config` holds only keys of an allow list,
 `.git/hooks/` only the samples and the two hooks of pre-commit, and
@@ -21,7 +24,7 @@ import json
 import os
 import re
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from celian.gitrun import GitFailed, run_git
 from celian.toolrun import AGENT_PATH
@@ -29,9 +32,16 @@ from celian.toolrun import AGENT_PATH
 STATE = Path(".git") / "celian"
 BASE_TREE = "base-tree"
 CHECKS_LEFT = "checks-left.json"
+ATTEMPTS = "attempts"
+# The index of `update`, removed once the tree is written (E33-18).
+OWN_INDEX = "index"
 LOGS = "logs"
 SPEC_FILE = "celian.spec.yaml"
 CHECK_OUTPUTS = (".task/",)
+# Files a file manager drops anywhere: never a change, never in the index
+# (decision of the DSI of 2026-12-05, E33-17).
+NOISE = frozenset({".DS_Store", "Thumbs.db"})
+NOISE_PATHSPECS = (":(exclude,glob)**/.DS_Store", ":(exclude,glob)**/Thumbs.db")
 PRIVATE_FILE = 0o600
 PRIVATE_FOLDER = 0o700
 REGULAR_MODES = frozenset({"100644", "100755"})
@@ -90,16 +100,38 @@ def private_folder(path: Path) -> Path:
     return path
 
 
-def snapshot(project: Path) -> str:
-    """Every file that is not ignored goes to the index; the SHA of the tree it makes."""
-    run_git(project, "add", "-A")
-    return run_git(project, "write-tree")
+def is_noise(path: str) -> bool:
+    return PurePosixPath(path.rstrip("/")).name in NOISE
 
 
-def record_base_tree(project: Path) -> str:
-    tree = snapshot(project)
-    write_private(private_folder(project / STATE) / BASE_TREE, tree + "\n")
+def snapshot(project: Path, index: Path | None = None) -> str:
+    """Every file that is neither ignored nor noise goes to the index; the SHA of its tree."""
+    run_git(project, "add", "-A", "--", ".", *NOISE_PATHSPECS, index=index)
+    return run_git(project, "write-tree", index=index)
+
+
+def record_base_tree(project: Path, *, own_index: bool = False) -> str:
+    """Record the tree of the project. `own_index` leaves the index of the repository alone."""
+    folder = private_folder(project / STATE)
+    index = folder / OWN_INDEX if own_index else None
+    if index is not None:
+        index.unlink(missing_ok=True)
+    try:
+        tree = snapshot(project, index)
+    finally:
+        if index is not None:
+            index.unlink(missing_ok=True)
+    write_private(folder / BASE_TREE, tree + "\n")
     return tree
+
+
+def restart_after_update(project: Path) -> None:
+    """After a written update: a new tree for `check`, the count at zero, nothing left by checks."""
+    if (project / STATE).is_symlink():
+        raise OSError(".git/celian is a link")
+    record_base_tree(project, own_index=True)
+    write_private(project / STATE / ATTEMPTS, "0\n")
+    write_left(project, Left())
 
 
 def read_base_tree(project: Path) -> str | None:
@@ -130,17 +162,28 @@ def changes(project: Path, old: str, new: str) -> dict[str, tuple[str, str]]:
     found: dict[str, tuple[str, str]] = {}
     for header, path in zip(fields[0::2], fields[1::2], strict=True):
         parts = header.lstrip(":").split()
-        found[path] = (parts[4], parts[1])
+        if not is_noise(path):
+            found[path] = (parts[4], parts[1])
     return found
 
 
-def ignored(project: Path) -> tuple[str, ...]:
-    """The ignored files and folders, outside the outputs of the checks."""
+def outside_index(project: Path) -> tuple[str, ...]:
+    """Ignored files and folders, and files kept out of the index, outside outputs and noise.
+
+    A file the noise pathspecs keep out of the index (one inside a folder named
+    like a noise file, say) shows as untracked here, so it is not hidden.
+    """
     out = run_git(
         project, "status", "--porcelain=v1", "-z", "--ignored=matching", "--untracked-files=all"
     )
-    paths = [entry[3:] for entry in out.split("\0") if entry.startswith("!! ")]
-    return tuple(sorted(path for path in paths if not path.startswith(CHECK_OUTPUTS)))
+    paths = [entry[3:] for entry in out.split("\0") if entry[:3] in {"!! ", "?? "}]
+    return tuple(
+        sorted(
+            path
+            for path in paths
+            if not path.startswith(CHECK_OUTPUTS) and not is_noise(path)
+        )
+    )
 
 
 def is_agent_change(path: str, status: str, mode: str) -> bool:
@@ -158,7 +201,7 @@ def zone(project: Path, base: str, current: str, left: Left) -> Zone:
     since_left = set(changes(project, left.tree, current)) if left.tree else set(others)
     files_left = [path for path in others if path not in since_left]
     outside = [path for path in others if path in since_left]
-    for path in ignored(project):
+    for path in outside_index(project):
         (files_left if path in left.ignored else outside).append(path)
     adr = tuple(path for path in agent if path != SPEC_FILE)
     return Zone(tuple(outside), tuple(files_left), adr)
