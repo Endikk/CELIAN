@@ -38,10 +38,11 @@
 # the one that task up compares with the kind of the machine. kubectl: the
 # constant below, on the Kubernetes minor of platform.yaml (S32). Both sums are
 # in SHA256SUMS, from the files that the releases publish (kind-linux-amd64.sha256sum
-# of the kind release, kubectl.sha256 of dl.k8s.io), read on 2026-11-26.
+# of the kind release, kubectl.sha256 of dl.k8s.io), read on 2026-11-26 for kind
+# and on 2026-12-05 for kubectl.
 {% else %}# kubectl: the constant below, on the Kubernetes minor of platform.yaml (S32).
 # Its sum is in SHA256SUMS, from the file that the release publishes
-# (kubectl.sha256 of dl.k8s.io), read on 2026-11-26. kind is not offered: its
+# (kubectl.sha256 of dl.k8s.io), read on 2026-12-05. kind is not offered: its
 # version is read in the local layer, which this project does not have.
 {% endif %}#
 # Versions and sums: research RS-09 (Task) and RS-18 (conftest), read on
@@ -73,7 +74,7 @@ TOFU_VERSION="1.13.9"
 # renovate: datasource=github-releases depName=aquasecurity/trivy
 TRIVY_VERSION="0.76.2"
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
-KUBECTL_VERSION="1.36.6"
+KUBECTL_VERSION="1.36.7"
 # Branch v1 of Betterleaks, 1.10.0 at least (GHSA-93cv-92xc-php5; ADR-017,
 # conditions 2 and 9). 2.0.0 changes the command line: it comes after a new benchmark.
 # renovate: datasource=github-releases depName=betterleaks/betterleaks
