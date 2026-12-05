@@ -146,7 +146,7 @@ visé, une PR en fin de lot.
 | --- | --- | --- |
 | D29 | plugin dans `plugin/`, place de marché dans le dépôt, `engines` 2.1.324 au moins | RS-01 |
 | D30 | `bin/celian` tient un clone figé et lance la CLI | RS-02 |
-| D31 | huit questions, compte GitHub lu par `gh` quand il est connecté | RS-04 |
+| D31 | huit questions ; compte GitHub lu par le skill (`gh api user`) et passé à la CLI, qui ne lance jamais `gh` | RS-04 |
 | D32 | un passage puis trois corrections ; l'agent n'écrit que sous `docs/adr/` et la spec avec accord ; codes 0 à 3 | RS-07 |
 | D33 | profil du démarrage = profil du rendu ; critère mesuré sur une spec standard | spec, FR-009 |
 

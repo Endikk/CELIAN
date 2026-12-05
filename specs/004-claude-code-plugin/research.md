@@ -61,7 +61,7 @@ ordre : cibles, nom, description, profil, dépôt, propriétaires, projet GCP,
 région ; plus trois questions d'hébergement, affichées seulement si une brique
 a deux options couvertes. `celian answers <réponses> --out <spec>` traduit les
 réponses en spec, de façon déterministe. Le compte GitHub a pour valeur par
-défaut celui de `gh` quand il est connecté, sinon aucune (O1, décision du DSI).
+défaut celui que le skill lit par `gh api user` quand `gh` est connecté, passé à la CLI par `--github-account` ; la CLI ne lance jamais `gh` (verdict [SECU] du 2026-12-05, E31-1) ; sans compte, aucune valeur par défaut (O1).
 
 **Raison.** R3, D1 et Q1. Licence et langue restent hors MVP (décision de Lucas
 du 2026-12-05).

@@ -9,7 +9,7 @@ fichiers de travail, aucune base de données.
 | --- | --- |
 | `id` | identifiant stable, minuscules et tirets |
 | `text` | texte en français, sans demande de secret |
-| `default` | valeur par défaut, ou `from: gh` pour le compte GitHub |
+| `default` | valeur par défaut ; pour le compte GitHub, fournie par le skill (`--github-account`), jamais lue par la CLI |
 | `effect` | une phrase : ce que la réponse change |
 | `spec_field` | chemin du champ de la spec v1 rempli |
 | `when` | condition d'affichage, par exemple `targets contains gcp` ; absente, toujours |
