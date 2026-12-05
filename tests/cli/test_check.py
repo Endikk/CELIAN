@@ -660,7 +660,7 @@ def test_the_json_report_follows_the_data_model(
     report = json.loads(capsys.readouterr().out)
     assert code == 0
     _assert_report_shape(report)
-    hooks = report["checks"][0]
+    hooks = next(one for one in report["checks"] if one["name"] == "hooks")
     assert hooks["executable"] == str(bench.bin / "pre-commit")
     assert hooks["log"] == ".git/celian/logs/0-hooks.log"
 
