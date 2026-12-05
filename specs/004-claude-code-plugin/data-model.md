@@ -58,8 +58,8 @@ qu'un refus nomme. Ajouts de l'étape 33 (E33-8).
 
 | Fichier | Contenu |
 | --- | --- |
-| `base-tree` | arbre du rendu enregistré juste après `generate` |
-| `attempts` | nombre de passages faits, un par arbre différent |
+| `base-tree` | arbre du rendu enregistré juste après `generate`, puis après chaque `update` de code 0 |
+| `attempts` | nombre de passages faits, un par arbre différent ; remis à 0 par un `update` de code 0 |
 | `last-check.json` | dernier résultat d'un passage qui a lancé les vérifications, avec l'arbre vérifié (`tree`), pour `commit` |
 | `checks-left.json` | arbre et fichiers ignorés laissés par une vérification : le passage suivant les attribue au blueprint |
 | `lock` | verrou d'un seul `check` à la fois |

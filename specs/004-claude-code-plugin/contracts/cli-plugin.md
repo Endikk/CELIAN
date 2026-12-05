@@ -40,13 +40,17 @@ Options ajoutées à l'étape 31 (E31-2) :
 ## `celian check <dossier> [--json]`
 
 Contrôle `.git/config`, `.git/hooks/` et `.git/info/attributes`, puis compare
-l'arbre au `base-tree` avant de commencer. Lance ensuite les entrées de la
-table fermée (RS-07, verdict [SECU]), dans l'ordre :
+l'arbre au `base-tree` avant de commencer ; `.DS_Store` et `Thumbs.db` ne
+comptent pas (E33-17). Lance ensuite `celian adr-check` quand la commande
+existe, sinon l'entrée est notée `absent` (E33-16) ; son échec saute les
+vérifications du blueprint. Puis les entrées de la table fermée (RS-07,
+verdict [SECU]), dans l'ordre :
 `pre-commit run --show-diff-on-failure --files` sur les ADR de l'agent s'il y
 en a (E33-7), `pre-commit run --all-files --show-diff-on-failure`,
 `task -x check`, `task -x test`, `task -x up` si le rendu a `local/` (profil
-du rendu), puis `celian adr-check` quand la commande existe, sinon l'entrée
-est notée `absent`. Un échec arrête les suivantes. Rapport `--json` : `data-model.md`.
+du rendu). Un échec du blueprint arrête les suivantes. Rapport `--json` :
+`data-model.md`. `celian update` réécrit `base-tree` et remet le compteur à
+zéro sur son code 0 (E33-18).
 
 | Code | Sens |
 | --- | --- |
