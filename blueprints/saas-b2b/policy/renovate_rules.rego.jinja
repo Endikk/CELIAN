@@ -17,6 +17,9 @@
 # - in CELIAN only, the Python package of cli/ keeps Copier below 10 and Jinja2
 #   at 3.1.6 or above, and the lock, the pyproject.toml of cli/ and the pins
 #   of the Python hooks share one group (spec 002, T008);
+# - in CELIAN only, an entry may keep nginx on its stable branch, in the
+#   alpine-slim variant (BENCH-005), and one may keep Npgsql on its major 10
+#   (ADR-024);
 # - Task and conftest, pinned in tests/tools/install.sh next to
 {% if 'local' in targets %}#   platform.yaml, and kind, pinned in local/scripts/lib/preflight-checks.sh,
 #   keep their custom manager; the node image of local/kind/cluster.yaml,
@@ -310,7 +313,7 @@ deny contains msg if {
 	is_object(rule)
 	"allowedVersions" in object.keys(rule)
 	not guard_entry(rule)
-	msg := sprintf("%s: packageRules[%v] sets allowedVersions; only the postgres, node, cache, kubectl, Betterleaks and API runtime image entries set it, and in CELIAN the Copier and Jinja2 ones, with no other key than %s, and only regexes or their own names as patterns", [label_versions, i, concat(", ", guard_keys)])
+	msg := sprintf("%s: packageRules[%v] sets allowedVersions; only the postgres, node, cache, kubectl, Betterleaks and API runtime image entries set it, and in CELIAN the Copier, Jinja2, nginx and Npgsql ones, with no other key than %s, and only regexes or their own names as patterns", [label_versions, i, concat(", ", guard_keys)])
 }
 
 # An entry that turns updates off is refused in package renovate_delay,
@@ -632,6 +635,48 @@ jinja2_entry(rule) if cli_guard(rule, jinja2_names, expected_jinja2)
 guard_entry(rule) if copier_entry(rule)
 
 guard_entry(rule) if jinja2_entry(rule)
+
+# Two dependencies of the blueprint that the Renovate of CELIAN holds on a
+# branch until a person moves them by hand, in CELIAN only (a project carries
+# neither entry). nginx stays on its stable branch, the even minors, in the
+# alpine-slim variant of src/front/Dockerfile: BENCH-005 kept the stable
+# branch (S38), and https://nginx.org/en/download.html, read on 2026-12-05,
+# lists the stable 1.30.8, the mainline 1.31.10 and the legacy 1.28, 1.26 and
+# 1.24 ("1.30.x stable branch", https://nginx.org/en/CHANGES-1.30). Npgsql
+# stays on its major 10, as the move to .NET 11 is not decided (ADR-024).
+# Each entry is optional, and written to the letter apart from its
+# description. The datasource of NuGet is "nuget"
+# (https://docs.renovatebot.com/modules/datasource/nuget/, read on 2026-12-05).
+nginx_names := {"nginx", "library/nginx", "docker.io/library/nginx"}
+
+expected_nginx := "/^1\\.[0-9]*[02468]\\.[0-9]+-alpine-slim$/"
+
+npgsql_names := {"npgsql"}
+
+expected_npgsql := "/^10\\./"
+
+for_nuget(rule) if not rule.matchDatasources
+
+for_nuget(rule) if "nuget" in rule.matchDatasources
+
+nginx_entry(rule) if {
+	celian_layout
+	guard_rule(rule, nginx_names, expected_nginx)
+}
+
+npgsql_entry(rule) if {
+	celian_layout
+	plain(rule, guard_keys, npgsql_names)
+	for_nuget(rule)
+	every name in npgsql_names {
+		catches(rule, name)
+	}
+	rule.allowedVersions == expected_npgsql
+}
+
+guard_entry(rule) if nginx_entry(rule)
+
+guard_entry(rule) if npgsql_entry(rule)
 
 cli_lock_group := {
 	"matchManagers": ["pep621", "pip-compile"],

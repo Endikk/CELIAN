@@ -1215,3 +1215,76 @@ test_s23_does_not_ask_a_project_for_the_celian_pins if {
 	accepted(checked(valid_config, valid_platform))
 	not object.get(valid_config, "github-actions", false)
 }
+
+# Two dependencies of the blueprint that the Renovate of CELIAN holds on a
+# branch, in CELIAN only: nginx on its stable branch, the even minors, in the
+# alpine-slim variant of src/front/Dockerfile (BENCH-005), and Npgsql on its
+# major 10 until the move to .NET 11 is decided (ADR-024). Each entry is
+# optional and written to the letter apart from its description; in a
+# project, neither is accepted. Anything wider or different is refused.
+
+nginx_rule := {
+	"matchDatasources": ["docker"],
+	"matchPackageNames": ["/^(docker\\.io/)?(library/)?nginx$/"],
+	"allowedVersions": "/^1\\.[0-9]*[02468]\\.[0-9]+-alpine-slim$/",
+}
+
+npgsql_rule := {
+	"matchDatasources": ["nuget"],
+	"matchPackageNames": ["Npgsql"],
+	"allowedVersions": "/^10\\./",
+}
+
+held_rules := [nginx_rule, npgsql_rule]
+
+with_held(nginx, npgsql) := celian_with(array.concat(cli_rules, [nginx, npgsql]))
+
+test_s23_accepts_the_nginx_and_npgsql_entries_in_celian if {
+	accepted(in_celian(with_held(nginx_rule, npgsql_rule)))
+}
+
+test_s23_accepts_a_description_on_the_nginx_and_npgsql_entries if {
+	nginx := with_value(nginx_rule, "description", "Why this entry exists.")
+	npgsql := with_value(npgsql_rule, "description", "Why this entry exists.")
+	accepted(in_celian(with_held(nginx, npgsql)))
+}
+
+test_s23_refuses_the_nginx_entry_in_a_project if {
+	renovate := object.union(valid_config, {"packageRules": array.concat(valid_config.packageRules, [nginx_rule])})
+	denied_with(checked(renovate, valid_platform), "packageRules[8] sets allowedVersions")
+}
+
+test_s23_refuses_the_npgsql_entry_in_a_project if {
+	renovate := object.union(valid_config, {"packageRules": array.concat(valid_config.packageRules, [npgsql_rule])})
+	denied_with(checked(renovate, valid_platform), "packageRules[8] sets allowedVersions")
+}
+
+test_s23_rejects_an_nginx_entry_that_lets_the_mainline_through if {
+	rule := with_value(nginx_rule, "allowedVersions", "/^1\\./")
+	denied_with(in_celian(with_held(rule, npgsql_rule)), "packageRules[12] sets allowedVersions")
+}
+
+test_s23_rejects_an_nginx_entry_for_another_variant if {
+	rule := with_value(nginx_rule, "allowedVersions", "/^1\\.[0-9]*[02468]\\.[0-9]+-alpine$/")
+	denied_with(in_celian(with_held(rule, npgsql_rule)), "packageRules[12] sets allowedVersions")
+}
+
+test_s23_rejects_an_nginx_entry_with_another_criterion if {
+	rule := with_value(nginx_rule, "matchUpdateTypes", ["minor"])
+	denied_with(in_celian(with_held(rule, npgsql_rule)), "packageRules[12] sets allowedVersions")
+}
+
+test_s23_rejects_an_npgsql_entry_at_another_major if {
+	rule := with_value(npgsql_rule, "allowedVersions", "/^11\\./")
+	denied_with(in_celian(with_held(nginx_rule, rule)), "packageRules[13] sets allowedVersions")
+}
+
+test_s23_rejects_an_npgsql_entry_for_another_datasource if {
+	rule := with_value(npgsql_rule, "matchDatasources", ["docker"])
+	denied_with(in_celian(with_held(nginx_rule, rule)), "packageRules[13] sets allowedVersions")
+}
+
+test_s23_rejects_an_npgsql_entry_through_a_glob if {
+	rule := with_value(npgsql_rule, "matchPackageNames", ["Npgsql*"])
+	denied_with(in_celian(with_held(nginx_rule, rule)), "packageRules[13] sets allowedVersions")
+}
