@@ -359,7 +359,8 @@ def test_answers_that_give_a_refused_spec_exit_1_and_keep_the_previous_spec(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     answers = answers_file(tmp_path / "notes")
-    accept_defaults(capsys, answers, {"targets": "gcp", "repository": ""})
+    # An empty repository leaves the owners without a default: they are typed.
+    accept_defaults(capsys, answers, {"targets": "gcp", "repository": "", "owners": ["@octo"]})
     spec = tmp_path / "celian.spec.yaml"
     spec.write_text("previous\n", encoding="utf-8")
 
