@@ -432,6 +432,12 @@ jobs:
           git -c commit.gpgsign=false commit -q -m "chore: first commit of the project"
 
       # From here, the steps of the job pre-commit of the CI of the render.
+      - name: Install the tools that the hooks need
+        working-directory: ${{ runner.temp }}/render
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/tools" betterleaks
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
       - name: Run every hook on every file
         working-directory: ${{ runner.temp }}/render
         run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --all-files --show-diff-on-failure
@@ -477,6 +483,12 @@ jobs:
           git -c commit.gpgsign=false commit -q -m "chore: first commit of the project"
 
       # From here, the steps of the job pre-commit of the CI of the render.
+      - name: Install the tools that the hooks need
+        working-directory: ${{ runner.temp }}/render
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/tools" betterleaks
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
       - name: Run every hook on every file
         working-directory: ${{ runner.temp }}/render
         run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --all-files --show-diff-on-failure
