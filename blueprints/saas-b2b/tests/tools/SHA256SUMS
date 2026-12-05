@@ -28,9 +28,9 @@ ca91eb3b006f15478411f235b5e2712fb15cea74f6701ebadc2364efe0af1403  betterleaks/be
 1ae2e3885d161918d8ad2e911e205e73f0d9ffba52c85b38126586c52d355ef4  betterleaks/betterleaks/v1.10.1/betterleaks_1.10.1_darwin_x64.tar.gz
 62a63199f9f61a6b5e5a6f58f048493db20fbc8c770014f4d903a4d97886e1bf  betterleaks/betterleaks/v1.10.1/betterleaks_1.10.1_linux_arm64.tar.gz
 c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e  betterleaks/betterleaks/v1.10.1/betterleaks_1.10.1_linux_x64.tar.gz
-9d1e4abe2b6be279ed0d2ff706fde1ccd738747c834e3e6d44039c238867334f  sigstore/cosign/v3.1.4/cosign-darwin-amd64
-9f9b8cd557cf2e5b3df3373a00baa005a86b02391e3e06dd0ce37b3a1533d3a4  sigstore/cosign/v3.1.4/cosign-darwin-arm64
-424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa  sigstore/cosign/v3.1.4/cosign-linux-amd64
-ade83b7aac62e131cacfe96d958948b2150cc9efec46a570a2649b8e27dedad2  sigstore/cosign/v3.1.4/cosign-linux-arm64
+a91eebd5824c1d40a2f3fb730a65f470ec0acf99e5c63dc7b79c322eeb9b5549  sigstore/cosign/v3.1.6/cosign-darwin-amd64
+0ce6045c42e9f21427b3a8b70d54b130ca35cdd88a38358cc303fc6fec7366ba  sigstore/cosign/v3.1.6/cosign-darwin-arm64
+318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6  sigstore/cosign/v3.1.6/cosign-linux-amd64
+bbb2ebc765f483cf9fac42da8763dddc2b55b350ee12ea0c44a520a6d6d52334  sigstore/cosign/v3.1.6/cosign-linux-arm64
 8feef090f9f95bb4a44d8f25a720da99b728605872c8dd1fcd4ea15d1b92f3ce  betterleaks/betterleaks/v1.10.1/checksums.txt
 dc5bf31159ef6ed9d502a6ca3518be25afe0934659eccc528b9dbaf2660330bc  betterleaks/betterleaks/v1.10.1/checksums.txt.sigstore.json
