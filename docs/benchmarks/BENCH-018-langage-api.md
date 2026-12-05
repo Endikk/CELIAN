@@ -347,7 +347,7 @@ PHASES=bases tests/bench/bench-018-api.sh /chemin/vers/un/autre/dossier/vide
 
 [BENCH] Conditions de révision. Rouvrir ce benchmark si l'une de ces conditions se produit : Lucas change l'hypothèse du persona (« lit du .NET et du React ») ou la cible du produit ; Microsoft change la licence de .NET ou d'ASP.NET Core ; FastAPI rejoint une fondation ou passe en 1.0 ; un blueprint data est ouvert après le MVP (son langage relève d'un autre benchmark) ; une image .NET d'exécution sans shell cesse d'être publiée.
 
-[BENCH] Suites si A est retenu : un ADR de [ARCHI] qui fige le langage de l'API et justifie l'écart au principe V ; aucune entrée nouvelle dans `catalog/` ; aucun risque nouveau pour `docs/risques.md`. Si B ou C est retenu : l'ADR, l'amendement de la constitution et du PRD, puis les sept étapes de la section 7.2.
+[BENCH] Décision de Lucas du 2026-12-05 : A, garder .NET ; ADR-024. Suites si A est retenu : un ADR de [ARCHI] qui fige le langage de l'API et justifie l'écart au principe V ; aucune entrée nouvelle dans `catalog/` ; aucun risque nouveau pour `docs/risques.md`. Si B ou C est retenu : l'ADR, l'amendement de la constitution et du PRD, puis les sept étapes de la section 7.2.
 
 ## 9. Limites et biais
 
