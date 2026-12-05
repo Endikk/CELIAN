@@ -47,6 +47,17 @@ jobs:
           path: ~/.cache/pre-commit
           key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
 
+      # pre-commit gives no environment to a hook of language system: such a
+      # hook runs what the PATH holds. The betterleaks hook is the only one
+      # (tests/tools/betterleaks-hook.sh stops when the binary is missing), so
+      # Betterleaks is installed first, as in the job secrets: its archive
+      # checked against tests/tools/SHA256SUMS, no third-party action. A new
+      # hook of that kind adds its tools to this line.
+      - name: Install the tools that the hooks need
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/tools" betterleaks
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
       - name: Run every hook on every file
         run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --all-files --show-diff-on-failure
 

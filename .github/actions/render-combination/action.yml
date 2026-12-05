@@ -27,6 +27,13 @@ inputs:
       none.
     required: false
     default: conftest kubeconform kustomize tofu trivy betterleaks
+  kind-kubectl:
+    description: >-
+      "true": install kind and kubectl into $RUNNER_TEMP/kind-tools, on the
+      PATH of the next steps. "false": neither, for a part that replays the CI
+      of a render with the tools of that CI alone (spec 004, T002).
+    required: false
+    default: "true"
   kubectl-version:
     description: KUBECTL_VERSION of the workflow, under its renovate comment.
     required: true
@@ -75,6 +82,7 @@ runs:
     # and the sum of the workflow. S06 and S09 render Kustomizations with this
     # kubectl; the boot parts start kind with this kind.
     - name: Install kind and kubectl
+      if: inputs.kind-kubectl == 'true'
       shell: bash
       env:
         KUBECTL_VERSION: ${{ inputs.kubectl-version }}
