@@ -1,6 +1,6 @@
-"""Command line of CELIAN (spec 002, FR-017; spec 003, T018).
+"""Command line of CELIAN (spec 002, FR-017; spec 003, T018; spec 004, T005).
 
-Three commands and no other: `validate`, `generate` and `update`.
+Four commands and no other: `validate`, `generate`, `update` and `doctor`.
 
 `validate` reads the spec, checks it against the schema, then resolves it
 against the catalog (T048). `generate` does the same, then renders the
@@ -11,6 +11,11 @@ catalog that cannot be read, the destination, Copier).
 `update` brings a generated project to a later commit of the blueprint
 (specs/003-validation-pipeline/contracts/cli-update.md). Same codes, plus 3:
 the update is written and conflicts are left to resolve.
+
+`doctor` looks for the tools of the full path on the PATH, before the
+interview, and starts none of them
+(specs/004-claude-code-plugin/contracts/cli-plugin.md). Exit codes: 0 every
+tool is found, 2 a tool is missing or the list cannot be read.
 """
 
 from __future__ import annotations
@@ -22,10 +27,11 @@ from pathlib import Path
 
 from celian.catalog import DEFAULT_CATALOG, ENTRY_SCHEMA_NAME
 from celian.check import check_spec
+from celian.doctor import DEFAULT_PREREQUISITES, diagnose
 from celian.exitcodes import EXIT_CONFLICT, EXIT_ENVIRONMENT, EXIT_OK, EXIT_REFUSED
 from celian.validate import DEFAULT_SCHEMA, REPO_ROOT
 
-COMMANDS = ("validate", "generate", "update")
+COMMANDS = ("validate", "generate", "update", "doctor")
 DEFAULT_BLUEPRINT = REPO_ROOT
 BLUEPRINT_REF_HELP = (
     "full 40-character commit SHA of the blueprint (default: HEAD of the repository)"
@@ -53,6 +59,15 @@ def build_parser() -> argparse.ArgumentParser:
     update.add_argument("project", help="the root of the Git repository of the generated project")
     update.add_argument("--blueprint-ref", help=BLUEPRINT_REF_HELP)
     _add_shared_options(update)
+    doctor = subcommands.add_parser(
+        "doctor", help="look for the tools of the full path on the PATH, run none of them"
+    )
+    doctor.add_argument(
+        "--prerequisites",
+        type=Path,
+        default=DEFAULT_PREREQUISITES,
+        help="the list of tools (default: plugin/data/prerequisites.yaml of the repository)",
+    )
     return parser
 
 
@@ -80,7 +95,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _validate(args.spec, args.schema, args.catalog)
     if args.command == "update":
         return _update(args)
+    if args.command == "doctor":
+        return _doctor(args.prerequisites)
     return _generate(args)
+
+
+def _doctor(prerequisites: Path) -> int:
+    diagnosis = diagnose(prerequisites, str(prerequisites))
+    for line in diagnosis.err:
+        print(line, file=sys.stderr)
+    for line in diagnosis.out:
+        print(line)
+    return diagnosis.code
 
 
 def _validate(spec: str, schema_path: Path, catalog_path: Path) -> int:

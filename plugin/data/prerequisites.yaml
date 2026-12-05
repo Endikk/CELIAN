@@ -1,0 +1,91 @@
+# Tools of the full path of a generated project, looked up by `celian doctor`
+# before the first question of the interview (spec 004, RS-03, FR-002, US-001).
+# The path: `celian generate`, the pre-commit hooks of the rendered project,
+# its `task check` (static checks, GCP without an account), `task test` and
+# `task up`, the first commit, the push.
+#
+# One entry per tool:
+# - name: the executable that doctor looks for on the PATH (shutil.which). A
+#   plain name, never a path; doctor runs nothing, so it reads no version.
+# - steps: the steps that need it, among generate, hooks, check, test, up,
+#   commit and push.
+# - install: the official install page, read at its source on read_on
+#   (principle VIII). Versions are not here: the rendered project pins and
+#   checks them (tests/tools/install.sh, local/scripts/lib/preflight-checks.sh,
+#   docs/blueprint.md).
+#
+# The table "Prérequis" of the README of CELIAN repeats this list row for row;
+# tests/cli/test_doctor.py compares the two.
+#
+# Where each tool comes from in the rendered project (golden/saas-b2b, read on
+# 2026-12-05): betterleaks, the hook of .pre-commit-config.yaml and S38;
+# conftest, kubeconform, kustomize, kubectl, tofu and trivy, the controls of
+# tests/run-static.sh that refuse when the tool is not on the PATH (S08, S09,
+# S15, S39 among others); conftest and docker, `task test`
+# (tests/unit/u01-api.sh, u02-front.sh, u03-scan-decision.sh); docker, kind,
+# kubectl, openssl and awk, the preflight of `task up`.
+tools:
+  - name: git
+    steps: [generate, commit, push]
+    install: https://git-scm.com/install/
+    read_on: 2026-12-05
+  - name: pre-commit
+    steps: [hooks, commit]
+    install: https://pre-commit.com/#install
+    read_on: 2026-12-05
+  # The release that BETTERLEAKS_VERSION of tests/tools/install.sh pins, and
+  # not the README of the project: that one installs version 2, which the hook
+  # of the project refuses (ADR-017). The link follows the constant by hand.
+  - name: betterleaks
+    steps: [hooks, check, commit]
+    install: https://github.com/betterleaks/betterleaks/releases/tag/v1.10.1
+    read_on: 2026-12-05
+  - name: task
+    steps: [check, test, up]
+    install: https://taskfile.dev/docs/installation
+    read_on: 2026-12-05
+  - name: conftest
+    steps: [check, test]
+    install: https://www.conftest.dev/install/
+    read_on: 2026-12-05
+  - name: kubeconform
+    steps: [check]
+    install: https://github.com/yannh/kubeconform#installation
+    read_on: 2026-12-05
+  - name: kustomize
+    steps: [check]
+    install: https://kubectl.docs.kubernetes.io/installation/kustomize/
+    read_on: 2026-12-05
+  - name: kubectl
+    steps: [check, up]
+    install: https://kubernetes.io/docs/tasks/tools/
+    read_on: 2026-12-05
+  - name: tofu
+    steps: [check]
+    install: https://opentofu.org/docs/intro/install/
+    read_on: 2026-12-05
+  - name: trivy
+    steps: [check]
+    install: https://trivy.dev/docs/latest/getting-started/installation/
+    read_on: 2026-12-05
+  # The page of Docker Engine covers Linux. Under macOS no free engine is
+  # validated yet (risk R-26): doctor looks for the docker command, whatever
+  # engine answers behind it.
+  - name: docker
+    steps: [test, up]
+    install: https://docs.docker.com/engine/install/
+    read_on: 2026-12-05
+  - name: kind
+    steps: [up]
+    install: https://kind.sigs.k8s.io/docs/user/quick-start/#installation
+    read_on: 2026-12-05
+  # openssl and awk come with macOS, and with the packages of a Linux
+  # distribution; the links are the sources of their projects.
+  - name: openssl
+    steps: [up]
+    install: https://openssl-library.org/source/
+    read_on: 2026-12-05
+  - name: awk
+    steps: [check, up]
+    install: https://www.gnu.org/software/gawk/
+    read_on: 2026-12-05
