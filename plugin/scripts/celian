@@ -21,6 +21,9 @@
 #   venv/<commit>/   a venv with the packages of cli/requirements.lock of that
 #                    commit, every hash required, wheels only, no dependency
 #                    resolution, and a .pth file that adds cli/src of the clone;
+#   tools/           the tools of the project at their pinned versions, put
+#                    there by the command that `celian doctor` prints; first on
+#                    the PATH of the CLI, named by CELIAN_TOOLS_DIR (E43-1);
 # then runs `python -I -B -m celian "$@"` and prints the duration of the call
 # on stderr (FR-018). Stdout belongs to the CLI: everything else goes to stderr.
 #
@@ -145,6 +148,23 @@ data_dir() {
   [ -z "$(find "$data" -maxdepth 0 \( -perm -020 -o -perm -002 \))" ] ||
     die "$data is writable by other users: run chmod go-w on it."
   printf '%s\n' "$data"
+}
+
+# tools_dir: prints CLAUDE_PLUGIN_DATA/tools once it is a folder of the user,
+# writable by no one else, made at mode 0700 if missing (E43-1). `celian
+# doctor` prints the one command that fills it, tests/tools/install.sh of
+# the clone, which pins each version and checks each SHA-256. It goes first on
+# the PATH of the CLI: toolrun.clean_path keeps it, an absolute folder that
+# exists outside the project, and passes it to task and pre-commit, so the
+# pinned versions come before any other one of the machine.
+tools_dir() {
+  local tools="$data/tools"
+  [ -e "$tools" ] || [ -L "$tools" ] || mkdir -m 700 -- "$tools" || die "cannot create $tools."
+  { [ -d "$tools" ] && [ ! -L "$tools" ]; } || die "$tools is not a folder."
+  [ -O "$tools" ] || die "$tools does not belong to you."
+  [ -z "$(find "$tools" -maxdepth 0 \( -perm -020 -o -perm -002 \))" ] ||
+    die "$tools is writable by other users: run chmod go-w on it."
+  printf '%s\n' "$tools"
 }
 
 commit_present() {
@@ -273,7 +293,13 @@ prepare_venv() {
 
   [ "$(git -C "$repo" rev-parse --verify --quiet HEAD || true)" = "$pin" ] || die "the clone $repo is not at commit $pin."
   clean_or_die
+  tools="$(tools_dir)"
 } </dev/null
+
+# Only now, once Git is done with the clone: the folder of the pinned tools
+# first on the PATH of the CLI, and its name in CELIAN_TOOLS_DIR (E43-1).
+export CELIAN_TOOLS_DIR="$tools"
+export PATH="$tools:$PATH"
 
 # -I: "isolated mode [...] does not prepend the potentially unsafe path
 # sys._path0 to sys.path, and ignores all PYTHON* environment variables", so a

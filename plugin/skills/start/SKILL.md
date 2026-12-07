@@ -57,10 +57,22 @@ parcours, récapitule la durée de chaque étape.
 Lance `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/celian" doctor`.
 
 - Code 0 : passe à l'entretien.
-- Code 2 : chaque ligne `missing: <outil>: <lien>` nomme un outil absent et sa
-  page d'installation officielle. Montre ces lignes telles quelles, ne pose
-  aucune question et arrête-toi. Le tech lead relance `/celian:start` une fois
-  les outils installés.
+- Code 2 : chaque ligne `missing: <outil>: ...` nomme un outil absent. Montre
+  ces lignes telles quelles. Quand la sortie finit par une ligne
+  `install: <commande>`, la ligne `install:` est la seule commande
+  d'installation à proposer : le script du projet, qui fige la version de
+  chaque outil, vérifie son empreinte SHA-256 et le pose dans le dossier des
+  outils de CELIAN, que le lanceur met en tête du `PATH` de la CLI. Demande au
+  tech lead s'il veut que tu la lances ; s'il accepte, lance la commande
+  telle quelle, puis relance `doctor`. Pour un outil hors de cette ligne
+  (Git, Docker, kind...), montre seulement le lien de sa ligne `missing:`.
+  Ne propose jamais un gestionnaire de paquets, ni une autre version : un
+  outil installé autrement fait échouer les vérifications du projet. Tant
+  que `doctor` rend 2, ne pose aucune question et arrête-toi.
+- Le dossier des outils sert aussi hors de CELIAN : pour lancer `task up` ou
+  `git commit` dans le projet depuis son propre terminal, le tech lead le met
+  en tête de son `PATH`. Son chemin est l'argument qui suit le script dans la
+  ligne `install:`.
 - Une ligne qui commence par `celian:` vient du lanceur : version du plugin
   sans commit figé, Python absent ou trop ancien, copie de CELIAN modifiée.
   Montre-la et arrête-toi.

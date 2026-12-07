@@ -166,7 +166,15 @@ lue. Elle ne garde du `PATH` que les dossiers absolus qui existent, comme
 
 - code 0 : `ok: <liste>: N tools found on the PATH` ;
 - code 2 : une ligne `missing: <outil>: <lien officiel>` par outil absent, dans
-  l'ordre de la liste, sur la sortie d'erreur ; ou une ligne `error: ...` quand
+  l'ordre de la liste, sur la sortie d'erreur. Pour les outils que pose
+  `tests/tools/install.sh` (Task, conftest, kubeconform, Kustomize, OpenTofu,
+  Trivy, Betterleaks), la ligne ne porte pas de lien, et une dernière ligne
+  `install: bash <script> <dossier> <outils>` donne la commande : le script du
+  golden repo, qui fige les versions et vérifie les SHA-256. Le dossier est
+  `CELIAN_TOOLS_DIR`, que le lanceur du plugin fixe à
+  `${CLAUDE_PLUGIN_DATA}/tools` et met en tête du `PATH` de la CLI ; sans
+  cette variable, la commande porte `<dir>`, à mettre en tête du `PATH`
+  (E43-1) ; ou une ligne `error: ...` quand
   la liste est illisible ou qu'une entrée n'a pas un nom simple, un lien
   `https://` sans espace ni caractère de contrôle, une date de lecture et au
   moins une étape.

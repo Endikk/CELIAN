@@ -7,6 +7,7 @@ put Kustomize 5.8.3, and S09 of the project refused it, since it wants the
 script installs, doctor writes no link but one line `install:` at the end: the
 script of the golden repo of the clone of CELIAN, the folder of the tools,
 then the tools. The script pins each version and checks each SHA-256.
+plugin/data/prerequisites.yaml marks those tools `pinned: true`.
 
 The folder is CELIAN_TOOLS_DIR, which the launcher of the plugin sets to
 `${CLAUDE_PLUGIN_DATA}/tools` and puts first on the PATH of the CLI. Without
@@ -43,10 +44,12 @@ tools:
     steps: [check]
     install: https://kustomize.example.invalid/install
     read_on: 2026-12-05
+    pinned: true
   - name: conftest
     steps: [check]
     install: https://conftest.example.invalid/install
     read_on: 2026-12-05
+    pinned: true
 """
 
 
@@ -151,3 +154,10 @@ def test_the_script_of_the_golden_repo_accepts_each_tool_of_the_line() -> None:
     assert accepted is not None, "no case list of tool names in tests/tools/install.sh"
     names = {name.strip() for name in accepted[1].split("|")}
     assert set(SCRIPT_TOOLS) <= names
+
+
+def test_the_list_of_celian_marks_pinned_exactly_the_tools_of_the_script() -> None:
+    pinned = {tool["name"] for tool in _real_tools() if tool.get("pinned") is True}
+
+    assert pinned == set(SCRIPT_TOOLS)
+    assert all(tool.get("pinned", False) in (True, False) for tool in _real_tools())

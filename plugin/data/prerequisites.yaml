@@ -9,6 +9,9 @@
 #   plain name, never a path; doctor runs nothing, so it reads no version.
 # - steps: the steps that need it, among generate, hooks, check, test, up,
 #   commit and push.
+# - pinned: true when tests/tools/install.sh of the rendered project installs
+#   the tool at the version it pins (E43-1); doctor then prints that script,
+#   not the link. Absent for the others.
 # - install: the official install page, read at its source on read_on
 #   (principle VIII). Versions are not here: the rendered project pins and
 #   checks them (tests/tools/install.sh, local/scripts/lib/preflight-checks.sh,
@@ -40,22 +43,27 @@ tools:
     steps: [hooks, check, commit]
     install: https://github.com/betterleaks/betterleaks/releases/tag/v1.10.1
     read_on: 2026-12-05
+    pinned: true
   - name: task
     steps: [check, test, up]
     install: https://taskfile.dev/docs/installation
     read_on: 2026-12-05
+    pinned: true
   - name: conftest
     steps: [check, test]
     install: https://www.conftest.dev/install/
     read_on: 2026-12-05
+    pinned: true
   - name: kubeconform
     steps: [check]
     install: https://github.com/yannh/kubeconform#installation
     read_on: 2026-12-05
+    pinned: true
   - name: kustomize
     steps: [check]
     install: https://kubectl.docs.kubernetes.io/installation/kustomize/
     read_on: 2026-12-05
+    pinned: true
   - name: kubectl
     steps: [check, up]
     install: https://kubernetes.io/docs/tasks/tools/
@@ -64,10 +72,12 @@ tools:
     steps: [check]
     install: https://opentofu.org/docs/intro/install/
     read_on: 2026-12-05
+    pinned: true
   - name: trivy
     steps: [check]
     install: https://trivy.dev/docs/latest/getting-started/installation/
     read_on: 2026-12-05
+    pinned: true
   # The page of Docker Engine covers Linux. Under macOS no free engine is
   # validated yet (risk R-26): doctor looks for the docker command, whatever
   # engine answers behind it.

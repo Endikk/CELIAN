@@ -13,7 +13,7 @@ point 2f). Une entrée vide, `.` ou relative ne compte pas (S37-6).
 | Code | Sens |
 | --- | --- |
 | 0 | tout est présent |
-| 2 | un outil manque ; une ligne `missing: <outil>: <lien officiel>` par outil |
+| 2 | un outil manque ; une ligne `missing: <outil>: <lien officiel>` par outil ; pour un outil que pose `tests/tools/install.sh`, la ligne ne porte pas de lien, et une dernière ligne `install: bash <script> <dossier> <outils>` donne la seule commande à proposer : le script du golden repo du clone, qui fige chaque version et vérifie chaque SHA-256, vers `CELIAN_TOOLS_DIR`, que le lanceur met en tête du `PATH` de la CLI (E43-1) |
 
 ## `celian answers <réponses> --out <spec>`
 
