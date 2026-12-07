@@ -312,7 +312,10 @@ Viennent alors deux entrées de la table fermée de `toolrun.py` :
 de `.git/hooks/`, `git commit -q -m "<message>"`, sans `--no-verify` ni `-n`,
 et sans `SKIP` dans l'environnement. Seule cette dernière entrée reçoit
 `SSH_AUTH_SOCK` et `GPG_AGENT_INFO` quand ils sont définis, pour un poste qui
-signe ses commits. Journaux : `.git/celian/logs/<passage>-hooks-install.log`
+signe ses commits. Les hooks du projet que lance le commit, commitlint et ses
+paquets npm compris, en héritent : pendant le commit, ils peuvent
+s'authentifier par l'agent SSH, comme lors d'un `git commit` lancé à la main
+(E34-4). Journaux : `.git/celian/logs/<passage>-hooks-install.log`
 et `.git/celian/logs/<passage>-commit.log`, du passage qui a rendu `pass`.
 
 - code 0 : commit fait, une ligne `committed: <sha> <message>` ;
@@ -327,7 +330,8 @@ et `.git/celian/logs/<passage>-commit.log`, du passage qui a rendu `pass`.
 
 - Aucun appel à `tofu`, `gcloud`, `kubectl` ni `docker` par la CLI elle-même,
   aucune connexion réseau de sa part, aucune lecture de secret : la socket d'un
-  agent de signature n'est qu'un chemin, passé au seul `git commit`. Elle lance
+  agent de signature n'est qu'un chemin, passé au seul `git commit`, donc aussi
+  aux hooks du projet qu'il lance (E34-4). Elle lance
   `git` et les sept entrées de la table fermée de `toolrun.py`, rien d'autre.
   Les outils que lance `celian check` ouvrent le réseau (environnements des
   hooks, registres d'images, `tofu init`, base de Trivy), et `task up` crée un

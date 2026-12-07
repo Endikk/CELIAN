@@ -290,6 +290,13 @@ soit. Tout autre changement, un `.env` neuf compris, rend le code 3
 shell pourrait l'effacer, et il ne protège pas plus que la consigne du skill
 (E33-14).
 
+Cette zone arrête une erreur de l'agent, pas un agent détourné. L'arbre de
+référence `base-tree` et le résultat `last-check.json`, que lit `commit`, sont
+des fichiers de `.git/celian/` que l'agent peut écrire : en les récrivant, un
+agent détourné ferait lancer par `check` un `Taskfile.yml` modifié, ou
+committer sans vérification. Autoriser `celian` ne protège donc pas plus que
+les consignes des skills (S37-3, RS-07, point 5).
+
 ## Où vont les données
 
 `${CLAUDE_PLUGIN_DATA}` est le dossier de données du plugin. Selon la
