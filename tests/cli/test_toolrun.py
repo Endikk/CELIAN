@@ -9,6 +9,7 @@ tail). The tools are fakes written by the test.
 
 from __future__ import annotations
 
+import inspect
 import os
 from pathlib import Path
 
@@ -106,6 +107,18 @@ def test_the_clean_path_keeps_absolute_folders_outside_the_project(
     )
 
     assert toolrun.clean_path(folder) == str(fakes)
+
+
+def test_the_clean_path_asks_each_caller_for_its_project() -> None:
+    """No default for the project: a caller that forgets it fails, never skips the check (S39-5).
+
+    A PATH entry inside the project is the one criterion that a caller could
+    leave out by mistake; `celian doctor`, which has no project, passes None
+    explicitly.
+    """
+    project = inspect.signature(toolrun.clean_path).parameters["project"]
+
+    assert project.default is inspect.Parameter.empty
 
 
 @pytest.mark.parametrize("entry", sorted(toolrun.COMMANDS))
