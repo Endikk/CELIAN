@@ -1,9 +1,10 @@
 """The launcher of the closed table of commands (spec 004, T012; RS-07, verdict of [SECU], points 1 and 2).
 
 The table itself is held by the static test of test_no_cloud_no_secret.py.
-Here: the ceilings of each entry, the paths of the agent, the PATH, and what a
-run leaves behind (a private log, a short and cleaned tail). The tools are
-fakes written by the test.
+Here: the ceilings of each entry, the paths of the agent, the PATH, the
+sockets of the signing agents that the `commit` entry alone receives (spec
+004, T014), and what a run leaves behind (a private log, a short and cleaned
+tail). The tools are fakes written by the test.
 """
 
 from __future__ import annotations
@@ -26,6 +27,10 @@ VERDICT_TIMEOUTS = {
     "hooks-install": 120,
 }
 CREDENTIAL = "hunter2"
+SIGNING = {
+    "SSH_AUTH_SOCK": "/nonexistent/agent.sock",
+    "GPG_AGENT_INFO": "/nonexistent/S.gpg-agent:0:1",
+}
 PROXY_LINE = (
     f"proxy http://alice:{CREDENTIAL}@proxy.example.invalid:3128 "
     "\\033[31mred\\033[0m \\033]0;title\\007 bell\\007 end"
@@ -101,6 +106,31 @@ def test_the_clean_path_keeps_absolute_folders_outside_the_project(
     )
 
     assert toolrun.clean_path(folder) == str(fakes)
+
+
+@pytest.mark.parametrize("entry", sorted(toolrun.COMMANDS))
+def test_the_agents_of_signature_reach_the_commit_entry_alone(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, entry: str
+) -> None:
+    # Decision of the DSI of 2026-12-05 (RS-07, point 5).
+    for key, value in SIGNING.items():
+        monkeypatch.setenv(key, value)
+
+    environment = toolrun.child_environment(folder, entry)
+
+    passed = {key: environment[key] for key in SIGNING if key in environment}
+    assert passed == (SIGNING if entry == "commit" else {})
+
+
+def test_an_agent_that_is_not_defined_is_not_passed(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for key in SIGNING:
+        monkeypatch.delenv(key, raising=False)
+
+    environment = toolrun.child_environment(folder, "commit")
+
+    assert not set(SIGNING) & set(environment)
 
 
 def test_a_missing_tool_is_reported_without_a_run(folder: Path) -> None:

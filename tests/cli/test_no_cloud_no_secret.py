@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 import os
 import re
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -180,6 +181,15 @@ TRAPS = {
     "GOOGLE_APPLICATION_CREDENTIALS": "/nonexistent/key.json",
     "PYTHONPATH": "/nonexistent/python",
 }
+# The sockets of the signing agents: the `commit` entry alone receives them
+# (decision of the DSI of 2026-12-05, RS-07, point 5; spec 004, T014).
+SIGNING_AGENTS = {
+    "SSH_AUTH_SOCK": "/nonexistent/agent.sock",
+    "GPG_AGENT_INFO": "/nonexistent/S.gpg-agent:0:1",
+}
+# The one read of a name that evokes a secret: a socket path, not a secret,
+# read by toolrun.py for the `commit` entry (E33-13, E34-4).
+ALLOWED_SECRET_NAMES = frozenset({("toolrun.py", "SSH_AUTH_SOCK")})
 
 
 def _import_problems(path: Path, tree: ast.Module) -> list[str]:
@@ -366,7 +376,7 @@ def test_only_process_runs_follow_the_table_with_a_clean_environment(
     records.mkdir()
     for name in TOOLS:
         write_fake(fakes, records, name, DEFAULT_BODIES[name])
-    for key, value in TRAPS.items():
+    for key, value in {**TRAPS, **SIGNING_AGENTS}.items():
         monkeypatch.setenv(key, value)
     monkeypatch.setenv("GIT_DIR", str(tmp_path / "elsewhere" / ".git"))
     monkeypatch.setenv("PATH", os.pathsep.join(["", ".", str(fakes)]))
@@ -391,13 +401,77 @@ def test_only_process_runs_follow_the_table_with_a_clean_environment(
         assert call.cwd == str(project.resolve()), call
         assert SPEC_MARKER not in " ".join(call.argv), call
         keys = set(call.env) - SHELL_ADDED
-        assert not keys & {*TRAPS, "GIT_DIR"}, call
+        assert not keys & {*TRAPS, *SIGNING_AGENTS, "GIT_DIR"}, call
         assert all(Path(entry).is_absolute() for entry in call.env["PATH"].split(os.pathsep)), call
         if call.tool == "git":
             assert keys <= {"PATH", "HOME"}, call
         else:
             assert keys <= ALLOWED_ENVIRONMENT, call
             assert (call.env["GIT_TERMINAL_PROMPT"], call.env["NO_COLOR"]) == ("0", "1"), call
+
+
+def test_commit_runs_follow_the_table_and_alone_gets_the_signing_agents(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`celian commit` (spec 004, T014): the same rules as `check`, plus the agents for `commit`."""
+    from celian import project_check
+    from check_testing import (
+        ADR_PASSED,
+        DEFAULT_BODIES,
+        SHELL_ADDED,
+        SPEC_MARKER,
+        TOOLS,
+        Bench,
+        make_project,
+        write_fake,
+        write_identity,
+    )
+
+    monkeypatch.setattr(project_check, "adr_check_code", lambda root: (0, ADR_PASSED))
+    home = tmp_path / "home"
+    home.mkdir()
+    write_identity(home)
+    monkeypatch.setenv("HOME", str(home))
+    project = make_project(tmp_path, home, local=True)
+    fakes, records = tmp_path / "bin", tmp_path / "records"
+    fakes.mkdir()
+    records.mkdir()
+    for name in TOOLS:
+        write_fake(fakes, records, name, DEFAULT_BODIES[name])
+    monkeypatch.setenv("PATH", str(fakes))
+    assert project_check.check_project(project).code == 0
+    shutil.rmtree(records)
+    records.mkdir()
+    for key, value in {**TRAPS, **SIGNING_AGENTS}.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "elsewhere" / ".git"))
+    monkeypatch.setenv("PATH", os.pathsep.join(["", ".", str(fakes)]))
+    bench = Bench(tmp_path, project, fakes, records, home)
+    from celian.commit import commit_project
+
+    code = commit_project(project).code
+
+    assert code == 0
+    everything = bench.calls()
+    committing = [call for call in everything if call.tool == "git" and call.argv[:1] == ("commit",)]
+    assert [(call.tool, call.argv) for call in everything if call.tool == "pre-commit"] == [
+        ("pre-commit", VERDICT_COMMANDS["hooks-install"][1:])
+    ]
+    assert [call.argv for call in committing] == [VERDICT_COMMANDS["commit"][1:]]
+    for call in everything:
+        launched = Path(call.launched)
+        assert launched.is_absolute() and launched.parent == fakes, call
+        assert call.cwd == str(project.resolve()), call
+        assert SPEC_MARKER not in " ".join(call.argv), call
+        keys = set(call.env) - SHELL_ADDED
+        assert not keys & {*TRAPS, "GIT_DIR"}, call
+        if call in committing:
+            assert keys <= ALLOWED_ENVIRONMENT | set(SIGNING_AGENTS), call
+            assert {key: call.env[key] for key in SIGNING_AGENTS} == SIGNING_AGENTS, call
+        elif call.tool == "git":
+            assert keys <= {"PATH", "HOME"}, call
+        else:
+            assert keys <= ALLOWED_ENVIRONMENT, call
 
 
 def _environ_problems(path: Path, tree: ast.Module) -> list[str]:
@@ -439,7 +513,7 @@ def _one_environ_use(path: Path, node: ast.Attribute, parents: dict[int, ast.AST
             key = _constant_key(call.args[0] if call.args else None)
     if key is None:
         return [f"{where}: the environment is read other than by a constant name"]
-    if SECRET_NAME.search(key):
+    if SECRET_NAME.search(key) and (path.name, key) not in ALLOWED_SECRET_NAMES:
         return [f"{where}: reads {key}, a name that evokes a secret"]
     return []
 

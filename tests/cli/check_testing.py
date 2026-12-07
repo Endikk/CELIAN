@@ -1,4 +1,4 @@
-"""Builders shared by the `celian check` tests (spec 004, T012; RS-07, verdict of [SECU]).
+"""Builders shared by the `celian check` and `celian commit` tests (spec 004, T012, T014; RS-07, verdict of [SECU]).
 
 A rendered project is made by hand: a few files, `git init`, then the tree of
 the render recorded the way `celian generate` records it. The tools are fakes:
@@ -177,6 +177,19 @@ def git(project: Path, home: Path, *args: str) -> str:
         [REAL_GIT, *args], cwd=project, env=environment, check=True, capture_output=True, text=True
     )
     return done.stdout.strip()
+
+
+def write_identity(home: Path) -> None:
+    """The author of a commit, in the global config of the test HOME (`celian commit`).
+
+    No automatic maintenance after the commit, as in conftest.isolated_environment:
+    the `git` it would start is not a call of the CLI.
+    """
+    (home / ".gitconfig").write_text(
+        "[user]\n\tname = trial\n\temail = trial@example.invalid\n"
+        "[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n",
+        encoding="utf-8",
+    )
 
 
 def make_project(root: Path, home: Path, *, local: bool = True) -> Path:
