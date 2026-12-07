@@ -25,7 +25,8 @@
 #   and no gh call but `gh api user` and `gh repo create`;
 # - no package manager in the skills (brew, apt and the like): the skill
 #   start gives the line `install:` of `celian doctor` for a missing tool
-#   (E43-1);
+#   (E43-1), and the skill check the field `install` of the report alone,
+#   never a command of `output_tail` nor any line `install:` (S43-1);
 # - deliver runs only when the tech lead invokes it
 #   (disable-model-invocation: true), and a "Confirmation" heading comes before
 #   its first `gh repo create` and its first `git push`;
@@ -147,6 +148,12 @@ readonly RESUME_ONCE_MARKS=('Seul le premier appel de `--pending`' 'ignore cette
 # version, never a package manager; compared the same way.
 # shellcheck disable=SC2016 # the text of the skills, matched as written
 readonly INSTALL_MARKS=('la ligne `install:`' 'jamais un gestionnaire de paquets')
+# What the skill check proposes for a tool of the machine (S43-1): the field
+# `install` of the report, built by the CLI alone, never a command of
+# `output_tail`, which the output of the project writes; compared the same
+# way. The skill names no line `install:` at all.
+# shellcheck disable=SC2016 # the text of the skills, matched as written
+readonly CHECK_INSTALL_MARKS=('le champ `install`' 'jamais une commande dans `output_tail`')
 readonly ENGINES_FLOOR="2.1.324"
 readonly SKILLS="check deliver start update"
 # Regular expressions, kept in variables so that Bash passes them to the regex
@@ -433,6 +440,19 @@ $fixed"
       tr -s '[:space:]' ' ' <"$file" | grep -q -F -e "$mark" ||
         fail "$PLUGIN_DIR/skills/start/SKILL.md: does not give the install line of doctor for a missing tool: no '$mark' (E43-1)"
     done
+  fi
+  # S43-1: the skill check takes a command from the field install of the report alone.
+  file="$skills_dir/check/SKILL.md"
+  if [ -f "$file" ]; then
+    for mark in "${CHECK_INSTALL_MARKS[@]}"; do
+      tr -s '[:space:]' ' ' <"$file" | grep -q -F -e "$mark" ||
+        fail "$PLUGIN_DIR/skills/check/SKILL.md: does not take the install command from the field install alone: no '$mark' (S43-1)"
+    done
+    # shellcheck disable=SC2016 # the text of the skill, matched as written
+    hits="$(grep -n -F -e '`install:' "$file" || true)"
+    [ -z "$hits" ] ||
+      fail "$PLUGIN_DIR/skills/check/SKILL.md: reads a line install: of the output, which the project can write (S43-1):
+$hits"
   fi
 fi
 
