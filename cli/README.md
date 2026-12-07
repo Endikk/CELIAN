@@ -243,8 +243,9 @@ sont indexés, rien n'est committé.
 Avant de lancer quoi que ce soit, la commande refuse :
 
 - un `.git/config` qui porte une clé hors de la liste blanche, un hook autre
-  que les exemples, `pre-commit` et `commit-msg`, ou un `.git/info/attributes`
-  (code 3) ;
+  que les exemples, `pre-commit` et `commit-msg`, un `.git/info/attributes`,
+  ou un `.git/commondir`, qui ferait lire à Git les hooks et la configuration
+  d'un autre dossier (code 3) ;
 - un changement hors de la zone de l'agent : il ajoute ou modifie des fichiers
   Markdown placés directement sous `docs/adr/`, et modifie la spec avec
   l'accord du tech lead. Un fichier ignoré neuf compte aussi, sauf sous

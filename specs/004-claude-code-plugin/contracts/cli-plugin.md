@@ -55,8 +55,9 @@ la spec que remplit une question n'en accepte (`line200` et les motifs de
 
 ## `celian check <dossier> [--json]`
 
-Contrôle `.git/config`, `.git/hooks/` et `.git/info/attributes`, puis compare
-l'arbre au `base-tree` avant de commencer ; `.DS_Store` et `Thumbs.db` ne
+Contrôle `.git/config`, `.git/hooks/`, `.git/info/attributes` et
+`.git/commondir` (S37-2), puis compare l'arbre au `base-tree` avant de
+commencer ; `.DS_Store` et `Thumbs.db` ne
 comptent pas (E33-17). Lance ensuite `celian adr-check`, dans le même
 processus (E33-16, E33-19) ; son échec saute les vérifications du blueprint. Puis les entrées de la table fermée (RS-07,
 verdict [SECU]), dans l'ordre :
