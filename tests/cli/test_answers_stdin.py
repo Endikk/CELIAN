@@ -217,3 +217,62 @@ def test_stdin_too_long_or_not_utf8_is_refused(
     assert result.code == 2
     assert why in result.err
     assert read_yaml(answers)["answers"] == {}
+
+
+# S37-11: an empty standard input is no answer. A here-document ends each of
+# its lines, so one empty line is the empty answer given on purpose; no byte
+# at all means that no here-document came, or that it closed early.
+
+
+def test_an_empty_standard_input_is_refused_and_nothing_is_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    answers = answers_file(tmp_path / "notes")
+    drawn = delimiter(capsys, answers)
+    before = _snapshot(answers)
+    _with_stdin(monkeypatch, b"")
+
+    result = run(
+        capsys,
+        str(answers),
+        "--set-stdin",
+        "project-description",
+        "--delimiter",
+        drawn,
+        "--pending",
+    )
+
+    assert result.code == 2
+    assert "empty" in result.err
+    assert result.out == ""
+    assert _snapshot(answers) == before
+
+
+def test_a_closed_standard_input_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    answers = answers_file(tmp_path / "notes")
+    drawn = delimiter(capsys, answers)
+    before = _snapshot(answers)
+    # Python sets sys.stdin to None when the process starts with no descriptor 0.
+    monkeypatch.setattr(sys, "stdin", None)
+
+    result = run(
+        capsys, str(answers), "--set-stdin", "project-description", "--delimiter", drawn
+    )
+
+    assert result.code == 2
+    assert "empty" in result.err
+    assert _snapshot(answers) == before
+
+
+def test_one_empty_line_is_the_empty_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    answers = answers_file(tmp_path / "notes")
+    _with_stdin(monkeypatch, b"\n")
+
+    result = _set_stdin(capsys, answers, "--set-stdin", "repository")
+
+    assert result.code == 0, result.err
+    assert read_yaml(answers)["answers"] == {"repository": ""}

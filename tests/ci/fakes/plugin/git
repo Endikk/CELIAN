@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Stand-in placed before Git on the PATH of plugin/bin/celian by
+# tests/ci/plugin-bin-test.sh. It reads its standard input to the end through
+# cat, so that the bytes are used up as by a command that waits for an answer,
+# and writes one line to FAKE_LOG when it got any byte:
+# "git-stdin|<first argument after -C dir>|<bytes>".
+# Then it runs the real Git, FAKE_REAL_GIT, with the same arguments. The
+# launcher must give every command but the CLI an empty input (S37-11), so
+# that the answer meant for `celian answers --set-stdin` reaches the CLI whole.
+set -euo pipefail
+
+: "${FAKE_LOG:?FAKE_LOG is not set}"
+: "${FAKE_REAL_GIT:?FAKE_REAL_GIT is not set}"
+
+consumed="$(cat | wc -c | tr -d ' ')"
+if [ "$consumed" != 0 ]; then
+  command="$1"
+  [ "$command" != "-C" ] || command="${3:-}"
+  printf 'git-stdin|%s|%s\n' "$command" "$consumed" >>"$FAKE_LOG"
+fi
+exec "$FAKE_REAL_GIT" "$@"
