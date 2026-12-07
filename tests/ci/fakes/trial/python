@@ -1,0 +1,217 @@
+#!/usr/bin/env bash
+# Stand-in for the interpreter that runs the celian CLI, used by
+# tests/ci/plugin-trial-test.sh through CELIAN_PYTHON. It runs no Python, no
+# Copier and no tool: `-m celian <command>` acts out
+# specs/004-claude-code-plugin/contracts/cli-plugin.md just enough for
+# scripts/ci/plugin-trial.sh, and prints its JSON as json.dumps(indent=2) does.
+# Each call goes to FAKE_LOG.
+#
+# doctor                exits FAKE_DOCTOR_CODE (0), with a missing: line on 2
+# answers <file> [--set=<id>=<value>]... [--pending] [--out <spec>]
+#   [--github-account <account>]
+#                       the answers in <file>, one <id>=<value> per line; the
+#                       questions: targets (choice, default local-and-gcp),
+#                       project-name (default: the folder of <file>), profile
+#                       (when targets is not gcp), owners (a list, default
+#                       @<account>), region (when targets is not local), then
+#                       FAKE_EXTRA_QUESTIONS more (0); FAKE_ESCAPED=1 puts a
+#                       backslash in the default of project-name
+# generate <spec> <dir> a folder with docs/adr/, local/ when the spec has the
+#                       local target, a Git repository on main; exits
+#                       FAKE_GENERATE_CODE (0)
+# adr-write <dir>       2, 5 or 6 ADR with empty marked sections, or
+#                       FAKE_ADR_COUNT
+# adr-check <dir>       1 when a marked section is empty
+# check <dir> --json    a report: adr-check, hooks-agent, hooks, static, test,
+#                       and up when <dir>/local exists or FAKE_CHECK_UP=1;
+#                       exits FAKE_CHECK_CODE (0), with hooks in fail on 3
+# commit <dir>          git add -A and git commit, committed: <sha> <message>
+set -euo pipefail
+
+: "${FAKE_LOG:?}"
+printf 'python %s\n' "$*" >>"$FAKE_LOG"
+[ "${1:-}" = -m ] && [ "${2:-}" = celian ] || {
+  echo "fake python: only -m celian is known" >&2
+  exit 9
+}
+shift 2
+command="$1"
+shift
+
+marked_adr() {
+  printf -- '---\nspec_fields:\n  - /targets\n---\n\n# ADR\n\n## Contexte\n\n'
+  printf '<!-- celian:agent context -->\n\n<!-- celian:agent end -->\n\n'
+  printf '## Conséquences\n\n<!-- celian:agent consequences -->\n\n<!-- celian:agent end -->\n'
+}
+
+# question ID KIND DEFAULT [LIST]: one object of the --pending list, as
+# json.dumps(indent=2) writes it; LIST=list writes DEFAULT as a list of one.
+question() {
+  printf '  {\n    "id": "%s",\n    "text": "Question %s ?",\n' "$1" "$1"
+  printf '    "effect": "Ce que change %s.",\n    "kind": "%s",\n' "$1" "$2"
+  if [ "${4:-}" = list ]; then
+    printf '    "default": [\n      "%s"\n    ],\n' "$3"
+  else
+    printf '    "default": "%s",\n' "$3"
+  fi
+  printf '    "spec_field": "%s"' "$1"
+  if [ "$2" = choice ]; then
+    printf ',\n    "choices": [\n      {\n        "id": "%s",\n        "label": "Choix"\n      }\n    ]' "$3"
+  fi
+  printf '\n  }'
+}
+
+case "$command" in
+  doctor)
+    code="${FAKE_DOCTOR_CODE:-0}"
+    [ "$code" -eq 0 ] || echo "missing: kind: https://kind.sigs.k8s.io/"
+    exit "$code"
+    ;;
+  answers)
+    file="$1"
+    shift
+    sets=()
+    pending=false
+    out=""
+    account=""
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --set=*) sets+=("${1#--set=}") ;;
+        --pending) pending=true ;;
+        --out) out="$2" && shift ;;
+        --github-account) account="$2" && shift ;;
+        *) echo "fake python: answers: unknown argument $1" >&2 && exit 9 ;;
+      esac
+      shift
+    done
+    touch "$file"
+    for one in "${sets[@]+"${sets[@]}"}"; do
+      printf '%s\n' "$one" >>"$file"
+    done
+    answer() { sed -n "s/^$1=//p" "$file" | tail -n 1; }
+    targets="$(answer targets)"
+    folder="$(basename "$(dirname "$file")")"
+    [ "${FAKE_ESCAPED:-0}" -eq 0 ] || folder='back\\slash'
+    shown=("targets choice local-and-gcp" "project-name text $folder")
+    [ "${targets:-local-and-gcp}" = gcp ] || shown+=("profile choice standard")
+    shown+=("owners list @$account")
+    [ "${targets:-local-and-gcp}" = local ] || shown+=("region text europe-west9")
+    extra=0
+    while [ "$extra" -lt "${FAKE_EXTRA_QUESTIONS:-0}" ]; do
+      extra=$((extra + 1))
+      shown+=("extra-$extra text value-$extra")
+    done
+    left=()
+    for one in "${shown[@]}"; do
+      id="${one%% *}"
+      grep -q "^$id=" "$file" || left+=("$one")
+    done
+    if [ "$pending" = true ]; then
+      if [ "${#left[@]}" -eq 0 ]; then
+        echo "[]"
+      else
+        echo "["
+        first=true
+        for one in "${left[@]}"; do
+          [ "$first" = true ] || echo ","
+          first=false
+          read -r id kind default <<<"$one"
+          kind_shown="$kind"
+          [ "$kind" != list ] || kind_shown=list
+          question "$id" "$kind_shown" "$default" "$([ "$kind" = list ] && echo list)"
+        done
+        printf '\n]\n'
+      fi
+    fi
+    if [ -n "$out" ]; then
+      if [ "${#left[@]}" -gt 0 ]; then
+        for one in "${left[@]}"; do echo "missing: ${one%% *}" >&2; done
+        exit 1
+      fi
+      case "$targets" in
+        local) spec_targets="[local]" ;;
+        gcp) spec_targets="[gcp]" ;;
+        *) spec_targets="[local, gcp]" ;;
+      esac
+      printf 'targets: %s\nprofile: %s\n' "$spec_targets" "$(answer profile)" >"$out"
+      echo "ok: $out: written from $file, valid, 4 bricks resolved"
+    fi
+    ;;
+  generate)
+    spec="$1"
+    project="$2"
+    code="${FAKE_GENERATE_CODE:-0}"
+    if [ "$code" -ne 0 ]; then
+      echo "environment: the fake refuses" >&2
+      exit "$code"
+    fi
+    mkdir -p "$project/docs/adr"
+    grep -q '^targets: \[.*local' "$spec" && mkdir "$project/local" && echo "kind" >"$project/local/README.md"
+    echo "project" >"$project/README.md"
+    git -C "$project" init -q -b main
+    echo "step render: 0.500 s"
+    echo "step git-init: 0.010 s"
+    echo "ok: $spec: generated $project, blueprint 0000000000000000000000000000000000000000"
+    ;;
+  adr-write)
+    project="$1"
+    count="${FAKE_ADR_COUNT:-}"
+    if [ -z "$count" ]; then
+      count=2
+      grep -q '^targets: \[gcp\]' "$project/../"*/celian-spec.yaml && count=5
+      grep -q '^targets: \[local, gcp\]' "$project/../"*/celian-spec.yaml && count=6
+    fi
+    index=0
+    while [ "$index" -lt "$count" ]; do
+      index=$((index + 1))
+      marked_adr >"$project/docs/adr/ADR-00$index-fake.md"
+      echo "wrote: docs/adr/ADR-00$index-fake.md"
+    done
+    ;;
+  adr-check)
+    project="$1"
+    for adr in "$project"/docs/adr/*.md; do
+      if awk '
+        /^<!-- celian:agent (context|consequences) -->$/ { inside = 1; text = 0; next }
+        inside && $0 == "<!-- celian:agent end -->" { if (!text) empty = 1; inside = 0; next }
+        inside && $0 != "" { text = 1 }
+        END { exit !empty }
+      ' "$adr"; then
+        echo "error: ${adr##*/}: /targets: [adr-text] a section of the agent is empty"
+        exit 1
+      fi
+    done
+    ;;
+  check)
+    project="$1"
+    code="${FAKE_CHECK_CODE:-0}"
+    names=(adr-check hooks-agent hooks static test)
+    if [ -d "$project/local" ] || [ "${FAKE_CHECK_UP:-0}" -eq 1 ]; then names+=(up); fi
+    status=pass
+    reason=null
+    [ "$code" -eq 0 ] || status=human reason='"blueprint"'
+    printf '{\n  "attempt": 0,\n  "status": "%s",\n  "reason": %s,\n  "checks": [\n' "$status" "$reason"
+    first=true
+    for name in "${names[@]}"; do
+      one=pass
+      [ "$code" -eq 0 ] || [ "$name" != hooks ] || one=fail
+      [ "$first" = true ] || printf ',\n'
+      first=false
+      printf '    {\n      "name": "%s",\n      "status": "%s",\n      "duration_s": 1.25,\n' "$name" "$one"
+      printf '      "output_tail": "a line\\nanother \\"quoted\\" line",\n      "files": [\n        "docs/adr/ADR-001-fake.md"\n      ],\n'
+      printf '      "executable": "/usr/bin/true",\n      "log": ".git/celian/logs/0-%s.log"\n    }' "$name"
+    done
+    printf '\n  ]\n}\n'
+    exit "$code"
+    ;;
+  commit)
+    project="$1"
+    git -C "$project" add -A
+    git -C "$project" commit -q -m "chore: generate the project from the CELIAN blueprint"
+    echo "committed: $(git -C "$project" rev-parse HEAD) chore: generate the project from the CELIAN blueprint"
+    ;;
+  *)
+    echo "fake python: unknown command $command" >&2
+    exit 9
+    ;;
+esac
