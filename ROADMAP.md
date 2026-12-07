@@ -1,6 +1,6 @@
 # Feuille de route
 
-Mise à jour le 07/12/2026, phase 5 en cours, plugin 0.1.0 prêt pour T022. Le
+Mise à jour le 07/12/2026, phase 5 en cours, lot 5 après le premier essai T022. Le
 DSI tient ce fichier à jour à la fin de chaque session.
 
 ## Phase en cours : 5, plugin Claude Code
@@ -76,13 +76,20 @@ Lot 4 : PR #164, fusionnée le 07/12/2026 (79ef8cd). Plugin en version 0.1.0,
 `plugin/celian.pin` sur ce commit : relecture [SECU] du lot 4 (étape 42), rien
 ne bloque ; reliquat S41-1 à S41-4 après la GATE 5.
 
+Lot 5 (étape 43) : les cinq défauts du premier passage de T022, le
+07/12/2026 (cible GCP seule, 7 min 17 s hors outils). `doctor` donne une seule
+ligne `install:` qui lance le script du projet, versions figées et SHA-256
+vérifiés ; un outil de mauvaise version rend le code 2 `wrong_tool` ; titres
+d'ADR, règle des champs libres dite en clair, rappel `resumed:` au premier
+appel seulement.
+
 Prochain :
 
-1. Essai de bout en bout par Lucas (T022) : installation par
-   `/plugin marketplace add Endikk/CELIAN` puis `/plugin install celian@celian`,
-   entretien, génération, `check`, livraison vers un dépôt de test. Il mesure
-   aussi les invites de Write dans `.celian-answer-files/` (E40-10).
-2. GATE 5. Si un run de la matrice dépasse la cible de 15 minutes d'ici là,
+1. Fusion du lot 5, puis PR du pin (plugin 0.1.1).
+2. Second passage de T022 par Lucas, en cible PC et GCP (`task up` sur le
+   poste) et en `claude --permission-mode default`, pour mesurer les invites
+   de Write dans `.celian-answer-files/` (E40-10).
+3. GATE 5. Si un run de la matrice dépasse la cible de 15 minutes d'ici là,
    arbitrage du DSI (E36-10, E38-2).
 
 Renovate, 07/12/2026 : #155, #149, #145, #152 et #154 fusionnées, #148 fermée

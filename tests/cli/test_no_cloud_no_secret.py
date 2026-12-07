@@ -133,9 +133,11 @@ def _is_subprocess_use(node: ast.AST) -> bool:
 # tests below replace test_the_only_process_the_code_starts_is_git.
 PROCESS_MODULES = frozenset({"gitrun.py", "toolrun.py"})
 REFUSED_MODULES = frozenset({"pty", "pexpect", "multiprocessing", "ctypes", "shlex"})
-# One exception, E33-9: update.py quotes a path in the `git restore` command it
-# prints for the user (spec 003, T018), with shlex.quote and nothing else of shlex.
-QUOTING_ONLY = frozenset({("update.py", "shlex")})
+# Two exceptions, with shlex.quote and nothing else of shlex: update.py quotes a
+# path in the `git restore` command it prints for the user (spec 003, T018;
+# E33-9), and tool_install.py the paths of the install line that doctor prints
+# (E43-1).
+QUOTING_ONLY = frozenset({("update.py", "shlex"), ("tool_install.py", "shlex")})
 GIT_FUNCTIONS = frozenset({"run_git", "git_says_yes"})
 GIT_SUBCOMMANDS = frozenset(
     {"rev-parse", "init", "show", "ls-tree", "merge-base", "diff", "hash-object", "status"}

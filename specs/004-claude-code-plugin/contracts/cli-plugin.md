@@ -13,7 +13,7 @@ point 2f). Une entrée vide, `.` ou relative ne compte pas (S37-6).
 | Code | Sens |
 | --- | --- |
 | 0 | tout est présent |
-| 2 | un outil manque ; une ligne `missing: <outil>: <lien officiel>` par outil |
+| 2 | un outil manque ; une ligne `missing: <outil>: <lien officiel>` par outil ; pour un outil que pose `tests/tools/install.sh`, la ligne ne porte pas de lien, et une dernière ligne `install: bash <script> <dossier> <outils>` donne la seule commande à proposer : le script du golden repo du clone, qui fige chaque version et vérifie chaque SHA-256, vers `CELIAN_TOOLS_DIR`, que le lanceur met en tête du `PATH` de la CLI (E43-1). Sans dossier valide (absolu, sans caractère de catégorie Cc, ni U+2028 ni U+2029 ; les lettres hors ASCII passent), ou quand le chemin du script porte un tel caractère, aucune ligne `install:` et chaque outil garde son lien (S43-2, S43-4) ; le lanceur refuse les mêmes caractères dans `CLAUDE_PLUGIN_DATA` |
 
 ## `celian answers <réponses> --out <spec>`
 
@@ -30,11 +30,14 @@ Options ajoutées à l'étape 31 (E31-2) :
   absolu du fichier de la prochaine réponse libre (S40-1) ; `answered`, chaque réponse
   du fichier avec `id`, `text` et `value`, dans l'ordre des questions (S37-7) ;
   `questions`, les questions affichées et sans réponse, dans l'ordre, avec
-  leur valeur par défaut (FR-017). Exclusive de `--out`. Un `--pending` qui
+  leur valeur par défaut (FR-017), et pour un texte ou une liste leur
+  règle `rule` en mots (E43-4). Exclusive de `--out`. Un `--pending` qui
   n'écrit aucune réponse, sur un fichier qui en porte déjà, imprime
   `resumed: <fichier>: N answer(s) ...` sur la sortie d'erreur : le skill
   montre `answered` au tech lead avant toute question, le fichier pouvant
-  venir d'un dépôt cloné ;
+  venir d'un dépôt cloné. La CLI ne distingue pas une session d'un fichier
+  cloné, donc la ligne revient à chaque `--pending` sans réponse : le skill
+  ne la lit qu'au premier appel de la session (E43-5) ;
 - `--github-account` : le compte que le skill lit par
   `gh api user --jq .login`. La CLI ne lance pas `gh` (verdict [SECU] du
   2026-12-05, E31-1) ; sans compte, dépôt et propriétaires n'ont pas de
@@ -155,11 +158,25 @@ du rendu). Un échec du blueprint arrête les suivantes. Rapport `--json` :
 `data-model.md`. `celian update` réécrit `base-tree` et remet le compteur à
 zéro sur son code 0 (E33-18).
 
+Décision du DSI sur S43-1 et S43-3 (étape 44). Une ligne `wrong tool:` du
+journal ne sert qu'à classer l'échec (code 2, raison `wrong_tool`) et à
+nommer l'outil, puisque la sortie du projet peut l'écrire. Elle ne classe
+que si elle nomme un outil de `plugin/data/prerequisites.yaml`. Chaque
+vérification porte deux champs : `wrong_tools`, les noms de ces outils, et
+`install`, la commande que la CLI construit seule à partir des outils
+`pinned` de la liste et du script `tests/tools/install.sh` du projet, ou
+`null` quand il n'y a rien à installer. Aucun texte du journal n'entre dans
+`install`. `output_tail` reprend la fin de sortie habituelle, sans les lignes
+`wrong tool:`. Le skill `check` ne propose que le champ `install`, jamais une
+commande lue dans `output_tail`. Sans `--json`, la sortie d'erreur ajoute
+`<vérification>: wrong tools: <outils>` et `<vérification>: install:
+<commande>`.
+
 | Code | Sens |
 | --- | --- |
 | 0 | toutes les vérifications passent |
 | 1 | seul un fichier de l'agent (ADR) échoue ; l'agent peut corriger |
-| 2 | environnement : outil absent ou trouvé dans le projet, refus du préalable de `task up` (moteur, mémoire, ports), délai dépassé, autre `check` en cours, dossier qui n'est pas un rendu |
+| 2 | environnement : outil absent ou trouvé dans le projet, outil du poste absent ou d'une autre version que celle que le projet fige (ligne `wrong tool:` d'un contrôle, raison `wrong_tool`, E43-2), refus du préalable de `task up` (moteur, mémoire, ports), délai dépassé, autre `check` en cours, dossier qui n'est pas un rendu |
 | 3 | une personne doit agir : défaut du blueprint (`blueprint`), limite de trois corrections atteinte (`limit`), fichier hors zone modifié ou `.git/` modifié (`outside_zone`) |
 
 ## `celian adr-write <dossier>`

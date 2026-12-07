@@ -24,8 +24,9 @@
 # - pass the exit code of the CLI through;
 # - refuse, with exit 2 and before any clone: a pin that is not one line of 40
 #   lowercase hexadecimal characters (short SHA, branch, tag), "unreleased", a
-#   missing pin, a CLAUDE_PLUGIN_DATA unset, relative or writable by others,
-#   and a setup already in progress;
+#   missing pin, a CLAUDE_PLUGIN_DATA unset, relative, writable by others or
+#   holding a character of category Cc, U+2028 or U+2029, the rule of the
+#   CLI for the folder of the tools (S43-4), and a setup already in progress;
 # - refuse, with exit 2, a pinned commit absent from CELIAN, a clone that holds
 #   changes, a Python older than 3.12, and a failed install, which leaves no
 #   ready venv behind;
@@ -47,7 +48,11 @@
 #   running Git or the CLI, when compgen cannot list them (S39-4);
 # - make no folder for the free answers under CLAUDE_PLUGIN_DATA: since S40-1
 #   the CLI keeps them beside the answers file, in the working folder, out of
-#   ~/.claude/, which Claude Code protects.
+#   ~/.claude/, which Claude Code protects;
+# - make CLAUDE_PLUGIN_DATA/tools, closed to other users, name it to the CLI
+#   by CELIAN_TOOLS_DIR and put it first on its PATH, and refuse, with exit 2
+#   and without running the CLI, that folder writable by others or a link
+#   (E43-1).
 #
 # Usage: bash tests/ci/plugin-bin-test.sh
 set -euo pipefail
@@ -360,6 +365,37 @@ plugin_copy "$work/plugin-absent" "$(printf '%040d' 7)"
 run "$work/plugin-absent" "$work/data-absent" -- doctor
 expect_code "pinned commit absent from CELIAN" 2
 
+# --- the folder of the pinned tools (E43-1) ---------------------------------------------------------
+
+# `celian doctor` gives one command, tests/tools/install.sh of the clone, that
+# puts the tools at their pinned versions in ${CLAUDE_PLUGIN_DATA}/tools. The
+# launcher makes that folder, closed to other users, names it to the CLI by
+# CELIAN_TOOLS_DIR and puts it first on the PATH of the CLI, which
+# toolrun.clean_path keeps and passes to task and pre-commit.
+rm -f "$work/path-log"
+run "$plugin" "$data" FAKE_PATH_LOG="$work/path-log" -- doctor
+expect_code "folder of the tools" 0
+seen="$(cat "$work/path-log" 2>/dev/null || true)"
+[ "$seen" = "path|$data/tools:$run_path|tools=$data/tools" ] ||
+  fail "folder of the tools: expected the CLI to get $data/tools first on its PATH and in CELIAN_TOOLS_DIR, got: $seen"
+{ [ -d "$data/tools" ] && [ ! -L "$data/tools" ]; } || fail "folder of the tools: $data/tools is not a folder"
+[ -z "$(find "$data/tools" -maxdepth 0 \( -perm -020 -o -perm -002 \) 2>/dev/null)" ] ||
+  fail "folder of the tools: $data/tools is writable by other users"
+mkdir -p "$data/tools"
+chmod 0777 "$data/tools"
+before="$(log_lines)"
+run "$plugin" "$data" -- doctor
+expect_code "folder of the tools writable by others" 2
+[ -z "$(log_since "$before")" ] || fail "folder of the tools writable by others: the CLI ran"
+rm -rf "$data/tools"
+mkdir -p "$work/elsewhere-tools"
+ln -s "$work/elsewhere-tools" "$data/tools"
+before="$(log_lines)"
+run "$plugin" "$data" -- doctor
+expect_code "folder of the tools that is a link" 2
+[ -z "$(log_since "$before")" ] || fail "folder of the tools that is a link: the CLI ran"
+rm -f "$data/tools"
+
 # --- the data folder ---------------------------------------------------------------------------------
 
 run "$plugin" - -- doctor
@@ -368,6 +404,20 @@ printf '%s\n' "$err" | grep -q -F -e CLAUDE_PLUGIN_DATA ||
   fail "CLAUDE_PLUGIN_DATA unset: the message does not name the variable: $err"
 run "$plugin" "relative/data" -- doctor
 expect_code "CLAUDE_PLUGIN_DATA relative" 2
+# S43-2, S43-4: the folder of the tools enters the line `install:` of the CLI,
+# which refuses a character of category Cc, U+2028 and U+2029 there
+# (tests/cli/test_doctor_install.py); the launcher refuses the same, before
+# any clone. Letters beyond ASCII pass.
+for name in newline:$'\n' carriage-return:$'\r' tab:$'\t' escape:$'\x1b' delete:$'\x7f' \
+  next-line:$'\xc2\x85' line-separator:$'\xe2\x80\xa8' paragraph-separator:$'\xe2\x80\xa9'; do
+  run "$plugin" "$work/data-${name#*:}-x" -- doctor
+  expect_code "CLAUDE_PLUGIN_DATA with a ${name%%:*}" 2
+  [ ! -e "$work/data-${name#*:}-x" ] || fail "CLAUDE_PLUGIN_DATA with a ${name%%:*}: the folder was made"
+  printf '%s\n' "$err" | grep -q -F -e CLAUDE_PLUGIN_DATA ||
+    fail "CLAUDE_PLUGIN_DATA with a ${name%%:*}: the message does not name the variable: $err"
+done
+run "$plugin" "$work/data-Développement" -- doctor
+expect_code "CLAUDE_PLUGIN_DATA with letters beyond ASCII" 0
 mkdir -p "$work/data-open"
 chmod 0777 "$work/data-open"
 run "$plugin" "$work/data-open" -- doctor

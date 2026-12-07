@@ -21,7 +21,9 @@ them through.
 
 The empty answer, "" or [], is left to `--out`: it leaves its field out, and
 `--out` names it missing when the field is required. A refusal names the rule
-that failed, never the value.
+that failed, never the value, then the rule of the field in words, from the
+key `rule` of its question (trial T022, E43-4): "pattern" alone told the
+tech lead nothing.
 """
 
 from __future__ import annotations
@@ -64,7 +66,8 @@ class AnswerForms:
             return None
         failed = sorted({str(error.validator) for error in self.fields[question.id].iter_errors(value)})
         if failed:
-            return f"it does not fit the field {question.spec_field} of the spec ({', '.join(failed)})"
+            rule = f": {question.rule}" if question.rule else ""
+            return f"it does not fit the field {question.spec_field} of the spec ({', '.join(failed)}){rule}"
         return None
 
 

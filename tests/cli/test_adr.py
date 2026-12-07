@@ -13,6 +13,7 @@ cannot be rewritten, 2 the environment (lock, catalog, folder).
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -49,6 +50,15 @@ WITH_LOCAL = ("local-lite", "local-standard", "both-lite", "both-standard")
 # The bricks that only the standard profile runs on the PC (resolve.py, H7).
 STANDARD_ONLY = ("gitops", "identity", "test-mail")
 EM_DASH = "\u2014"
+# The title of each hosting ADR, its article contracted after "de" (E43-3).
+HOSTING_TITLES = {
+    "database": "H\u00e9bergement de la base de donn\u00e9es sur GCP",
+    "cache": "H\u00e9bergement du cache sur GCP",
+    "gateway": "H\u00e9bergement de la passerelle d'entr\u00e9e (Gateway API) sur GCP",
+    "secrets": "H\u00e9bergement des secrets sur GCP",
+}
+# "de le", "de les", "\u00e0 le", "\u00e0 les": French writes du, des, au, aux.
+UNCONTRACTED = re.compile(r"\b(?:de|\u00e0) (?:le|les)\b", re.IGNORECASE)
 
 
 def _effects() -> dict[str, str]:
@@ -108,6 +118,29 @@ def test_the_hosting_adr_cites_each_option_of_the_catalog_with_its_facts(
     for option in options_of(brick, "gcp"):
         missing = [fact for fact in facts_of(option) if fact not in text]
         assert not missing, (option["service"], missing)
+
+
+@pytest.mark.parametrize("brick", tuple(HOSTING_ADR))
+def test_the_title_of_a_hosting_adr_contracts_the_article_of_its_brick(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, brick: str
+) -> None:
+    """"du cache", "des secrets": never "de le" nor "de les" (trial T022, E43-3)."""
+    project = written(capsys, tmp_path / "project", "gcp-only", agent=False)
+    text = adr_files(project)[HOSTING_ADR[brick]]
+
+    title = next(line for line in text.splitlines() if line.startswith("# "))
+    assert title.endswith(f". {HOSTING_TITLES[brick]}"), title
+
+
+@pytest.mark.parametrize("combination", COMBINATIONS)
+def test_no_adr_writes_an_article_that_french_contracts(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, combination: str
+) -> None:
+    project = written(capsys, tmp_path / "project", combination, agent=False)
+
+    for name, text in adr_files(project).items():
+        found = UNCONTRACTED.search(text)
+        assert found is None, (name, found)
 
 
 def test_the_targets_adr_cites_the_cluster_of_each_target(

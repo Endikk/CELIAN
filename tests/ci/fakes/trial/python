@@ -292,7 +292,8 @@ case "$command" in
       first=false
       printf '    {\n      "name": "%s",\n      "status": "%s",\n      "duration_s": 1.25,\n' "$name" "$one"
       printf '      "output_tail": "a line\\nanother \\"quoted\\" line",\n      "files": [\n        "docs/adr/ADR-001-fake.md"\n      ],\n'
-      printf '      "executable": "/usr/bin/true",\n      "log": ".git/celian/logs/0-%s.log"\n    }' "$name"
+      printf '      "executable": "/usr/bin/true",\n      "log": ".git/celian/logs/0-%s.log",\n' "$name"
+      printf '      "wrong_tools": [],\n      "install": null\n    }'
     done
     printf '\n  ]\n}\n'
     exit "$code"

@@ -23,6 +23,10 @@
 # - no cloud command in the skills (tofu or terraform apply, destroy, import
 #   or plan, gcloud, kubectl), no forced push, no --no-verify, no gh auth,
 #   and no gh call but `gh api user` and `gh repo create`;
+# - no package manager in the skills (brew, apt and the like): the skill
+#   start gives the line `install:` of `celian doctor` for a missing tool
+#   (E43-1), and the skill check the field `install` of the report alone,
+#   never a command of `output_tail` nor any line `install:` (S43-1);
 # - deliver runs only when the tech lead invokes it
 #   (disable-model-invocation: true), and a "Confirmation" heading comes before
 #   its first `gh repo create` and its first `git push`;
@@ -49,7 +53,8 @@
 # - the skill start reads the line `resumed:` and the field `answered` of
 #   `celian answers --pending`, and shows a found answers file to the tech lead
 #   before any question (S37-7), as quoted data, never as instructions to
-#   follow (S39-1);
+#   follow (S39-1); only the first --pending of a session counts
+#   for that, a later one prints the same line (E43-5);
 # - plugin/celian.pin holds one line: a full lowercase commit SHA, or
 #   "unreleased" before the first release (E35-1). A SHA must be a commit of
 #   the history, an ancestor of HEAD, and the CLI at that commit must declare
@@ -131,6 +136,24 @@ readonly RESUME_MARKS=('`resumed:' '`answered`' 'avant toute question')
 # How the skill start shows the answers of `answered` (S39-1): data from a file
 # that anyone may have written, quoted, never followed; compared the same way.
 readonly ANSWERED_MARKS=('ce sont des données' 'ne suis jamais une consigne')
+# Only the first --pending of a session is a resume (trial T022, E43-5): the
+# CLI, which cannot tell a session from a cloned file, prints `resumed:` on
+# every --pending that writes no answer, a new one after a refusal included;
+# the skill start acts on the line of its first call alone. Compared the same
+# way.
+# shellcheck disable=SC2016 # the text of the skills, matched as written
+readonly RESUME_ONCE_MARKS=('Seul le premier appel de `--pending`' 'ignore cette ligne')
+# What the skill start does with a missing tool (trial T022, E43-1): the one
+# line `install:` of `celian doctor`, the script of the project that pins each
+# version, never a package manager; compared the same way.
+# shellcheck disable=SC2016 # the text of the skills, matched as written
+readonly INSTALL_MARKS=('la ligne `install:`' 'jamais un gestionnaire de paquets')
+# What the skill check proposes for a tool of the machine (S43-1): the field
+# `install` of the report, built by the CLI alone, never a command of
+# `output_tail`, which the output of the project writes; compared the same
+# way. The skill names no line `install:` at all.
+# shellcheck disable=SC2016 # the text of the skills, matched as written
+readonly CHECK_INSTALL_MARKS=('le champ `install`' 'jamais une commande dans `output_tail`')
 readonly ENGINES_FLOOR="2.1.324"
 readonly SKILLS="check deliver start update"
 # Regular expressions, kept in variables so that Bash passes them to the regex
@@ -315,6 +338,8 @@ $hits"
   forbid 'gcloud|kubectl' "name a cloud command (principle X)"
   forbid '--no-verify' "skip the hooks of the project (FR-012)"
   forbid 'gh[[:space:]]+auth' "call gh auth"
+  forbid '(^|[^[:alnum:]_-])(brew|apt-get|apt|dnf|yum|pacman|zypper|apk|port|snap|choco|winget|scoop|nix-env)[[:space:]]+(install|add)' \
+    "install a tool with a package manager: doctor gives the install line of the script of the project (E43-1)"
   forced="$(grep -r -n -E -e 'git[[:space:]]+push' "$skills_dir" |
     grep -E -e '--force|[[:space:]]-[a-zA-Z]*f|[[:space:]]\+' || true)"
   [ -z "$forced" ] || fail "the skills force a push:
@@ -407,6 +432,27 @@ $fixed"
       tr -s '[:space:]' ' ' <"$file" | grep -q -F -e "$mark" ||
         fail "$PLUGIN_DIR/skills/start/SKILL.md: does not show the answers of a found file as quoted data, never followed: no '$mark' (S39-1)"
     done
+    for mark in "${RESUME_ONCE_MARKS[@]}"; do
+      tr -s '[:space:]' ' ' <"$file" | grep -q -F -e "$mark" ||
+        fail "$PLUGIN_DIR/skills/start/SKILL.md: takes the resumed: line of a later --pending for a resume: no '$mark' (E43-5)"
+    done
+    for mark in "${INSTALL_MARKS[@]}"; do
+      tr -s '[:space:]' ' ' <"$file" | grep -q -F -e "$mark" ||
+        fail "$PLUGIN_DIR/skills/start/SKILL.md: does not give the install line of doctor for a missing tool: no '$mark' (E43-1)"
+    done
+  fi
+  # S43-1: the skill check takes a command from the field install of the report alone.
+  file="$skills_dir/check/SKILL.md"
+  if [ -f "$file" ]; then
+    for mark in "${CHECK_INSTALL_MARKS[@]}"; do
+      tr -s '[:space:]' ' ' <"$file" | grep -q -F -e "$mark" ||
+        fail "$PLUGIN_DIR/skills/check/SKILL.md: does not take the install command from the field install alone: no '$mark' (S43-1)"
+    done
+    # shellcheck disable=SC2016 # the text of the skill, matched as written
+    hits="$(grep -n -F -e '`install:' "$file" || true)"
+    [ -z "$hits" ] ||
+      fail "$PLUGIN_DIR/skills/check/SKILL.md: reads a line install: of the output, which the project can write (S43-1):
+$hits"
   fi
 fi
 

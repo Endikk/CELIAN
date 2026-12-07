@@ -15,6 +15,19 @@ Codes: 0 every check passes; 1 only a file of the agent fails, the agent may
 correct it; 2 the environment (a missing tool, the preflight of `up`, a
 ceiling reached); 3 a person must act (`outside_zone`, `blueprint`, `limit`).
 
+A blueprint entry that fails with a line "wrong tool: <tool>: ..." in its log,
+for a tool of plugin/data/prerequisites.yaml, failed on the machine: a
+control of the render found a tool missing, or at another version than the
+project pins (S09, S38 and the hook of Betterleaks). That is code 2, reason
+`wrong_tool`, not `blueprint` (trial T022, E43-2). The output of the project
+can write such a line too, so it only classifies and names the tool, and no
+text of it reaches the report (decision of the DSI on S43-1 and S43-3): the
+entry gives the names of the list in `wrong_tools`, and in `install` the
+command that tool_install.py builds from those marked `pinned` and the
+script tests/tools/install.sh of the project (E43-1), or null.
+`output_tail` is the usual end of the output, without the lines
+"wrong tool:".
+
 A pass is numbered: 0 the first one, then one more each time the tree changes,
 three corrections at most. A new pass on the same tree keeps its number, so a
 tool installed after a code 2 costs no correction. The number, the last result
@@ -28,13 +41,14 @@ import fcntl
 import io
 import json
 import os
+import re
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from celian import project_tree, toolrun
+from celian import doctor, project_tree, tool_install, toolrun
 from celian.exitcodes import EXIT_ENVIRONMENT, EXIT_HUMAN, EXIT_OK, EXIT_REFUSED
 from celian.gitrun import GitFailed, run_git
 from celian.project_tree import Left, Problem, Zone
@@ -52,6 +66,11 @@ CODES = {"pass": EXIT_OK, "fix": EXIT_REFUSED, "env": EXIT_ENVIRONMENT, "human":
 TIMEOUT_HINT = (
     "the containers and the local cluster may still run: `task down` removes them"
 )
+# The line a control of the render writes when a tool of the machine is
+# missing or at another version (E43-2); tests/run-static.sh puts the control
+# before it, so it is searched for anywhere in a line.
+WRONG_TOOL = re.compile(r"wrong tool: ([a-z0-9][a-z0-9._-]*): \S")
+WRONG_TOOL_REASON = "wrong_tool"
 
 
 @dataclass(frozen=True)
@@ -211,8 +230,11 @@ def _run_entry(state: _Pass, entry: str, paths: tuple[str, ...], log: Path) -> N
         path for path, (status, mode) in sorted(diffs.items())
         if not project_tree.is_agent_change(path, status, mode)
     ]
-    verdict = _judge(state, entry, done, log, [*strays, *new_ignored])
-    tail = toolrun.output_tail(log)
+    wrong = _wrong_tools(log) if done.returncode not in (0, None) else ()
+    verdict = _judge(state, entry, done, log, [*strays, *new_ignored], bool(wrong))
+    if state.stop != ("env", WRONG_TOOL_REASON):
+        wrong = ()
+    tail = toolrun.output_tail(log, without=WRONG_TOOL)
     if done.timed_out:
         tail = f"{tail}\ntimeout after {toolrun.TIMEOUTS_S[entry]} s: {TIMEOUT_HINT}"
     state.checks.append(
@@ -224,18 +246,28 @@ def _run_entry(state: _Pass, entry: str, paths: tuple[str, ...], log: Path) -> N
             files=sorted({*paths, *diffs, *new_ignored}),
             executable=done.executable,
             log=str(log.relative_to(root)),
+            wrong_tools=wrong,
+            install=_install_command(root, wrong),
         )
     )
 
 
 def _judge(
-    state: _Pass, entry: str, done: toolrun.ToolRun, log: Path, strays: list[str]
+    state: _Pass,
+    entry: str,
+    done: toolrun.ToolRun,
+    log: Path,
+    strays: list[str],
+    wrong_tool: bool = False,
 ) -> str:
     if done.timed_out:
         state.stop = ("env", "timeout")
         return "timeout"
     if done.returncode == 0 and not strays:
         return "pass"
+    if wrong_tool and not strays and entry in BLUEPRINT_ENTRIES:
+        state.stop = ("env", WRONG_TOOL_REASON)
+        return "fail"
     if entry == "hooks-agent" and not strays:
         state.agent_failed = True
     elif entry == "up" and not strays and PREFLIGHT_DONE not in log.read_bytes():
@@ -243,6 +275,35 @@ def _judge(
     else:
         state.stop = ("human", "blueprint")
     return "fail"
+
+
+def _wrong_tools(log: Path) -> tuple[str, ...]:
+    """The tools of the list of doctor that the "wrong tool:" lines of the log name, once each.
+
+    Only the name leaves the log, checked against the list (S43-1).
+    """
+    known = {tool.name for tool in _prerequisites()}
+    found: list[str] = []
+    with log.open("rb") as handle:
+        for raw in handle:
+            match = WRONG_TOOL.search(raw.decode("utf-8", errors="replace"))
+            if match is not None and match.group(1) in known and match.group(1) not in found:
+                found.append(match.group(1))
+    return tuple(found)
+
+
+def _install_command(root: Path, wrong: Sequence[str]) -> str | None:
+    """The command of tool_install.py for the wrong tools that the script installs; None for none."""
+    if not wrong:
+        return None
+    pinned = {tool.name for tool in _prerequisites() if tool.pinned}
+    return tool_install.install_command(root, [tool for tool in wrong if tool in pinned])
+
+
+def _prerequisites() -> tuple[doctor.Tool, ...]:
+    """The tools of the list of doctor; none when it cannot be read."""
+    tools, findings = doctor.load_prerequisites(doctor.DEFAULT_PREREQUISITES, "prerequisites.yaml")
+    return () if findings else tools
 
 
 def adr_check_code(root: Path) -> tuple[int, str]:
@@ -323,6 +384,8 @@ def _entry(
     files: Sequence[str] = (),
     executable: str | None = None,
     log: str | None = None,
+    wrong_tools: Sequence[str] = (),
+    install: str | None = None,
 ) -> dict[str, Any]:
     return {
         "name": name,
@@ -332,6 +395,8 @@ def _entry(
         "files": list(files),
         "executable": executable,
         "log": log,
+        "wrong_tools": list(wrong_tools),
+        "install": install,
     }
 
 
@@ -365,6 +430,10 @@ def render_text(report: dict[str, Any]) -> tuple[list[str], list[str]]:
         out.append(f"{line}, log {one['log']}" if one["log"] and one["status"] != "pass" else line)
         if one["status"] not in {"pass", "skipped"} and one["output_tail"]:
             err.extend(f"{one['name']}: {text}" for text in one["output_tail"].splitlines())
+        if one["wrong_tools"]:
+            err.append(f"{one['name']}: wrong tools: {', '.join(one['wrong_tools'])}")
+        if one["install"]:
+            err.append(f"{one['name']}: install: {one['install']}")
     reason = f" ({report['reason']})" if report["reason"] else ""
     out.append(f"result: {report['status']}{reason}, attempt {report['attempt']} of {MAX_CORRECTIONS}")
     return out, err

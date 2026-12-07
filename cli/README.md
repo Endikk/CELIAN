@@ -166,7 +166,19 @@ lue. Elle ne garde du `PATH` que les dossiers absolus qui existent, comme
 
 - code 0 : `ok: <liste>: N tools found on the PATH` ;
 - code 2 : une ligne `missing: <outil>: <lien officiel>` par outil absent, dans
-  l'ordre de la liste, sur la sortie d'erreur ; ou une ligne `error: ...` quand
+  l'ordre de la liste, sur la sortie d'erreur. Pour les outils que pose
+  `tests/tools/install.sh` (Task, conftest, kubeconform, Kustomize, OpenTofu,
+  Trivy, Betterleaks), la ligne ne porte pas de lien, et une dernière ligne
+  `install: bash <script> <dossier> <outils>` donne la commande : le script du
+  golden repo, qui fige les versions et vérifie les SHA-256. Le dossier est
+  `CELIAN_TOOLS_DIR`, que le lanceur du plugin fixe à
+  `${CLAUDE_PLUGIN_DATA}/tools` et met en tête du `PATH` de la CLI (E43-1).
+  Sans cette variable, ou quand le dossier ou le chemin du script porte un
+  caractère de contrôle (catégorie Unicode Cc), U+2028 ou U+2029, il n'y a
+  pas de ligne `install:` et chaque outil garde son lien : le skill `start`
+  lance la ligne telle quelle (S43-2, S43-4). Les lettres hors ASCII passent.
+  Le lanceur refuse les mêmes caractères dans `CLAUDE_PLUGIN_DATA` ; ou une
+  ligne `error: ...` quand
   la liste est illisible ou qu'une entrée n'a pas un nom simple, un lien
   `https://` sans espace ni caractère de contrôle, une date de lecture et au
   moins une étape.
@@ -326,7 +338,15 @@ seul propriétaire ; le rapport n'en garde que la fin, nettoyée et masquée.
 - code 0 : tout passe ;
 - code 1 : seul un fichier de l'agent échoue (hooks sur ses ADR, `adr-check`) ;
 - code 2 : environnement (outil absent, refus du préalable de `task up`, délai
-  dépassé, autre `check` en cours) ;
+  dépassé, autre `check` en cours). Une vérification du blueprint qui échoue
+  avec une ligne `wrong tool: <outil>: ...` dans son journal (S09, S38, hook de
+  Betterleaks : outil absent ou d'une autre version que celle figée) rend 2,
+  raison `wrong_tool`, si l'outil est de la liste de `doctor` (E43-2). La
+  vérification donne alors ces outils dans `wrong_tools` et, dans `install`,
+  la commande de `tests/tools/install.sh` du projet pour ceux qu'il installe,
+  construite par la CLI seule ; aucun texte du journal n'y entre, et
+  `output_tail` garde la fin de sortie habituelle sans les lignes
+  `wrong tool:` (S43-1, S43-3) ;
 - code 3 : une personne doit agir, avec la raison `outside_zone`, `blueprint`
   (échec des hooks, du statique, des tests ou du démarrage, ou fichier modifié
   par une vérification) ou `limit` (quatrième correction).

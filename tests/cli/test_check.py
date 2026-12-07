@@ -30,7 +30,7 @@ from check_testing import (
 )
 
 REPORT_KEYS = {"attempt", "status", "reason", "checks"}
-CHECK_KEYS = {"name", "status", "duration_s", "output_tail", "files", "executable", "log"}
+CHECK_KEYS = {"name", "status", "duration_s", "output_tail", "files", "executable", "log", "wrong_tools", "install"}
 STATUSES = {"pass", "fix", "env", "human"}
 CHECK_STATUSES = {"pass", "fail", "skipped", "missing", "timeout", "error"}
 # adr-check first, before any tool (decision of the DSI of 2026-12-05, E33-16).
@@ -673,6 +673,9 @@ def _assert_report_shape(report: dict[str, Any]) -> None:
         assert isinstance(one["duration_s"], float)
         assert isinstance(one["output_tail"], str)
         assert isinstance(one["files"], list)
+        # S43-1: the tools named by a line `wrong tool:`, and the command of the CLI.
+        assert isinstance(one["wrong_tools"], list)
+        assert one["install"] is None or isinstance(one["install"], str)
 
 
 def test_the_json_report_follows_the_data_model(

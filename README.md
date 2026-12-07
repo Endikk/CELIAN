@@ -69,7 +69,9 @@ Le détail, phase par phase et décision par décision, est dans la [feuille de 
 
 Le parcours complet passe par ces outils : générer le dépôt, passer ses hooks et ses contrôles, le démarrer sur le PC,
 faire le premier commit, pousser. `celian doctor` les cherche sur le `PATH` avant la première question de l'entretien.
-Il nomme chaque outil absent avec son lien d'installation officiel, puis s'arrête avec le code 2. Il n'en lance aucun et
+Il nomme chaque outil absent avec son lien d'installation officiel, puis s'arrête avec le code 2. Pour les outils que
+le script `tests/tools/install.sh` du projet installe, il donne à la place une seule commande, ce script, qui fige leur
+version et vérifie leur SHA-256. Il n'en lance aucun et
 ne lit donc pas leur version : c'est le projet rendu qui la vérifie, par `task up` au démarrage et par les contrôles de
 `task check`.
 

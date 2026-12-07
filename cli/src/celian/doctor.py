@@ -5,14 +5,22 @@ that need it and its official install link, read on a date. Each name is
 looked up with shutil.which, which reads the file system and nothing else,
 on the PATH that `check` uses: absolute folders that exist
 (toolrun.clean_path, RS-07 point 2f; S37-6). An empty, `.` or relative entry
-would find a tool that `check` then refuses. doctor starts no process, so it
+would find a tool that `check` then refuses. For the missing tools that
+tests/tools/install.sh installs, doctor prints no link but one last line,
+`install: <command>`, the script of the golden repo of this clone, which pins
+each version and checks each SHA-256 (tool_install.py; trial T022, E43-1):
+the official page sent the agent of the skill to a package manager, which
+installed another version than the project wants. Without a printable folder
+of the tools, there is no such line and each tool keeps its link (S43-4).
+doctor starts no process, so it
 reads no version: the CLI starts Git alone (tests/cli/test_no_cloud_no_secret.py),
 and the closed list of the commands it may start is for the security review
 (spec 004, T011).
 
 Exit codes (specs/004-claude-code-plugin/contracts/cli-plugin.md): 0 every
 tool is found; 2 a tool is missing, one line `missing: <tool>: <link>` each in
-the order of the list, or the list cannot be read.
+the order of the list, the link replaced by PINNED_NOTE for a tool of the
+script, then the line `install:` when there is one; or the list cannot be read.
 """
 
 from __future__ import annotations
@@ -27,12 +35,16 @@ from typing import Any
 from celian.exitcodes import EXIT_ENVIRONMENT, EXIT_OK
 from celian.findings import ROOT_PATH, Finding, error, pointer
 from celian.strict_yaml import load_document
+from celian.tool_install import GOLDEN, PINNED_NOTE, install_command
 from celian.toolrun import clean_path
 from celian.validate import REPO_ROOT
 
 DEFAULT_PREREQUISITES = REPO_ROOT / "plugin" / "data" / "prerequisites.yaml"
 STEPS = frozenset({"generate", "hooks", "check", "test", "up", "commit", "push"})
 ENTRY_KEYS = frozenset({"name", "steps", "install", "read_on"})
+# true when tests/tools/install.sh of the project installs the tool at the
+# version it pins (E43-1); absent means false.
+OPTIONAL_KEYS = frozenset({"pinned"})
 # A plain executable name: shutil.which looks a name with a slash up as a path,
 # outside the PATH.
 TOOL_NAME = re.compile(r"[a-z0-9][a-z0-9._-]*")
@@ -40,7 +52,10 @@ TOOL_NAME = re.compile(r"[a-z0-9][a-z0-9._-]*")
 # list given by --prerequisites writes no control sequence there.
 INSTALL_LINK = re.compile(r"https://[\x21-\x7e]+")
 SHAPE_MESSAGE = "expected one key, tools, a list of one entry or more"
-ENTRY_MESSAGE = f"expected the keys {', '.join(sorted(ENTRY_KEYS))} and no other"
+ENTRY_MESSAGE = (
+    f"expected the keys {', '.join(sorted(ENTRY_KEYS))}, optionally pinned, and no other"
+)
+PINNED_MESSAGE = "expected true or false: whether tests/tools/install.sh installs the tool"
 NAME_MESSAGE = (
     "expected a plain executable name, looked up on the PATH: "
     "lower case letters, digits, dot, dash or underscore, no slash"
@@ -58,6 +73,7 @@ class Tool:
 
     name: str
     install: str
+    pinned: bool = False
 
 
 @dataclass(frozen=True)
@@ -77,9 +93,21 @@ def diagnose(path: Path, shown: str) -> Diagnosis:
     searched = clean_path(None)
     missing = tuple(tool for tool in tools if shutil.which(tool.name, path=searched) is None)
     if missing:
-        lines = tuple(f"missing: {tool.name}: {tool.install}" for tool in missing)
-        return Diagnosis(EXIT_ENVIRONMENT, (), lines)
+        return Diagnosis(EXIT_ENVIRONMENT, (), _missing_lines(missing))
     return Diagnosis(EXIT_OK, (f"ok: {shown}: {len(tools)} tools found on the PATH",), ())
+
+
+def _missing_lines(missing: tuple[Tool, ...]) -> tuple[str, ...]:
+    """One line per missing tool, then the install line of the tools the script installs."""
+    command = install_command(GOLDEN, [tool.name for tool in missing if tool.pinned])
+    pinned = {tool.name for tool in missing if tool.pinned} if command is not None else set()
+    lines = [
+        f"missing: {tool.name}: {PINNED_NOTE if tool.name in pinned else tool.install}"
+        for tool in missing
+    ]
+    if command is not None:
+        lines.append(f"install: {command}")
+    return tuple(lines)
 
 
 def load_prerequisites(path: Path, shown: str) -> tuple[tuple[Tool, ...], tuple[Finding, ...]]:
@@ -96,7 +124,8 @@ def load_prerequisites(path: Path, shown: str) -> tuple[tuple[Tool, ...], tuple[
     findings = (*entry_findings, *_duplicate_findings(entries, shown))
     if findings:
         return (), findings
-    return tuple(Tool(entry["name"], entry["install"]) for entry in entries), ()
+    tools = (Tool(entry["name"], entry["install"], entry.get("pinned", False)) for entry in entries)
+    return tuple(tools), ()
 
 
 def _entries(data: Any) -> list[Any] | None:
@@ -107,8 +136,10 @@ def _entries(data: Any) -> list[Any] | None:
 
 
 def _entry_findings(entry: Any, index: int, shown: str) -> list[Finding]:
-    if not isinstance(entry, dict) or set(entry) != ENTRY_KEYS:
+    if not isinstance(entry, dict) or not ENTRY_KEYS <= set(entry) <= ENTRY_KEYS | OPTIONAL_KEYS:
         return [error(shown, pointer(("tools", index)), "tool-entry", ENTRY_MESSAGE)]
+    if not isinstance(entry.get("pinned", False), bool):
+        return [error(shown, pointer(("tools", index, "pinned")), "pinned", PINNED_MESSAGE)]
     checks = (
         ("name", "tool-name", _is_plain_name(entry["name"]), NAME_MESSAGE),
         ("install", "install-link", _is_https(entry["install"]), INSTALL_MESSAGE),
