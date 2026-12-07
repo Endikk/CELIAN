@@ -115,12 +115,21 @@ au MVP (RS-05).
 
 Chaque réponse s'écrit par `celian answers`, jamais à la main. Un choix passe
 par `--set`, avec l'identifiant d'une entrée de sa liste. Un texte ou une liste
-passe par `--set-stdin`, sur l'entrée standard, dans un here-document au
-délimiteur cité : ce que tape le tech lead n'entre jamais dans la ligne de
-commande, où le shell interpréterait `$(...)` ou un accent grave avant toute
-vérification (S37-1). Le délimiteur, la CLI le tire au hasard à chaque
-`--pending` et ne l'accepte qu'une fois : une réponse collée ne peut pas fermer
-le here-document avant sa fin (S37-9). Une réponse tient sur une ligne. Si le
+passe par un fichier : l'agent l'écrit avec l'outil Write dans
+`${CLAUDE_PLUGIN_DATA}/answers/<délimiteur>`, un dossier en 0700 que le
+lanceur crée, puis lance `celian answers --set-file <id>=<fichier> --delimiter
+<délimiteur> --pending`. La CLI lit le fichier elle-même et le retire. Ce que
+tape le tech lead n'entre ni dans la ligne de commande, où le shell
+interpréterait `$(...)` ou un accent grave avant toute vérification (S37-1),
+ni dans le shell (S39-2). Le délimiteur, la CLI le tire au hasard à chaque
+`--pending` et ne l'accepte qu'une fois : il lie la réponse à la question
+posée, et donne au fichier un nom neuf à chaque réponse (S37-9). Ce dossier est
+dans le dossier de configuration de Claude Code, que Claude Code protège :
+selon le mode d'autorisation, chaque écriture demande l'accord du tech lead,
+ou elle est refusée (voir « Où vont les données »). Chaque réponse, tapée ou
+trouvée dans le fichier, doit tenir la forme du champ de la spec qu'elle
+remplit, sans caractère de contrôle ni de format (S39-1). Une réponse tient
+sur une ligne. Si le
 dossier courant porte déjà un `celian-answers.yaml`, d'un dépôt cloné par
 exemple, le skill en montre les réponses au tech lead avant toute question
 (S37-7). La CLI
@@ -209,7 +218,7 @@ table fermée ci-dessous (RS-07, point 5).
 | Commande | Skill | Ce qu'elle lance | Ce qu'elle écrit |
 | --- | --- | --- | --- |
 | `celian doctor` | `start` | aucun processus, recherche sur le `PATH` | rien |
-| `celian answers <réponses> [--set=<question-choix>=<id-du-choix> \| --set-stdin <id> --delimiter <délimiteur>] --pending` | `start` | aucun processus ; avec `--set-stdin`, la réponse est lue sur l'entrée standard | le fichier de réponses, qui garde le délimiteur tiré ; imprime en JSON le délimiteur, les réponses déjà données et les questions restantes |
+| `celian answers <réponses> [--set=<question-choix>=<id-du-choix> \| --set-file <id>=<fichier> --delimiter <délimiteur>] --pending` | `start` | aucun processus ; avec `--set-file`, la CLI lit la réponse dans le fichier, puis le retire | le fichier de réponses, qui garde le délimiteur tiré ; imprime en JSON le délimiteur, les réponses déjà données et les questions restantes |
 | `celian answers <réponses> --out <spec>` | `start` | aucun processus | la spec, seulement si elle est valide |
 | `celian generate <spec> <dossier>` | `start` | Git, sans réseau, et Copier dans le même processus | le projet : rendu du blueprint, `celian.spec.yaml`, `celian.lock.yaml`, dépôt Git sans commit, `.git/celian/base-tree` |
 | `celian adr-write <dossier>` | `start`, `check` | aucun processus | 2, 5 ou 6 fichiers sous `docs/adr/`, en gardant le texte de l'agent |
@@ -314,7 +323,27 @@ autre utilisateur ou que d'autres peuvent modifier. Il y garde :
 - `repo/`, un clone complet de CELIAN au commit de `celian.pin` ;
 - `venv/<commit>/`, un environnement Python par commit figé, marqué prêt après
   un `pip install` réussi ;
-- `setup.lock`, un verrou posé le temps de l'installation.
+- `setup.lock`, un verrou posé le temps de l'installation ;
+- `answers/`, en 0700, recréé ou refermé à chaque appel : le fichier d'une
+  réponse libre, nommé d'après le délimiteur, que l'agent écrit avec l'outil
+  Write et que `celian answers --set-file` lit puis retire (S39-2). Un fichier
+  que la CLI refuse avant de le lire (délimiteur faux, par exemple) y reste.
+
+Ce dossier de données est sous `~/.claude/`, que Claude Code range parmi ses
+chemins protégés ; les exceptions que la page cite ne nomment pas les données
+des plugins.
+Une écriture y est demandée au tech lead en mode `default` et `acceptEdits`,
+confiée au classifieur en mode `auto`, refusée en mode `dontAsk`, permise en
+mode `bypassPermissions`, et « `permissions.allow` rules in settings files do
+not pre-approve protected-path writes »
+(<https://code.claude.com/docs/en/permission-modes>, lu le 2026-12-07). Le
+tech lead accepte donc chaque écriture d'une réponse, une par une. L'invite
+peut proposer « Yes, and allow Claude to edit files in its ~/.claude folder
+for this session » : cette option ouvre aussi les réglages de Claude Code, et
+le skill dit au tech lead de ne pas la prendre. Un `allowed-tools` dans le
+skill ne vaut que pour le tour qui l'a lancé
+(<https://code.claude.com/docs/en/skills>, lu le 2026-12-07) : il ne couvre
+pas un entretien de plusieurs tours, et le plugin n'en pose pas.
 
 Le dossier du plugin lui-même, `${CLAUDE_PLUGIN_ROOT}`, est la copie que Claude
 Code range dans son cache à l'installation. Il change à chaque mise à jour du
@@ -383,7 +412,8 @@ d'autres vers ses hooks, et `GIT_CONFIG_COUNT` réécrit la configuration,
 jusqu'à faire lancer une commande par `git status`.
 
 L'entrée standard appartient à la CLI : Git, Python, venv et pip lisent
-`/dev/null`, pour que la réponse de `--set-stdin` arrive entière (S37-11). La
+`/dev/null`, pour qu'une réponse de `--set-stdin`, que le skill n'emploie plus
+mais qu'une personne peut taper dans un terminal, arrive entière (S37-11). La
 sortie standard appartient aussi à la CLI. Les messages du lanceur vont sur la
 sortie d'erreur, préfixés par `celian:`.
 

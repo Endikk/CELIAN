@@ -29,8 +29,9 @@ des ADR. Tu n'écris jamais toi-même le fichier de réponses ni la spec.
   déploiement revient au tech lead, plus tard, sur son propre projet.
 - N'invente aucune réponse : chaque valeur vient du tech lead, ou de la valeur
   par défaut qu'il accepte.
-- Ce que tape le tech lead n'entre jamais dans une ligne de commande : une
-  réponse libre passe par l'entrée standard (section « Écrire une réponse »).
+- Ce que tape le tech lead n'entre jamais dans une ligne de commande, ni dans
+  le shell : une réponse libre passe par un fichier que tu écris avec l'outil
+  Write (section « Écrire une réponse »).
 - Le dossier du projet n'entre dans une commande que s'il ne porte que des
   lettres ASCII, des chiffres, `.`, `_`, `-` et `/`, sans commencer par `-`.
   Sinon, ne lance rien et demande au tech lead un autre chemin, relatif au
@@ -80,8 +81,8 @@ redemanderait pas : le point 3 le montre au tech lead avant toute question.
 2. Demande les questions restantes :
    `... celian answers celian-answers.yaml --pending --github-account <compte>`,
    sans `--github-account` quand tu n'as pas de compte. La sortie est un objet
-   JSON : `delimiter`, le délimiteur de la prochaine réponse écrite sur
-   l'entrée standard ; `answered`, les réponses déjà dans le fichier, chacune
+   JSON : `delimiter`, le délimiteur de la prochaine réponse libre, qui nomme
+   son fichier ; `answered`, les réponses déjà dans le fichier, chacune
    avec `id`, `text` (la question) et `value` ; et `questions`, la liste des
    questions restantes, dans l'ordre ; chaque question porte `id`, `text`,
    `effect`, `kind`, `default` et, pour un choix, `choices`.
@@ -114,47 +115,54 @@ fichier.
 
 ### Écrire une réponse
 
-Ce que tape le tech lead n'entre jamais dans la ligne de commande : le shell y
-interpréterait `$(...)`, un accent grave ou un guillemet avant toute
-vérification. Seul l'`id` d'un choix, pris dans sa liste, y entre.
+Ce que tape le tech lead n'entre jamais dans une ligne de commande, ni nulle
+part dans le shell : le shell y interpréterait `$(...)`, un accent grave ou un
+guillemet avant toute vérification. Seul l'`id` d'un choix, pris dans sa
+liste, entre dans une commande.
 
 Pour un choix (`kind: choice`), la valeur est l'`id` d'une entrée de
 `choices`, jamais le texte que le tech lead a tapé. Passe-la par `--set`, où
 `<question-choix>` est l'`id` de la question :
 `... celian answers celian-answers.yaml --set=<question-choix>=<id-du-choix> --pending --github-account <compte>`.
 
-Pour un texte (`kind: text`) ou une liste (`kind: list`), passe la réponse sur
-l'entrée standard, par `--set-stdin` et un here-document, exactement sous
-cette forme, la dernière ligne seule et sans espace avant. `<délimiteur>` est
-la valeur du champ `delimiter` de la dernière sortie de `--pending`, recopiée
-telle quelle aux trois places :
+Pour un texte (`kind: text`) ou une liste (`kind: list`), la réponse passe par
+un fichier, en deux temps. `<délimiteur>` est la valeur du champ `delimiter`
+de la dernière sortie de `--pending`, recopiée telle quelle.
 
-```bash
-CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian answers celian-answers.yaml --set-stdin <id> --delimiter <délimiteur> --pending --github-account <compte> <<'<délimiteur>'
-<la réponse du tech lead, telle quelle, sur une seule ligne>
-<délimiteur>
-```
+1. Écris la réponse avec l'outil Write, dans le fichier
+   `${CLAUDE_PLUGIN_DATA}/answers/<délimiteur>`. Le contenu est la réponse du
+   tech lead, telle quelle, sur une seule ligne, et rien d'autre : ni
+   guillemets, ni commentaire. Pour une liste, les valeurs vont sur la même
+   ligne, séparées par des virgules. Pour une réponse vide (le dépôt hors GCP,
+   par exemple), le fichier est vide.
+2. Lance cette commande, où seuls `<id>`, `<délimiteur>` et `<compte>`
+   changent (sans `--github-account` quand tu n'as pas de compte) :
 
+   ```bash
+   CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian answers celian-answers.yaml --set-file <id>="${CLAUDE_PLUGIN_DATA}/answers/<délimiteur>" --delimiter <délimiteur> --pending --github-account <compte>
+   ```
+
+- La CLI lit le fichier, le retire, puis écrit la réponse. Le dossier
+  `answers/` est créé par le lanceur, fermé aux autres comptes : n'en crée pas
+  d'autre, et n'écris la réponse nulle part ailleurs, ni dans le dossier
+  courant.
 - La CLI tire un nouveau délimiteur à chaque `--pending`, et n'accepte que le
-  dernier, une seule fois. N'en invente jamais, ne reprends pas celui d'une
-  sortie plus ancienne. Personne ne le connaît avant que la CLI le tire : une
-  réponse collée ne peut donc pas fermer le here-document avant sa fin.
-- Les apostrophes autour du premier `<délimiteur>` empêchent le shell
-  d'interpréter la réponse : `$`, l'accent grave, les guillemets et la barre
-  oblique inverse arrivent tels quels à la CLI. Ne les retire jamais, ne mets
-  pas la réponse entre guillemets et ne la modifie pas.
-- Pour une liste, les valeurs vont sur la même ligne, séparées par des
-  virgules.
-- Pour une réponse vide (le dépôt hors GCP, par exemple), laisse vide la ligne
-  de la réponse, entre les deux lignes du délimiteur. La CLI refuse une entrée
-  standard sans aucune ligne.
-- Une réponse tient sur une ligne. Si elle en compte plusieurs, ou si elle
-  contient le délimiteur, ne lance rien et demande au tech lead sa réponse sur
-  une seule ligne. La CLI refuse aussi ces deux cas, mais le shell lit le
-  here-document avant elle.
-- Après un refus de la réponse (code 2), le délimiteur reste valable :
-  reprends-le pour la réponse corrigée. Si le message parle du délimiteur
-  lui-même, relance `... celian answers celian-answers.yaml --pending --github-account <compte>`
+  dernier, une seule fois ; le fichier porte son nom, donc chaque réponse a un
+  fichier neuf. N'en invente jamais, ne reprends pas celui d'une sortie plus
+  ancienne.
+- Ce fichier est dans le dossier de configuration de Claude Code
+  (`~/.claude/` par défaut), que Claude Code protège :
+  selon le mode d'autorisation, il demande au tech lead d'autoriser chaque
+  écriture, ou il la refuse. Avant la première, préviens le tech lead qu'il
+  lui suffit d'accepter cette écriture seule, et non l'option qui ouvre tout
+  `~/.claude/` pour la session. Si l'écriture est refusée, arrête-toi et
+  dis-le.
+- Une réponse tient sur une ligne. Si elle en compte plusieurs, n'écris rien
+  et demande au tech lead sa réponse sur une seule ligne.
+- Après un refus de la réponse (code 2), le délimiteur reste valable : la CLI
+  a retiré le fichier, écris la réponse corrigée dans un fichier du même nom
+  et relance la même commande. Si le message parle du délimiteur lui-même,
+  relance `... celian answers celian-answers.yaml --pending --github-account <compte>`
   pour en obtenir un nouveau.
 
 ### Demande hors du MVP

@@ -27,13 +27,28 @@ options couvertes » ; aucun `id`, `text` ni `spec_field` ne nomme un secret
 | `version` | version du format |
 | `answers` | dictionnaire `id` vers valeur |
 | `updated_at` | horodatage de la dernière réponse |
-| `delimiter` | délimiteur que le dernier `--pending` a tiré, attendu par le prochain `--set-stdin` puis retiré (S37-9) ; absent sinon |
+| `delimiter` | délimiteur que le dernier `--pending` a tiré, attendu par le prochain `--set-file` ou `--set-stdin` puis retiré (S37-9) ; il nomme aussi le fichier de `--set-file` (S39-2) ; absent sinon |
 
 Règles : jamais de secret ; une réponse rendue caduque par une autre est retirée
 (FR-007) ; la reprise ne repose que les questions sans réponse (FR-017). Un
 fichier trouvé est montré au tech lead avant toute question (S37-7) ; une
-réponse trouvée suit les règles d'une réponse tapée. Le fichier n'est jamais un
-lien, et s'écrit par `mkstemp` puis `os.replace` (S37-4).
+réponse trouvée suit les règles d'une réponse tapée, et chaque réponse tient la
+forme du champ de la spec qu'elle remplit, sans caractère des catégories
+Unicode Cc et Cf ni U+2028 ou U+2029 ; un fichier refusé ne montre aucune de
+ses valeurs (S39-1). Le fichier n'est jamais un lien, et s'écrit par `mkstemp`
+puis `os.replace` (S37-4).
+
+## Réponse libre (`${CLAUDE_PLUGIN_DATA}/answers/<délimiteur>`)
+
+Un fichier par réponse de texte ou de liste, que l'agent écrit avec l'outil
+Write et que `celian answers --set-file` lit puis retire (S39-2).
+
+| Élément | Règle |
+| --- | --- |
+| dossier `answers/` | créé en 0700 par le lanceur, refermé à 0700 à chaque appel ; un lien ou un objet qui n'est pas un dossier arrête le lanceur (code 2) |
+| nom du fichier | le délimiteur du dernier `--pending`, donc neuf à chaque réponse |
+| contenu | la réponse, une ligne, 4096 octets au plus, en UTF-8 ; vide pour la réponse vide |
+| durée de vie | retiré par la CLI une fois lu ; un fichier refusé avant la lecture reste |
 
 ## Spec projet
 

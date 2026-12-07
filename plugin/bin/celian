@@ -15,6 +15,8 @@
 #   venv/<commit>/   a venv with the packages of cli/requirements.lock of that
 #                    commit, every hash required, wheels only, no dependency
 #                    resolution, and a .pth file that adds cli/src of the clone;
+#   answers/         at mode 0700, the files of the free answers that the
+#                    skill start writes and the CLI reads, then removes (S39-2);
 # then runs `python -I -B -m celian "$@"` and prints the duration of the call
 # on stderr (FR-018). Stdout belongs to the CLI: everything else goes to stderr.
 #
@@ -128,6 +130,23 @@ data_dir() {
   printf '%s\n' "$data"
 }
 
+# answers_dir: makes $data/answers, the folder where the skill start writes
+# each free answer with the Write tool of Claude Code, one file named after
+# the delimiter of `celian answers --pending`; `celian answers --set-file`
+# reads the file and removes it (S39-2). The folder is made here, at mode
+# 0700, and closed again on each call, never left to the Write tool: the
+# pages of Claude Code read on 2026-12-07 do not say whether Write makes a
+# missing folder, nor with which mode. A link in its place is refused.
+answers_dir() {
+  local folder="$data/answers"
+  [ -e "$folder" ] || [ -L "$folder" ] || mkdir -m 700 -- "$folder" || die "cannot create $folder."
+  { [ -d "$folder" ] && [ ! -L "$folder" ]; } || die "$folder is not a folder."
+  [ -O "$folder" ] || die "$folder does not belong to you."
+  # The path is absolute (data_dir), so it cannot pass for an option; BSD
+  # chmod would read a "--" after the mode as a file name.
+  chmod 700 "$folder" || die "cannot set $folder to mode 0700."
+}
+
 commit_present() {
   [ "$(git -C "$repo" rev-parse --verify --quiet "$pin^{commit}" 2>/dev/null || true)" = "$pin" ]
 }
@@ -226,7 +245,8 @@ prepare_venv() {
 }
 
 # Standard input belongs to the CLI alone (S37-11): `celian answers
-# --set-stdin` reads the answer there. Every command before it, Git, Python,
+# --set-stdin`, typed at a terminal, reads the answer there; the skills write
+# it in a file of answers/ instead (S39-2). Every command before it, Git, Python,
 # venv and pip included, reads /dev/null, on the call that sets up as on the
 # next ones, so that none of them eats the answer or waits for one. The braces
 # keep the variables in this shell; a redirection on them opens no subshell.
@@ -234,6 +254,7 @@ prepare_venv() {
   pin="$(read_pin)"
   check_options "$@"
   data="$(data_dir)"
+  answers_dir
   repo="$data/repo"
   venv="$data/venv/$pin"
   lock="$data/setup.lock"

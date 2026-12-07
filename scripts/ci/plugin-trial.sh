@@ -10,10 +10,13 @@
 # - doctor: every tool of plugin/data/prerequisites.yaml is on the PATH;
 # - interview: `answers --pending`, then an answer to the first question of
 #   the list, until the list is empty, as the skill start asks them. A choice
-#   goes by `answers --set=<id>=<value> --pending`. A text or a list goes by
-#   `answers --set-stdin <id> --delimiter <delimiter> --pending`, on standard
-#   input, through a here-document whose quoted word is the delimiter that the
-#   last `--pending` drew, as the skill writes it (S37-1, S37-9, S37-12). Each
+#   goes by `answers --set=<id>=<value> --pending`. A text or a list is
+#   written in a file named after the delimiter that the last `--pending`
+#   drew, in a folder at mode 0700 (plugin-data/answers/, as the launcher
+#   makes it under CLAUDE_PLUGIN_DATA), then passed by
+#   `answers --set-file <id>=<file> --delimiter <delimiter> --pending`, as the
+#   skill writes it with the Write tool (S37-1, S37-9, S39-2): the answer never
+#   enters a command line nor a shell. Each
 #   answer is the default that the CLI offers, but for the targets and the
 #   profile, which choose the combination. At most twelve questions (SC-001);
 # - spec: `answers --out`, a spec written and valid;
@@ -40,19 +43,18 @@
 # The CLI prints its JSON with json.dumps(indent=2) (cli.py, answers.py): one
 # key per line, a nested key indented two more spaces, every line break
 # structural. The trial reads `--pending` and the report of `check` that way,
-# with awk, and refuses a value it would have to unescape. A here-document
-# cannot take its word from a variable, so each answer on standard input runs
-# from a small script written in logs/ (interview-N.sh): only the delimiter,
-# held to the pattern the CLI draws, and the answer, one line that does not
-# hold it, enter its text.
+# with awk, and refuses a value it would have to unescape. An answer goes to
+# the CLI in a file, never through the shell (S39-2): only the delimiter, held
+# to the pattern the CLI draws, and the path of the file enter its command.
 #
 # Usage: scripts/ci/plugin-trial.sh <combination> <work folder>
 # combination: local-lite, local-standard, both-lite, both-standard or
 # gcp-only (tests/matrix/test_matrix_combinations.py). The work folder must
 # not exist, or be empty. The trial writes there the answers and the spec
-# (<combination>/), the project (project/), the output of each step (logs/),
-# durations.tsv and durations.md, a table for the summary of a job; the last
-# two hold the steps done so far when a step fails.
+# (<combination>/), the folder of the answers (plugin-data/answers/), the
+# project (project/), the output of each step (logs/), durations.tsv and
+# durations.md, a table for the summary of a job; the last two hold the steps
+# done so far when a step fails.
 # Environment: CELIAN_PYTHON, the interpreter that holds the lock of
 # cli/requirements.lock (python by default); on the PATH, the tools of
 # plugin/data/prerequisites.yaml; a Git identity for the first commit, in the
@@ -102,10 +104,14 @@ session="$work/$combination"
 logs="$work/logs"
 project="$work/project"
 answers="$session/celian-answers.yaml"
+# The folder of the answers, at mode 0700, as the launcher makes it under
+# CLAUDE_PLUGIN_DATA (S39-2); the CLI refuses a file out of such a folder.
+answer_folder="$work/plugin-data/answers"
 spec="$session/celian-spec.yaml"
 tsv="$work/durations.tsv"
 markdown="$work/durations.md"
-mkdir "$session" "$logs"
+mkdir "$session" "$logs" "$work/plugin-data"
+mkdir -m 700 "$answer_folder"
 printf 'step\tseconds\tcode\tnote\n' >"$tsv"
 
 started_at="$(date +%s)"
@@ -164,28 +170,29 @@ timed() {
   step_seconds=$(($(date +%s) - begin))
 }
 
-# stdin_step STEP DELIMITER ANSWER ARG...: the CLI with ANSWER on standard
-# input, through a here-document whose quoted word is DELIMITER, written as
-# the skill start writes it; sets step_code and step_seconds like timed.
-stdin_step() {
-  local name="$1" delimiter="$2" answer="$3" begin script="$logs/$1.sh"
-  shift 3
+# file_step STEP DELIMITER ANSWER ID ARG...: ANSWER written in the file of
+# the folder of the answers named DELIMITER, as the skill start writes it with
+# the Write tool, then `answers <answers file> --set-file ID=<file> --delimiter
+# DELIMITER ARG...`; sets step_code and step_seconds like timed. The CLI
+# removes the file once read.
+file_step() {
+  local name="$1" delimiter="$2" answer="$3" id="$4" file
+  shift 4
   [[ "$delimiter" =~ $DELIMITER_RE ]] || fail "$name" "the delimiter of --pending is not one the CLI draws: '$delimiter'"
   case "$answer" in
     *"$delimiter"* | *$'\n'* | *$'\r'*)
       fail "$name" "the answer holds the delimiter or a line break: the skill asks again, the trial stops"
       ;;
   esac
-  {
-    # shellcheck disable=SC2016 # the positional parameters of the script, not of the trial
-    printf 'cd -- "$1" && PYTHONPATH="$2" "$3" -B -m celian "${@:4}" <<'"'"'%s'"'"'\n' "$delimiter"
-    printf '%s\n%s\n' "$answer" "$delimiter"
-  } >"$script"
-  begin="$(date +%s)"
-  step_code=0
-  bash "$script" "$session" "$root/cli/src" "$python" "$@" >"$logs/$name.out" 2>"$logs/$name.err" ||
-    step_code=$?
-  step_seconds=$(($(date +%s) - begin))
+  file="$answer_folder/$delimiter"
+  if [ -e "$file" ] || [ -L "$file" ]; then
+    fail "$name" "a file is already named after the delimiter of --pending: each answer has a new one"
+  fi
+  printf '%s' "$answer" >"$file"
+  timed "$name" answers "$answers" --set-file "$id=$file" --delimiter "$delimiter" "$@"
+  if [ "$step_code" -eq 0 ] && { [ -e "$file" ] || [ -L "$file" ]; }; then
+    fail "$name" "the CLI kept the file of the answer: it removes it once read (S39-2)"
+  fi
 }
 
 # json_delimiter FILE: the delimiter of the object that `answers --pending`
@@ -286,9 +293,9 @@ while :; do
       ;;
     text | list)
       delimiter="$(json_delimiter "$pending")"
-      stdin_step "interview-$questions" "$delimiter" "$answer" \
-        answers "$answers" --set-stdin "$id" --delimiter "$delimiter" --pending --github-account "$ACCOUNT"
-      [ "$step_code" -eq 0 ] || fail "interview-$questions" "answers --set-stdin $id exits $step_code"
+      file_step "interview-$questions" "$delimiter" "$answer" "$id" \
+        --pending --github-account "$ACCOUNT"
+      [ "$step_code" -eq 0 ] || fail "interview-$questions" "answers --set-file $id=... exits $step_code"
       ;;
     *) fail "interview-$((questions - 1))" "the question $id has the kind '$kind', neither choice, text nor list" ;;
   esac
