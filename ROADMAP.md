@@ -1,6 +1,6 @@
 # Feuille de route
 
-Mise à jour le 07/12/2026, phase 5 en cours, premier lot prêt pour la PR. Le
+Mise à jour le 07/12/2026, phase 5 en cours, deuxième lot prêt pour la PR. Le
 DSI tient ce fichier à jour à la fin de chaque session.
 
 ## Phase en cours : 5, plugin Claude Code
@@ -35,7 +35,23 @@ Fait, dans la branche `docs/spec-004-plugin`, une PR :
 - étape 37 : relecture [SECU] du lot. Aucun secret, rien ne bloque. S37-1
   (réponse d'entretien passée par une ligne de shell), S37-2
   (`.git/commondir`) et S37-3 (limite de la zone de l'agent) sont corrigés
-  dans ce lot ; S37-4 à S37-8 suivront.
+  dans ce lot.
+
+PR #159, fusionnée le 07/12/2026 (a1398a6). La matrice, avec les parties
+`matrix-trial`, tient en 14 min 29 s, sous la cible de 15 minutes, avec peu de
+marge (E38-2).
+
+### Deuxième lot de la phase 5, 07/12/2026
+
+Les suites de la relecture [SECU], S37-4 à S37-12, dans la branche
+`fix/p5-secu-followups`, une PR. Les réponses libres de l'entretien passent
+par un here-document dont le délimiteur est tiré au hasard à chaque question
+(S37-9), le login GitHub suit la règle de RS-15 (S37-10), une entrée vide est
+refusée (S37-11), et l'essai en CI joue le même chemin que le skill (S37-12).
+La CLI n'écrit plus à travers un lien (S37-4), le lanceur s'arrête sur un
+fichier ignoré du clone (S37-5), `doctor` cherche sur le `PATH` nettoyé
+(S37-6), une reprise montre les réponses déjà données (S37-7), et un test
+garde les Taskfiles sans empreinte (S37-8).
 
 Décisions du DSI, détaillées dans les écarts de
 [tasks.md](specs/004-claude-code-plugin/tasks.md) : `check` lance toujours
@@ -51,9 +67,8 @@ Prochain :
    `/plugin marketplace add Endikk/CELIAN` puis `/plugin install celian@celian`,
    entretien, génération, `check`, livraison vers un dépôt de test. Il demande
    Claude Code 2.1.324 au moins ; le poste est en 2.1.322.
-3. Mesurer `matrix-trial` au premier run : si la matrice dépasse la cible de
-   15 minutes de la GATE 4, arbitrage du DSI (E36-10).
-4. GATE 5.
+3. GATE 5. Si un run de la matrice dépasse la cible de 15 minutes d'ici là,
+   arbitrage du DSI (E36-10, E38-2).
 
 Renovate, 07/12/2026 : #155, #149, #145, #152 et #154 fusionnées, #148 fermée
 par Renovate. #151 (`ubuntu-26.04-arm`) attend une version d'actionlint qui
