@@ -43,6 +43,9 @@
 #   CELIAN_ANSWER, alone or with a suffix, is written in a skill;
 # - every skill that passes `--github-account <compte>` states the shape of a
 #   GitHub login before the account enters a command (S37-10);
+# - the skill start reads the line `resumed:` and the field `answered` of
+#   `celian answers --pending`, and shows a found answers file to the tech lead
+#   before any question (S37-7);
 # - plugin/celian.pin holds one line: a full lowercase commit SHA, or
 #   "unreleased" before the first release (E35-1). A SHA must be a commit of
 #   the history, an ancestor of HEAD, and the CLI at that commit must declare
@@ -81,6 +84,10 @@ readonly FOLDER_RULE='lettres ASCII, des chiffres, `.`, `_`, `-` et `/`'
 # The rule on the GitHub account, the shape of a login (S37-10, RS-15 of spec
 # 002), compared the same way.
 readonly ACCOUNT_RULE='lettres ASCII, des chiffres et des tirets, 39 caractères au plus'
+# What the skill start reads of a found answers file, and when it shows it
+# (S37-7), compared the same way.
+# shellcheck disable=SC2016 # the text of the skills, matched as written
+readonly RESUME_MARKS=('`resumed:' '`answered`' 'avant toute question')
 readonly ENGINES_FLOOR="2.1.324"
 readonly SKILLS="check deliver start update"
 # Regular expressions, kept in variables so that Bash passes them to the regex
@@ -329,6 +336,14 @@ $fixed"
     tr -s '[:space:]' ' ' <"$file" | grep -q -F -e "$ACCOUNT_RULE" ||
       fail "$PLUGIN_DIR/skills/$skill/SKILL.md: puts the GitHub account in a command without the rule on its characters ($ACCOUNT_RULE) (S37-10)"
   done
+  # S37-7: a found answers file is shown to the tech lead before it is taken up.
+  file="$skills_dir/start/SKILL.md"
+  if [ -f "$file" ]; then
+    for mark in "${RESUME_MARKS[@]}"; do
+      tr -s '[:space:]' ' ' <"$file" | grep -q -F -e "$mark" ||
+        fail "$PLUGIN_DIR/skills/start/SKILL.md: does not show a found answers file before it is taken up: no '$mark' (S37-7)"
+    done
+  fi
 fi
 
 # --- the pin of the CLI -----------------------------------------------------------------
