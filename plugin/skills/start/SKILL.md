@@ -70,9 +70,11 @@ sans réponse.
    de `gh`.
 2. Demande les questions restantes :
    `... celian answers celian-answers.yaml --pending --github-account <compte>`,
-   sans `--github-account` quand tu n'as pas de compte. La sortie est une liste
-   JSON, dans l'ordre ; chaque question porte `id`, `text`, `effect`, `kind`,
-   `default` et, pour un choix, `choices`.
+   sans `--github-account` quand tu n'as pas de compte. La sortie est un objet
+   JSON : `delimiter`, le délimiteur de la prochaine réponse écrite sur
+   l'entrée standard, et `questions`, la liste des questions restantes, dans
+   l'ordre ; chaque question porte `id`, `text`, `effect`, `kind`, `default`
+   et, pour un choix, `choices`.
 3. Pose seulement la première question de la liste : son texte, sa valeur par
    défaut, et la phrase `effect`, qui dit ce que la réponse change. Pour un
    choix, propose les libellés de `choices`.
@@ -87,7 +89,7 @@ lignes, question inconnue), montre son message et repose la question.
 
 ### Écrire une réponse
 
-Ce que tape le tech lead n'entre jamais dans la ligne de commande : Bash y
+Ce que tape le tech lead n'entre jamais dans la ligne de commande : le shell y
 interpréterait `$(...)`, un accent grave ou un guillemet avant toute
 vérification. Seul l'`id` d'un choix, pris dans sa liste, y entre.
 
@@ -98,24 +100,34 @@ Pour un choix (`kind: choice`), la valeur est l'`id` d'une entrée de
 
 Pour un texte (`kind: text`) ou une liste (`kind: list`), passe la réponse sur
 l'entrée standard, par `--set-stdin` et un here-document, exactement sous
-cette forme, la dernière ligne seule et sans espace avant :
+cette forme, la dernière ligne seule et sans espace avant. `<délimiteur>` est
+la valeur du champ `delimiter` de la dernière sortie de `--pending`, recopiée
+telle quelle aux trois places :
 
 ```bash
-CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian answers celian-answers.yaml --set-stdin <id> --pending --github-account <compte> <<'CELIAN_ANSWER'
+CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian answers celian-answers.yaml --set-stdin <id> --delimiter <délimiteur> --pending --github-account <compte> <<'<délimiteur>'
 <la réponse du tech lead, telle quelle, sur une seule ligne>
-CELIAN_ANSWER
+<délimiteur>
 ```
 
-- Les apostrophes autour du premier `CELIAN_ANSWER` empêchent Bash
+- La CLI tire un nouveau délimiteur à chaque `--pending`, et n'accepte que le
+  dernier, une seule fois. N'en invente jamais, ne reprends pas celui d'une
+  sortie plus ancienne. Personne ne le connaît avant que la CLI le tire : une
+  réponse collée ne peut donc pas fermer le here-document avant sa fin.
+- Les apostrophes autour du premier `<délimiteur>` empêchent le shell
   d'interpréter la réponse : `$`, l'accent grave, les guillemets et la barre
   oblique inverse arrivent tels quels à la CLI. Ne les retire jamais, ne mets
   pas la réponse entre guillemets et ne la modifie pas.
 - Pour une liste, les valeurs vont sur la même ligne, séparées par des
   virgules.
 - Une réponse tient sur une ligne. Si elle en compte plusieurs, ou si elle
-  vaut `CELIAN_ANSWER`, ne lance rien : la ligne fermerait le here-document
-  et la suite partirait dans le shell. Demande au tech lead sa réponse sur une
-  seule ligne, et sans ce mot seul.
+  contient le délimiteur, ne lance rien et demande au tech lead sa réponse sur
+  une seule ligne. La CLI refuse aussi ces deux cas, mais le shell lit le
+  here-document avant elle.
+- Après un refus de la réponse (code 2), le délimiteur reste valable :
+  reprends-le pour la réponse corrigée. Si le message parle du délimiteur
+  lui-même, relance `... celian answers celian-answers.yaml --pending --github-account <compte>`
+  pour en obtenir un nouveau.
 
 ### Demande hors du MVP
 
@@ -135,9 +147,10 @@ reformuler. Reviens ensuite à la question en cours.
 2. Montre la spec au tech lead (lis `celian-spec.yaml`) et demande-lui s'il
    veut changer une réponse.
 3. Pour un changement, écris la nouvelle réponse comme pendant l'entretien
-   (section « Écrire une réponse »), sur la seule question visée, puis lance
-   `--out` de nouveau. La CLI retire les réponses devenues caduques : ne
-   recommence pas l'entretien.
+   (section « Écrire une réponse »), sur la seule question visée, avec le
+   délimiteur de la dernière sortie de `--pending` (`--out` ne le change
+   pas), puis lance `--out` de nouveau. La CLI retire les réponses devenues
+   caduques : ne recommence pas l'entretien.
 
 ## 4. La génération
 

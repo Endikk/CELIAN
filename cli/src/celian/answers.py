@@ -15,9 +15,17 @@ data-model.md) and the questions of questions.py, then, in this order:
   An answer holds one line, by either option: no field of the spec that a
   question fills accepts a line break (`line200` and the patterns of the
   schema), so the refusal comes with the question, not at `--out`;
-- `--pending` prints, as JSON, the questions shown and not answered yet, in
-  order, each with its default. The skill asks the first, sets it, and asks
-  again, because a default can depend on the answer before it (FR-017);
+- `--set-stdin` asks for `--delimiter`, the word of the here-document, equal
+  to the one the last `--pending` drew and kept in the answers file (S37-9).
+  Nobody knows that word before the CLI draws it, so an answer cannot close
+  the here-document early, and an agent that forgets the rule meets a refusal
+  here instead of a shell that runs the rest. The word serves once, and an
+  answer that holds it is refused;
+- `--pending` prints, as JSON, an object: `delimiter`, drawn by the `secrets`
+  module at each call, and `questions`, the questions shown and not answered
+  yet, in order, each with its default. The skill asks the first, sets it,
+  and asks again, because a default can depend on the answer before it
+  (FR-017);
 - `--out` writes the spec, then checks it as `celian validate` does. The file
   only replaces the previous one once the check passes.
 
@@ -32,6 +40,7 @@ from __future__ import annotations
 
 import json
 import re
+import secrets
 import sys
 import unicodedata
 from collections.abc import Mapping, Sequence
@@ -61,7 +70,15 @@ from celian.strict_yaml import load_spec
 from celian.validate import SchemaUnavailable
 
 ANSWERS_VERSION = 1
-ANSWERS_KEYS = frozenset({"version", "answers", "updated_at"})
+ANSWERS_KEYS = frozenset({"version", "answers", "updated_at", "delimiter"})
+# The word of the here-document (S37-9): a fixed prefix, then 16 bytes of
+# `secrets.token_hex`, "each byte converted to two hex digits"
+# (<https://docs.python.org/3/library/secrets.html>, Python 3.15.2, read on
+# 2026-12-07). 128 bits that nobody can write in an answer before the CLI
+# draws them; letters, digits and `_` only, none of which a shell reads.
+DELIMITER_PREFIX = "CELIAN_ANSWER_"
+DELIMITER_BYTES = 16
+DELIMITER = re.compile(r"CELIAN_ANSWER_[0-9a-f]{32}")
 ACCOUNT = re.compile(r"^(?=.{1,39}$)[A-Za-z0-9]+(-[A-Za-z0-9]+)*$")
 NAME_MIN, NAME_MAX = 4, 20
 TOP_ORDER = ("schema_version", "project", "targets", "profile", "gcp", "components", "hosting")
@@ -92,9 +109,20 @@ class AnswersRequest:
     # The questions of `--set-stdin`, and what standard input held when one is given.
     stdin_questions: tuple[str, ...] = ()
     stdin_data: bytes | None = None
+    # The word of the here-document that brought standard input (S37-9).
+    delimiter: str | None = None
     pending: bool = False
     out: Path | None = None
     github_account: str | None = None
+
+
+@dataclass(frozen=True)
+class AnswersFile:
+    """What the answers file holds: the answers, the delimiter waiting, the time of the last answer."""
+
+    answers: dict[str, Any]
+    delimiter: str | None = None
+    updated_at: Any = None
 
 
 @dataclass(frozen=True)
@@ -133,18 +161,23 @@ def run(request: AnswersRequest) -> int:
         interview = load_interview(request.questions)
         catalog = load_catalog(request.catalog, request.schema.parent / ENTRY_SCHEMA_NAME)
         context = _context(request, interview, catalog)
-        answers = read_answers(request.answers, interview)
-        assignments = requested_assignments(request)
+        stored = read_answers(request.answers, interview)
+        assignments = requested_assignments(request, stored.delimiter)
+        answers = stored.answers
         if assignments:
             answers, dropped = apply_assignments(interview, answers, assignments, context)
-            write_answers(request.answers, interview, answers)
         else:
             dropped = tuple((name, STALE) for name in evaluate(interview, answers, context).stale)
+        delimiter = next_delimiter(request, stored.delimiter)
+        if assignments or delimiter != stored.delimiter:
+            updated_at = _now() if assignments else stored.updated_at
+            write_answers(request.answers, interview, AnswersFile(answers, delimiter, updated_at))
         for name, why in dropped:
             print(f"dropped: {name}: {why}", file=sys.stderr)
         state = evaluate(interview, answers, context)
         if request.pending:
-            print(json.dumps(pending_view(state), ensure_ascii=False, indent=2))
+            document = pending_document(state, delimiter)
+            print(json.dumps(document, ensure_ascii=False, indent=2))
         if request.out is not None:
             return _write_spec(request, request.out, interview, catalog, state)
     except AnswersRefused as exc:
@@ -176,9 +209,9 @@ def _context(request: AnswersRequest, interview: Interview, catalog: Catalog) ->
 # The answers file.
 
 
-def read_answers(path: Path, interview: Interview) -> dict[str, Any]:
+def read_answers(path: Path, interview: Interview) -> AnswersFile:
     if not path.exists():
-        return {}
+        return AnswersFile({})
     loaded = load_spec(path, path.name)
     if loaded.findings:
         raise AnswersRefused("; ".join(finding.render() for finding in loaded.findings))
@@ -192,17 +225,26 @@ def read_answers(path: Path, interview: Interview) -> dict[str, Any]:
         raise AnswersRefused("answers must be a mapping of question ids")
     for name, value in found.items():
         _check_answer(_question(interview, name), value)
-    return dict(found)
+    delimiter = data.get("delimiter")
+    if delimiter is not None and not (isinstance(delimiter, str) and DELIMITER.fullmatch(delimiter)):
+        raise AnswersRefused("delimiter is not one that --pending draws")
+    return AnswersFile(dict(found), delimiter, data.get("updated_at"))
 
 
-def write_answers(path: Path, interview: Interview, answers: Mapping[str, Any]) -> None:
+def write_answers(path: Path, interview: Interview, stored: AnswersFile) -> None:
+    answers = stored.answers
     ordered = {one.id: answers[one.id] for one in interview.questions if one.id in answers}
-    data = {
-        "version": ANSWERS_VERSION,
-        "updated_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "answers": ordered,
-    }
+    data: dict[str, Any] = {"version": ANSWERS_VERSION}
+    if stored.updated_at is not None:
+        data["updated_at"] = stored.updated_at
+    data["answers"] = ordered
+    if stored.delimiter is not None:
+        data["delimiter"] = stored.delimiter
     path.write_text(ANSWERS_HEADER + _dump(data), encoding="utf-8")
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _dump(data: Mapping[str, Any]) -> str:
@@ -320,16 +362,52 @@ def name_from_folder(folder: str) -> str | None:
 # --set and --set-stdin
 
 
-def requested_assignments(request: AnswersRequest) -> tuple[tuple[str, str], ...]:
-    """The answers to write, (question id, raw value): each `--set` in order, then `--set-stdin`."""
+def requested_assignments(
+    request: AnswersRequest, waiting: str | None
+) -> tuple[tuple[str, str], ...]:
+    """The answers to write, (question id, raw value): each `--set` in order, then `--set-stdin`.
+
+    `waiting` is the delimiter the last `--pending` drew, kept in the answers file.
+    """
     pairs = [split_assignment(text) for text in request.assignments]
+    if request.delimiter is not None and not request.stdin_questions:
+        raise AnswersRefused("--delimiter goes with --set-stdin, and only with it")
     if len(request.stdin_questions) > 1:
         raise AnswersRefused("--set-stdin is given more than once: standard input holds one answer")
     for name in request.stdin_questions:
         if any(name == other for other, _ in pairs):
             raise AnswersRefused(f"{name} is answered by --set and by --set-stdin: give one")
-        pairs.append((name, decode_stdin(request.stdin_data)))
+        delimiter = check_delimiter(request.delimiter, waiting)
+        pairs.append((name, decode_stdin(request.stdin_data, delimiter)))
     return tuple(pairs)
+
+
+def check_delimiter(given: str | None, waiting: str | None) -> str:
+    """The delimiter of `--set-stdin`, once it is the one the last `--pending` drew (S37-9)."""
+    if given is None:
+        raise AnswersRefused(
+            "--set-stdin needs --delimiter: the delimiter that the last --pending printed, "
+            "also the word after << and on the closing line of the here-document"
+        )
+    if waiting is None:
+        raise AnswersRefused(
+            "no delimiter is waiting: run --pending, then give --delimiter the one it prints"
+        )
+    # The pattern first: compare_digest takes ASCII text only.
+    if DELIMITER.fullmatch(given) is None or not secrets.compare_digest(given, waiting):
+        raise AnswersRefused(
+            "--delimiter is not the one the last --pending printed: run --pending again"
+        )
+    return given
+
+
+def next_delimiter(request: AnswersRequest, waiting: str | None) -> str | None:
+    """A new delimiter for each `--pending`; `--set-stdin` uses the waiting one up."""
+    if request.pending:
+        return DELIMITER_PREFIX + secrets.token_hex(DELIMITER_BYTES)
+    if request.stdin_questions:
+        return None
+    return waiting
 
 
 def split_assignment(text: str) -> tuple[str, str]:
@@ -339,14 +417,19 @@ def split_assignment(text: str) -> tuple[str, str]:
     return name, raw
 
 
-def decode_stdin(data: bytes | None) -> str:
+def decode_stdin(data: bytes | None, delimiter: str) -> str:
     raw = data or b""
     if len(raw) > MAX_STDIN_BYTES:
         raise AnswersRefused(f"standard input holds more than {MAX_STDIN_BYTES} bytes")
     try:
-        return raw.decode("utf-8")
+        text = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise AnswersRefused("standard input is not UTF-8 text") from exc
+    if delimiter in text:
+        raise AnswersRefused(
+            "the answer holds the delimiter of its here-document: ask for the answer again"
+        )
+    return text
 
 
 def apply_assignments(
@@ -419,6 +502,11 @@ def pending_view(state: State) -> list[dict[str, Any]]:
             item["choices"] = [{"id": one.id, "label": one.label} for one in question.choices]
         view.append(item)
     return view
+
+
+def pending_document(state: State, delimiter: str | None) -> dict[str, Any]:
+    """What `--pending` prints: the delimiter of the next `--set-stdin`, then the questions left."""
+    return {"delimiter": delimiter, "questions": pending_view(state)}
 
 
 # --out
