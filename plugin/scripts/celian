@@ -2,10 +2,16 @@
 # celian: the launcher of the CELIAN CLI in the Claude Code plugin (spec 004,
 # RS-02, D30; T018). Bash 3.2 compatible, for macOS.
 #
-# Claude Code puts the bin/ folder of an enabled plugin on the PATH of its Bash
-# tool: "Files here are on the Bash tool's PATH while the plugin is enabled, so
-# Claude runs them as bare commands"
-# (<https://code.claude.com/docs/en/plugins-reference.md>, read on 2026-12-07).
+# The skills run it by path, with bash (step 41):
+#   CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/celian" <command> ...
+# Claude Code replaces both variables in the text of a skill (research.md,
+# RS-01). The script used to live in bin/, which Claude Code puts on the PATH
+# of its Bash tool; claude plugin validate --strict refuses that folder:
+# "claude.ai refuses a plugin with files in its bin/ folder, though Claude
+# Code loads it. To publish there, move the files to another folder and run
+# them by path" (Claude Code 2.1.337, on 2026-12-07). Run by bash, the script
+# needs no executable bit in the plugin cache (E35-12). It finds celian.pin
+# one folder up, at the root of the plugin.
 #
 # The CLI works only from a full Git clone of CELIAN: it reads the schema, the
 # catalog and the blueprint beside it, and the history for `update` (R2, Q1).

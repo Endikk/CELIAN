@@ -11,8 +11,9 @@ disable-model-invocation: true
 ## Règles
 
 - Chaque appel de la CLI s'écrit ainsi, préfixe compris :
-  `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian <commande> ...`. Claude
-  Code ne transmet pas cette variable à l'outil Bash.
+  `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/celian" <commande> ...`.
+  Claude Code ne transmet pas `CLAUDE_PLUGIN_DATA` à l'outil Bash. Le lanceur
+  se lance par son chemin, avec `bash`, jamais par un `celian` nu.
 - Le dossier du projet n'entre dans une commande que s'il ne porte que des
   lettres ASCII, des chiffres, `.`, `_`, `-` et `/`, sans commencer par `-`.
   Sinon, ne lance rien et demande au tech lead un autre chemin, relatif au
@@ -34,7 +35,7 @@ avant et après, et annonce la durée de chaque étape.
 
 ## 1. Le premier commit
 
-Lance `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian commit <dossier>`.
+Lance `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/celian" commit <dossier>`.
 
 - Code 0 : le commit est fait, avec les hooks du projet. Montre-le :
   `git -C <dossier> log --oneline -1`.

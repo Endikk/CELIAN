@@ -125,7 +125,7 @@ jobs:
         run: bash tests/ci/plugin-trial-test.sh
 
       # The Claude Code plugin of CELIAN (spec 004, T017): the marketplace, the
-      # manifest, the skills, the pin of the CLI, and plugin/bin/celian with a
+      # manifest, the skills, the pin of the CLI, and plugin/scripts/celian with a
       # stand-in for Python and a local repository in place of GitHub. Here
       # because static is a required check. claude is not on the runner, so
       # `claude plugin validate --strict` is skipped (E35-6).

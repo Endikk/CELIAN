@@ -16,10 +16,11 @@ des ADR. Tu n'écris jamais toi-même le fichier de réponses ni la spec.
 ## Règles
 
 - Chaque appel de la CLI s'écrit ainsi, préfixe compris :
-  `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian <commande> ...`. Claude
-  Code ne transmet pas cette variable à l'outil Bash, et le lanceur du plugin
-  en a besoin pour trouver sa copie de CELIAN. Dans la suite, `...` en tête
-  d'une commande désigne ce préfixe.
+  `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/celian" <commande> ...`.
+  Claude Code ne transmet pas `CLAUDE_PLUGIN_DATA` à l'outil Bash, et le
+  lanceur du plugin en a besoin pour trouver sa copie de CELIAN. Le lanceur se
+  lance par son chemin, avec `bash`, jamais par un `celian` nu. Dans la suite,
+  `... celian` en tête d'une commande désigne ce préfixe.
 - Le premier appel clone CELIAN au commit figé par le plugin et installe ses
   paquets Python : il demande le réseau et quelques minutes. Préviens le tech
   lead avant.
@@ -53,7 +54,7 @@ parcours, récapitule la durée de chaque étape.
 
 ## 1. Les outils du poste
 
-Lance `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian doctor`.
+Lance `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/celian" doctor`.
 
 - Code 0 : passe à l'entretien.
 - Code 2 : chaque ligne `missing: <outil>: <lien>` nomme un outil absent et sa
@@ -142,7 +143,7 @@ de la dernière sortie de `--pending`, recopiée telle quelle.
    changent (sans `--github-account` quand tu n'as pas de compte) :
 
    ```bash
-   CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian answers celian-answers.yaml --set-file <id> --delimiter <délimiteur> --pending --github-account <compte>
+   CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/celian" answers celian-answers.yaml --set-file <id> --delimiter <délimiteur> --pending --github-account <compte>
    ```
 
 - La commande ne porte aucun chemin : la CLI retrouve le fichier, le lit, le
