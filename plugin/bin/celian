@@ -65,8 +65,11 @@ die() {
 # git will not prompt on the terminal" (<https://git-scm.com/docs/git>, read
 # on 2026-12-07): a clone that asks for a password fails instead of waiting.
 # compgen -e lists the names of the exported variables (Bash manual,
-# "Programmable Completion Builtins").
-for name in $(compgen -e); do
+# "Programmable Completion Builtins"). Its failure stops the launcher: in the
+# word list of a for, it would run no round, and every GIT_* would pass
+# (S39-4). A Bash built without programmable completion has no compgen.
+names="$(compgen -e)" || die "compgen cannot list the exported variables: the Git variables cannot be removed."
+for name in $names; do
   case "$name" in
     GIT_CONFIG_GLOBAL | GIT_CONFIG_SYSTEM | GIT_CONFIG_NOSYSTEM) ;;
     GIT_*) unset "$name" ;;
