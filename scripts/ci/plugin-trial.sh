@@ -24,7 +24,11 @@
 # - check: `check --json`, its hooks, task -x check, task -x test, and
 #   task -x up when the render has local/; one more row per check, with the
 #   duration that the report gives;
-# - commit: the first commit, with the hooks of the project.
+# - commit: the first commit, with the hooks of the project;
+# - checkout: no file that the .gitignore of CELIAN hides appeared in the
+#   checkout during the trial. The CLI runs with -B, as the launcher of the
+#   plugin runs it, and that launcher refuses a clone holding such a file
+#   (S37-5).
 # The trial stops there. Creating the GitHub repository and pushing belong to
 # the skill deliver, after the confirmation of the tech lead: nothing leaves
 # the machine, and no cloud command runs. The GitHub account is a name given
@@ -144,7 +148,7 @@ fail() {
 
 # celian ARG...: the CLI of this checkout, from the folder of the session.
 celian() {
-  (CDPATH='' cd -- "$session" && PYTHONPATH="$root/cli/src" "$python" -m celian "$@")
+  (CDPATH='' cd -- "$session" && PYTHONPATH="$root/cli/src" "$python" -B -m celian "$@")
 }
 
 # timed STEP ARG...: run the CLI, its output in logs/STEP.out and .err; sets
@@ -174,7 +178,7 @@ stdin_step() {
   esac
   {
     # shellcheck disable=SC2016 # the positional parameters of the script, not of the trial
-    printf 'cd -- "$1" && PYTHONPATH="$2" "$3" -m celian "${@:4}" <<'"'"'%s'"'"'\n' "$delimiter"
+    printf 'cd -- "$1" && PYTHONPATH="$2" "$3" -B -m celian "${@:4}" <<'"'"'%s'"'"'\n' "$delimiter"
     printf '%s\n%s\n' "$answer" "$delimiter"
   } >"$script"
   begin="$(date +%s)"
@@ -234,6 +238,18 @@ json_top() {
     index($0, "  \"" key "\": ") == 1 { line = $0; sub(/^[^:]*: /, "", line); sub(/,$/, "", line); gsub(/^"|"$/, "", line); print line; exit }
   ' "$1"
 }
+
+# ignored_files: each file of the checkout that its .gitignore hides ("!!").
+# "traditional: Show ignored files and directories, unless
+# --untracked-files=all is specified, in which case individual files in
+# ignored directories are displayed" (<https://git-scm.com/docs/git-status>,
+# Git 2.53.0 to 2.56.1, read on 2026-12-07): a file added to a __pycache__/
+# that was already there shows too, where --ignored=matching would show the
+# folder alone, before and after.
+ignored_files() {
+  git -C "$root" status --porcelain --untracked-files=all --ignored=traditional | sed -n 's/^!! //p'
+}
+ignored_before="$(ignored_files)"
 
 # --- doctor ------------------------------------------------------------------------
 
@@ -364,6 +380,16 @@ row commit "$step_seconds" "$step_code" "${committed:-no commit}"
 [ "$(git -C "$project" rev-parse HEAD)" = "$committed" ] || fail commit "HEAD of the project is not $committed"
 [ "$(git -C "$project" rev-list --count HEAD)" -eq 1 ] || fail commit "the project has more than one commit"
 [ -z "$(git -C "$project" status --porcelain)" ] || fail commit "the tree of the project is not clean after the commit"
+
+# --- the checkout of CELIAN ---------------------------------------------------------
+
+# S37-5: the launcher of the plugin refuses a clone that holds a file its
+# .gitignore hides, so no pass of the CLI may write one there.
+ignored_after="$(ignored_files)"
+if [ "$ignored_after" != "$ignored_before" ]; then
+  fail checkout "the CLI wrote files that the .gitignore of CELIAN hides in $root, so the launcher of the plugin would refuse its clone:
+$(diff <(printf '%s\n' "$ignored_before") <(printf '%s\n' "$ignored_after") | sed -n 's/^> //p')"
+fi
 
 result="passed"
 row total "$(($(date +%s) - started_at))" 0 "doctor to commit, no time to think"

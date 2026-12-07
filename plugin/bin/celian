@@ -26,7 +26,10 @@
 # plugin, never values of the interview. Git names each object by its content,
 # so the pinned commit fixes the code wherever Git fetched it from, a mirror
 # named by the Git configuration of the user included. The clone must stay
-# equal to that commit: a changed or added file stops the script. The options
+# equal to that commit: a changed or added file stops the script, an ignored
+# one included (S37-5). That check holds against a drift of the clone; a
+# process of the same account can change it as it can change any file of the
+# account. The options
 # of the CLI that point to another commit or to other files are refused.
 #
 # Exit codes: those of the CLI, or 2 when this script refuses (D9).
@@ -47,8 +50,27 @@ die() {
   exit "$EXIT_ENVIRONMENT"
 }
 
-# No Git setting of a running hook reaches the clone.
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+# No Git variable reaches the clone, Git or the CLI, but three (S37-5). Git
+# exports GIT_DIR, GIT_INDEX_FILE and others to the hooks it runs, so a hook
+# that calls celian would point Git elsewhere; "GIT_CONFIG_COUNT,
+# GIT_CONFIG_KEY_<n>, GIT_CONFIG_VALUE_<n> [...] override values in
+# configuration files" (<https://git-scm.com/docs/git-config>, read on
+# 2026-12-07), and core.fsmonitor or core.hookspath given that way run a
+# command. GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM and GIT_CONFIG_NOSYSTEM stay:
+# they only choose the configuration files of the user, where a mirror by
+# url.<base>.insteadOf, a proxy or a certificate authority live (same page).
+# "GIT_TERMINAL_PROMPT: If this Boolean environment variable is set to false,
+# git will not prompt on the terminal" (<https://git-scm.com/docs/git>, read
+# on 2026-12-07): a clone that asks for a password fails instead of waiting.
+# compgen -e lists the names of the exported variables (Bash manual,
+# "Programmable Completion Builtins").
+for name in $(compgen -e); do
+  case "$name" in
+    GIT_CONFIG_GLOBAL | GIT_CONFIG_SYSTEM | GIT_CONFIG_NOSYSTEM) ;;
+    GIT_*) unset "$name" ;;
+  esac
+done
+export GIT_TERMINAL_PROMPT=0
 
 here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 plugin_root="$(dirname -- "$here")"
@@ -110,9 +132,20 @@ commit_present() {
   [ "$(git -C "$repo" rev-parse --verify --quiet "$pin^{commit}" 2>/dev/null || true)" = "$pin" ]
 }
 
+# clean_or_die: the clone holds the files of the pinned commit and nothing
+# else, the files its .gitignore hides included (S37-5): Python loads a .pyc
+# of __pycache__ whose header matches the source, and -B only keeps Python
+# from writing one. "--ignored=matching: Show ignored files and directories
+# matching an ignore pattern" (<https://git-scm.com/docs/git-status>, read on
+# 2026-12-07); they show as "!!". No pass of the CLI writes an ignored file
+# in the clone: -B for its imports, and Copier renders from a temporary clone
+# of it (scripts/ci/plugin-trial.sh checks it on each combination). This holds
+# against a drift of the clone, not against a process of the same account,
+# which can change ~/.zshrc just as well.
 clean_or_die() {
   local changes
-  changes="$(git -C "$repo" status --porcelain --untracked-files=all)" || die "git status failed in $repo."
+  changes="$(git -C "$repo" status --porcelain --untracked-files=all --ignored=matching)" ||
+    die "git status failed in $repo."
   [ -z "$changes" ] ||
     die "the clone $repo holds changes, so it no longer matches a commit of CELIAN. Remove that folder: the next call clones again.
 $changes"
