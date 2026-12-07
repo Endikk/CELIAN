@@ -24,6 +24,7 @@
 # adr-check <dir>       1 when a marked section is empty
 # check <dir> --json    a report: adr-check, hooks-agent, hooks, static, test,
 #                       and up when <dir>/local exists or FAKE_CHECK_UP=1;
+#                       none at all with FAKE_CHECK_NONE=1;
 #                       exits FAKE_CHECK_CODE (0), with hooks in fail on 3
 # commit <dir>          git add -A and git commit, committed: <sha> <message>
 set -euo pipefail
@@ -187,12 +188,13 @@ case "$command" in
     code="${FAKE_CHECK_CODE:-0}"
     names=(adr-check hooks-agent hooks static test)
     if [ -d "$project/local" ] || [ "${FAKE_CHECK_UP:-0}" -eq 1 ]; then names+=(up); fi
+    [ "${FAKE_CHECK_NONE:-0}" -eq 0 ] || names=()
     status=pass
     reason=null
     [ "$code" -eq 0 ] || status=human reason='"blueprint"'
     printf '{\n  "attempt": 0,\n  "status": "%s",\n  "reason": %s,\n  "checks": [\n' "$status" "$reason"
     first=true
-    for name in "${names[@]}"; do
+    for name in "${names[@]+"${names[@]}"}"; do
       one=pass
       [ "$code" -eq 0 ] || [ "$name" != hooks ] || one=fail
       [ "$first" = true ] || printf ',\n'

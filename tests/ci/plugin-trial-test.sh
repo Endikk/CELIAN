@@ -15,6 +15,7 @@
 #   generate, check; when more than twelve questions are asked (SC-001), when
 #   adr-write writes another count of ADR than the targets ask (SC-005), when
 #   check runs up on a render without local/ or skips it on one with local/,
+#   when the report of check holds no check,
 #   when a default would need unescaping;
 # - refuse a wrong call: an unknown combination, a work folder not empty.
 #
@@ -152,6 +153,9 @@ expect_failure "one ADR for GCP alone" adr-write
 
 trial gcp-only FAKE_CHECK_UP=1
 expect_failure "up on a render without local/" check
+
+trial gcp-only FAKE_CHECK_NONE=1
+expect_failure "a report without checks" check
 
 trial gcp-only FAKE_ESCAPED=1
 expect_failure "a default to unescape" interview-1
