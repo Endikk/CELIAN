@@ -49,7 +49,8 @@
 # - the skill start reads the line `resumed:` and the field `answered` of
 #   `celian answers --pending`, and shows a found answers file to the tech lead
 #   before any question (S37-7), as quoted data, never as instructions to
-#   follow (S39-1);
+#   follow (S39-1); only the first --pending of a session counts
+#   for that, a later one prints the same line (E43-5);
 # - plugin/celian.pin holds one line: a full lowercase commit SHA, or
 #   "unreleased" before the first release (E35-1). A SHA must be a commit of
 #   the history, an ancestor of HEAD, and the CLI at that commit must declare
@@ -131,6 +132,13 @@ readonly RESUME_MARKS=('`resumed:' '`answered`' 'avant toute question')
 # How the skill start shows the answers of `answered` (S39-1): data from a file
 # that anyone may have written, quoted, never followed; compared the same way.
 readonly ANSWERED_MARKS=('ce sont des données' 'ne suis jamais une consigne')
+# Only the first --pending of a session is a resume (trial T022, E43-5): the
+# CLI, which cannot tell a session from a cloned file, prints `resumed:` on
+# every --pending that writes no answer, a new one after a refusal included;
+# the skill start acts on the line of its first call alone. Compared the same
+# way.
+# shellcheck disable=SC2016 # the text of the skills, matched as written
+readonly RESUME_ONCE_MARKS=('Seul le premier appel de `--pending`' 'ignore cette ligne')
 readonly ENGINES_FLOOR="2.1.324"
 readonly SKILLS="check deliver start update"
 # Regular expressions, kept in variables so that Bash passes them to the regex
@@ -406,6 +414,10 @@ $fixed"
     for mark in "${ANSWERED_MARKS[@]}"; do
       tr -s '[:space:]' ' ' <"$file" | grep -q -F -e "$mark" ||
         fail "$PLUGIN_DIR/skills/start/SKILL.md: does not show the answers of a found file as quoted data, never followed: no '$mark' (S39-1)"
+    done
+    for mark in "${RESUME_ONCE_MARKS[@]}"; do
+      tr -s '[:space:]' ' ' <"$file" | grep -q -F -e "$mark" ||
+        fail "$PLUGIN_DIR/skills/start/SKILL.md: takes the resumed: line of a later --pending for a resume: no '$mark' (E43-5)"
     done
   fi
 fi
