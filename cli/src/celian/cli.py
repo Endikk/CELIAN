@@ -1,7 +1,7 @@
-"""Command line of CELIAN (spec 002, FR-017; spec 003, T018; spec 004, T005, T008, T010).
+"""Command line of CELIAN (spec 002, FR-017; spec 003, T018; spec 004, T005, T008, T010, T013).
 
-Seven commands and no other: `validate`, `generate`, `update`, `doctor`, `answers`,
-`adr-write` and `adr-check`.
+Eight commands and no other: `validate`, `generate`, `update`, `doctor`, `answers`,
+`adr-write`, `adr-check` and `check`.
 
 `validate` reads the spec, checks it against the schema, then resolves it
 against the catalog (T048). `generate` does the same, then renders the
@@ -29,11 +29,17 @@ field of the spec that changes the architecture; `adr-check` checks that each
 field has its ADR, each ADR its field, and that the facts are those of the
 catalog (specs/004-claude-code-plugin/contracts/cli-plugin.md). Codes: 0 done,
 1 the spec is refused or an ADR differs, 2 the environment.
+
+`check` runs the checks of a generated project, entries of the closed table of
+toolrun.py, and keeps the count of the corrections
+(specs/004-claude-code-plugin/contracts/cli-plugin.md). Codes: 0 every check
+passes, 1 only a file of the agent fails, 2 the environment, 3 a person must act.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -45,7 +51,16 @@ from celian.exitcodes import EXIT_CONFLICT, EXIT_ENVIRONMENT, EXIT_OK, EXIT_REFU
 from celian.questions import DEFAULT_QUESTIONS
 from celian.validate import DEFAULT_SCHEMA, REPO_ROOT
 
-COMMANDS = ("validate", "generate", "update", "doctor", "answers", "adr-write", "adr-check")
+COMMANDS = (
+    "validate",
+    "generate",
+    "update",
+    "doctor",
+    "answers",
+    "adr-write",
+    "adr-check",
+    "check",
+)
 DEFAULT_BLUEPRINT = REPO_ROOT
 BLUEPRINT_REF_HELP = (
     "full 40-character commit SHA of the blueprint (default: HEAD of the repository)"
@@ -84,6 +99,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_answers(subcommands)
     _add_adr(subcommands)
+    check = subcommands.add_parser(
+        "check", help="run the checks of a generated project and count the corrections"
+    )
+    check.add_argument("project", help="the root of the generated project")
+    check.add_argument("--json", action="store_true", help="print the report as JSON")
     return parser
 
 
@@ -165,6 +185,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _adr(args)
     if args.command == "answers":
         return _answers(args)
+    if args.command == "check":
+        return _check(Path(args.project), as_json=args.json)
     return _generate(args)
 
 
@@ -176,6 +198,21 @@ def _adr(args: argparse.Namespace) -> int:
     for line in outcome.err:
         print(line, file=sys.stderr)
     for line in outcome.out:
+        print(line)
+    return outcome.code
+
+
+def _check(project: Path, *, as_json: bool) -> int:
+    from celian.project_check import check_project, render_text
+
+    outcome = check_project(project)
+    if as_json:
+        print(json.dumps(outcome.report, ensure_ascii=False, indent=2))
+        return outcome.code
+    out, err = render_text(outcome.report)
+    for line in err:
+        print(line, file=sys.stderr)
+    for line in out:
         print(line)
     return outcome.code
 

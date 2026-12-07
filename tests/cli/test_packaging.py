@@ -97,15 +97,24 @@ def test_single_entry_point_named_celian() -> None:
     assert _project()["scripts"] == {"celian": "celian.cli:main"}
 
 
-def test_only_validate_generate_update_doctor_answers_and_adr_commands() -> None:
+def test_only_the_eight_commands_validate_to_check() -> None:
     """U28 of research/r2-mise-a-jour.md (spec 003, T017): `update` joins the two commands.
 
-    `doctor` (T004) and `answers` (T008) join them in spec 004, then `adr-write`
-    and `adr-check` (T009, contracts/cli-plugin.md).
+    In spec 004, `doctor` (T004) and `answers` (T008) join them, then `adr-write`
+    and `adr-check` (T009), then `check` (T013) (contracts/cli-plugin.md).
     """
     from celian import cli
 
-    expected = ("validate", "generate", "update", "doctor", "answers", "adr-write", "adr-check")
+    expected = (
+        "validate",
+        "generate",
+        "update",
+        "doctor",
+        "answers",
+        "adr-write",
+        "adr-check",
+        "check",
+    )
     assert tuple(cli.COMMANDS) == expected
     with pytest.raises(SystemExit) as excinfo:
         cli.main(["upgrade"])
