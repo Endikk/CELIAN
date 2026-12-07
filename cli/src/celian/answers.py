@@ -81,9 +81,10 @@ import yaml
 from celian.answer_file import (
     AnswerFileRefused,
     AnswerFolderRefused,
+    AnswerTooLong,
     answer_folder,
     prepare_folder,
-    read_answer_file,
+    read_answer,
 )
 from celian.answer_form import AnswerForms, load_forms
 from celian.catalog import ENTRY_SCHEMA_NAME, Catalog, CatalogUnavailable, load_catalog
@@ -537,7 +538,9 @@ def _file_question(name: str) -> str:
 def _file_bytes(answers: Path, delimiter: str) -> bytes:
     """The bytes of the file of the answer, built from the answers file and the delimiter (S40-1)."""
     try:
-        return read_answer_file(answer_folder(answers) / delimiter, delimiter, MAX_STDIN_BYTES)
+        return read_answer(answer_folder(answers), delimiter, MAX_STDIN_BYTES)
+    except AnswerTooLong as exc:
+        raise AnswersRefused(str(exc)) from exc
     except AnswerFileRefused as exc:
         raise AnswersRefused(f"--set-file: {exc}") from exc
 

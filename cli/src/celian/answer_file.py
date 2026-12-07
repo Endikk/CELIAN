@@ -1,4 +1,4 @@
-"""The file of a free answer, written by the agent and read by `celian answers --set-file` (spec 004, S39-2, S40-1).
+"""The file of a free answer, written by the agent and read by `celian answers --set-file` (spec 004, S39-2, S40-1, S40-2).
 
 The text of the tech lead no longer goes through the shell (decision of the
 DSI of 2026-12-07, S39-2). The skill `start` writes it with the Write tool of
@@ -29,19 +29,28 @@ The folder at `--pending`:
   account, it is refused: the CLI neither follows nor removes what someone
   else may have put there.
 
-The file at `--set-file`:
+The file at `--set-file`, checked by descriptors and never by its path alone
+(S40-2):
 
-- its folder must already be a folder, not a link, of the user, at mode
-  0700: a folder opened between the two calls is refused, not repaired;
-- the file is regular, opened with O_NOFOLLOW: "If the trailing component
-  (i.e., basename) of path is a symbolic link, then the open fails with the
-  error ELOOP" (<https://man7.org/linux/man-pages/man2/open.2.html>,
-  man-pages 6.19, read on 2026-12-07); and with O_NONBLOCK, so that a pipe in
-  its place is refused instead of waiting;
-- at most MAX_BYTES bytes.
+- the folder is opened with O_DIRECTORY, "If path is not a directory, cause
+  open() to fail", and O_NOFOLLOW, "If the trailing component (i.e.,
+  basename) of path is a symbolic link, then the open fails, with the error
+  ELOOP" (<https://man7.org/linux/man-pages/man2/open.2.html>, man-pages
+  6.19, read on 2026-12-07); fstat of that descriptor then says that the user
+  owns it and that it is at mode 0700 already: a folder opened between the
+  two calls is refused, not repaired;
+- the file is opened relative to that descriptor (dir_fd: "the path to
+  operate on should be relative; path will then be relative to that
+  directory", <https://docs.python.org/3/library/os.html>, Python 3.15.2,
+  read on 2026-12-07), with O_NOFOLLOW, and with O_NONBLOCK so that a pipe in
+  its place is refused instead of waiting; fstat says that it is a regular
+  file of the user, of MAX_BYTES bytes at most;
+- it is removed relative to the same descriptor, so a folder moved or
+  replaced in the meantime never makes the CLI remove another file.
 
-The file is removed once read, whatever the answer gives. A file that is not
-read, because a check above fails, is left as it is.
+The file is removed once read, whatever the answer gives, a file too long
+included. A file that is not read, because a check above fails, is left as it
+is.
 """
 
 from __future__ import annotations
@@ -55,10 +64,17 @@ from pathlib import Path
 FOLDER_NAME = ".celian-answer-files"
 FOLDER_MODE = 0o700
 PERMISSIONS = 0o777
+CLOEXEC = getattr(os, "O_CLOEXEC", 0)
+FOLDER_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | CLOEXEC
+FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | CLOEXEC
 
 
 class AnswerFileRefused(Exception):
-    """The file of the answer cannot be read: exit code 2."""
+    """The file of the answer is left unread: exit code 2."""
+
+
+class AnswerTooLong(Exception):
+    """The file of the answer holds more than the bound: it is removed, exit code 2."""
 
 
 class AnswerFolderRefused(Exception):
@@ -76,7 +92,12 @@ def prepare_folder(folder: Path) -> None:
         os.mkdir(folder, FOLDER_MODE)
     except FileExistsError:
         pass  # what is there is checked below, without following a link
-    handle = _open_folder(folder)
+    try:
+        handle = os.open(folder, FOLDER_FLAGS)
+    except OSError as exc:
+        raise AnswerFolderRefused(
+            f"{folder} is a link or not a folder: remove it, the next --pending makes it again"
+        ) from exc
     try:
         found = os.fstat(handle)
         if found.st_uid != os.getuid():
@@ -89,60 +110,77 @@ def prepare_folder(folder: Path) -> None:
         os.close(handle)
 
 
-def _open_folder(folder: Path) -> int:
-    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+def read_answer(folder: Path, name: str, max_bytes: int) -> bytes:
+    """The bytes of the file NAME of FOLDER, at most MAX_BYTES, then the file removed (S40-2)."""
+    if not {os.open, os.unlink} <= os.supports_dir_fd:
+        raise AnswerFileRefused("this system cannot open a file by the descriptor of its folder")
+    if not name or "/" in name or name in (".", ".."):
+        raise AnswerFileRefused("the file of the answer is named after the delimiter")
+    handle = _open_closed_folder(folder)
     try:
-        return os.open(folder, flags)
-    except OSError as exc:
-        raise AnswerFolderRefused(
-            f"{folder} is a link or not a folder: remove it, the next --pending makes it again"
-        ) from exc
-
-
-def read_answer_file(path: Path, delimiter: str, max_bytes: int) -> bytes:
-    """The bytes of the file PATH, at most MAX_BYTES + 1, then the file removed."""
-    if not path.is_absolute():
-        raise AnswerFileRefused("--set-file needs an absolute path")
-    if path.name != delimiter:
-        raise AnswerFileRefused(
-            "the file of the answer is named after the delimiter of the last --pending"
-        )
-    _check_folder(path.parent)
-    handle = _open(path)
-    try:
-        if not stat.S_ISREG(os.fstat(handle).st_mode):
-            raise AnswerFileRefused("the file of the answer is not a regular file")
-        try:
-            return _read(handle, max_bytes + 1)
-        finally:
-            path.unlink(missing_ok=True)
+        return _take(handle, name, max_bytes)
     finally:
         os.close(handle)
 
 
-def _check_folder(folder: Path) -> None:
+def _open_closed_folder(folder: Path) -> int:
+    """The descriptor of FOLDER, once it is a folder of the user at mode 0700."""
     try:
-        found = os.lstat(folder)
+        handle = os.open(folder, FOLDER_FLAGS)
     except FileNotFoundError as exc:
         raise AnswerFileRefused(
-            "the folder of the answer does not exist: run --pending again"
+            "the folder of the answer files does not exist: run --pending again"
         ) from exc
-    if not stat.S_ISDIR(found.st_mode):
-        raise AnswerFileRefused("the folder of the answer is not a folder: a link is refused")
-    if found.st_uid != os.getuid():
-        raise AnswerFileRefused("the folder of the answer does not belong to you")
-    if stat.S_IMODE(found.st_mode) & 0o077:
-        raise AnswerFileRefused("the folder of the answer must be closed to others, mode 0700")
-
-
-def _open(path: Path) -> int:
-    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0)
+    except OSError as exc:
+        raise AnswerFileRefused("the folder of the answer files is a link or not a folder") from exc
     try:
-        return os.open(path, flags)
+        _check_closed(os.fstat(handle))
+    except BaseException:
+        os.close(handle)
+        raise
+    return handle
+
+
+def _check_closed(found: os.stat_result) -> None:
+    if found.st_uid != os.getuid():
+        raise AnswerFileRefused("the folder of the answer files does not belong to you")
+    if stat.S_IMODE(found.st_mode) & PERMISSIONS != FOLDER_MODE:
+        raise AnswerFileRefused(
+            "the folder of the answer files must be closed to others, mode 0700: "
+            "run --pending again"
+        )
+
+
+def _take(folder: int, name: str, max_bytes: int) -> bytes:
+    """The bytes of the regular file NAME of the user, read once, then removed."""
+    try:
+        handle = os.open(name, FILE_FLAGS, dir_fd=folder)
     except FileNotFoundError as exc:
         raise AnswerFileRefused("the file of the answer does not exist: write it first") from exc
     except OSError as exc:
         raise AnswerFileRefused("the file of the answer is a link or cannot be opened") from exc
+    try:
+        found = os.fstat(handle)
+        if not stat.S_ISREG(found.st_mode):
+            raise AnswerFileRefused("the file of the answer is not a regular file")
+        if found.st_uid != os.getuid():
+            raise AnswerFileRefused("the file of the answer does not belong to you")
+        try:
+            if found.st_size > max_bytes:
+                raise AnswerTooLong(f"the answer holds more than {max_bytes} bytes")
+            return _read(handle, max_bytes + 1)
+        finally:
+            _remove(folder, name)
+    finally:
+        os.close(handle)
+
+
+def _remove(folder: int, name: str) -> None:
+    """NAME removed from the folder of the descriptor; unlink never follows a link."""
+    try:
+        os.unlink(name, dir_fd=folder)
+    except FileNotFoundError:
+        pass  # already gone: the end sought
 
 
 def _read(handle: int, limit: int) -> bytes:
