@@ -41,6 +41,8 @@
 # - no fixed delimiter in the skills (S37-9): the word comes from the field
 #   `delimiter` that `celian answers --pending` draws at each call, so no
 #   CELIAN_ANSWER, alone or with a suffix, is written in a skill;
+# - every skill that passes `--github-account <compte>` states the shape of a
+#   GitHub login before the account enters a command (S37-10);
 # - plugin/celian.pin holds one line: a full lowercase commit SHA, or
 #   "unreleased" before the first release (E35-1). A SHA must be a commit of
 #   the history, an ancestor of HEAD, and the CLI at that commit must declare
@@ -76,6 +78,9 @@ readonly CHOICE_PLACEHOLDER="<question-choix>"
 # The rule on the folder, compared once every run of blanks is one space.
 # shellcheck disable=SC2016 # the text of the skills, matched as written
 readonly FOLDER_RULE='lettres ASCII, des chiffres, `.`, `_`, `-` et `/`'
+# The rule on the GitHub account, the shape of a login (S37-10, RS-15 of spec
+# 002), compared the same way.
+readonly ACCOUNT_RULE='lettres ASCII, des chiffres et des tirets, 39 caractères au plus'
 readonly ENGINES_FLOOR="2.1.324"
 readonly SKILLS="check deliver start update"
 # Regular expressions, kept in variables so that Bash passes them to the regex
@@ -314,6 +319,15 @@ $fixed"
     fi
     tr -s '[:space:]' ' ' <"$file" | grep -q -F -e "$FOLDER_RULE" ||
       fail "$PLUGIN_DIR/skills/$skill/SKILL.md: puts <dossier> in a command without the rule on its characters ($FOLDER_RULE) (S37-1)"
+  done
+  # S37-10: the account that gh prints enters a command only with the shape of a login.
+  for skill in $SKILLS; do
+    file="$skills_dir/$skill/SKILL.md"
+    if [ ! -f "$file" ] || ! grep -q -F -e "--github-account <compte>" "$file"; then
+      continue
+    fi
+    tr -s '[:space:]' ' ' <"$file" | grep -q -F -e "$ACCOUNT_RULE" ||
+      fail "$PLUGIN_DIR/skills/$skill/SKILL.md: puts the GitHub account in a command without the rule on its characters ($ACCOUNT_RULE) (S37-10)"
   done
 fi
 
