@@ -197,8 +197,8 @@ Si une étape ne donne pas ce qui est dit, la section « Dépannage » plus bas 
 | `task gcp:test` | tests de plan de `gcp/tofu/` contre des providers simulés, sans compte Google Cloud ; vérifie aussi qu'ils échouent quand une valeur gardée est retournée (S40) |
 | `task gcp:policy` | politiques conftest sur le HCL et les manifests de la couche `gcp` |
 | `task gcp:scan` | Trivy sur le HCL |
-
-{% endif %}{% if 'local' in targets %}`task test:e2e` refuse de démarrer, en nommant ce qui existe, si le cluster `{{ project_name }}`, le conteneur `{{ project_name }}-mirror` ou le volume `{{ project_name }}-mirror` sont déjà là : il ne retire jamais ce qu'il n'a pas créé. Mesure du 2026-11-26 sur le poste de mesure : 18 tests en 715 s.
+{% endif %}
+{% if 'local' in targets %}`task test:e2e` refuse de démarrer, en nommant ce qui existe, si le cluster `{{ project_name }}`, le conteneur `{{ project_name }}-mirror` ou le volume `{{ project_name }}-mirror` sont déjà là : il ne retire jamais ce qu'il n'a pas créé. Mesure du 2026-11-26 sur le poste de mesure : 18 tests en 715 s.
 
 `task test:images` ne construit, ne tague et ne retire aucune image : il lit les pods, les conteneurs du projet sur le moteur et les images que le cluster fait tourner. Il écrit les SBOM dans `IMAGES_SBOM_DIR`, un dossier neuf de l'exécution quand la variable n'existe pas. `task test:e2e` le lance seul, à la fin de la partie `a` (ou après tous les tests quand aucune partie n'est donnée), sur l'environnement complet, avant de retirer le cluster.
 
