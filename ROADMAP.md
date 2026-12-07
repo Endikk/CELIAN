@@ -1,6 +1,6 @@
 # Feuille de route
 
-Mise à jour le 07/12/2026, phase 5 en cours, deuxième lot prêt pour la PR. Le
+Mise à jour le 07/12/2026, phase 5 en cours, quatrième lot prêt pour la PR. Le
 DSI tient ce fichier à jour à la fin de chaque session.
 
 ## Phase en cours : 5, plugin Claude Code
@@ -51,7 +51,20 @@ refusée (S37-11), et l'essai en CI joue le même chemin que le skill (S37-12).
 La CLI n'écrit plus à travers un lien (S37-4), le lanceur s'arrête sur un
 fichier ignoré du clone (S37-5), `doctor` cherche sur le `PATH` nettoyé
 (S37-6), une reprise montre les réponses déjà données (S37-7), et un test
-garde les Taskfiles sans empreinte (S37-8).
+garde les Taskfiles sans empreinte (S37-8). PR #160, fusionnée le 07/12/2026.
+
+### Lots 3 et 4 de la phase 5, 07/12/2026
+
+Lot 3, PR #162 (S39-1 à S39-5) : chaque réponse tenue à la forme de son champ,
+et le texte du tech lead ne passe plus par le shell (`--set-file`, lu par la
+CLI). Lot 4 (S40-1 à S40-6, étape 41) : les fichiers de réponse vivent dans
+`.celian-answer-files/`, à côté de `celian-answers.yaml`, et non plus sous
+`~/.claude/` ; le lanceur passe de `plugin/bin/` à `plugin/scripts/celian`,
+appelé par `bash`, ce qui fait passer `claude plugin validate --strict`.
+Marketplaces wshobson et HashiCorp figées par `ref` (PR #161, R-02).
+
+Règle du DSI depuis le 07/12 : un constat [SECU] ne bloque une PR que s'il est
+de gravité moyenne ou plus ; le reste va au reliquat, après la GATE 5.
 
 Décisions du DSI, détaillées dans les écarts de
 [tasks.md](specs/004-claude-code-plugin/tasks.md) : `check` lance toujours
