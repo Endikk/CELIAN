@@ -53,6 +53,8 @@ readonly PYTHONS="python3.12 python3.13 python3.14 python3.15 python3"
 # argparse takes an unambiguous prefix of a long option, so a prefix of these
 # names is refused too.
 readonly REFUSED_OPTIONS="--blueprint-ref --catalog --schema --questions --prerequisites"
+# The second byte of U+0080 to U+009F in UTF-8, after C2: the controls C1.
+readonly C1_SECOND=$'\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f'
 
 die() {
   printf 'celian: %s\n' "$1" >&2
@@ -128,8 +130,32 @@ read_pin() {
   printf '%s\n' "$pin"
 }
 
+# printable_path PATH: true when PATH holds no character of category Cc
+# (U+0000 to U+001F, U+007F to U+009F) and neither U+2028 nor U+2029, the rule
+# of tool_install.is_printable_path for the folder of the tools, which enters
+# the line `install:` of the CLI that the skills run as it is (S43-2, S43-4).
+# Letters beyond ASCII pass. The bytes of UTF-8 are matched in the C locale,
+# in a subshell: "LC_ALL: This variable overrides the value of LANG and any
+# other LC_ variable specifying a locale category", and LC_CTYPE "determines
+# the interpretation of characters and the behavior of character classes
+# within filename expansion"
+# (<https://www.gnu.org/software/bash/manual/html_node/Bash-Variables.html>,
+# read on 2026-12-07). In that locale, cntrl holds NUL to IS1 and DEL, and
+# "the POSIX locale and the C locale are identical"
+# (<https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/V1_chap07.html>,
+# read on 2026-12-07). U+2028 and U+2029 are E2 80 A8 and E2 80 A9. That the
+# case below matches bytes so is shown by tests/ci/plugin-bin-test.sh, under
+# Bash 3.2 of macOS and the Bash of the CI, not by the manual.
+printable_path() (
+  LC_ALL=C
+  case "$1" in
+    *[[:cntrl:]]* | *$'\xc2'["$C1_SECOND"]* | *$'\xe2\x80\xa8'* | *$'\xe2\x80\xa9'*) exit 1 ;;
+  esac
+)
+
 # data_dir: prints CLAUDE_PLUGIN_DATA once it is an absolute folder of the
-# user, writable by no one else, made if missing.
+# user, writable by no one else, without a character that printable_path
+# refuses, made if missing.
 data_dir() {
   local data="${CLAUDE_PLUGIN_DATA:-}"
   [ -n "$data" ] ||
@@ -138,9 +164,8 @@ data_dir() {
     /*) ;;
     *) die "CLAUDE_PLUGIN_DATA must be an absolute path, not $data." ;;
   esac
-  case "$data" in
-    *$'\n'*) die "CLAUDE_PLUGIN_DATA holds a line break." ;;
-  esac
+  printable_path "$data" ||
+    die "CLAUDE_PLUGIN_DATA holds a control character, U+2028 or U+2029: its folder of the tools would cut the install line of the CLI."
   [ -e "$data" ] || { mkdir -p -- "$(dirname -- "$data")" && mkdir -m 700 -- "$data"; } ||
     die "cannot create $data."
   { [ -d "$data" ] && [ ! -L "$data" ]; } || die "$data is not a folder."

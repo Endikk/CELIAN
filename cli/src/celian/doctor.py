@@ -10,7 +10,9 @@ tests/tools/install.sh installs, doctor prints no link but one last line,
 `install: <command>`, the script of the golden repo of this clone, which pins
 each version and checks each SHA-256 (tool_install.py; trial T022, E43-1):
 the official page sent the agent of the skill to a package manager, which
-installed another version than the project wants. doctor starts no process, so it
+installed another version than the project wants. Without a printable folder
+of the tools, there is no such line and each tool keeps its link (S43-4).
+doctor starts no process, so it
 reads no version: the CLI starts Git alone (tests/cli/test_no_cloud_no_secret.py),
 and the closed list of the commands it may start is for the security review
 (spec 004, T011).

@@ -172,9 +172,13 @@ lue. Elle ne garde du `PATH` que les dossiers absolus qui existent, comme
   `install: bash <script> <dossier> <outils>` donne la commande : le script du
   golden repo, qui fige les versions et vérifie les SHA-256. Le dossier est
   `CELIAN_TOOLS_DIR`, que le lanceur du plugin fixe à
-  `${CLAUDE_PLUGIN_DATA}/tools` et met en tête du `PATH` de la CLI ; sans
-  cette variable, la commande porte `<dir>`, à mettre en tête du `PATH`
-  (E43-1) ; ou une ligne `error: ...` quand
+  `${CLAUDE_PLUGIN_DATA}/tools` et met en tête du `PATH` de la CLI (E43-1).
+  Sans cette variable, ou quand le dossier ou le chemin du script porte un
+  caractère de contrôle (catégorie Unicode Cc), U+2028 ou U+2029, il n'y a
+  pas de ligne `install:` et chaque outil garde son lien : le skill `start`
+  lance la ligne telle quelle (S43-2, S43-4). Les lettres hors ASCII passent.
+  Le lanceur refuse les mêmes caractères dans `CLAUDE_PLUGIN_DATA` ; ou une
+  ligne `error: ...` quand
   la liste est illisible ou qu'une entrée n'a pas un nom simple, un lien
   `https://` sans espace ni caractère de contrôle, une date de lecture et au
   moins une étape.

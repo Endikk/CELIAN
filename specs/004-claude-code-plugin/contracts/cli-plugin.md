@@ -13,7 +13,7 @@ point 2f). Une entrée vide, `.` ou relative ne compte pas (S37-6).
 | Code | Sens |
 | --- | --- |
 | 0 | tout est présent |
-| 2 | un outil manque ; une ligne `missing: <outil>: <lien officiel>` par outil ; pour un outil que pose `tests/tools/install.sh`, la ligne ne porte pas de lien, et une dernière ligne `install: bash <script> <dossier> <outils>` donne la seule commande à proposer : le script du golden repo du clone, qui fige chaque version et vérifie chaque SHA-256, vers `CELIAN_TOOLS_DIR`, que le lanceur met en tête du `PATH` de la CLI (E43-1) |
+| 2 | un outil manque ; une ligne `missing: <outil>: <lien officiel>` par outil ; pour un outil que pose `tests/tools/install.sh`, la ligne ne porte pas de lien, et une dernière ligne `install: bash <script> <dossier> <outils>` donne la seule commande à proposer : le script du golden repo du clone, qui fige chaque version et vérifie chaque SHA-256, vers `CELIAN_TOOLS_DIR`, que le lanceur met en tête du `PATH` de la CLI (E43-1). Sans dossier valide (absolu, sans caractère de catégorie Cc, ni U+2028 ni U+2029 ; les lettres hors ASCII passent), ou quand le chemin du script porte un tel caractère, aucune ligne `install:` et chaque outil garde son lien (S43-2, S43-4) ; le lanceur refuse les mêmes caractères dans `CLAUDE_PLUGIN_DATA` |
 
 ## `celian answers <réponses> --out <spec>`
 
