@@ -26,29 +26,31 @@ options couvertes » ; aucun `id`, `text` ni `spec_field` ne nomme un secret
 | --- | --- |
 | `version` | version du format |
 | `answers` | dictionnaire `id` vers valeur |
-| `updated_at` | horodatage de la dernière réponse |
+| `updated_at` | horodatage de la dernière réponse, texte de la seule forme qu'écrit la CLI, `2026-12-01T09:00:00+00:00` (secondes, UTC) ; absent, ou le fichier est refusé (S40-5) |
 | `delimiter` | délimiteur que le dernier `--pending` a tiré, attendu par le prochain `--set-file` ou `--set-stdin` puis retiré (S37-9), retiré aussi par le refus d'une réponse qui le contient (S39-3) ; il nomme aussi le fichier de `--set-file` (S39-2) ; absent sinon |
 
 Règles : jamais de secret ; une réponse rendue caduque par une autre est retirée
 (FR-007) ; la reprise ne repose que les questions sans réponse (FR-017). Un
 fichier trouvé est montré au tech lead avant toute question (S37-7) ; une
 réponse trouvée suit les règles d'une réponse tapée, et chaque réponse tient la
-forme du champ de la spec qu'elle remplit, sans caractère des catégories
-Unicode Cc et Cf ni U+2028 ou U+2029 ; un fichier refusé ne montre aucune de
-ses valeurs (S39-1). Le fichier n'est jamais un lien, et s'écrit par `mkstemp`
+forme du champ de la spec qu'elle remplit, sans caractère d'une catégorie
+Unicode qui commence par C (Cc, Cf, Cs, Co, Cn) ni U+2028 ou U+2029 ; un
+fichier refusé ne montre aucune de ses valeurs (S39-1, S40-3). Le fichier
+n'est jamais un lien, et s'écrit par `mkstemp`
 puis `os.replace` (S37-4).
 
-## Réponse libre (`${CLAUDE_PLUGIN_DATA}/answers/<délimiteur>`)
+## Réponse libre (`.celian-answer-files/<délimiteur>`, à côté de `celian-answers.yaml`)
 
 Un fichier par réponse de texte ou de liste, que l'agent écrit avec l'outil
 Write et que `celian answers --set-file` lit puis retire (S39-2).
 
 | Élément | Règle |
 | --- | --- |
-| dossier `answers/` | créé en 0700 par le lanceur, refermé à 0700 à chaque appel ; un lien ou un objet qui n'est pas un dossier arrête le lanceur (code 2) |
-| nom du fichier | le délimiteur du dernier `--pending`, donc neuf à chaque réponse |
+| dossier `.celian-answer-files` | à côté du fichier de réponses, hors de `~/.claude/` (S40-1) ; créé en 0700 ou refermé en 0700 par chaque `--pending` ; un lien, un objet qui n'est pas un dossier ou un dossier d'un autre compte rend le code 2 ; jamais destination de `celian generate` |
+| nom du fichier | le délimiteur du dernier `--pending`, donc neuf à chaque réponse ; `--pending` imprime son chemin absolu, `answer_file`, et `--set-file ID` le reconstruit |
 | contenu | la réponse, une ligne, 4096 octets au plus, en UTF-8 ; vide pour la réponse vide |
-| durée de vie | retiré par la CLI une fois lu ; un fichier refusé avant la lecture reste |
+| lecture | par le descripteur du dossier, ouvert sans suivre de lien et vérifié (propriétaire, 0700) ; fichier ouvert sans suivre de lien ni attendre, régulier, de l'utilisateur (S40-2) |
+| durée de vie | retiré par la CLI une fois lu ; un fichier refusé avant la lecture reste, le message le dit (`left unread`), et le `--pending` suivant retire tout fichier dont le nom a la forme d'un délimiteur (S40-4) |
 
 ## Spec projet
 

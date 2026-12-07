@@ -174,31 +174,44 @@ lue. Elle ne garde du `PATH` que les dossiers absolus qui existent, comme
 ## `celian answers`
 
 ```bash
-celian answers <réponses> [--set ID=VALUE]... [--set-file ID=PATH | --set-stdin ID] [--delimiter D]
+celian answers <réponses> [--set ID=CHOICE]... [--set-file ID | --set-stdin ID] [--delimiter D]
                [--pending | --out <spec>] [--github-account <compte>] [--questions FILE]
                [--catalog DIR] [--schema FILE]
 ```
 
 Écrit les réponses de l'entretien dans le fichier `<réponses>`, puis en tire
-la spec. `--set ID=VALUE` écrit une réponse et peut se répéter ; une liste prend
-des valeurs séparées par des virgules. `--set` ne garde que les choix, dont la
-valeur est fermée. Une réponse libre, texte ou liste, s'écrit une fois par
-appel, après les `--set`, par l'une des deux options suivantes, jamais dans la
-ligne de commande, où le shell interpréterait `$(...)` avant toute
-vérification (S37-1) :
+la spec. `--set ID=CHOICE` écrit la réponse à une question de type choix,
+l'`id` d'une entrée de sa liste, et peut se répéter. Sur un texte ou une
+liste, `--set` est refusé, code 2 (S40-6). Une réponse libre, texte ou liste,
+s'écrit une fois par appel, après les `--set`, par l'une des deux options
+suivantes, jamais dans la ligne de commande, où le shell interpréterait
+`$(...)` avant toute vérification (S37-1) :
 
-- `--set-file ID=PATH` lit la réponse dans le fichier `PATH`, puis le retire
-  (S39-2). Le skill `start` du plugin s'en sert pour tout texte et toute
-  liste : l'agent écrit la réponse avec l'outil Write de Claude Code, et le
-  texte ne passe jamais par le shell. Le chemin est absolu, son dernier nom est
-  le délimiteur, son dossier appartient à l'utilisateur et reste fermé aux
-  autres (0700, ce que fait le lanceur pour `answers/`). Le fichier est
-  ouvert sans suivre de lien (`O_NOFOLLOW`) et doit être un fichier régulier.
-  Un fichier vide est la réponse vide. Un fichier refusé avant d'être lu reste
-  en place ;
+- `--set-file ID` lit la réponse dans le fichier que le dernier `--pending` a
+  nommé, puis le retire (S39-2, S40-1). Le skill `start` du plugin s'en sert
+  pour tout texte et toute liste : l'agent écrit la réponse avec l'outil Write
+  de Claude Code au chemin `answer_file`, et le texte ne passe jamais par le
+  shell. La commande ne porte aucun chemin : la CLI le reconstruit depuis le
+  fichier de réponses et le délimiteur. Le fichier vit dans le dossier
+  `.celian-answer-files`, à côté du fichier de réponses, hors de `~/.claude/`.
+  La CLI ouvre ce dossier sans suivre de lien, puis vérifie par son
+  descripteur qu'il appartient à l'utilisateur et reste en 0700. Elle ouvre
+  et retire le fichier par ce même descripteur (S40-2), sans suivre de lien et
+  sans attendre : il doit être un fichier régulier de l'utilisateur, de 4096
+  octets au plus. Un fichier vide est la réponse vide. Un refus qui tombe
+  avant la lecture le dit, `left unread`, et laisse le fichier en place
+  (S40-4) ;
 - `--set-stdin ID` lit la réponse sur l'entrée standard, pour une personne au
   terminal. Une entrée sans aucun octet est refusée ; la réponse vide s'écrit
   par une ligne vide.
+
+`--pending` crée le dossier `.celian-answer-files` en 0700 à côté du fichier
+de réponses, ou le referme en 0700 : un dépôt cloné le laisse ouvert, Git ne
+garde aucun droit de dossier. Un lien, un objet qui n'est pas un dossier ou un
+dossier d'un autre compte est refusé, code 2. Puis il retire du dossier les
+fichiers dont le nom a la forme d'un délimiteur, laissés par un refus avant
+lecture ou par une session coupée, sans suivre de lien et sans toucher à un
+dossier (S40-4).
 
 Les deux exigent `--delimiter D`, égal au dernier que `--pending` a tiré
 (`CELIAN_ANSWER_` et 32 chiffres hexadécimaux, par le module `secrets`) ; il
@@ -211,13 +224,18 @@ Une réponse tient sur une ligne : un saut de ligne est refusé, par n'importe
 quelle option, comme une réponse de plus de 4096 octets ou qui n'est pas du
 texte UTF-8. Chaque réponse, tapée ou trouvée dans le fichier de réponses, doit
 tenir la forme du champ de la spec qu'elle remplit (motif, longueur, nombre
-d'éléments), et ne porte aucun caractère des catégories Unicode Cc et Cf, ni
-U+2028 ou U+2029 (S39-1). Un choix hors de sa liste est refusé avant toute
-écriture. Un fichier de réponses refusé l'est sans qu'aucune de ses valeurs ne
-soit imprimée. `--pending` imprime en JSON un objet : `delimiter`, `answered`
-(les réponses déjà dans le fichier, avec le texte de leur question) et
-`questions` (les questions restantes). Sur un fichier qui porte déjà des
-réponses, un `--pending` qui n'en écrit aucune imprime `resumed:` sur la
+d'éléments), et ne porte aucun caractère d'une catégorie Unicode qui commence
+par C (Cc, Cf, Cs, Co, Cn), ni U+2028 ou U+2029 (S39-1, S40-3). Un choix hors
+de sa liste est refusé avant toute écriture. Un fichier de réponses refusé
+l'est sans qu'aucune de ses valeurs ne soit imprimée. Son champ `updated_at`
+manque, ou a la seule forme qu'écrit la CLI, `2026-12-01T09:00:00+00:00` entre
+guillemets ; sinon le fichier est refusé, puisque la CLI le réécrit tel
+qu'elle l'a trouvé (S40-5). `--pending` imprime en JSON un objet :
+`delimiter`, `answer_file` (le chemin absolu du fichier de la prochaine
+réponse libre), `answered` (les réponses déjà dans le fichier, avec le texte
+de leur question) et `questions` (les questions restantes). Sur un fichier
+qui porte déjà des réponses, un `--pending` qui n'en écrit aucune imprime
+`resumed:` sur la
 sortie d'erreur (S37-7). `--out` écrit la spec une fois valide.
 `--github-account` n'accepte que la forme d'un identifiant GitHub (S37-10). Le
 fichier de réponses et la spec s'écrivent par `mkstemp` puis `os.replace`, et
@@ -230,12 +248,13 @@ processus.
 - code 2 : fichier illisible ou hors de sa forme, question inconnue ou non
   affichée, réponse refusée (choix hors liste, hors de la forme de son champ,
   caractère interdit, plusieurs lignes, entrée standard vide, trop longue ou
-  hors UTF-8, délimiteur contenu), fichier de `--set-file` refusé (chemin
-  relatif, mauvais nom, dossier ouvert ou étranger, lien, fichier non
-  régulier), deux réponses libres dans un appel ou une réponse libre doublée
+  hors UTF-8, délimiteur contenu), `--set` sur un texte ou une liste, chemin
+  donné à `--set-file`, dossier des réponses libres ou fichier refusé (lien,
+  objet qui n'est pas un dossier ou un fichier régulier, autre compte, dossier
+  ouvert), deux réponses libres dans un appel ou une réponse libre doublée
   d'un `--set` sur la même question, `--delimiter` absent, faux ou sans
-  réponse libre, compte GitHub hors de la règle, fichier de réponses ou spec
-  qui est un lien.
+  réponse libre, compte GitHub hors de la règle, `updated_at` hors de sa
+  forme, fichier de réponses ou spec qui est un lien.
 
 ## `celian adr-write` et `celian adr-check`
 
