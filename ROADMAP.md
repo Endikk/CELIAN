@@ -66,7 +66,7 @@ Prochain :
 2. Essai de bout en bout par Lucas (T022) : installation par
    `/plugin marketplace add Endikk/CELIAN` puis `/plugin install celian@celian`,
    entretien, génération, `check`, livraison vers un dépôt de test. Il demande
-   Claude Code 2.1.324 au moins ; le poste est en 2.1.322.
+   Claude Code 2.1.324 au moins ; le poste est en 2.1.337 depuis le 07/12.
 3. GATE 5. Si un run de la matrice dépasse la cible de 15 minutes d'ici là,
    arbitrage du DSI (E36-10, E38-2).
 
@@ -878,7 +878,7 @@ l'hôte et de la CA de Memorystore dans Config Sync (écarts 225 à 234)
 - installer l'app GitHub Renovate, seulement après la révocation du jeton et
   l'essai du jeton fin ; cocher sur son tableau de bord les images sans date
   (ADR-016) ; Pixel Agents ;
-- mettre Claude Code en 2.1.324 ou plus pour figer les marketplaces (R-02) ;
+- fait le 07/12/2026 : Claude Code en 2.1.337, marketplaces figées (R-02) ;
 - garder le Mac branché et le capot ouvert pendant les essais qui lancent
   kind : la veille capot fermé coupe les séries (BENCH-012, BENCH-014) ;
 - E17-7 : vérifier avec son accord le comportement de `tofu destroy` pour
