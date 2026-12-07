@@ -13,6 +13,10 @@ disable-model-invocation: true
 - Chaque appel de la CLI s'écrit ainsi, préfixe compris :
   `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian <commande> ...`. Claude
   Code ne transmet pas cette variable à l'outil Bash.
+- Le dossier du projet n'entre dans une commande que s'il ne porte que des
+  lettres ASCII, des chiffres, `.`, `_`, `-` et `/`, sans commencer par `-`.
+  Sinon, ne lance rien et demande au tech lead un autre chemin, relatif au
+  dossier courant au besoin.
 - La mise à jour vise toujours le commit de CELIAN que porte le plugin : ne
   passe aucune autre référence.
 - Un conflit se résout avec le tech lead : tu peux proposer une résolution, tu
