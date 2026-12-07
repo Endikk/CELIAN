@@ -15,7 +15,11 @@ The CLI keeps the resume, and says what it takes up:
   interview, prints `resumed: <file>: N answer(s) ...` on stderr when the
   file already holds answers;
 - an answer of the file that holds a line break is refused, code 2, as one
-  typed (S37-1).
+  typed (S37-1);
+- `updated_at` is absent, or a text of the one form that the CLI writes,
+  `datetime.now(UTC).isoformat(timespec="seconds")`, such as
+  2026-12-01T09:00:00+00:00: the CLI writes the field back as it found it, so
+  nothing else comes in, and the refusal prints none of it (S40-5).
 """
 
 from __future__ import annotations
@@ -122,3 +126,62 @@ def test_a_found_answer_on_several_lines_is_refused(
 
     assert result.code == 2
     assert result.out == ""
+
+
+# updated_at has the one form that the CLI writes, or the file is refused (S40-5).
+
+MARK = "marque"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        pytest.param(f"updated_at: '{MARK}'", id="text"),
+        pytest.param("updated_at: '2026-12-01T09:00:00Z'", id="zulu"),
+        pytest.param("updated_at: '2026-12-01 09:00:00+00:00'", id="blank-separator"),
+        pytest.param("updated_at: '2026-12-01T09:00:00.5+00:00'", id="fraction"),
+        pytest.param("updated_at: '2026-12-01T09:00:00+02:00'", id="other-offset"),
+        pytest.param("updated_at: '2026-13-41T09:00:00+00:00'", id="no-such-day"),
+        pytest.param(f"updated_at: '2026-12-01T09:00:00+00:00 {MARK}'", id="text-after"),
+        pytest.param("updated_at: 2026-12-01T09:00:00+00:00", id="yaml-timestamp"),
+        pytest.param("updated_at: 20261201", id="number"),
+        pytest.param("updated_at: null", id="null"),
+        pytest.param(f"updated_at: ['{MARK}']", id="list"),
+        pytest.param(f"updated_at: {{{MARK}: {MARK}}}", id="mapping"),
+    ],
+)
+def test_a_found_file_whose_updated_at_is_not_the_form_the_cli_writes_is_refused(
+    line: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The CLI writes the field back as it found it: only its own form comes in."""
+    answers = answers_file(tmp_path / "clone")
+    answers.write_text(f"version: 1\n{line}\nanswers:\n  targets: local\n", encoding="utf-8")
+    before = answers.read_bytes()
+
+    result = run(capsys, str(answers), "--pending", *ACCOUNT)
+
+    assert result.code == 2
+    assert result.out == ""
+    assert "Traceback" not in result.err
+    assert MARK not in result.err
+    assert "updated_at" in result.err
+    assert answers.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        pytest.param("", id="absent"),
+        pytest.param("updated_at: '2026-12-01T09:00:00+00:00'\n", id="cli-form"),
+    ],
+)
+def test_a_found_file_without_updated_at_or_with_the_form_of_the_cli_is_taken_up(
+    line: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    answers = answers_file(tmp_path / "clone")
+    answers.write_text(f"version: 1\n{line}answers:\n  targets: local\n", encoding="utf-8")
+
+    result = run(capsys, str(answers), "--pending", *ACCOUNT)
+
+    assert result.code == 0, result.err
+    assert "resumed:" in result.err
