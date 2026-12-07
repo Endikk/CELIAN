@@ -8,11 +8,14 @@
 #
 # The steps, in the order of the skills:
 # - doctor: every tool of plugin/data/prerequisites.yaml is on the PATH;
-# - interview: `answers --pending`, then `answers --set=<id>=<value> --pending`
-#   on the first question of the list, until the list is empty, as the skill
-#   start asks them. Each answer is the default that the CLI offers, but for
-#   the targets and the profile, which choose the combination. At most twelve
-#   questions (SC-001);
+# - interview: `answers --pending`, then an answer to the first question of
+#   the list, until the list is empty, as the skill start asks them. A choice
+#   goes by `answers --set=<id>=<value> --pending`. A text or a list goes by
+#   `answers --set-stdin <id> --delimiter <delimiter> --pending`, on standard
+#   input, through a here-document whose quoted word is the delimiter that the
+#   last `--pending` drew, as the skill writes it (S37-1, S37-9, S37-12). Each
+#   answer is the default that the CLI offers, but for the targets and the
+#   profile, which choose the combination. At most twelve questions (SC-001);
 # - spec: `answers --out`, a spec written and valid;
 # - generate, then adr-write: 2, 5 or 6 ADR as the targets ask (SC-005);
 # - adr-text: a fixed text between the marked lines of each ADR, where the
@@ -33,7 +36,11 @@
 # The CLI prints its JSON with json.dumps(indent=2) (cli.py, answers.py): one
 # key per line, a nested key indented two more spaces, every line break
 # structural. The trial reads `--pending` and the report of `check` that way,
-# with awk, and refuses a value it would have to unescape.
+# with awk, and refuses a value it would have to unescape. A here-document
+# cannot take its word from a variable, so each answer on standard input runs
+# from a small script written in logs/ (interview-N.sh): only the delimiter,
+# held to the pattern the CLI draws, and the answer, one line that does not
+# hold it, enter its text.
 #
 # Usage: scripts/ci/plugin-trial.sh <combination> <work folder>
 # combination: local-lite, local-standard, both-lite, both-standard or
@@ -60,6 +67,8 @@ readonly MAX_ROUNDS=30
 readonly CONTEXT_TEXT="Texte fixe de l'essai du plugin, à la place du contexte de l'agent."
 readonly CONSEQUENCES_TEXT="Texte fixe de l'essai du plugin, à la place des conséquences de l'agent."
 readonly TAIL_LINES=40
+# The delimiter that `celian answers --pending` draws (answers.py, S37-9).
+readonly DELIMITER_RE='^CELIAN_ANSWER_[0-9a-f]{32}$'
 
 die() {
   printf 'plugin-trial: %s\n' "$1" >&2
@@ -151,23 +160,57 @@ timed() {
   step_seconds=$(($(date +%s) - begin))
 }
 
-# json_first_question FILE: "<id>\t<value>" of the first question of the JSON
-# list that `answers --pending` prints, a list default joined by commas, a null
-# default empty. Nothing for an empty list.
+# stdin_step STEP DELIMITER ANSWER ARG...: the CLI with ANSWER on standard
+# input, through a here-document whose quoted word is DELIMITER, written as
+# the skill start writes it; sets step_code and step_seconds like timed.
+stdin_step() {
+  local name="$1" delimiter="$2" answer="$3" begin script="$logs/$1.sh"
+  shift 3
+  [[ "$delimiter" =~ $DELIMITER_RE ]] || fail "$name" "the delimiter of --pending is not one the CLI draws: '$delimiter'"
+  case "$answer" in
+    *"$delimiter"* | *$'\n'* | *$'\r'*)
+      fail "$name" "the answer holds the delimiter or a line break: the skill asks again, the trial stops"
+      ;;
+  esac
+  {
+    # shellcheck disable=SC2016 # the positional parameters of the script, not of the trial
+    printf 'cd -- "$1" && PYTHONPATH="$2" "$3" -m celian "${@:4}" <<'"'"'%s'"'"'\n' "$delimiter"
+    printf '%s\n%s\n' "$answer" "$delimiter"
+  } >"$script"
+  begin="$(date +%s)"
+  step_code=0
+  bash "$script" "$session" "$root/cli/src" "$python" "$@" >"$logs/$name.out" 2>"$logs/$name.err" ||
+    step_code=$?
+  step_seconds=$(($(date +%s) - begin))
+}
+
+# json_delimiter FILE: the delimiter of the object that `answers --pending`
+# prints.
+json_delimiter() {
+  awk '
+    /^  "delimiter": "/ { line = $0; sub(/^  "delimiter": "/, "", line); sub(/",?$/, "", line); print line; exit }
+  ' "$1"
+}
+
+# json_first_question FILE: "<id>\t<kind>\t<value>" of the first question of
+# the list "questions" that `answers --pending` prints, a list default joined
+# by commas, a null default empty. Nothing for an empty list.
 json_first_question() {
   awk '
     function value(line) { sub(/^[^:]*: /, "", line); sub(/,$/, "", line); return line }
     function plain(text) { if (text ~ /\\/) bad = 1; gsub(/^"|"$/, "", text); return text }
-    /^  }/ { done = 1 }
-    done { next }
-    /^    "id": / { id = plain(value($0)) }
-    /^    "default": \[$/ { in_list = 1; next }
-    in_list && /^    \]/ { in_list = 0; next }
+    /^  "questions": \[/ { inside = 1; next }
+    !inside { next }
+    /^  "/ || /^    }/ { exit }
+    /^      "id": / { id = plain(value($0)) }
+    /^      "kind": / { kind = plain(value($0)) }
+    /^      "default": \[$/ { in_list = 1; next }
+    in_list && /^      \]/ { in_list = 0; next }
     in_list { item = $0; sub(/^ +/, "", item); sub(/,$/, "", item); joined = joined (joined == "" ? "" : ",") plain(item); next }
-    /^    "default": / { text = value($0); joined = (text == "null") ? "" : plain(text) }
+    /^      "default": / { text = value($0); joined = (text == "null") ? "" : plain(text) }
     END {
       if (bad) { print "unescape"; exit }
-      if (id != "") printf "%s\t%s\n", id, joined
+      if (id != "") printf "%s\t%s\t%s\n", id, kind, joined
     }
   ' "$1"
 }
@@ -213,16 +256,26 @@ while :; do
   [ "$first" != unescape ] || fail "interview-$questions" "a question carries a value the trial would have to unescape"
   questions=$((questions + 1))
   [ "$questions" -le "$MAX_ROUNDS" ] || fail "interview-$((questions - 1))" "the list of questions does not empty"
-  id="${first%%$'\t'*}"
-  answer="${first#*$'\t'}"
+  IFS=$'\t' read -r id kind answer <<<"$first"
   case "$id" in
     targets) answer="$targets" ;;
     profile) answer="$profile" ;;
   esac
   [ -n "$answer" ] || fail "interview-$((questions - 1))" "the question $id has no default and the trial no answer"
   asked="$asked $id"
-  timed "interview-$questions" answers "$answers" "--set=$id=$answer" --pending --github-account "$ACCOUNT"
-  [ "$step_code" -eq 0 ] || fail "interview-$questions" "answers --set=$id=... exits $step_code"
+  case "$kind" in
+    choice)
+      timed "interview-$questions" answers "$answers" "--set=$id=$answer" --pending --github-account "$ACCOUNT"
+      [ "$step_code" -eq 0 ] || fail "interview-$questions" "answers --set=$id=... exits $step_code"
+      ;;
+    text | list)
+      delimiter="$(json_delimiter "$pending")"
+      stdin_step "interview-$questions" "$delimiter" "$answer" \
+        answers "$answers" --set-stdin "$id" --delimiter "$delimiter" --pending --github-account "$ACCOUNT"
+      [ "$step_code" -eq 0 ] || fail "interview-$questions" "answers --set-stdin $id exits $step_code"
+      ;;
+    *) fail "interview-$((questions - 1))" "the question $id has the kind '$kind', neither choice, text nor list" ;;
+  esac
   pending="$logs/interview-$questions.out"
 done
 row interview "$(($(date +%s) - begin))" 0 "$questions question(s):$asked"
