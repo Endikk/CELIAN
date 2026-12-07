@@ -24,9 +24,60 @@ moins 2.1.324, pour le SHA de place de marché.
 Bash, les données se trouvent par `${CLAUDE_PLUGIN_ROOT}` écrit dans le
 Markdown, et la place de marché fige un plugin par `sha`.
 
-**À vérifier au lot 1.** Que le cache d'installation contient tout le dossier
-du plugin (R1, section 8, « non trouvé »), et les champs exacts des skills,
-sur leur page.
+**Vérifié le 2026-12-07 (T016).** Pages lues le 2026-12-07, par WebFetch :
+<https://code.claude.com/docs/en/plugins-reference.md> (servie comme « Plugin
+manifest reference »), <https://code.claude.com/docs/en/skills.md>,
+<https://code.claude.com/docs/en/plugin-marketplaces.md> (servie comme
+« Create a marketplace »),
+<https://code.claude.com/docs/en/plugins/marketplace-reference.md>,
+<https://code.claude.com/docs/en/plugins/loading.md>,
+<https://code.claude.com/docs/en/plugins/cli-reference.md> et
+<https://code.claude.com/docs/en/plugins/troubleshooting.md>. Les phrases sont
+citées telles que la page les donne.
+
+| Point | Phrase de la documentation | Page |
+| --- | --- | --- |
+| Champs d'un skill | « All fields are optional. Only `description` is recommended so Claude knows when to use the skill. » Liste lue : `name`, `description`, `when_to_use`, `argument-hint`, `arguments`, `disable-model-invocation`, `user-invocable`, `allowed-tools`, `disallowed-tools`, `model`, `effort`, `context`, `agent`, `background`, `hooks`, `paths`, `shell`, `metadata`, `license`, `compatibility`. « Claude Code ignores a field it doesn't recognize without reporting an error. » | skills |
+| `name` d'un skill | « Command name shown in the `/` menu. Defaults to the directory name. » ; « In a plugin skill, `name` sets the last segment of the command and the plugin prefix stays in place. » ; « Plugin skills are namespaced as `/plugin-name:skill-name`. » | skills |
+| `description` | « the combined `description` and `when_to_use` text is truncated at 1,536 characters in the skill listing » ; aucune autre limite de longueur | skills |
+| `disable-model-invocation` | « Set to `true` to prevent Claude from automatically loading this skill. Use for workflows you want to trigger manually with `/name`. » | skills |
+| `hooks` d'un skill | un champ du frontmatter : « Hook definitions as a YAML map keyed by event name » | skills |
+| Variables dans un skill | « In a plugin skill, Claude Code substitutes `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PLUGIN_DATA}` in the same two places » (le Markdown du skill et les règles Bash de `allowed-tools`) | skills |
+| Manifeste | « `name` is the only required key. » ; `version` : « Setting it pins the plugin to that version until you change it » ; `author` : « `name`, which is required, plus optional `email` and `url` » | plugins-reference |
+| `engines` | « The Claude Code versions that the plugin works on, as a semver range under the `claude-code` key, such as `"engines": { "claude-code": ">=2.1.400" }`. Requires Claude Code v2.1.323 or later. To keep the plugin working on v2.0.15 through v2.1.75, omit `engines`. » | plugins-reference |
+| `--strict` | « a `name` that isn't kebab-case, or a missing `version`, `description`, or `author`. Pass `--strict` to turn warnings into failures in CI » | plugins-reference |
+| `bin/` | « Files here are on the Bash tool's `PATH` while the plugin is enabled, so Claude runs them as bare commands. claude.ai and Cowork don't install a plugin that has this directory » | plugins-reference |
+| `${CLAUDE_PLUGIN_ROOT}` | « Absolute path of the plugin's installed version » ; « `${CLAUDE_PLUGIN_ROOT}` changes when the plugin updates, so don't write state there. » | plugins-reference |
+| `${CLAUDE_PLUGIN_DATA}` | « `~/.claude/plugins/data/<id>/`, created on first reference and kept across plugin updates » ; « By default, Claude Code deletes the `${CLAUDE_PLUGIN_DATA}` directory when you uninstall the plugin from the last place it's installed. » | plugins-reference |
+| Variables et outil Bash | « The variables aren't present in the environment of commands Claude runs through the Bash tool, in the main session or in a subagent. In skill, command, and agent content, write the `${...}` reference in the Markdown body instead, and Claude Code substitutes the path inline when it loads the content. » | plugins-reference |
+| Place de marché | « `name`, `owner`, and `plugins` are required. » ; pour une entrée, « `name` and `source` are required. » | marketplace-reference |
+| Source relative | « Must start with `./` » ; « A path containing `..` fails validation. » | marketplace-reference |
+| `sha` d'une entrée | « `github`, `url`, and `git-subdir` sources share the `ref` and `sha` fields » ; « a full 40-character lowercase commit SHA ». Une source relative n'a pas ce champ | marketplace-reference |
+| `ref` de la place de marché | « Branch, tag, or the full lowercase SHA of a commit on a branch or tag. Defaults to the repository's default branch. A SHA requires Claude Code v2.1.324 or later » | marketplace-reference |
+| Cache d'installation | « Claude Code copies the plugin into `cache/<marketplace>/<plugin>/<version>/` at install and loads that copy. Files outside the plugin directory aren't copied » | loading |
+| Version sans champ `version` | pour une « Relative path inside a Git-hosted marketplace » : « The commit SHA of the installed directory » | loading |
+| Anciennes versions | « Claude Code writes an `.orphaned_at` marker into the previous version directory. It removes that directory in a background cleanup 14 days later » | loading |
+| Dépendances Python | « install it from a hook into the persistent data directory. That includes packages that need their lifecycle scripts to build, Python dependencies » | loading |
+| `claude plugin validate` | exit `0` « Validation passed », `1` « Validation failed », `2` « Unexpected error during validation » ; « from a marketplace directory, Claude Code doesn't open the skill, agent, or command files of plugins the marketplace lists in other directories [...] To find errors in those files, validate each plugin directory » | cli-reference |
+
+Non trouvé, sur ces pages :
+
+- ce que fait Claude Code quand sa version sort de la plage `engines` (refus à
+  l'installation, plugin non chargé, message) : la page de dépannage ne cite
+  `engines` que pour une plage illisible ;
+- si la copie du cache garde le bit exécutable des fichiers de `bin/`, et la
+  liste exacte des fichiers copiés (fichiers cachés compris) ;
+- la longueur du SHA qui sert de version à une source relative ;
+- si la substitution de `${CLAUDE_PLUGIN_DATA}` dans un skill crée le dossier
+  (« created on first reference » ne le précise pas).
+
+Conséquences pour l'étape 35 : l'entrée du plugin est une source relative, donc
+sans `sha` ; le gel du plugin passe par le `ref` de la place de marché (SHA
+complet, 2.1.324), et celui de la CLI par `plugin/celian.pin` (RS-02, E35-1).
+`bin/celian` ne reçoit pas `CLAUDE_PLUGIN_DATA` de l'outil Bash : chaque skill
+le lui passe, depuis la valeur que Claude Code substitue dans son texte
+(E35-2). Les sous-agents n'ont pas été relus : le plugin n'en a pas à cette
+étape.
 
 ## RS-02. Distribution de la CLI
 
@@ -458,8 +509,8 @@ n'entre pas dans cette spec, la GATE 6 juge.
 
 | Point | Porteur | Quand |
 | --- | --- | --- |
-| Cache d'installation complet du plugin | [DEV] | lot 1 |
-| Champs exacts des skills et sous-agents | [DEV] | lot 1 |
+| Cache d'installation complet du plugin | [DEV] | lu le 2026-12-07 (RS-01) : le dossier du plugin est copié, rien au-dessus ; bit exécutable et fichiers cachés non trouvés |
+| Champs exacts des skills et sous-agents | [DEV] | skills lus le 2026-12-07 (RS-01) ; sous-agents non relus, le plugin n'en a pas |
 | Disponibilité générale de `claude plugin eval` | [QA] | lot 1 |
 | Liste fermée des commandes lancées par la CLI | [SECU] | tranché le 2026-12-05 (RS-07, verdict [SECU]) |
 | Option `-x` de Task 3.54.0 | [DEV] | tranché le 2026-12-05 (E33-4) |
