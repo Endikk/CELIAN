@@ -39,8 +39,11 @@ HOSTING_QUESTIONS: Mapping[str, tuple[str, tuple[str, ...]]] = {
     "hosting-priority": ("priority", ("less-operations", "less-lock-in")),
 }
 QUESTION_KEYS = frozenset(
-    {"id", "kind", "text", "choices", "default", "when", "effect", "spec_field"}
+    {"id", "kind", "text", "choices", "default", "when", "effect", "spec_field", "rule"}
 )
+# The kinds whose answer is free, held to the form of its field: each says the
+# rule of that field in words, which the refusal of an answer repeats (E43-4).
+FREE_KINDS = frozenset({"text", "list"})
 REQUIRED_KEYS = frozenset({"id", "kind", "text", "default", "effect", "spec_field"})
 
 
@@ -88,6 +91,7 @@ class Question:
     default: Default
     choices: tuple[Choice, ...] = ()
     when: tuple[Condition, ...] = ()
+    rule: str | None = None
 
     def choice(self, choice_id: Any) -> Choice | None:
         return next((one for one in self.choices if one.id == choice_id), None)
@@ -184,6 +188,11 @@ def _question(data: Any, earlier: tuple[str, ...], path: Path) -> Question:
     when = data.get("when", [])
     _require(isinstance(when, list), path, f"{name}: when must be a list of conditions")
     choices = _choices(data.get("choices"), kind, name, path)
+    rule = data.get("rule")
+    if kind in FREE_KINDS:
+        _require(_is_line(rule), path, f"{name}: rule must say the form of the field in one line")
+    else:
+        _require(rule is None, path, f"{name}: only a text or list question has a rule")
     return Question(
         id=name,
         kind=kind,
@@ -193,6 +202,7 @@ def _question(data: Any, earlier: tuple[str, ...], path: Path) -> Question:
         default=_default(data["default"], kind, choices, earlier, name, path),
         choices=choices,
         when=tuple(_condition(one, earlier, name, path) for one in when),
+        rule=rule,
     )
 
 

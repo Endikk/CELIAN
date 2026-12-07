@@ -86,8 +86,9 @@ redemanderait pas : le point 3 le montre au tech lead avant toute question.
    `answer_file`, le chemin absolu du fichier où l'écrire ; `answered`, les
    réponses déjà dans le fichier, chacune avec `id`, `text` (la question) et
    `value` ; et `questions`, la liste des questions restantes, dans l'ordre ;
-   chaque question porte `id`, `text`, `effect`, `kind`, `default` et, pour
-   un choix, `choices`.
+   chaque question porte `id`, `text`, `effect`, `kind`, `default`, pour
+   un choix `choices`, et pour un texte ou une liste `rule`, la forme
+   attendue dite en mots.
 3. Si cet appel imprime une ligne `resumed:` sur la sortie d'erreur, le
    fichier existait déjà. Avant toute question, montre au tech lead chaque
    entrée de `answered`, la question et la valeur telles quelles, puis
@@ -101,7 +102,8 @@ redemanderait pas : le point 3 le montre au tech lead avant toute question.
    « Écrire une réponse »).
 4. Pose seulement la première question de la liste : son texte, sa valeur par
    défaut, et la phrase `effect`, qui dit ce que la réponse change. Pour un
-   choix, propose les libellés de `choices`.
+   choix, propose les libellés de `choices` ; pour un texte ou une liste,
+   donne aussi la règle `rule`, avant que le tech lead réponde.
 5. Écris la réponse par la CLI, selon le `kind` de la question (section
    suivante). La sortie redonne les questions restantes : une réponse peut en
    faire apparaître ou disparaître, et les valeurs par défaut suivent les

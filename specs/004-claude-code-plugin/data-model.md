@@ -14,6 +14,7 @@ fichiers de travail, aucune base de données.
 | `spec_field` | chemin du champ de la spec v1 rempli |
 | `when` | condition d'affichage, par exemple `targets contains gcp` ; absente, toujours |
 | `kind` | `text`, `choice` (avec `choices`), `list` |
+| `rule` | pour `text` et `list` seulement : la forme du champ de la spec dite en mots, en une ligne ; `--pending` la donne avec la question, et le refus d'une réponse hors de sa forme la cite (E43-4) |
 
 Règles : huit questions sans condition ou à condition `gcp` dans le parcours
 par défaut ; trois questions d'hébergement à condition « une brique a deux

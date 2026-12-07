@@ -51,6 +51,7 @@ questions:
       from: folder
       fallback: mon-projet
     effect: "Il nomme le namespace et préfixe les ressources ; sur GCP, il tient en 4 à 20 caractères."
+    rule: "3 à 40 caractères, 4 à 20 avec GCP : lettres minuscules, chiffres et tirets, une lettre en premier, pas de tiret à la fin (par exemple suivi-stocks)."
     spec_field: project.name
 
   - id: project-description
@@ -59,6 +60,7 @@ questions:
     default:
       template: "Application SaaS B2B {project-name}."
     effect: Elle devient la ligne d'en-tête du README du projet.
+    rule: "Une seule ligne de 200 caractères au plus, sans espace au début ni à la fin."
     spec_field: project.description
 
   - id: profile
@@ -80,6 +82,7 @@ questions:
     default:
       template: "{github-account}/{project-name}"
     effect: "CELIAN y pousse le projet après votre confirmation ; sur GCP, Config Sync lit ce dépôt, et hors GCP la réponse peut rester vide."
+    rule: "compte/nom : le compte en lettres, chiffres et tirets, 39 caractères au plus, sans tiret au début, à la fin ni deux de suite ; le nom en lettres, chiffres, points, tirets et soulignés, 100 caractères au plus."
     spec_field: project.repository
 
   - id: owners
@@ -88,6 +91,7 @@ questions:
     default:
       template: ["@{repository-owner}"]
     effect: Ils entrent dans .github/CODEOWNERS, dont la relecture est exigée sur la branche principale.
+    rule: "De 1 à 10 @compte ou @org/équipe, séparés par des virgules : le compte en lettres, chiffres et tirets, 39 caractères au plus ; l'équipe en minuscules, chiffres et tirets ; pas d'adresse e-mail."
     spec_field: project.owners
 
   - id: gcp-project-id
@@ -97,6 +101,7 @@ questions:
       template: "{project-name}-prod"
     when: ["targets contains gcp"]
     effect: "Le code OpenTofu vise ce projet ; CELIAN n'y crée rien."
+    rule: "6 à 30 caractères : lettres minuscules, chiffres et tirets, une lettre en premier, pas de tiret à la fin, ni google ni ssl."
     spec_field: gcp.project_id
 
   - id: gcp-region
@@ -105,6 +110,7 @@ questions:
     default: europe-west9
     when: ["targets contains gcp"]
     effect: "Le cluster, la base, le cache et le registre tournent dans cette région : elle fixe la résidence des données."
+    rule: "Le nom d'une région GCP, comme europe-west9 : des minuscules, un tiret, des minuscules puis un ou deux chiffres."
     spec_field: gcp.region
 
   # Questions d'hébergement (US-013, R3 section 2.2) : affichées seulement quand

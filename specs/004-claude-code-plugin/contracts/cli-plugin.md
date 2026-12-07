@@ -30,7 +30,8 @@ Options ajoutées à l'étape 31 (E31-2) :
   absolu du fichier de la prochaine réponse libre (S40-1) ; `answered`, chaque réponse
   du fichier avec `id`, `text` et `value`, dans l'ordre des questions (S37-7) ;
   `questions`, les questions affichées et sans réponse, dans l'ordre, avec
-  leur valeur par défaut (FR-017). Exclusive de `--out`. Un `--pending` qui
+  leur valeur par défaut (FR-017), et pour un texte ou une liste leur
+  règle `rule` en mots (E43-4). Exclusive de `--out`. Un `--pending` qui
   n'écrit aucune réponse, sur un fichier qui en porte déjà, imprime
   `resumed: <fichier>: N answer(s) ...` sur la sortie d'erreur : le skill
   montre `answered` au tech lead avant toute question, le fichier pouvant

@@ -741,6 +741,8 @@ def pending_view(state: State) -> list[dict[str, Any]]:
             "default": state.defaults[question.id],
             "spec_field": question.spec_field,
         }
+        if question.rule is not None:
+            item["rule"] = question.rule
         if question.choices:
             item["choices"] = [{"id": one.id, "label": one.label} for one in question.choices]
         view.append(item)
