@@ -464,6 +464,109 @@ def test_a_file_too_long_or_not_utf8_is_refused_and_removed(
     assert not path.exists()
 
 
+# By the descriptor of the folder, never by the path alone (S40-2).
+
+
+def test_a_file_of_another_account_is_refused_and_left(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    answers = answers_file(tmp_path / "notes")
+    document = _pending(capsys, answers)
+    before = answers.read_bytes()
+    path = _write(document, b"Suivi des stocks.\n")
+    inode = path.stat().st_ino
+    real_fstat = os.fstat
+
+    def fstat(handle: int) -> os.stat_result:
+        found = real_fstat(handle)
+        if found.st_ino != inode:
+            return found
+        fields = list(found[:10])
+        fields[4] = found.st_uid + 1
+        return os.stat_result(fields)
+
+    monkeypatch.setattr(os, "fstat", fstat)
+
+    result = _set_file(capsys, answers, "project-description", document["delimiter"])
+
+    _refused_unread(result, answers, before, path, b"Suivi des stocks.\n")
+    assert "belong" in result.err
+
+
+def _moving_folder(folder: Path, moved: Path, name: str) -> Any:
+    """A one-time move: FOLDER goes to MOVED, and a new FOLDER holds a decoy named NAME."""
+    done: list[bool] = []
+
+    def move() -> None:
+        if done:
+            return
+        done.append(True)
+        folder.rename(moved)
+        folder.mkdir(mode=FOLDER_MODE)
+        (folder / name).write_bytes(b"Texte du leurre.\n")
+
+    return move
+
+
+def test_the_file_read_is_the_one_removed_when_the_folder_moves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    answers = answers_file(tmp_path / "notes")
+    document = _pending(capsys, answers)
+    path = _write(document, b"Suivi des stocks.\n")
+    moved = tmp_path / "moved"
+    move = _moving_folder(path.parent, moved, path.name)
+    real_read = os.read
+
+    def read(handle: int, size: int) -> bytes:
+        move()
+        return real_read(handle, size)
+
+    monkeypatch.setattr(os, "read", read)
+
+    result = _set_file(capsys, answers, "project-description", document["delimiter"])
+
+    assert result.code == 0, result.err
+    assert read_yaml(answers)["answers"] == {"project-description": "Suivi des stocks."}
+    assert not (moved / path.name).exists()
+    assert path.read_bytes() == b"Texte du leurre.\n"
+
+
+def test_the_file_is_opened_in_the_folder_checked_when_the_folder_moves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The move comes right after the check of the folder, by its path or by its descriptor."""
+    answers = answers_file(tmp_path / "notes")
+    document = _pending(capsys, answers)
+    path = _write(document, b"Suivi des stocks.\n")
+    inode = path.parent.stat().st_ino
+    moved = tmp_path / "moved"
+    move = _moving_folder(path.parent, moved, path.name)
+    real_lstat, real_fstat = os.lstat, os.fstat
+
+    def lstat(target: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+        found = real_lstat(target, *args, **kwargs)
+        if found.st_ino == inode:
+            move()
+        return found
+
+    def fstat(handle: int) -> os.stat_result:
+        found = real_fstat(handle)
+        if found.st_ino == inode:
+            move()
+        return found
+
+    monkeypatch.setattr(os, "lstat", lstat)
+    monkeypatch.setattr(os, "fstat", fstat)
+
+    result = _set_file(capsys, answers, "project-description", document["delimiter"])
+
+    assert result.code == 0, result.err
+    assert read_yaml(answers)["answers"] == {"project-description": "Suivi des stocks."}
+    assert not (moved / path.name).exists()
+    assert path.read_bytes() == b"Texte du leurre.\n"
+
+
 # The delimiter and the other options.
 
 
