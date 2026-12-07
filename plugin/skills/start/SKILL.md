@@ -109,7 +109,9 @@ redemanderait pas : le point 3 le montre au tech lead avant toute question.
 
 Si la CLI rend le code 2 (valeur hors de la liste, réponse sur plusieurs
 lignes ou hors de la forme de son champ, question inconnue), montre son
-message et repose la question. Au
+message et repose la question. Pour une réponse passée par un fichier, suis
+la règle du code 2 de la section « Écrire une réponse » : un refus qui dit
+`left unread` ne se repose pas au tech lead. Au
 premier appel, avant toute réponse, le code 2 vise le fichier trouvé, ou le
 dossier `.celian-answer-files` à côté de lui : montre le message et propose
 de relancer depuis un dossier vide, sans toucher ni au fichier ni au dossier.
@@ -158,14 +160,21 @@ de la dernière sortie de `--pending`, recopiée telle quelle.
   dis-le.
 - Une réponse tient sur une ligne. Si elle en compte plusieurs, n'écris rien
   et demande au tech lead sa réponse sur une seule ligne.
-- Après un refus de la réponse (code 2), le délimiteur reste valable : la CLI
-  a retiré le fichier, écris la réponse corrigée dans un fichier du même nom
-  et relance la même commande.
-- Si le message dit `the delimiter is spent`, la réponse contenait le
-  délimiteur, et le délimiteur est usé : relance
+- Après un code 2 de cette commande, ne réécris jamais un fichier déjà écrit.
+  Relance d'abord
   `... celian answers celian-answers.yaml --pending --github-account <compte>`,
-  puis écris la réponse dans le fichier qui porte le nouveau délimiteur. Fais
-  de même si le message parle du délimiteur lui-même.
+  qui retire les fichiers restés dans le dossier et donne un nouveau
+  délimiteur et un nouveau chemin `answer_file`. Ensuite :
+  - si le message contient `left unread`, la CLI n'a pas lu le fichier, et la
+    réponse n'a pas été jugée : ne la redemande pas au tech lead, écris la
+    même réponse au nouveau chemin et relance la commande avec le nouveau
+    délimiteur ;
+  - sinon, montre le message. S'il porte sur la réponse, redemande-la au tech
+    lead, écris la réponse corrigée au nouveau chemin et relance la commande
+    avec le nouveau délimiteur.
+- Si le message dit `the delimiter is spent`, la réponse contenait le
+  délimiteur, et le délimiteur est usé : relance `--pending` comme ci-dessus,
+  puis écris la réponse dans le fichier qui porte le nouveau délimiteur.
 
 ### Demande hors du MVP
 

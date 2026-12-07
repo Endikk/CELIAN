@@ -29,8 +29,11 @@ data-model.md) and the questions of questions.py, then, in this order:
   `--set-file` is named after it, so each answer has a new file. An answer
   that holds the delimiter is refused, and spends it: the file no longer
   keeps it, so the next answer waits for a new `--pending` (S39-3);
+- a refusal of a `--set-file` call that comes before its file is read says
+  UNREAD, "left unread": the answer was not judged (S40-4);
 - `--pending` makes the folder of the answer files at mode 0700, or closes it
-  again, and refuses a link there (answer_file.py, S40-1). It prints, as
+  again, and refuses a link there (answer_file.py, S40-1); then it removes
+  the files that earlier delimiters named, left unread (S40-4). It prints, as
   JSON, an object: `delimiter`, drawn by the `secrets` module at each call;
   `answer_file`, the absolute path of the file of the next free answer, that
   folder then the delimiter; `answered`, every answer of the file with the
@@ -135,6 +138,10 @@ RESUMED = 'answer(s) already in the file, listed in "answered": show them before
 # (schema/spec.schema.json): 4096 bytes leave room, and stop a file piped by
 # mistake. The same bound holds for the file of `--set-file` (S39-2).
 MAX_STDIN_BYTES = 4096
+# What a refusal of a `--set-file` call says when the CLI did not read the
+# file (S40-4): the answer was not judged, and the next `--pending` removes
+# the file. The skill gives the same answer again at the new path.
+UNREAD = "--set-file: the file of the answer is left unread"
 # The mode of the answers file and of the spec: neither holds a secret.
 FILE_MODE = 0o644
 LINE_BREAKS = ("\n", "\r")
@@ -256,7 +263,7 @@ def run(request: AnswersRequest) -> int:
 def _prepare_folder(answers: Path) -> None:
     """The folder of the answer files ready at mode 0700, before `--pending` writes or prints."""
     try:
-        prepare_folder(answer_folder(answers))
+        prepare_folder(answer_folder(answers), DELIMITER)
     except AnswerFolderRefused as exc:
         raise AnswersRefused(str(exc)) from exc
 
@@ -495,21 +502,36 @@ def requested_assignments(
 
     `waiting` is the delimiter the last `--pending` drew, kept in the answers file.
     A free answer comes by `--set-file` (S39-2) or `--set-stdin` (S37-1), one per call.
+    A refusal of a `--set-file` call before its file is read says UNREAD (S40-4).
     """
-    pairs = [split_assignment(text) for text in request.assignments]
-    name = _free_question(request)
-    if name is None:
-        if request.delimiter is not None:
-            raise AnswersRefused("--delimiter goes with --set-file or --set-stdin, and only with them")
-        return tuple(pairs)
-    if any(name == other for other, _ in pairs):
-        raise AnswersRefused(f"{name} is answered by --set and by a free answer: give one")
-    delimiter = check_delimiter(request.delimiter, waiting)
+    try:
+        pairs, name, delimiter = _checked_request(request, waiting)
+    except AnswersRefused as exc:
+        if request.file_questions:
+            raise AnswersRefused(f"{UNREAD}: {exc}") from exc
+        raise
+    if name is None or delimiter is None:
+        return pairs
     if request.stdin_questions:
         raw = stdin_bytes(request.stdin_data)
     else:
         raw = _file_bytes(request.answers, delimiter)
     return (*pairs, (name, decode_answer(raw, delimiter)))
+
+
+def _checked_request(
+    request: AnswersRequest, waiting: str | None
+) -> tuple[tuple[tuple[str, str], ...], str | None, str | None]:
+    """The `--set` pairs, the question of the free answer and its delimiter, before any read."""
+    pairs = tuple(split_assignment(text) for text in request.assignments)
+    name = _free_question(request)
+    if name is None:
+        if request.delimiter is not None:
+            raise AnswersRefused("--delimiter goes with --set-file or --set-stdin, and only with them")
+        return pairs, None, None
+    if any(name == other for other, _ in pairs):
+        raise AnswersRefused(f"{name} is answered by --set and by a free answer: give one")
+    return pairs, name, check_delimiter(request.delimiter, waiting)
 
 
 def _free_question(request: AnswersRequest) -> str | None:
@@ -542,7 +564,7 @@ def _file_bytes(answers: Path, delimiter: str) -> bytes:
     except AnswerTooLong as exc:
         raise AnswersRefused(str(exc)) from exc
     except AnswerFileRefused as exc:
-        raise AnswersRefused(f"--set-file: {exc}") from exc
+        raise AnswersRefused(f"{UNREAD}: {exc}") from exc
 
 
 def check_delimiter(given: str | None, waiting: str | None) -> str:

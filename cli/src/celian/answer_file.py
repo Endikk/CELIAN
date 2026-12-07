@@ -1,4 +1,4 @@
-"""The file of a free answer, written by the agent and read by `celian answers --set-file` (spec 004, S39-2, S40-1, S40-2).
+"""The file of a free answer, written by the agent and read by `celian answers --set-file` (spec 004, S39-2, S40-1, S40-2, S40-4).
 
 The text of the tech lead no longer goes through the shell (decision of the
 DSI of 2026-12-07, S39-2). The skill `start` writes it with the Write tool of
@@ -27,7 +27,18 @@ The folder at `--pending`:
   named after a delimiter drawn after the folder was closed;
 - found as a link, an object that is not a folder, or a folder of another
   account, it is refused: the CLI neither follows nor removes what someone
-  else may have put there.
+  else may have put there;
+- once checked, it loses every entry whose whole name has the form of a
+  delimiter, a folder excepted (S40-4): the files of earlier delimiters,
+  left by a refusal before reading or by a session cut short, would
+  otherwise stay there. The listing goes by the descriptor of the folder,
+  os.listdir: "This function can also support specifying a file descriptor;
+  the file descriptor must refer to a directory"; os.stat with dir_fd and
+  follow_symlinks=False tells a folder from the rest, "to stat a symlink add
+  the argument follow_symlinks=False"; and os.unlink removes, "If path is a
+  directory, an OSError is raised"
+  (<https://docs.python.org/3/library/os.html>, Python 3.15.2, read on
+  2026-12-07). A link of that form is removed, never followed.
 
 The file at `--set-file`, checked by descriptors and never by its path alone
 (S40-2):
@@ -50,12 +61,14 @@ The file at `--set-file`, checked by descriptors and never by its path alone
 
 The file is removed once read, whatever the answer gives, a file too long
 included. A file that is not read, because a check above fails, is left as it
-is.
+is, and the refusal says so: AnswerFileRefused, "left unread" in the message
+of the CLI. The next `--pending` removes it.
 """
 
 from __future__ import annotations
 
 import os
+import re
 import stat
 from pathlib import Path
 
@@ -86,8 +99,15 @@ def answer_folder(answers: Path) -> Path:
     return answers.absolute().parent / FOLDER_NAME
 
 
-def prepare_folder(folder: Path) -> None:
-    """FOLDER made at mode 0700, or closed again to it; a link, a file or a stranger refused."""
+def prepare_folder(folder: Path, leftover: re.Pattern[str]) -> None:
+    """FOLDER made at mode 0700, or closed again to it, then rid of the files LEFTOVER names.
+
+    A link, a file or a folder of another account is refused (S40-1). The
+    files left are those of earlier delimiters, that no refusal before
+    reading removed (S40-4).
+    """
+    if not ({os.stat} <= os.supports_dir_fd and {os.listdir} <= os.supports_fd):
+        raise AnswerFolderRefused("this system cannot list a folder by its descriptor")
     try:
         os.mkdir(folder, FOLDER_MODE)
     except FileExistsError:
@@ -106,8 +126,27 @@ def prepare_folder(folder: Path) -> None:
             )
         if stat.S_IMODE(found.st_mode) & PERMISSIONS != FOLDER_MODE:
             os.fchmod(handle, FOLDER_MODE)
+        _remove_leftovers(handle, leftover)
     finally:
         os.close(handle)
+
+
+def _remove_leftovers(folder: int, leftover: re.Pattern[str]) -> None:
+    """Each entry of the folder of the descriptor whose whole name LEFTOVER matches, removed.
+
+    A folder is left as found: unlink removes none, and the CLI empties none.
+    A link is removed itself, never followed: the stat does not follow it, and
+    unlink never does.
+    """
+    for name in os.listdir(folder):
+        if leftover.fullmatch(name) is None:
+            continue
+        try:
+            found = os.stat(name, dir_fd=folder, follow_symlinks=False)
+        except FileNotFoundError:
+            continue  # gone since the listing: the end sought
+        if not stat.S_ISDIR(found.st_mode):
+            _remove(folder, name)
 
 
 def read_answer(folder: Path, name: str, max_bytes: int) -> bytes:
