@@ -29,8 +29,11 @@ data-model.md) and the questions of questions.py, then, in this order:
 - a `--pending` that writes no answer, on a file that already holds answers,
   prints `resumed:` on stderr (S37-7): the file can come from a cloned
   folder, written by someone else, so the skill shows `answered` to the tech
-  lead before any question. A stored answer is held to the rules of a typed
-  one, one line included;
+  lead before any question;
+- every answer, typed or found in the file, is held to the form of the field
+  it fills in the schema of the spec, and holds no control or format
+  character (answer_form.py, S39-1). A file that fails is refused with code
+  2, and nothing of what it holds is printed;
 - `--out` writes the spec, then checks it as `celian validate` does. The file
   only replaces the previous one once the check passes.
 
@@ -63,6 +66,7 @@ from typing import Any
 
 import yaml
 
+from celian.answer_form import AnswerForms, load_forms
 from celian.catalog import ENTRY_SCHEMA_NAME, Catalog, CatalogUnavailable, load_catalog
 from celian.check import check_spec
 from celian.exitcodes import EXIT_ENVIRONMENT, EXIT_OK, EXIT_REFUSED
@@ -79,7 +83,7 @@ from celian.questions import (
     load_interview,
 )
 from celian.strict_yaml import load_spec
-from celian.validate import SchemaUnavailable
+from celian.validate import SchemaUnavailable, load_schema
 
 ANSWERS_VERSION = 1
 ANSWERS_KEYS = frozenset({"version", "answers", "updated_at", "delimiter"})
@@ -151,6 +155,8 @@ class Context:
     github_account: str | None
     folder: str
     has_choice: bool
+    # The form of each answer, from the fields of the spec (S39-1).
+    forms: AnswerForms
 
 
 @dataclass(frozen=True)
@@ -183,7 +189,7 @@ def run(request: AnswersRequest) -> int:
         catalog = load_catalog(request.catalog, request.schema.parent / ENTRY_SCHEMA_NAME)
         context = _context(request, interview, catalog)
         refuse_links(request)
-        stored = read_answers(request.answers, interview)
+        stored = read_answers(request.answers, interview, context.forms)
         assignments = requested_assignments(request, stored.delimiter)
         answers = stored.answers
         if assignments:
@@ -227,7 +233,8 @@ def _context(request: AnswersRequest, interview: Interview, catalog: Catalog) ->
     if account is not None and not ACCOUNT.fullmatch(account):
         raise AnswersRefused(f"{account!r} is not a GitHub account")
     folder = request.answers.resolve().parent.name
-    return Context(account, folder, has_choice(catalog, interview.bricks))
+    forms = load_forms(load_schema(request.schema), interview)
+    return Context(account, folder, has_choice(catalog, interview.bricks), forms)
 
 
 # The answers file.
@@ -245,24 +252,34 @@ def refuse_links(request: AnswersRequest) -> None:
         raise AnswersRefused(f"--out {request.out} is a symbolic link: give a regular file")
 
 
-def read_answers(path: Path, interview: Interview) -> AnswersFile:
+def read_answers(path: Path, interview: Interview, forms: AnswerForms) -> AnswersFile:
+    """The answers file, each answer held to the form of its field (S39-1).
+
+    The file can come from a cloned folder, written by anyone, and `--pending`
+    shows its answers to the agent: a refusal names the rule that failed,
+    never a value, a key or a line of the file.
+    """
     if path.is_symlink():
         raise AnswersRefused("the answers file is a symbolic link: give a regular file")
     if not path.exists():
         return AnswersFile({})
     loaded = load_spec(path, path.name)
     if loaded.findings:
-        raise AnswersRefused("; ".join(finding.render() for finding in loaded.findings))
+        rules = ", ".join(sorted({finding.rule for finding in loaded.findings}))
+        raise AnswersRefused(f"the file is not one strict YAML mapping ({rules})")
     data = loaded.data
     if not isinstance(data, Mapping) or not {"version", "answers"} <= set(data) <= ANSWERS_KEYS:
         raise AnswersRefused(f"the file must hold {sorted(ANSWERS_KEYS)} and nothing else")
     if data["version"] != ANSWERS_VERSION:
-        raise AnswersRefused(f"version {data['version']!r} is unknown: this CLI reads 1")
+        raise AnswersRefused("the version of the file is unknown: this CLI reads 1")
     found = data["answers"]
     if not isinstance(found, Mapping):
         raise AnswersRefused("answers must be a mapping of question ids")
     for name, value in found.items():
-        _check_answer(_question(interview, name), value)
+        question = interview.get(name) if isinstance(name, str) else None
+        if question is None:
+            raise AnswersRefused("the file holds an answer to no question of the interview")
+        _check_answer(question, value, forms)
     delimiter = data.get("delimiter")
     if delimiter is not None and not (isinstance(delimiter, str) and DELIMITER.fullmatch(delimiter)):
         raise AnswersRefused("delimiter is not one that --pending draws")
@@ -320,30 +337,22 @@ def _question(interview: Interview, name: Any) -> Question:
     return question
 
 
-def _check_answer(question: Question, value: Any) -> None:
-    if question.kind == "list":
-        valid = isinstance(value, list) and all(_one_line(item) for item in value)
-    elif question.kind == "choice":
-        valid = question.choice(value) is not None
-    else:
-        valid = _one_line(value)
-    if not valid:
-        raise AnswersRefused(f"{question.id}: {value!r} is not a valid answer")
+def _check_answer(question: Question, value: Any, forms: AnswerForms) -> None:
+    """VALUE fits QUESTION, typed (parse_value) as found in the file (S37-7, S39-1)."""
+    problem = forms.problem(question, value)
+    if problem is not None:
+        raise AnswersRefused(f"{question.id}: the value is not a valid answer: {problem}")
 
 
-def _one_line(value: Any) -> bool:
-    """A text without a line break: as typed (parse_value), so as found in the file (S37-7)."""
-    return isinstance(value, str) and not any(mark in value for mark in LINE_BREAKS)
-
-
-def parse_value(question: Question, raw: str) -> Any:
+def parse_value(question: Question, raw: str, forms: AnswerForms) -> Any:
     value = raw.strip()
     if any(mark in value for mark in LINE_BREAKS):
         raise AnswersRefused(f"{question.id}: an answer holds one line, without a line break")
+    parsed: Any = value
     if question.kind == "list":
-        return [item.strip() for item in value.split(",") if item.strip()]
-    _check_answer(question, value)
-    return value
+        parsed = [item.strip() for item in value.split(",") if item.strip()]
+    _check_answer(question, parsed, forms)
+    return parsed
 
 
 # Shown questions, defaults, stale answers.
@@ -521,7 +530,7 @@ def apply_assignments(
         before = evaluate(interview, current, context)
         if name not in before.defaults:
             raise AnswersRefused(f"question {name!r} is not shown with the current answers")
-        changed = {**current, name: parse_value(question, raw)}
+        changed = {**current, name: parse_value(question, raw, context.forms)}
         updated, reset = _follow(interview, current, changed, name, before, context)
         after = evaluate(interview, updated, context)
         dropped.extend((one, NO_DEFAULT) for one in reset)
@@ -541,7 +550,9 @@ def _follow(
     """Move each answer that still held its old default to its new default.
 
     A question no longer shown is left to the stale answers. A question still
-    shown whose default is gone loses its answer, so that it is asked again.
+    shown whose default is gone, or no longer fits its field (S39-1: a longer
+    name makes a GCP project id over 30 characters), loses its answer, so that
+    it is asked again and the file never holds what the next call refuses.
     """
     reset: list[str] = []
     for question in interview.questions:
@@ -552,7 +563,7 @@ def _follow(
         if question.id not in now:
             continue
         updated = {key: value for key, value in updated.items() if key != question.id}
-        if now[question.id] is None:
+        if now[question.id] is None or context.forms.problem(question, now[question.id]):
             reset.append(question.id)
         else:
             updated[question.id] = now[question.id]
