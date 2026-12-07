@@ -52,9 +52,13 @@ jobs:
       run:
         working-directory: golden/saas-b2b
     steps:
+      # The whole history: tests/ci/plugin-shape-test.sh checks that the commit
+      # of plugin/celian.pin is an ancestor of HEAD, and reads the CLI at that
+      # commit (E35-1).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       # Release archives checked against tests/tools/SHA256SUMS before use,
       # without any third-party action. Betterleaks by name, for S38 of task
@@ -113,6 +117,25 @@ jobs:
       - name: Test the update trial of the blueprint matrix
         working-directory: .
         run: bash tests/ci/update-trial-test.sh
+
+      # scripts/ci/plugin-trial.sh, the parts matrix-trial, with a stand-in for
+      # the CLI that acts out contracts/cli-plugin.md of spec 004 (T019).
+      - name: Test the plugin trial of the blueprint matrix
+        working-directory: .
+        run: bash tests/ci/plugin-trial-test.sh
+
+      # The Claude Code plugin of CELIAN (spec 004, T017): the marketplace, the
+      # manifest, the skills, the pin of the CLI, and plugin/bin/celian with a
+      # stand-in for Python and a local repository in place of GitHub. Here
+      # because static is a required check. claude is not on the runner, so
+      # `claude plugin validate --strict` is skipped (E35-6).
+      - name: Test the shape of the Claude Code plugin
+        working-directory: .
+        run: bash tests/ci/plugin-shape-test.sh
+
+      - name: Test the launcher of the Claude Code plugin
+        working-directory: .
+        run: bash tests/ci/plugin-bin-test.sh
 
   # U01 and U02: unit tests of the API and of the front, each in its build
   # image (research RS-06). The runner's Docker builds the test stages of

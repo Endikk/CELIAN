@@ -1,0 +1,148 @@
+# Contrat : commandes de la CLI pour le plugin
+
+Spec : FR-002 à FR-018. Décisions : [research.md](../research.md), RS-03 à
+RS-08. Les codes 1 et 2 gardent le sens de D9 ; le code 3 garde le sens qu'il a
+pour `update`.
+
+## `celian doctor`
+
+Contrôle chaque outil de `plugin/data/prerequisites.yaml`.
+
+| Code | Sens |
+| --- | --- |
+| 0 | tout est présent |
+| 2 | un outil manque ; une ligne `missing: <outil>: <lien officiel>` par outil |
+
+## `celian answers <réponses> --out <spec>`
+
+Traduit le fichier de réponses en spec v1, puis la valide. La spec ne remplace
+le fichier précédent qu'une fois valide.
+
+Options ajoutées à l'étape 31 (E31-2) :
+
+- `--set ID=VALUE`, répétable : écrit une réponse dans le fichier de réponses,
+  retire les réponses rendues caduques et fait suivre les défauts dérivés
+  (FR-007). Une liste prend des valeurs séparées par des virgules ;
+- `--pending` : affiche en JSON les questions affichées et sans réponse, dans
+  l'ordre, avec leur valeur par défaut (FR-017). Exclusive de `--out` ;
+- `--github-account` : le compte que le skill lit par
+  `gh api user --jq .login`. La CLI ne lance pas `gh` (verdict [SECU] du
+  2026-12-05, E31-1) ; sans compte, dépôt et propriétaires n'ont pas de
+  défaut ;
+- `--questions` : un autre fichier de questions que `plugin/data/questions.yaml`.
+
+Option ajoutée après la relecture [SECU] du 2026-12-07 (S37-1) :
+
+- `--set-stdin ID` : écrit la réponse à `ID` lue sur l'entrée standard,
+  4096 octets au plus, en UTF-8. Une seule fois par appel, appliquée après
+  les `--set` ; refusée avec un `--set` sur la même question. Le skill y passe
+  toute réponse de texte ou de liste, par un here-document au délimiteur cité
+  (`<<'CELIAN_ANSWER'`) : aucune réponse libre n'entre dans la ligne de
+  commande. `--set` ne garde que les choix, dont la valeur est fermée ; une
+  valeur hors de la liste est refusée avant toute écriture et toute sortie.
+
+Une réponse tient sur une ligne, par l'une ou l'autre option : un saut de
+ligne dans la valeur, blancs de bord retirés, rend le code 2. Aucun champ de
+la spec que remplit une question n'en accepte (`line200` et les motifs de
+`schema/spec.schema.json`) : le refus arrive avec la question, et non à
+`--out` après tout l'entretien.
+
+| Code | Sens |
+| --- | --- |
+| 0 | spec écrite et valide, ou réponse écrite, ou questions affichées |
+| 1 | réponses qui donnent une spec refusée ; erreurs de `validate` ; une ligne `missing: <id>` par réponse manquante |
+| 2 | fichier illisible, question inconnue ou non affichée, choix hors liste, réponse sur plusieurs lignes, entrée standard trop longue ou hors UTF-8, `--set-stdin` répété ou doublé d'un `--set` sur la même question, environnement |
+
+## `celian check <dossier> [--json]`
+
+Contrôle `.git/config`, `.git/hooks/`, `.git/info/attributes` et
+`.git/commondir` (S37-2), puis compare l'arbre au `base-tree` avant de
+commencer ; `.DS_Store` et `Thumbs.db` ne
+comptent pas (E33-17). Lance ensuite `celian adr-check`, dans le même
+processus (E33-16, E33-19) ; son échec saute les vérifications du blueprint. Puis les entrées de la table fermée (RS-07,
+verdict [SECU]), dans l'ordre :
+`pre-commit run --show-diff-on-failure --files` sur les ADR de l'agent s'il y
+en a (E33-7), `pre-commit run --all-files --show-diff-on-failure`,
+`task -x check`, `task -x test`, `task -x up` si le rendu a `local/` (profil
+du rendu). Un échec du blueprint arrête les suivantes. Rapport `--json` :
+`data-model.md`. `celian update` réécrit `base-tree` et remet le compteur à
+zéro sur son code 0 (E33-18).
+
+| Code | Sens |
+| --- | --- |
+| 0 | toutes les vérifications passent |
+| 1 | seul un fichier de l'agent (ADR) échoue ; l'agent peut corriger |
+| 2 | environnement : outil absent ou trouvé dans le projet, refus du préalable de `task up` (moteur, mémoire, ports), délai dépassé, autre `check` en cours, dossier qui n'est pas un rendu |
+| 3 | une personne doit agir : défaut du blueprint (`blueprint`), limite de trois corrections atteinte (`limit`), fichier hors zone modifié ou `.git/` modifié (`outside_zone`) |
+
+## `celian adr-write <dossier>`
+
+Ajoutée à l'étape 32 (E32-2). Écrit dans `docs/adr/` du projet la partie
+factuelle de chaque ADR que la spec demande : `ADR-001-targets.md` toujours,
+`ADR-002-local-profile.md` avec `local`, `ADR-003` à `ADR-006`
+(`<brique>-hosting.md`) avec `gcp`. Soit 2, 5 ou 6 fichiers. Chaque ADR ouvre
+sur un en-tête YAML `spec_fields:`, la liste des champs qu'il couvre.
+
+La commande lit `celian.spec.yaml`, vérifiée comme par `validate`,
+`celian.lock.yaml`, dont l'empreinte du catalogue doit être celle du catalogue
+lu (E32-3), et les questions (`--questions`, défaut
+`plugin/data/questions.yaml`). Le contexte et les conséquences reviennent à
+l'agent, entre deux lignes marquées par section :
+
+```markdown
+<!-- celian:agent context -->
+texte de l'agent
+<!-- celian:agent end -->
+```
+
+La section `consequences` suit la même forme. Relancée, la commande garde le
+texte entre les marques et réécrit le reste. Elle n'écrit jamais à travers un
+lien.
+
+| Code | Sens |
+| --- | --- |
+| 0 | ADR écrits ; une ligne `wrote: docs/adr/<fichier>` par fichier |
+| 1 | spec refusée ; un ADR existant qui n'est pas un fichier ordinaire, ou dont les marques sont cassées ; rien n'est écrit |
+| 2 | environnement : dossier, spec ou verrou absent, verrou sans empreinte ou avec une autre, catalogue ou questions illisibles |
+
+## `celian adr-check <dossier>`
+
+Vérifie que chaque champ concerné de la spec a son ADR, que chaque ADR nomme un
+champ, que la raison de l'entretien est reprise mot pour mot, et que les faits
+du catalogue sont identiques. Tout ce qui se trouve hors des lignes marquées
+doit égaler, octet pour octet, le rendu de `adr-write` ; chaque section de
+l'agent doit être écrite (E32-4). N'écrit rien.
+
+| Code | Sens |
+| --- | --- |
+| 0 | correspondance complète |
+| 1 | un écart ; une ligne `error: <fichier>: <champ>: [<règle>] <raison>` par écart |
+| 2 | environnement, comme pour `adr-write` (ajouté à l'étape 32, E32-5) |
+
+Règles : `adr-missing` (champ sans ADR), `adr-duplicate` (champ nommé par deux
+ADR), `adr-field` (ADR qui nomme un champ que la spec n'a pas ou qui ne demande
+pas d'ADR), `adr-name` (ADR renommé), `adr-header`, `adr-file`, `adr-markers`,
+`adr-layout` (texte hors des marques), `adr-reason` (raison réécrite),
+`adr-decision`, `adr-facts` (fait du catalogue changé), `adr-text` (section de
+l'agent vide).
+
+## `celian commit <dossier>`
+
+Fait le premier commit si `last-check.json` rend `pass` pour l'arbre courant,
+avec les hooks du projet, sans `--no-verify`. Précisions de l'étape 34 (E34-1
+à E34-5) : mêmes contrôles préalables que `check` (`.git/`, verrou, zone, un
+fichier ignoré neuf compris), puis les entrées `hooks-install` et `commit` de
+la table fermée, avec un nouveau contrôle de `.git/hooks/` entre les deux.
+Seule l'entrée `commit` reçoit `SSH_AUTH_SOCK` et `GPG_AGENT_INFO`.
+
+| Code | Sens |
+| --- | --- |
+| 0 | commit fait ; une ligne `committed: <sha> <message>` |
+| 2 | environnement : dossier qui n'est pas un rendu, autre `check` ou `commit` en cours, `core.hooksPath` du poste, outil absent ou trouvé dans le projet, échec ou délai dépassé de `hooks-install` ou de `commit` (ajouté à l'étape 34, E34-3) |
+| 3 | pas de `pass` pour l'arbre courant, dépôt qui a déjà un commit, `.git/` ou zone modifiés ; une ligne `refused: <raison>` par refus |
+
+## Ce que la CLI ne fait pas
+
+Elle ne crée pas de dépôt distant, ne pousse pas et ne lance aucune commande
+cloud. La création du dépôt GitHub et le push passent par le skill de
+livraison, après la confirmation du tech lead (question Q3 du PRD).

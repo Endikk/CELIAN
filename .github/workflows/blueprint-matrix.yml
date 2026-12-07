@@ -383,6 +383,543 @@ jobs:
           CELIAN_PYTHON: ${{ runner.temp }}/venv/bin/python
         run: bash scripts/ci/update-trial.sh golden.yaml
 
+  # The CI replay parts (spec 004, T002; research RS-09; E25-5 of spec 003):
+  # the first push of a generated project, replayed on the render of each of
+  # the five combinations (decision of the DSI of 2026-12-05, E29-6). GitHub runs
+  # no workflow of a render, so its job pre-commit of .github/workflows/ci.yml
+  # (blueprints/saas-b2b/.github/workflows/ci.yml, the only job of that file)
+  # runs here, its env and its steps copied as they are, each step in the
+  # render: the tools it installs, then pre-commit run on every file. The
+  # composite action puts no tool on the PATH (tools: "", kind-kubectl:
+  # "false") and installs the uv of that job; its actions run nowhere else: the
+  # checkout is the commit of the render, and a cache changes the time of a
+  # run, not its result. The step that runs on a pull request alone, the title
+  # checked by commitlint, is left out: this is a push of main.
+  # tests/ci/matrix-workflow-test.sh keeps the copy equal to that ci.yml.
+  ci-local-lite:
+    name: matrix-ci (local-lite)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=pypi depName=pre-commit
+      PRE_COMMIT_VERSION: 4.7.0
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: local-lite.yaml
+          tools: ""
+          kind-kubectl: "false"
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Commit the render, as the first push of the project
+        working-directory: ${{ runner.temp }}/render
+        env:
+          GIT_AUTHOR_NAME: matrix
+          GIT_AUTHOR_EMAIL: matrix@example.invalid
+          GIT_COMMITTER_NAME: matrix
+          GIT_COMMITTER_EMAIL: matrix@example.invalid
+        run: |
+          git add -A
+          git -c commit.gpgsign=false commit -q -m "chore: first commit of the project"
+
+      # From here, the steps of the job pre-commit of the CI of the render.
+      - name: Install the tools that the hooks need
+        working-directory: ${{ runner.temp }}/render
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/tools" betterleaks
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      - name: Run every hook on every file
+        working-directory: ${{ runner.temp }}/render
+        run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --all-files --show-diff-on-failure
+
+      - name: Validate the Renovate configuration
+        working-directory: ${{ runner.temp }}/render
+        run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --hook-stage manual renovate-config-validator --all-files
+
+  ci-local-standard:
+    name: matrix-ci (local-standard)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=pypi depName=pre-commit
+      PRE_COMMIT_VERSION: 4.7.0
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: local-standard.yaml
+          tools: ""
+          kind-kubectl: "false"
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Commit the render, as the first push of the project
+        working-directory: ${{ runner.temp }}/render
+        env:
+          GIT_AUTHOR_NAME: matrix
+          GIT_AUTHOR_EMAIL: matrix@example.invalid
+          GIT_COMMITTER_NAME: matrix
+          GIT_COMMITTER_EMAIL: matrix@example.invalid
+        run: |
+          git add -A
+          git -c commit.gpgsign=false commit -q -m "chore: first commit of the project"
+
+      # From here, the steps of the job pre-commit of the CI of the render.
+      - name: Install the tools that the hooks need
+        working-directory: ${{ runner.temp }}/render
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/tools" betterleaks
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      - name: Run every hook on every file
+        working-directory: ${{ runner.temp }}/render
+        run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --all-files --show-diff-on-failure
+
+      - name: Validate the Renovate configuration
+        working-directory: ${{ runner.temp }}/render
+        run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --hook-stage manual renovate-config-validator --all-files
+
+  ci-both-lite:
+    name: matrix-ci (both-lite)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=pypi depName=pre-commit
+      PRE_COMMIT_VERSION: 4.7.0
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: both-lite.yaml
+          tools: ""
+          kind-kubectl: "false"
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Commit the render, as the first push of the project
+        working-directory: ${{ runner.temp }}/render
+        env:
+          GIT_AUTHOR_NAME: matrix
+          GIT_AUTHOR_EMAIL: matrix@example.invalid
+          GIT_COMMITTER_NAME: matrix
+          GIT_COMMITTER_EMAIL: matrix@example.invalid
+        run: |
+          git add -A
+          git -c commit.gpgsign=false commit -q -m "chore: first commit of the project"
+
+      # From here, the steps of the job pre-commit of the CI of the render.
+      - name: Install the tools that the hooks need
+        working-directory: ${{ runner.temp }}/render
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/tools" betterleaks
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      - name: Run every hook on every file
+        working-directory: ${{ runner.temp }}/render
+        run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --all-files --show-diff-on-failure
+
+      - name: Validate the Renovate configuration
+        working-directory: ${{ runner.temp }}/render
+        run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --hook-stage manual renovate-config-validator --all-files
+
+  ci-both-standard:
+    name: matrix-ci (both-standard)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=pypi depName=pre-commit
+      PRE_COMMIT_VERSION: 4.7.0
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: golden.yaml
+          tools: ""
+          kind-kubectl: "false"
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Commit the render, as the first push of the project
+        working-directory: ${{ runner.temp }}/render
+        env:
+          GIT_AUTHOR_NAME: matrix
+          GIT_AUTHOR_EMAIL: matrix@example.invalid
+          GIT_COMMITTER_NAME: matrix
+          GIT_COMMITTER_EMAIL: matrix@example.invalid
+        run: |
+          git add -A
+          git -c commit.gpgsign=false commit -q -m "chore: first commit of the project"
+
+      # From here, the steps of the job pre-commit of the CI of the render.
+      - name: Install the tools that the hooks need
+        working-directory: ${{ runner.temp }}/render
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/tools" betterleaks
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      - name: Run every hook on every file
+        working-directory: ${{ runner.temp }}/render
+        run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --all-files --show-diff-on-failure
+
+      - name: Validate the Renovate configuration
+        working-directory: ${{ runner.temp }}/render
+        run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --hook-stage manual renovate-config-validator --all-files
+
+  ci-gcp-only:
+    name: matrix-ci (gcp-only)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=pypi depName=pre-commit
+      PRE_COMMIT_VERSION: 4.7.0
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: gcp-only.yaml
+          tools: ""
+          kind-kubectl: "false"
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Commit the render, as the first push of the project
+        working-directory: ${{ runner.temp }}/render
+        env:
+          GIT_AUTHOR_NAME: matrix
+          GIT_AUTHOR_EMAIL: matrix@example.invalid
+          GIT_COMMITTER_NAME: matrix
+          GIT_COMMITTER_EMAIL: matrix@example.invalid
+        run: |
+          git add -A
+          git -c commit.gpgsign=false commit -q -m "chore: first commit of the project"
+
+      # From here, the steps of the job pre-commit of the CI of the render.
+      - name: Install the tools that the hooks need
+        working-directory: ${{ runner.temp }}/render
+        run: |
+          bash tests/tools/install.sh "$RUNNER_TEMP/tools" betterleaks
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      - name: Run every hook on every file
+        working-directory: ${{ runner.temp }}/render
+        run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --all-files --show-diff-on-failure
+
+      - name: Validate the Renovate configuration
+        working-directory: ${{ runner.temp }}/render
+        run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --hook-stage manual renovate-config-validator --all-files
+
+  # The plugin trial parts (spec 004, T019; FR-018, SC-002, SC-007; research
+  # RS-10): the path that the skills of plugin/skills/ drive, played by the
+  # celian CLI alone, without Claude Code and without the model, on each of the
+  # five combinations: scripts/ci/plugin-trial.sh, from celian doctor and the
+  # interview with the default answers to the first commit, through check,
+  # which runs the hooks, task -x check, task -x test, and task -x up where the
+  # render has local/. Claude Code is not on the runner, so claude plugin eval
+  # does not run here (E36-1). The composite action installs the lock, the
+  # tools of the checks with Task, kind and kubectl, and renders nothing: the
+  # trial renders from its answers. pre-commit, which celian check and celian
+  # commit find on the PATH, follows the version of the CI of a render (same
+  # Renovate comment); the link puts that one executable on the PATH, not the
+  # Python of its venv. celian commit gives Git no GIT_* variable (RS-07): the
+  # identity of the first commit is in the global configuration of the runner.
+  # Nothing is pushed, no repository is created, no cloud command runs. The
+  # durations, step by step and check by check, go to the summary of the job,
+  # whatever the trial gives. The 60 minutes stand above what the parts of the
+  # matrix measured for the same checks (static, boot), to replace by the
+  # measures of this part.
+  trial-local-lite:
+    name: matrix-trial (local-lite)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=pypi depName=pre-commit
+      PRE_COMMIT_VERSION: 4.7.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: ""
+          tools: task conftest kubeconform kustomize tofu trivy betterleaks
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Install pre-commit, which celian check and celian commit run
+        env:
+          UV_PYTHON: "3.12"
+        run: |
+          uv venv "$RUNNER_TEMP/pre-commit"
+          uv pip install --python "$RUNNER_TEMP/pre-commit/bin/python" "pre-commit==${PRE_COMMIT_VERSION}"
+          mkdir -p "$RUNNER_TEMP/trial-bin"
+          ln -s "$RUNNER_TEMP/pre-commit/bin/pre-commit" "$RUNNER_TEMP/trial-bin/pre-commit"
+          echo "$RUNNER_TEMP/trial-bin" >> "$GITHUB_PATH"
+
+      - name: Give Git the identity of the first commit
+        run: |
+          git config --global user.name plugin-trial
+          git config --global user.email plugin-trial@example.invalid
+
+      - name: Play the path of the plugin with the CLI
+        env:
+          CELIAN_PYTHON: ${{ runner.temp }}/venv/bin/python
+        run: bash scripts/ci/plugin-trial.sh local-lite "$RUNNER_TEMP/trial"
+
+      - name: Write the durations to the summary of the job
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/trial/durations.md" ]; then
+            cat "$RUNNER_TEMP/trial/durations.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  trial-local-standard:
+    name: matrix-trial (local-standard)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=pypi depName=pre-commit
+      PRE_COMMIT_VERSION: 4.7.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: ""
+          tools: task conftest kubeconform kustomize tofu trivy betterleaks
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Install pre-commit, which celian check and celian commit run
+        env:
+          UV_PYTHON: "3.12"
+        run: |
+          uv venv "$RUNNER_TEMP/pre-commit"
+          uv pip install --python "$RUNNER_TEMP/pre-commit/bin/python" "pre-commit==${PRE_COMMIT_VERSION}"
+          mkdir -p "$RUNNER_TEMP/trial-bin"
+          ln -s "$RUNNER_TEMP/pre-commit/bin/pre-commit" "$RUNNER_TEMP/trial-bin/pre-commit"
+          echo "$RUNNER_TEMP/trial-bin" >> "$GITHUB_PATH"
+
+      - name: Give Git the identity of the first commit
+        run: |
+          git config --global user.name plugin-trial
+          git config --global user.email plugin-trial@example.invalid
+
+      - name: Play the path of the plugin with the CLI
+        env:
+          CELIAN_PYTHON: ${{ runner.temp }}/venv/bin/python
+        run: bash scripts/ci/plugin-trial.sh local-standard "$RUNNER_TEMP/trial"
+
+      - name: Write the durations to the summary of the job
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/trial/durations.md" ]; then
+            cat "$RUNNER_TEMP/trial/durations.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  trial-both-lite:
+    name: matrix-trial (both-lite)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=pypi depName=pre-commit
+      PRE_COMMIT_VERSION: 4.7.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: ""
+          tools: task conftest kubeconform kustomize tofu trivy betterleaks
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Install pre-commit, which celian check and celian commit run
+        env:
+          UV_PYTHON: "3.12"
+        run: |
+          uv venv "$RUNNER_TEMP/pre-commit"
+          uv pip install --python "$RUNNER_TEMP/pre-commit/bin/python" "pre-commit==${PRE_COMMIT_VERSION}"
+          mkdir -p "$RUNNER_TEMP/trial-bin"
+          ln -s "$RUNNER_TEMP/pre-commit/bin/pre-commit" "$RUNNER_TEMP/trial-bin/pre-commit"
+          echo "$RUNNER_TEMP/trial-bin" >> "$GITHUB_PATH"
+
+      - name: Give Git the identity of the first commit
+        run: |
+          git config --global user.name plugin-trial
+          git config --global user.email plugin-trial@example.invalid
+
+      - name: Play the path of the plugin with the CLI
+        env:
+          CELIAN_PYTHON: ${{ runner.temp }}/venv/bin/python
+        run: bash scripts/ci/plugin-trial.sh both-lite "$RUNNER_TEMP/trial"
+
+      - name: Write the durations to the summary of the job
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/trial/durations.md" ]; then
+            cat "$RUNNER_TEMP/trial/durations.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  trial-both-standard:
+    name: matrix-trial (both-standard)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=pypi depName=pre-commit
+      PRE_COMMIT_VERSION: 4.7.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: ""
+          tools: task conftest kubeconform kustomize tofu trivy betterleaks
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Install pre-commit, which celian check and celian commit run
+        env:
+          UV_PYTHON: "3.12"
+        run: |
+          uv venv "$RUNNER_TEMP/pre-commit"
+          uv pip install --python "$RUNNER_TEMP/pre-commit/bin/python" "pre-commit==${PRE_COMMIT_VERSION}"
+          mkdir -p "$RUNNER_TEMP/trial-bin"
+          ln -s "$RUNNER_TEMP/pre-commit/bin/pre-commit" "$RUNNER_TEMP/trial-bin/pre-commit"
+          echo "$RUNNER_TEMP/trial-bin" >> "$GITHUB_PATH"
+
+      - name: Give Git the identity of the first commit
+        run: |
+          git config --global user.name plugin-trial
+          git config --global user.email plugin-trial@example.invalid
+
+      - name: Play the path of the plugin with the CLI
+        env:
+          CELIAN_PYTHON: ${{ runner.temp }}/venv/bin/python
+        run: bash scripts/ci/plugin-trial.sh both-standard "$RUNNER_TEMP/trial"
+
+      - name: Write the durations to the summary of the job
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/trial/durations.md" ]; then
+            cat "$RUNNER_TEMP/trial/durations.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  trial-gcp-only:
+    name: matrix-trial (gcp-only)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=pypi depName=pre-commit
+      PRE_COMMIT_VERSION: 4.7.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: ""
+          tools: task conftest kubeconform kustomize tofu trivy betterleaks
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Install pre-commit, which celian check and celian commit run
+        env:
+          UV_PYTHON: "3.12"
+        run: |
+          uv venv "$RUNNER_TEMP/pre-commit"
+          uv pip install --python "$RUNNER_TEMP/pre-commit/bin/python" "pre-commit==${PRE_COMMIT_VERSION}"
+          mkdir -p "$RUNNER_TEMP/trial-bin"
+          ln -s "$RUNNER_TEMP/pre-commit/bin/pre-commit" "$RUNNER_TEMP/trial-bin/pre-commit"
+          echo "$RUNNER_TEMP/trial-bin" >> "$GITHUB_PATH"
+
+      - name: Give Git the identity of the first commit
+        run: |
+          git config --global user.name plugin-trial
+          git config --global user.email plugin-trial@example.invalid
+
+      - name: Play the path of the plugin with the CLI
+        env:
+          CELIAN_PYTHON: ${{ runner.temp }}/venv/bin/python
+        run: bash scripts/ci/plugin-trial.sh gcp-only "$RUNNER_TEMP/trial"
+
+      - name: Write the durations to the summary of the job
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/trial/durations.md" ]; then
+            cat "$RUNNER_TEMP/trial/durations.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   # The check that the ruleset of main requires for the matrix (D24,
   # contracts/matrix-verdict.md). It stands for every part, runs whatever
   # happens to them (if: always(): a part that fails or is skipped never leaves
@@ -404,6 +941,16 @@ jobs:
       - boot-local-standard
       - boot-both-lite
       - update
+      - ci-local-lite
+      - ci-local-standard
+      - ci-both-lite
+      - ci-both-standard
+      - ci-gcp-only
+      - trial-local-lite
+      - trial-local-standard
+      - trial-both-lite
+      - trial-both-standard
+      - trial-gcp-only
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -427,6 +974,16 @@ jobs:
           BOOT_LOCAL_STANDARD: ${{ needs.boot-local-standard.result }}
           BOOT_BOTH_LITE: ${{ needs.boot-both-lite.result }}
           UPDATE: ${{ needs.update.result }}
+          CI_LOCAL_LITE: ${{ needs.ci-local-lite.result }}
+          CI_LOCAL_STANDARD: ${{ needs.ci-local-standard.result }}
+          CI_BOTH_LITE: ${{ needs.ci-both-lite.result }}
+          CI_BOTH_STANDARD: ${{ needs.ci-both-standard.result }}
+          CI_GCP_ONLY: ${{ needs.ci-gcp-only.result }}
+          TRIAL_LOCAL_LITE: ${{ needs.trial-local-lite.result }}
+          TRIAL_LOCAL_STANDARD: ${{ needs.trial-local-standard.result }}
+          TRIAL_BOTH_LITE: ${{ needs.trial-both-lite.result }}
+          TRIAL_BOTH_STANDARD: ${{ needs.trial-both-standard.result }}
+          TRIAL_GCP_ONLY: ${{ needs.trial-gcp-only.result }}
         run: |
           bash scripts/ci/matrix-verdict.sh "$CHANGES_RESULT" "$CODE" \
             "matrix-static (local-lite)=$STATIC_LOCAL_LITE" \
@@ -437,4 +994,14 @@ jobs:
             "matrix-boot (local-lite)=$BOOT_LOCAL_LITE" \
             "matrix-boot (local-standard)=$BOOT_LOCAL_STANDARD" \
             "matrix-boot (both-lite)=$BOOT_BOTH_LITE" \
-            "matrix-update=$UPDATE"
+            "matrix-update=$UPDATE" \
+            "matrix-ci (local-lite)=$CI_LOCAL_LITE" \
+            "matrix-ci (local-standard)=$CI_LOCAL_STANDARD" \
+            "matrix-ci (both-lite)=$CI_BOTH_LITE" \
+            "matrix-ci (both-standard)=$CI_BOTH_STANDARD" \
+            "matrix-ci (gcp-only)=$CI_GCP_ONLY" \
+            "matrix-trial (local-lite)=$TRIAL_LOCAL_LITE" \
+            "matrix-trial (local-standard)=$TRIAL_LOCAL_STANDARD" \
+            "matrix-trial (both-lite)=$TRIAL_BOTH_LITE" \
+            "matrix-trial (both-standard)=$TRIAL_BOTH_STANDARD" \
+            "matrix-trial (gcp-only)=$TRIAL_GCP_ONLY"

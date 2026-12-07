@@ -59,6 +59,14 @@ def load_document(path: Path, shown: str) -> LoadedSpec:
     return _load_file(path, shown, refuse_trailing_newlines=False)
 
 
+def load_text(text: str, shown: str) -> LoadedSpec:
+    """The same pass for YAML held inside another file: the header of a project ADR (spec 004, T010).
+
+    The caller has read the file and bounded its size.
+    """
+    return _load_text(text, shown, refuse_trailing_newlines=True)
+
+
 def _load_file(path: Path, shown: str, *, refuse_trailing_newlines: bool) -> LoadedSpec:
     try:
         with path.open("rb") as handle:

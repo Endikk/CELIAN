@@ -175,11 +175,25 @@ def _database_blocking_pending(entries: Entries) -> None:
     ]
 
 
+def _two_covered_options(entries: Entries) -> None:
+    """The self-hosted options of the database and the cache, covered and offered.
+
+    The catalog of test of the hosting rules (spec 004, T006; decision of Lucas
+    of 2026-12-05): the real catalog has one covered option per brick, so the
+    path with two options needs this copy. It never goes to `catalog/`.
+    """
+    for brick in ("database", "cache"):
+        for option_data in entries[brick]["targets"]["gcp"]:
+            option_data["validation"] = "covered"
+            option_data["offered"] = True
+
+
 MUTATIONS: dict[str, Mutation] = {
     "unchanged": lambda entries: None,
     "without-cache": _without_cache,
     "database-not-offered": _database_not_offered,
     "database-blocking-pending": _database_blocking_pending,
+    "two-covered-options": _two_covered_options,
 }
 
 

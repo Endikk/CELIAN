@@ -1,13 +1,18 @@
 # celian, la CLI
 
-Trois commandes : `validate` vérifie une spec de projet, `generate` rend un
+Neuf commandes : `validate` vérifie une spec de projet, `generate` rend un
 projet depuis le blueprint, `update` met un projet généré à jour vers un commit
-plus récent du blueprint. Le nom de l'exécutable et des commandes est
+plus récent du blueprint, `doctor` cherche sur le `PATH` les outils du parcours
+complet, `answers` traduit les réponses de l'entretien en spec, `adr-write`
+écrit la partie factuelle des ADR du projet, `adr-check` les vérifie, `check`
+lance les vérifications d'un projet généré et `commit` y fait le premier commit
+une fois ces vérifications passées. Le nom de l'exécutable et des commandes est
 provisoire, les noms définitifs se fixent en phase 5 (ADR-003).
 
 Contrats complets : [contracts/cli.md](../specs/002-blueprint-spec-cli/contracts/cli.md),
-et [contracts/cli-update.md](../specs/003-validation-pipeline/contracts/cli-update.md)
-pour `update`.
+[contracts/cli-update.md](../specs/003-validation-pipeline/contracts/cli-update.md)
+pour `update`, et [contracts/cli-plugin.md](../specs/004-claude-code-plugin/contracts/cli-plugin.md)
+pour `doctor`, `answers`, `adr-write`, `adr-check`, `check` et `commit`.
 
 ## Prérequis
 
@@ -82,9 +87,13 @@ destination : un échec laisse la destination comme elle était.
 Le dépôt rendu contient :
 
 - `celian.spec.yaml`, la spec copiée octet pour octet ;
-- `celian.lock.yaml`, le SHA du blueprint, la version du schéma et l'option
-  résolue de chaque brique avec sa date de vérification ;
-- un dépôt Git initialisé, sans commit.
+- `celian.lock.yaml`, le SHA du blueprint, la version du schéma, le catalogue
+  lu (`catalog.sha256`, empreinte SHA-256 de ses fichiers, et
+  `catalog.verified_on`, sa vérification la plus récente) et l'option résolue
+  de chaque brique avec sa date de vérification ;
+- un dépôt Git initialisé, sans commit, dont l'index porte tous les fichiers
+  du rendu ; l'arbre qu'ils forment est enregistré dans
+  `.git/celian/base-tree`, la référence de `celian check`.
 
 Chaque étape affiche sa durée (`step render: 0.482 s`). `--blueprint-ref` est un
 SHA de commit complet de 40 caractères, par défaut le `HEAD` du dépôt qui porte
@@ -137,11 +146,197 @@ ou qui ne précède pas N+1, un blueprint N ou N+1 qui exécuterait du code.
 Un fichier que N+1 supprime alors que le projet l'avait modifié est un conflit :
 Copier l'efface sans le signaler, la CLI le compare à son rendu en N et donne la
 commande `git restore` qui le ramène. `celian.lock.yaml` suit N+1, conflit ou
-non. La CLI ne committe rien.
+non. La CLI ne committe rien. Sur le code 0 seulement, elle enregistre de
+nouveau l'arbre de référence de `celian check` dans `.git/celian/base-tree`,
+par un index à elle, sans toucher à celui de l'équipe, et remet à zéro le
+compte des corrections.
+
+## `celian doctor`
+
+```bash
+celian doctor [--prerequisites FILE]
+```
+
+Cherche sur le `PATH` chaque outil de la liste, par défaut
+`plugin/data/prerequisites.yaml` du dépôt, avant l'entretien. La recherche se
+fait par `shutil.which` : aucun outil n'est lancé, donc aucune version n'est
+lue. Le [README de CELIAN](../README.md#prérequis) reprend la liste.
+
+- code 0 : `ok: <liste>: N tools found on the PATH` ;
+- code 2 : une ligne `missing: <outil>: <lien officiel>` par outil absent, dans
+  l'ordre de la liste, sur la sortie d'erreur ; ou une ligne `error: ...` quand
+  la liste est illisible ou qu'une entrée n'a pas un nom simple, un lien
+  `https://` sans espace ni caractère de contrôle, une date de lecture et au
+  moins une étape.
+
+## `celian answers`
+
+```bash
+celian answers <réponses> [--set ID=VALUE]... [--set-stdin ID] [--pending | --out <spec>]
+               [--github-account <compte>] [--questions FILE] [--catalog DIR] [--schema FILE]
+```
+
+Écrit les réponses de l'entretien dans le fichier `<réponses>`, puis en tire
+la spec. `--set ID=VALUE` écrit une réponse et peut se répéter ; une liste prend
+des valeurs séparées par des virgules. `--set-stdin ID` écrit la réponse à `ID`
+lue sur l'entrée standard, une fois par appel, après les `--set`. Le skill
+`start` du plugin s'en sert pour tout texte et toute liste, par un
+here-document au délimiteur cité : une réponse libre n'entre jamais dans la
+ligne de commande, où Bash interpréterait `$(...)` avant toute vérification.
+`--set` ne garde que les choix, dont la valeur est fermée.
+
+Une réponse tient sur une ligne : un saut de ligne est refusé, par l'une ou
+l'autre option, comme une entrée standard de plus de 4096 octets ou qui n'est
+pas du texte UTF-8. Un choix hors de sa liste est refusé avant toute écriture.
+`--pending` imprime en JSON les questions restantes, `--out` écrit la spec une
+fois valide. La commande ne lance aucun processus.
+
+- code 0 : réponse écrite, questions imprimées, ou spec écrite et valide ;
+- code 1 : réponses qui donnent une spec refusée, une ligne `missing: <id>` par
+  réponse manquante ;
+- code 2 : fichier illisible, question inconnue ou non affichée, réponse
+  refusée (choix hors liste, plusieurs lignes, entrée standard trop longue ou
+  hors UTF-8), `--set-stdin` répété ou doublé d'un `--set` sur la même
+  question.
+
+## `celian adr-write` et `celian adr-check`
+
+```bash
+celian adr-write <dossier> [--questions FILE] [--catalog DIR] [--schema FILE]
+celian adr-check <dossier> [--questions FILE] [--catalog DIR] [--schema FILE]
+```
+
+`adr-write` écrit dans `docs/adr/` du projet généré un ADR par champ de la spec
+qui modifie l'architecture : les cibles avec la région, le profil, et un par
+brique dotée d'un mode d'hébergement. Soit 2 ADR pour un projet PC seul, 5 pour
+GCP seul, 6 pour les deux. La CLI rend les faits depuis la spec, les questions
+de l'entretien et le catalogue ; le contexte et les conséquences reviennent à
+l'agent du plugin, entre les lignes `<!-- celian:agent context -->` (ou
+`consequences`) et `<!-- celian:agent end -->`. Relancée, la commande garde ce
+texte et réécrit le reste.
+
+`adr-check` n'écrit rien. Il vérifie que chaque champ a son ADR et chaque ADR
+son champ, que la raison de l'entretien est reprise mot pour mot, que les faits
+sont ceux du catalogue et que l'agent a écrit ses deux sections.
+
+Les deux commandes refusent un catalogue dont l'empreinte diffère de celle que
+`celian.lock.yaml` a enregistrée à la génération.
+
+- code 0 : `ok: <dossier>: N ADR written in docs/adr`, ou `N ADR match the spec
+  and the catalog` ;
+- code 1 : spec refusée, ou une ligne `error: <fichier>: <champ>: [<règle>]
+  <raison>` par écart ;
+- code 2 : dossier, spec ou verrou absent, verrou sans empreinte du catalogue ou
+  avec une autre, catalogue ou questions illisibles.
+
+## `celian check`
+
+```bash
+celian check <dossier> [--json]
+```
+
+Lance les vérifications du projet généré `<dossier>`, racine de son dépôt Git,
+et compte les corrections de l'agent (spec 004, D32, RS-07). `generate` a
+enregistré l'arbre du rendu dans `.git/celian/base-tree` : tous les fichiers
+sont indexés, rien n'est committé.
+
+Avant de lancer quoi que ce soit, la commande refuse :
+
+- un `.git/config` qui porte une clé hors de la liste blanche, un hook autre
+  que les exemples, `pre-commit` et `commit-msg`, un `.git/info/attributes`,
+  ou un `.git/commondir`, qui ferait lire à Git les hooks et la configuration
+  d'un autre dossier (code 3) ;
+- un changement hors de la zone de l'agent : il ajoute ou modifie des fichiers
+  Markdown placés directement sous `docs/adr/`, et modifie la spec avec
+  l'accord du tech lead. Un fichier ignoré neuf compte aussi, sauf sous
+  `.task/` (code 3). `.DS_Store` et `Thumbs.db`, à toute profondeur, ne
+  comptent pas et n'entrent jamais dans l'index ;
+- un outil absent du `PATH`, ou qui se trouve dans le projet (code 2).
+
+Vient d'abord `celian adr-check`, dans le même processus : un ADR mal relié
+sort en quelques secondes, et son échec saute les vérifications du blueprint.
+Puis, dans l'ordre, les entrées de la table fermée de `toolrun.py` : les hooks
+sur les seuls ADR de l'agent s'il y en a
+(`pre-commit run --show-diff-on-failure --files`), les hooks sur tout le dépôt
+(`pre-commit run --all-files --show-diff-on-failure`), `task -x check`,
+`task -x test` et `task -x up` si le rendu a `local/`. Un échec du blueprint
+arrête les suivantes. Chaque outil reçoit un environnement construit depuis
+une liste blanche, sans `SKIP` ni variable `GIT_*`, `TASK_*` ou `PROFILE`, et
+a un délai : à l'échéance, tout son groupe de processus est arrêté. Le journal
+complet va dans `.git/celian/logs/<passage>-<entrée>.log`, lisible par son
+seul propriétaire ; le rapport n'en garde que la fin, nettoyée et masquée.
+
+- code 0 : tout passe ;
+- code 1 : seul un fichier de l'agent échoue (hooks sur ses ADR, `adr-check`) ;
+- code 2 : environnement (outil absent, refus du préalable de `task up`, délai
+  dépassé, autre `check` en cours) ;
+- code 3 : une personne doit agir, avec la raison `outside_zone`, `blueprint`
+  (échec des hooks, du statique, des tests ou du démarrage, ou fichier modifié
+  par une vérification) ou `limit` (quatrième correction).
+
+Le passage initial porte le numéro 0, chaque changement de l'arbre en ajoute
+un, trois corrections au plus. Un nouveau passage sur le même arbre garde son
+numéro : installer un outil après un code 2 ne coûte pas de correction. Une
+mise à jour réussie par `celian update` remet le compte à zéro.
+`--json` imprime le rapport décrit dans `data-model.md`. Sans `--json`, une
+ligne par vérification avec sa durée, puis `result: <statut>, attempt N of 3`.
+
+## `celian commit`
+
+```bash
+celian commit <dossier>
+```
+
+Fait le premier commit du projet généré `<dossier>`, avec les hooks du projet,
+si le dernier `celian check` a rendu `pass` pour l'arbre courant (spec 004,
+FR-014, RS-08). Le message est constant,
+`chore: generate the project from the CELIAN blueprint`, sans aucune donnée de
+l'entretien ; le hook commitlint du projet l'accepte. L'auteur du commit vient
+de la configuration Git du poste.
+
+Comme `check`, la commande refuse d'abord un `.git/` modifié (code 3) et un
+autre `check` ou `commit` en cours (code 2). Elle refuse ensuite :
+
+- un dépôt qui a déjà un commit (code 3) ;
+- un `core.hooksPath` posé dans la configuration Git du poste : les hooks du
+  projet ne tourneraient pas (code 2) ;
+- l'absence de `pass` pour l'arbre courant : `last-check.json` absent ou
+  illisible, dernier `check` qui n'a pas rendu `pass`, ou arbre changé depuis,
+  un ADR compris (code 3) ;
+- un changement hors de la zone de l'agent depuis le rendu, un fichier ignoré
+  neuf compris, un `.env` par exemple (code 3).
+
+Viennent alors deux entrées de la table fermée de `toolrun.py` :
+`pre-commit install --overwrite`, qui pose les hooks `pre-commit` et
+`commit-msg` à la place de tout hook déjà là, puis, après un nouveau contrôle
+de `.git/hooks/`, `git commit -q -m "<message>"`, sans `--no-verify` ni `-n`,
+et sans `SKIP` dans l'environnement. Seule cette dernière entrée reçoit
+`SSH_AUTH_SOCK` et `GPG_AGENT_INFO` quand ils sont définis, pour un poste qui
+signe ses commits. Les hooks du projet que lance le commit, commitlint et ses
+paquets npm compris, en héritent : pendant le commit, ils peuvent
+s'authentifier par l'agent SSH, comme lors d'un `git commit` lancé à la main
+(E34-4). Journaux : `.git/celian/logs/<passage>-hooks-install.log`
+et `.git/celian/logs/<passage>-commit.log`, du passage qui a rendu `pass`.
+
+- code 0 : commit fait, une ligne `committed: <sha> <message>` ;
+- code 2 : environnement (dossier qui n'est pas un rendu, autre exécution en
+  cours, `core.hooksPath` du poste, outil absent, échec ou délai dépassé de
+  l'installation des hooks ou du commit : auteur absent, signature impossible,
+  hook qui refuse) ;
+- code 3 : pas de `pass` pour l'arbre courant, commit déjà fait, `.git/` ou
+  zone modifiés ; une ligne `refused: <raison>` par refus.
 
 ## Ce que la CLI ne fait pas
 
-- Aucun appel à `tofu`, `gcloud`, `kubectl` ni `docker`, aucune connexion réseau,
-  aucune lecture de secret. Le seul processus lancé est `git`.
+- Aucun appel à `tofu`, `gcloud`, `kubectl` ni `docker` par la CLI elle-même,
+  aucune connexion réseau de sa part, aucune lecture de secret : la socket d'un
+  agent de signature n'est qu'un chemin, passé au seul `git commit`, donc aussi
+  aux hooks du projet qu'il lance (E34-4). Elle lance
+  `git` et les sept entrées de la table fermée de `toolrun.py`, rien d'autre.
+  Les outils que lance `celian check` ouvrent le réseau (environnements des
+  hooks, registres d'images, `tofu init`, base de Trivy), et `task up` crée un
+  cluster kind et des conteneurs sur le poste.
 - Pas d'entretien ni de modèle de langage : la CLI part d'une spec déjà écrite.
-- Pas de premier commit dans le projet rendu : il est de la phase 5.
+- Ni dépôt distant ni push : `celian commit` fait le premier commit en local,
+  le skill de livraison crée le dépôt GitHub et pousse après la confirmation du
+  tech lead.

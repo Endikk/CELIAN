@@ -87,8 +87,8 @@ tasks:
       - bash tests/unit/u01-api.sh
       # U02, in the build image of the front: Docker, and no Node.js.
       - bash tests/unit/u02-front.sh
-
-{% if 'local' in targets %}  test:e2e:
+{% if 'local' in targets %}
+  test:e2e:
     desc: Run the tests on kind of the current profile; the cluster is created, then deleted.
     cmds:
       - task: local:test-e2e

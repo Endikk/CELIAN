@@ -9,7 +9,9 @@ change.
 from __future__ import annotations
 
 import ast
+import os
 import re
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -20,7 +22,8 @@ from generate_testing import make_blueprint, request
 SOURCES = Path(__file__).resolve().parents[2] / "cli" / "src" / "celian"
 MODULES = sorted(SOURCES.glob("*.py"))
 
-CLOUD_TOOLS = re.compile(r"\b(tofu|terraform|gcloud|kubectl|docker)\b", re.IGNORECASE)
+# gh joins the list (verdict of [SECU] of 2026-12-05, RS-07, point 4): the CLI never runs it.
+CLOUD_TOOLS = re.compile(r"\b(tofu|terraform|gcloud|kubectl|docker|gh)\b", re.IGNORECASE)
 NETWORK_MODULES = frozenset(
     {"socket", "ssl", "urllib", "http", "requests", "httpx", "aiohttp", "ftplib", "smtplib"}
     | {"telnetlib", "xmlrpc", "websockets", "asyncio", "socketserver", "imaplib", "poplib"}
@@ -29,9 +32,17 @@ SECRET_NAME = re.compile(
     r"secret|token|passw|credential|api[_-]?key|private|auth|cookie|session", re.IGNORECASE
 )
 PROCESS_CALLS = frozenset({"run", "Popen", "call", "check_call", "check_output", "getoutput"})
-OS_PROCESS = frozenset({"system", "popen", "execv", "execvp", "execl", "spawnl", "spawnv", "fork"})
+# Refused by prefix: execve, execvpe, execlp, posix_spawn and forkpty fall under it too.
+OS_PROCESS_PREFIXES = ("system", "popen", "exec", "spawn", "posix_spawn", "fork")
 # update.py writes the lock and renders N in a temporary folder (spec 003, T018).
-WRITING_MODULES = frozenset({"generate.py", "copier_run.py", "update.py"})
+# answers.py writes the answers file of the session and the spec (spec 004, T008).
+# adr_project.py writes the factual part of the ADR of a project (spec 004, T010).
+# project_tree.py writes the tree of the render, toolrun.py the logs of a check, and
+# project_check.py the state of the loop, all under .git/celian/ (spec 004, T013).
+WRITING_MODULES = frozenset(
+    {"generate.py", "copier_run.py", "update.py", "answers.py", "adr_project.py"}
+    | {"project_tree.py", "toolrun.py", "project_check.py"}
+)
 WRITING_METHODS = frozenset(
     {"write_text", "write_bytes", "mkdir", "rename", "replace", "unlink", "rmdir", "touch"}
     | {"symlink_to", "hardlink_to", "chmod"}
@@ -116,29 +127,351 @@ def _is_subprocess_use(node: ast.AST) -> bool:
     )
 
 
-def test_the_only_process_the_code_starts_is_git() -> None:
+# The rule "the CLI starts git alone" became "git and the entries of a closed
+# table" (verdict of [SECU] of 2026-12-05, RS-07, points 1 and 4). The two
+# tests below replace test_the_only_process_the_code_starts_is_git.
+PROCESS_MODULES = frozenset({"gitrun.py", "toolrun.py"})
+REFUSED_MODULES = frozenset({"pty", "pexpect", "multiprocessing", "ctypes", "shlex"})
+# One exception, E33-9: update.py quotes a path in the `git restore` command it
+# prints for the user (spec 003, T018), with shlex.quote and nothing else of shlex.
+QUOTING_ONLY = frozenset({("update.py", "shlex")})
+GIT_FUNCTIONS = frozenset({"run_git", "git_says_yes"})
+GIT_SUBCOMMANDS = frozenset(
+    {"rev-parse", "init", "show", "ls-tree", "merge-base", "diff", "hash-object", "status"}
+    | {"add", "write-tree", "config"}
+)
+CONFIG_READS = frozenset({"--get", "--get-regexp", "--list"})
+REFUSED_KEYWORDS = frozenset({"shell", "executable", "preexec_fn"})
+# Copy of the table of the verdict, point 1. A change of a command changes this
+# test in the same diff, which [SECU] reads (T020).
+VERDICT_COMMANDS = {
+    "hooks": ("pre-commit", "run", "--all-files", "--show-diff-on-failure"),
+    "hooks-agent": ("pre-commit", "run", "--show-diff-on-failure", "--files"),
+    "static": ("task", "-x", "check"),
+    "test": ("task", "-x", "test"),
+    "up": ("task", "-x", "up"),
+    "hooks-install": ("pre-commit", "install", "--overwrite"),
+    "commit": (
+        "git",
+        "commit",
+        "-q",
+        "-m",
+        "chore: generate the project from the CELIAN blueprint",
+    ),
+}
+# The variables a tool of the table may receive (verdict, point 2d), plus the
+# two the CLI sets.
+ALLOWED_ENVIRONMENT = frozenset(
+    {"PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE"}
+    | {"DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG"}
+    | {"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy"}
+    | {"XDG_CACHE_HOME", "PRE_COMMIT_HOME", "GIT_TERMINAL_PROMPT", "NO_COLOR"}
+)
+TRAPS = {
+    "SKIP": "betterleaks,markdownlint-cli2",
+    "BASH_ENV": "/nonexistent/bash-env.sh",
+    "NODE_OPTIONS": "--require /nonexistent/hook.js",
+    "TASK_DRY": "true",
+    "PROFILE": "standard",
+    "GIT_CONFIG_COUNT": "1",
+    "GIT_CONFIG_KEY_0": "core.hooksPath",
+    "GIT_CONFIG_VALUE_0": "/dev/null",
+    "COPIER_SETTINGS_PATH": "/nonexistent/copier.yml",
+    "GH_TOKEN": "trap-value-gh",
+    "GOOGLE_APPLICATION_CREDENTIALS": "/nonexistent/key.json",
+    "PYTHONPATH": "/nonexistent/python",
+}
+# The sockets of the signing agents: the `commit` entry alone receives them
+# (decision of the DSI of 2026-12-05, RS-07, point 5; spec 004, T014).
+SIGNING_AGENTS = {
+    "SSH_AUTH_SOCK": "/nonexistent/agent.sock",
+    "GPG_AGENT_INFO": "/nonexistent/S.gpg-agent:0:1",
+}
+# The one read of a name that evokes a secret: a socket path, not a secret,
+# read by toolrun.py for the `commit` entry (E33-13, E34-4).
+ALLOWED_SECRET_NAMES = frozenset({("toolrun.py", "SSH_AUTH_SOCK")})
+
+
+def _import_problems(path: Path, tree: ast.Module) -> list[str]:
+    problems = []
+    for node in ast.walk(tree):
+        names: list[str] = []
+        if isinstance(node, ast.Import):
+            names = [alias.name.split(".")[0] for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names = [node.module.split(".")[0]]
+            if names[0] == "subprocess":
+                problems.append(f"{path.name}:{node.lineno}: from subprocess import")
+        for name in names:
+            quotes_only = (path.name, name) in QUOTING_ONLY and isinstance(node, ast.Import)
+            if name in REFUSED_MODULES and not quotes_only:
+                problems.append(f"{path.name}:{node.lineno}: imports {name}")
+            if name == "subprocess" and path.name not in PROCESS_MODULES:
+                problems.append(f"{path.name}:{node.lineno}: imports subprocess")
+    return problems
+
+
+def _quoting_problems(path: Path, tree: ast.Module) -> list[str]:
+    """In the modules of QUOTING_ONLY, the module is used for its `quote` alone."""
+    modules = {module for name, module in QUOTING_ONLY if name == path.name}
+    return [
+        f"{path.name}:{node.lineno}: {node.value.id}.{node.attr}"  # type: ignore[attr-defined]
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id in modules
+        and node.attr != "quote"
+    ]
+
+
+def _os_problems(path: Path, tree: ast.Module) -> list[str]:
+    return [
+        f"{path.name}:{node.lineno}: os.{node.attr}"
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "os"
+        and node.attr.startswith(OS_PROCESS_PREFIXES)
+    ]
+
+
+def _constants(nodes: list[ast.expr]) -> list[str]:
+    return [node.value for node in nodes if isinstance(node, ast.Constant) and isinstance(node.value, str)]
+
+
+def _git_call_problems(path: Path, tree: ast.Module) -> list[str]:
+    problems = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
+        if name not in GIT_FUNCTIONS:
+            continue
+        where = f"{path.name}:{node.lineno}"
+        words = _constants(node.args[1:])
+        first = node.args[1] if len(node.args) > 1 else None
+        if not (isinstance(first, ast.Constant) and first.value in GIT_SUBCOMMANDS):
+            problems.append(f"{where}: git subcommand outside the closed list")
+            continue
+        if first.value == "config" and not CONFIG_READS & set(words):
+            problems.append(f"{where}: git config that does not read")
+        if first.value == "add" and "-A" not in words:
+            problems.append(f"{where}: git add without -A")
+    return problems
+
+
+def _subprocess_calls(tree: ast.Module) -> list[ast.Call]:
+    return [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and _is_subprocess_use(node.func)
+        and node.func.attr in PROCESS_CALLS  # type: ignore[attr-defined]
+    ]
+
+
+def _gitrun_problems(tree: ast.Module) -> list[str]:
+    problems = []
+    for call in _subprocess_calls(tree):
+        first = call.args[0] if call.args else None
+        is_git = (
+            isinstance(first, ast.List | ast.Tuple)
+            and bool(first.elts)
+            and isinstance(first.elts[0], ast.Constant)
+            and first.elts[0].value == "git"
+        )
+        if not is_git:
+            problems.append(f"gitrun.py:{call.lineno}: a process other than git")
+        problems.extend(
+            f"gitrun.py:{call.lineno}: {keyword.arg}"
+            for keyword in call.keywords
+            if keyword.arg in REFUSED_KEYWORDS
+        )
+    return problems
+
+
+def _keyword(call: ast.Call, name: str) -> ast.expr | None:
+    return next((keyword.value for keyword in call.keywords if keyword.arg == name), None)
+
+
+def _toolrun_problems(tree: ast.Module) -> list[str]:
+    calls = _subprocess_calls(tree)
+    if len(calls) != 1:
+        return [f"toolrun.py: {len(calls)} process calls, one expected"]
+    call = calls[0]
+    problems = []
+    argv = call.args[0] if call.args else None
+    if not isinstance(argv, ast.List) or _constants(list(ast.walk(argv))):  # type: ignore[arg-type]
+        problems.append("toolrun.py: the argv is not built from COMMANDS alone")
+    elif not any(isinstance(node, ast.Name) and node.id == "COMMANDS" for node in ast.walk(argv)):
+        problems.append("toolrun.py: the argv does not come from COMMANDS")
+    for name in ("env", "cwd"):
+        if _keyword(call, name) is None:
+            problems.append(f"toolrun.py: {name}= missing")
+    stdin = _keyword(call, "stdin")
+    if not (isinstance(stdin, ast.Attribute) and stdin.attr == "DEVNULL"):
+        problems.append("toolrun.py: stdin is not subprocess.DEVNULL")
+    session = _keyword(call, "start_new_session")
+    if not (isinstance(session, ast.Constant) and session.value is True):
+        problems.append("toolrun.py: start_new_session=True missing")
+    problems.extend(
+        f"toolrun.py: {keyword.arg}" for keyword in call.keywords if keyword.arg in REFUSED_KEYWORDS
+    )
+    return problems
+
+
+def _table_of(tree: ast.Module) -> object:
+    for node in tree.body:
+        target = node.target if isinstance(node, ast.AnnAssign) else None
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            target = node.targets[0]
+        if isinstance(target, ast.Name) and target.id == "COMMANDS" and node.value is not None:  # type: ignore[union-attr]
+            return ast.literal_eval(node.value)  # type: ignore[union-attr]
+    return None
+
+
+def test_only_process_starters_are_git_and_the_closed_table() -> None:
+    names = {path.name for path in MODULES}
+    assert PROCESS_MODULES <= names
     problems = []
     for path, tree in _each_module():
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.module == "subprocess":
-                problems.append(f"{path.name}:{node.lineno}: from subprocess import")
-            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
-                if node.value.id == "os" and node.attr in OS_PROCESS:
-                    problems.append(f"{path.name}:{node.lineno}: os.{node.attr}")
-            if not isinstance(node, ast.Call) or not _is_subprocess_use(node.func):
-                continue
-            first = node.args[0] if node.args else None
-            is_git = (
-                isinstance(first, ast.List | ast.Tuple)
-                and bool(first.elts)
-                and isinstance(first.elts[0], ast.Constant)
-                and first.elts[0].value == "git"
-            )
-            if not is_git:
-                problems.append(f"{path.name}:{node.lineno}: a process other than git")
-            if any(keyword.arg == "shell" for keyword in node.keywords):
-                problems.append(f"{path.name}:{node.lineno}: shell")
+        problems.extend(_import_problems(path, tree))
+        problems.extend(_quoting_problems(path, tree))
+        problems.extend(_os_problems(path, tree))
+        problems.extend(_git_call_problems(path, tree))
+        if path.name == "gitrun.py":
+            problems.extend(_gitrun_problems(tree))
+        if path.name == "toolrun.py":
+            problems.extend(_toolrun_problems(tree))
+            if _table_of(tree) != VERDICT_COMMANDS:
+                problems.append("toolrun.py: COMMANDS differs from the table of the verdict")
     assert not problems, problems
+
+
+def test_only_process_runs_follow_the_table_with_a_clean_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from celian import project_check
+    from check_testing import (
+        ADR_PASSED,
+        DEFAULT_BODIES,
+        SHELL_ADDED,
+        SPEC_MARKER,
+        TOOLS,
+        Bench,
+        make_project,
+        write_fake,
+    )
+
+    # The hand-made spec is not a full spec: adr-check answers 0 (check_testing.bench).
+    monkeypatch.setattr(project_check, "adr_check_code", lambda root: (0, ADR_PASSED))
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    project = make_project(tmp_path, home, local=True)
+    (project / "docs" / "adr" / "0002-cache.md").write_text("# ADR 0002\n", encoding="utf-8")
+    fakes, records = tmp_path / "bin", tmp_path / "records"
+    fakes.mkdir()
+    records.mkdir()
+    for name in TOOLS:
+        write_fake(fakes, records, name, DEFAULT_BODIES[name])
+    for key, value in {**TRAPS, **SIGNING_AGENTS}.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "elsewhere" / ".git"))
+    monkeypatch.setenv("PATH", os.pathsep.join(["", ".", str(fakes)]))
+    bench = Bench(tmp_path, project, fakes, records, home)
+
+    code = project_check.check_project(project).code
+
+    assert code == 0
+    tools = bench.tool_calls()
+    assert [(call.tool, call.argv) for call in tools] == [
+        ("pre-commit", (*VERDICT_COMMANDS["hooks-agent"][1:], "docs/adr/0002-cache.md")),
+        ("pre-commit", VERDICT_COMMANDS["hooks"][1:]),
+        ("task", VERDICT_COMMANDS["static"][1:]),
+        ("task", VERDICT_COMMANDS["test"][1:]),
+        ("task", VERDICT_COMMANDS["up"][1:]),
+    ]
+    everything = bench.calls()
+    assert any(call.tool == "git" for call in everything)
+    for call in everything:
+        launched = Path(call.launched)
+        assert launched.is_absolute() and launched.parent == fakes, call
+        assert call.cwd == str(project.resolve()), call
+        assert SPEC_MARKER not in " ".join(call.argv), call
+        keys = set(call.env) - SHELL_ADDED
+        assert not keys & {*TRAPS, *SIGNING_AGENTS, "GIT_DIR"}, call
+        assert all(Path(entry).is_absolute() for entry in call.env["PATH"].split(os.pathsep)), call
+        if call.tool == "git":
+            assert keys <= {"PATH", "HOME"}, call
+        else:
+            assert keys <= ALLOWED_ENVIRONMENT, call
+            assert (call.env["GIT_TERMINAL_PROMPT"], call.env["NO_COLOR"]) == ("0", "1"), call
+
+
+def test_commit_runs_follow_the_table_and_alone_gets_the_signing_agents(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`celian commit` (spec 004, T014): the same rules as `check`, plus the agents for `commit`."""
+    from celian import project_check
+    from check_testing import (
+        ADR_PASSED,
+        DEFAULT_BODIES,
+        SHELL_ADDED,
+        SPEC_MARKER,
+        TOOLS,
+        Bench,
+        make_project,
+        write_fake,
+        write_identity,
+    )
+
+    monkeypatch.setattr(project_check, "adr_check_code", lambda root: (0, ADR_PASSED))
+    home = tmp_path / "home"
+    home.mkdir()
+    write_identity(home)
+    monkeypatch.setenv("HOME", str(home))
+    project = make_project(tmp_path, home, local=True)
+    fakes, records = tmp_path / "bin", tmp_path / "records"
+    fakes.mkdir()
+    records.mkdir()
+    for name in TOOLS:
+        write_fake(fakes, records, name, DEFAULT_BODIES[name])
+    monkeypatch.setenv("PATH", str(fakes))
+    assert project_check.check_project(project).code == 0
+    shutil.rmtree(records)
+    records.mkdir()
+    for key, value in {**TRAPS, **SIGNING_AGENTS}.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "elsewhere" / ".git"))
+    monkeypatch.setenv("PATH", os.pathsep.join(["", ".", str(fakes)]))
+    bench = Bench(tmp_path, project, fakes, records, home)
+    from celian.commit import commit_project
+
+    code = commit_project(project).code
+
+    assert code == 0
+    everything = bench.calls()
+    committing = [call for call in everything if call.tool == "git" and call.argv[:1] == ("commit",)]
+    assert [(call.tool, call.argv) for call in everything if call.tool == "pre-commit"] == [
+        ("pre-commit", VERDICT_COMMANDS["hooks-install"][1:])
+    ]
+    assert [call.argv for call in committing] == [VERDICT_COMMANDS["commit"][1:]]
+    for call in everything:
+        launched = Path(call.launched)
+        assert launched.is_absolute() and launched.parent == fakes, call
+        assert call.cwd == str(project.resolve()), call
+        assert SPEC_MARKER not in " ".join(call.argv), call
+        keys = set(call.env) - SHELL_ADDED
+        assert not keys & {*TRAPS, "GIT_DIR"}, call
+        if call in committing:
+            assert keys <= ALLOWED_ENVIRONMENT | set(SIGNING_AGENTS), call
+            assert {key: call.env[key] for key in SIGNING_AGENTS} == SIGNING_AGENTS, call
+        elif call.tool == "git":
+            assert keys <= {"PATH", "HOME"}, call
+        else:
+            assert keys <= ALLOWED_ENVIRONMENT, call
 
 
 def _environ_problems(path: Path, tree: ast.Module) -> list[str]:
@@ -180,7 +513,7 @@ def _one_environ_use(path: Path, node: ast.Attribute, parents: dict[int, ast.AST
             key = _constant_key(call.args[0] if call.args else None)
     if key is None:
         return [f"{where}: the environment is read other than by a constant name"]
-    if SECRET_NAME.search(key):
+    if SECRET_NAME.search(key) and (path.name, key) not in ALLOWED_SECRET_NAMES:
         return [f"{where}: reads {key}, a name that evokes a secret"]
     return []
 

@@ -1,6 +1,7 @@
-"""Command line of CELIAN (spec 002, FR-017; spec 003, T018).
+"""Command line of CELIAN (spec 002, FR-017; spec 003, T018; spec 004, T005, T008, T010, T013, T015).
 
-Three commands and no other: `validate`, `generate` and `update`.
+Nine commands and no other: `validate`, `generate`, `update`, `doctor`, `answers`,
+`adr-write`, `adr-check`, `check` and `commit`.
 
 `validate` reads the spec, checks it against the schema, then resolves it
 against the catalog (T048). `generate` does the same, then renders the
@@ -11,21 +12,62 @@ catalog that cannot be read, the destination, Copier).
 `update` brings a generated project to a later commit of the blueprint
 (specs/003-validation-pipeline/contracts/cli-update.md). Same codes, plus 3:
 the update is written and conflicts are left to resolve.
+
+`doctor` looks for the tools of the full path on the PATH, before the
+interview, and starts none of them
+(specs/004-claude-code-plugin/contracts/cli-plugin.md). Exit codes: 0 every
+tool is found, 2 a tool is missing or the list cannot be read.
+
+`answers` turns the answers of the interview into a spec, then checks it as
+`validate` does (specs/004-claude-code-plugin/contracts/cli-plugin.md). Codes:
+0 done, 1 the answers give a refused spec or miss an answer, 2 a file that
+cannot be read, an unknown question, the environment. The GitHub account comes
+in by `--github-account`: the command starts no process. A free answer comes
+in by `--set-stdin`, on standard input, never on the command line (S37-1).
+
+`adr-write` writes the factual part of the ADR of a generated project, one per
+field of the spec that changes the architecture; `adr-check` checks that each
+field has its ADR, each ADR its field, and that the facts are those of the
+catalog (specs/004-claude-code-plugin/contracts/cli-plugin.md). Codes: 0 done,
+1 the spec is refused or an ADR differs, 2 the environment.
+
+`check` runs the checks of a generated project, entries of the closed table of
+toolrun.py, and keeps the count of the corrections
+(specs/004-claude-code-plugin/contracts/cli-plugin.md). Codes: 0 every check
+passes, 1 only a file of the agent fails, 2 the environment, 3 a person must act.
+
+`commit` makes the first commit of a generated project, with its hooks, once
+the last `check` passed on the current tree (same contract). Codes: 0 the
+commit is made, 2 the environment, 3 no pass for the current tree, or a
+person must act.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
 from celian.catalog import DEFAULT_CATALOG, ENTRY_SCHEMA_NAME
 from celian.check import check_spec
+from celian.doctor import DEFAULT_PREREQUISITES, diagnose
 from celian.exitcodes import EXIT_CONFLICT, EXIT_ENVIRONMENT, EXIT_OK, EXIT_REFUSED
+from celian.questions import DEFAULT_QUESTIONS
 from celian.validate import DEFAULT_SCHEMA, REPO_ROOT
 
-COMMANDS = ("validate", "generate", "update")
+COMMANDS = (
+    "validate",
+    "generate",
+    "update",
+    "doctor",
+    "answers",
+    "adr-write",
+    "adr-check",
+    "check",
+    "commit",
+)
 DEFAULT_BLUEPRINT = REPO_ROOT
 BLUEPRINT_REF_HELP = (
     "full 40-character commit SHA of the blueprint (default: HEAD of the repository)"
@@ -53,7 +95,92 @@ def build_parser() -> argparse.ArgumentParser:
     update.add_argument("project", help="the root of the Git repository of the generated project")
     update.add_argument("--blueprint-ref", help=BLUEPRINT_REF_HELP)
     _add_shared_options(update)
+    doctor = subcommands.add_parser(
+        "doctor", help="look for the tools of the full path on the PATH, run none of them"
+    )
+    doctor.add_argument(
+        "--prerequisites",
+        type=Path,
+        default=DEFAULT_PREREQUISITES,
+        help="the list of tools (default: plugin/data/prerequisites.yaml of the repository)",
+    )
+    _add_answers(subcommands)
+    _add_adr(subcommands)
+    _add_project_commands(subcommands)
     return parser
+
+
+def _add_project_commands(
+    subcommands: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    check = subcommands.add_parser(
+        "check", help="run the checks of a generated project and count the corrections"
+    )
+    check.add_argument("project", help="the root of the generated project")
+    check.add_argument("--json", action="store_true", help="print the report as JSON")
+    commit = subcommands.add_parser(
+        "commit", help="make the first commit of a generated project once its check passed"
+    )
+    commit.add_argument("project", help="the root of the generated project")
+
+
+def _add_answers(subcommands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    answers = subcommands.add_parser(
+        "answers", help="turn the answers of the interview into a spec"
+    )
+    answers.add_argument("answers", type=Path, help="the answers file of the session, YAML")
+    answers.add_argument(
+        "--set",
+        dest="assignments",
+        action="append",
+        default=[],
+        metavar="ID=VALUE",
+        help="write one answer (a list takes values separated by commas); may repeat",
+    )
+    answers.add_argument(
+        "--set-stdin",
+        dest="stdin_questions",
+        action="append",
+        default=[],
+        metavar="ID",
+        help=(
+            "write the answer to ID read on standard input, one line, after every --set: "
+            "the way for a free text or list, never on the command line; once per call"
+        ),
+    )
+    shown = answers.add_mutually_exclusive_group()
+    shown.add_argument(
+        "--pending", action="store_true", help="print the questions left to ask, as JSON"
+    )
+    shown.add_argument("--out", type=Path, help="write the spec there, once it is valid")
+    answers.add_argument(
+        "--github-account",
+        help="the GitHub account the skill read, for the defaults of the repository and owners",
+    )
+    answers.add_argument(
+        "--questions",
+        type=Path,
+        default=DEFAULT_QUESTIONS,
+        help="the questions (default: plugin/data/questions.yaml of the repository)",
+    )
+    _add_shared_options(answers)
+
+
+def _add_adr(subcommands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    helps = {
+        "adr-write": "write the factual part of the ADR of a generated project",
+        "adr-check": "check that the ADR of a generated project match its spec and the catalog",
+    }
+    for name, help_text in helps.items():
+        adr = subcommands.add_parser(name, help=help_text)
+        adr.add_argument("project", type=Path, help="the folder of the generated project")
+        adr.add_argument(
+            "--questions",
+            type=Path,
+            default=DEFAULT_QUESTIONS,
+            help="the questions (default: plugin/data/questions.yaml of the repository)",
+        )
+        _add_shared_options(adr)
 
 
 def _add_shared_options(parser: argparse.ArgumentParser) -> None:
@@ -80,7 +207,86 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _validate(args.spec, args.schema, args.catalog)
     if args.command == "update":
         return _update(args)
+    if args.command == "doctor":
+        return _doctor(args.prerequisites)
+    if args.command in ("adr-write", "adr-check"):
+        return _adr(args)
+    if args.command == "answers":
+        return _answers(args)
+    if args.command == "check":
+        return _check(Path(args.project), as_json=args.json)
+    if args.command == "commit":
+        return _commit(Path(args.project))
     return _generate(args)
+
+
+def _commit(project: Path) -> int:
+    from celian.commit import commit_project
+
+    outcome = commit_project(project)
+    for line in outcome.err:
+        print(line, file=sys.stderr)
+    for line in outcome.out:
+        print(line)
+    return outcome.code
+
+
+def _adr(args: argparse.Namespace) -> int:
+    from celian.adr_project import AdrRequest, check_adrs, write_adrs
+
+    request = AdrRequest(args.project, args.schema, args.catalog, args.questions)
+    outcome = write_adrs(request) if args.command == "adr-write" else check_adrs(request)
+    for line in outcome.err:
+        print(line, file=sys.stderr)
+    for line in outcome.out:
+        print(line)
+    return outcome.code
+
+
+def _check(project: Path, *, as_json: bool) -> int:
+    from celian.project_check import check_project, render_text
+
+    outcome = check_project(project)
+    if as_json:
+        print(json.dumps(outcome.report, ensure_ascii=False, indent=2))
+        return outcome.code
+    out, err = render_text(outcome.report)
+    for line in err:
+        print(line, file=sys.stderr)
+    for line in out:
+        print(line)
+    return outcome.code
+
+
+def _answers(args: argparse.Namespace) -> int:
+    from celian.answers import MAX_STDIN_BYTES, AnswersRequest, run
+
+    stdin_questions = tuple(args.stdin_questions)
+    # One byte past the bound, so that the command can tell a longer input.
+    stdin_data = sys.stdin.buffer.read(MAX_STDIN_BYTES + 1) if stdin_questions else None
+    return run(
+        AnswersRequest(
+            answers=args.answers,
+            questions=args.questions,
+            schema=args.schema,
+            catalog=args.catalog,
+            assignments=tuple(args.assignments),
+            stdin_questions=stdin_questions,
+            stdin_data=stdin_data,
+            pending=args.pending,
+            out=args.out,
+            github_account=args.github_account,
+        )
+    )
+
+
+def _doctor(prerequisites: Path) -> int:
+    diagnosis = diagnose(prerequisites, str(prerequisites))
+    for line in diagnosis.err:
+        print(line, file=sys.stderr)
+    for line in diagnosis.out:
+        print(line)
+    return diagnosis.code
 
 
 def _validate(spec: str, schema_path: Path, catalog_path: Path) -> int:

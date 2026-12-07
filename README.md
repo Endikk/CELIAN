@@ -65,6 +65,48 @@ blueprint reprendra.
 
 Le détail, phase par phase et décision par décision, est dans la [feuille de route](ROADMAP.md).
 
+## Prérequis
+
+Le parcours complet passe par ces outils : générer le dépôt, passer ses hooks et ses contrôles, le démarrer sur le PC,
+faire le premier commit, pousser. `celian doctor` les cherche sur le `PATH` avant la première question de l'entretien.
+Il nomme chaque outil absent avec son lien d'installation officiel, puis s'arrête avec le code 2. Il n'en lance aucun et
+ne lit donc pas leur version : c'est le projet rendu qui la vérifie, par `task up` au démarrage et par les contrôles de
+`task check`.
+
+| Outil | Sert à | Installation |
+| :--- | :--- | :--- |
+| `git` | `generate`, `commit`, `push` | <https://git-scm.com/install/> |
+| `pre-commit` | `hooks`, `commit` | <https://pre-commit.com/#install> |
+| `betterleaks` | `hooks`, `check`, `commit` | <https://github.com/betterleaks/betterleaks/releases/tag/v1.10.1> |
+| `task` | `check`, `test`, `up` | <https://taskfile.dev/docs/installation> |
+| `conftest` | `check`, `test` | <https://www.conftest.dev/install/> |
+| `kubeconform` | `check` | <https://github.com/yannh/kubeconform#installation> |
+| `kustomize` | `check` | <https://kubectl.docs.kubernetes.io/installation/kustomize/> |
+| `kubectl` | `check`, `up` | <https://kubernetes.io/docs/tasks/tools/> |
+| `tofu` | `check` | <https://opentofu.org/docs/intro/install/> |
+| `trivy` | `check` | <https://trivy.dev/docs/latest/getting-started/installation/> |
+| `docker` | `test`, `up` | <https://docs.docker.com/engine/install/> |
+| `kind` | `up` | <https://kind.sigs.k8s.io/docs/user/quick-start/#installation> |
+| `openssl` | `up` | <https://openssl-library.org/source/> |
+| `awk` | `check`, `up` | <https://www.gnu.org/software/gawk/> |
+| `gh` | `push` | <https://github.com/cli/cli#installation> |
+
+`generate` est la commande de la CLI, `hooks` désigne les hooks pre-commit du projet rendu, `check`, `test` et `up` ses
+commandes `task`, et `push` la création du dépôt GitHub par `gh`, puis le premier envoi. Les liens ont été lus le
+2026-12-05, celui de `gh` le 2026-12-07. Celui de Betterleaks pointe la version 1.10.1 que le projet épingle : le README
+de Betterleaks installe la version 2, que le hook du projet refuse. Sous macOS, `openssl` et `awk` viennent avec le
+système, et aucun moteur de conteneurs libre n'est encore validé (risque R-26).
+
+La liste fait foi dans [`plugin/data/prerequisites.yaml`](plugin/data/prerequisites.yaml), et un test vérifie que ce
+tableau la reprend ligne pour ligne. Depuis un clone de CELIAN, sept de ces outils s'installent aux versions du projet,
+avec la somme SHA-256 de chaque archive vérifiée :
+
+```bash
+bash golden/saas-b2b/tests/tools/install.sh ~/.local/bin task conftest kubeconform kustomize tofu trivy betterleaks
+```
+
+La CLI demande en plus Python 3.12 au moins, voir son [README](cli/README.md).
+
 ## Essayer le golden repo
 
 Il faut un moteur de conteneurs (Docker Engine 28 ou plus sous Linux ; sous macOS, aucun moteur libre n'est encore
@@ -147,6 +189,7 @@ catalog/       une fiche par brique : services par cible, licence, gouvernance, 
 schema/        JSON Schema du catalogue ; celui de la spec arrive en phase 3
 golden/        projets de référence construits à la main (saas-b2b)
 blueprints/    templates Copier, vides jusqu'à la phase 3
+plugin/        plugin Claude Code, à venir ; ses données, dont la liste des prérequis
 specs/         spécifications Spec Kit
 tests/         benchmarks, contrôles du catalogue et de la CI, matrice à venir
 .claude/       sous-agents de l'équipe, un par rôle

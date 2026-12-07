@@ -1,0 +1,387 @@
+# Le plugin Claude Code de CELIAN
+
+Ce plugin fait tourner CELIAN dans Claude Code. Le skill `start` pose les
+questions de l'entretien, puis la CLI de CELIAN fait tout ce qui doit donner le
+même résultat à chaque fois : la spec, le dépôt généré, la partie factuelle des
+ADR, les vérifications et le premier commit. L'agent n'écrit que le contexte et
+les conséquences des ADR. Le dépôt ne part sur GitHub qu'après la confirmation
+du tech lead.
+
+Les identifiants cités plus bas (RS-01, E35-1...) renvoient aux décisions de
+[research.md](../specs/004-claude-code-plugin/research.md) et aux écarts de
+[tasks.md](../specs/004-claude-code-plugin/tasks.md), dans la spec 004.
+
+## État
+
+Le plugin ne démarre pas encore. [`celian.pin`](celian.pin) vaut `unreleased`,
+et le lanceur `bin/celian` refuse de lancer la CLI tant que ce fichier ne nomme
+pas un commit de CELIAN (E35-1). Chaque skill s'arrête donc au premier appel de
+la CLI, sur ce message :
+
+```text
+celian: this version of the plugin is unreleased: celian.pin names no commit of CELIAN yet, so the CLI cannot run. Install a released version of the plugin.
+```
+
+Une PR de suite écrira dans `celian.pin` le SHA complet d'un commit de `main`,
+et montera la `version` de `.claude-plugin/plugin.json`, qui vaut `0.0.0`
+jusque-là. Aucune installation réelle n'a encore eu lieu :
+`claude plugin validate --strict` n'a tourné nulle part (E35-6), et le premier
+essai de bout en bout reste à faire (T022).
+
+## Prérequis
+
+Claude Code 2.1.324 ou plus récent. Le manifeste l'exige par `engines`
+(`"claude-code": ">=2.1.324"`) : c'est à partir de cette version qu'une place
+de marché accepte un SHA complet comme `ref`, ce qui permet de figer le plugin
+(RS-01). Ce que fait une version plus ancienne face à cette plage, refus à
+l'installation ou plugin non chargé, n'est pas écrit dans les pages de la
+documentation lues le 2026-12-07 : non vérifié.
+
+Les outils du parcours complet sont listés dans
+[`data/prerequisites.yaml`](data/prerequisites.yaml), chacun avec sa page
+d'installation officielle et les étapes qui en ont besoin. Le
+[README de CELIAN](../README.md#prérequis) les reprend en tableau. Le skill
+`start` lance `celian doctor` avant la première question : la commande cherche
+chaque outil sur le `PATH` sans en lancer aucun, nomme ceux qui manquent avec
+leur lien, et l'entretien ne commence pas tant qu'il en manque un. Elle ne lit
+donc aucune version ; le projet généré contrôle les siennes, au démarrage et
+dans `task check`. Elle réclame aussi toute la liste, quelles que soient les
+cibles : un projet GCP seul doit avoir `kind` et `openssl`, qui ne servent
+qu'au démarrage local (E30-4, décision en attente).
+
+Le lanceur demande en plus Python 3.12 ou plus récent, avec son module `venv`.
+Il le cherche lui-même : `python3.12`, puis `python3.13` à `python3.15`, puis
+`python3`. Son premier appel clone CELIAN depuis GitHub et installe les paquets
+Python de la CLI, ce qui demande le réseau et quelques minutes. Aucun compte
+GCP n'est nécessaire, la couche GCP du projet se vérifie sans compte. Sous
+macOS, aucun moteur de conteneurs libre n'est encore validé pour `task up`
+(risque R-26 de CELIAN).
+
+## Installation
+
+Le dépôt de CELIAN sert lui-même de place de marché. Le fichier
+[`.claude-plugin/marketplace.json`](../.claude-plugin/marketplace.json), à sa
+racine, déclare la place de marché `celian`, qui porte un seul plugin,
+`celian`, tiré du dossier `./plugin`.
+
+Dans une session de Claude Code, on ajoute la place de marché par le dépôt
+GitHub, puis on installe le plugin sous le nom `<plugin>@<place de marché>` :
+
+```text
+/plugin marketplace add Endikk/CELIAN
+/plugin install celian@celian
+```
+
+Depuis le shell, `claude plugin marketplace add Endikk/CELIAN` puis
+`claude plugin install celian@celian` font la même chose. En session,
+`/plugin install` ouvre la fiche du plugin et demande la portée avant
+d'installer. Forme des commandes lue le 2026-12-07 sur
+<https://code.claude.com/docs/en/discover-plugins.md> ; le nom `celian` est
+celui que déclare `marketplace.json`. Tant que `celian.pin` vaut `unreleased`,
+`bin/celian` refuse de démarrer : aucun skill ne va au bout.
+
+Un fait relevé sur la seconde page compte pour la suite. Sans `ref`, une place
+de marché suit la branche par défaut du dépôt ; un `ref` peut aussi nommer le
+SHA complet d'un commit, à partir de Claude Code 2.1.324. C'est par ce `ref`
+que le plugin sera figé, et par `celian.pin` la CLI qu'il lance (RS-01, RS-02).
+
+## Les quatre skills
+
+Les skills d'un plugin portent son nom en préfixe : `/celian:start`,
+`/celian:check`, `/celian:deliver` et `/celian:update` (RS-01). Claude peut
+charger `start` et `check` de lui-même quand la demande s'y prête. `deliver` et
+`update` portent `disable-model-invocation: true` : seul le tech lead les
+lance.
+
+Chaque appel de la CLI s'écrit
+`CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian <commande> ...`. Claude Code
+ne transmet pas cette variable aux commandes de l'outil Bash, mais il la
+remplace par sa valeur dans le texte du skill, et le lanceur en a besoin pour
+trouver sa copie de CELIAN (E35-2). Après chaque appel, le lanceur imprime la
+durée sur la sortie d'erreur, sous la forme `celian: <commande>: N s`. Pour les
+étapes sans CLI (entretien, écriture des ADR, envoi), le skill mesure par
+`date +%s`. Chaque étape annonce ainsi sa durée.
+
+### `start` : de l'entretien au dépôt généré
+
+`/celian:start [dossier]`. Le skill lance `celian doctor`, puis lit le compte
+GitHub par `gh api user --jq .login` pour proposer une valeur par défaut au
+dépôt et aux propriétaires du code ; si `gh` n'est pas connecté, ces deux
+questions restent sans défaut. L'entretien pose huit questions au plus, une à
+la fois : cibles, nom, description, profil (cible PC), dépôt, propriétaires,
+projet GCP et région (cible GCP). Trois questions d'hébergement existent aussi,
+affichées seulement si une brique a deux options couvertes, ce qui n'arrive pas
+au MVP (RS-05).
+
+Chaque réponse s'écrit par `celian answers`, jamais à la main. Un choix passe
+par `--set`, avec l'identifiant d'une entrée de sa liste. Un texte ou une liste
+passe par `--set-stdin`, sur l'entrée standard, dans un here-document au
+délimiteur cité (`<<'CELIAN_ANSWER'`) : ce que tape le tech lead n'entre
+jamais dans la ligne de commande, où Bash interpréterait `$(...)` ou un accent
+grave avant toute vérification (S37-1). Une réponse tient sur une ligne. La CLI
+retire les réponses devenues caduques et fait suivre les valeurs par défaut.
+Une demande hors du MVP, AWS par exemple, reçoit mot pour mot la réponse écrite
+dans [`data/out-of-scope.yaml`](data/out-of-scope.yaml). La spec
+s'écrit ensuite par `celian answers --out`, qui la valide. Le skill la montre
+et demande au tech lead s'il veut changer une réponse.
+
+Vient la génération. `celian generate` rend le projet dans un dossier absent ou
+vide, dont le nom ne porte que des lettres ASCII, des chiffres, `.`, `_`, `-` et
+`/` ; la même règle vaut pour le dossier que reçoivent les autres skills. Si le
+dossier existe déjà avec du contenu, le skill propose un autre nom plutôt
+que d'écraser. `celian adr-write` pose ensuite 2, 5 ou 6 ADR dans `docs/adr/`,
+selon les cibles, et l'agent y écrit le contexte et les conséquences. Le skill
+enchaîne sur `check`.
+
+`start` ne comporte pas d'étape de confirmation. Il prévient avant le premier
+appel de la CLI, qui télécharge CELIAN et ses paquets Python.
+
+### `check` : vérifier et corriger
+
+`/celian:check <dossier>`. Le skill lance `celian check <dossier> --json` et
+montre une ligne par vérification : nom, statut, durée. Avant le premier
+passage, il dit en une phrase ce qui va démarrer. La table de la section
+suivante donne le détail : hooks, contrôles statiques, tests qui construisent
+des images, puis `task up` si le projet a la cible PC. Ce premier passage
+télécharge beaucoup et peut dépasser quinze minutes.
+
+Sur le code 1, seul un ADR échoue : l'agent corrige le texte entre les marques
+et relance. La CLI compte les passages, un passage initial puis trois
+corrections au plus. Sur le code 2, rien n'est à corriger dans le projet
+(outil absent, moteur de conteneurs arrêté, port pris, délai dépassé) : le
+skill explique et s'arrête. Sur le code 3, il s'arrête aussi et une personne
+décide, qu'il s'agisse d'un défaut du blueprint, de la limite atteinte ou d'un
+fichier modifié hors de la zone de l'agent. Le skill ne dit jamais le projet
+prêt avant un code 0.
+
+La seule demande d'accord porte sur la spec. Si un échec vient d'elle, l'agent
+ne modifie `celian.spec.yaml` du projet qu'avec l'accord explicite du tech
+lead, puis relance `celian adr-write`.
+
+### `deliver` : premier commit et envoi
+
+`/celian:deliver <dossier>`, lancé par le tech lead seul. `celian commit` fait
+le premier commit en local, avec les hooks du projet, si le dernier `check` a
+rendu `pass` pour l'arbre courant ; sinon il rend 3 et le skill renvoie vers
+`check`. Le skill lit ensuite le dépôt proposé (`project.repository` dans la
+spec) et vérifie que le projet n'a pas encore de remote.
+
+Il pose alors une seule question : créer le dépôt GitHub `<compte/nom>` avec
+les droits du tech lead, puis y pousser `main`. La visibilité se choisit,
+privée par défaut, publique ou interne. Sur un oui, il lance `gh repo create`,
+puis `git push origin main`. Sur un non, ou sur une réponse pas claire, rien
+n'est créé ni envoyé : le commit reste en local, et le skill donne les deux
+commandes au tech lead pour qu'il les lance quand il voudra.
+
+Si la spec a la cible GCP, le skill renvoie au guide `gcp/README.md` du
+projet, qui dit quelles ressources sont payantes et quel budget fixer d'abord.
+Il ne lance aucune commande cloud.
+
+### `update` : suivre le blueprint
+
+`/celian:update <dossier>`, lancé par le tech lead seul, sur un projet qui a au
+moins un commit et un arbre propre. `celian update` met le projet à jour vers
+le commit de CELIAN que porte le plugin, jamais vers une autre référence. Sur
+le code 0, le skill enchaîne sur `check`, et le tech lead committe la mise à
+jour lui-même.
+
+Sur le code 3, la mise à jour est écrite mais des conflits restent. Le skill
+montre chaque fichier et peut proposer une résolution, qu'il n'applique
+qu'avec l'accord du tech lead, fichier par fichier. Le tech lead committe
+lui-même ; le skill relance `celian update`, qui répond `already at <sha>` et
+repart de l'arbre committé, puis enchaîne sur `check`. Ce chemin a été lu dans
+le code, pas essayé de bout en bout (E35-10). La CLI et le skill ne committent
+rien et n'envoient rien.
+
+## Ce que le plugin fait lancer
+
+Les règles de permission de Claude Code voient le texte `celian check`, pas le
+`task up` qu'il déclenche : autoriser `celian` revient à autoriser toute la
+table fermée ci-dessous (RS-07, point 5).
+
+### Les commandes de la CLI
+
+| Commande | Skill | Ce qu'elle lance | Ce qu'elle écrit |
+| --- | --- | --- | --- |
+| `celian doctor` | `start` | aucun processus, recherche sur le `PATH` | rien |
+| `celian answers <réponses> [--set=<question-choix>=<id-du-choix> \| --set-stdin <id>] --pending` | `start` | aucun processus ; avec `--set-stdin`, la réponse est lue sur l'entrée standard | avec `--set` ou `--set-stdin`, le fichier de réponses ; imprime en JSON les questions restantes |
+| `celian answers <réponses> --out <spec>` | `start` | aucun processus | la spec, seulement si elle est valide |
+| `celian generate <spec> <dossier>` | `start` | Git, sans réseau, et Copier dans le même processus | le projet : rendu du blueprint, `celian.spec.yaml`, `celian.lock.yaml`, dépôt Git sans commit, `.git/celian/base-tree` |
+| `celian adr-write <dossier>` | `start`, `check` | aucun processus | 2, 5 ou 6 fichiers sous `docs/adr/`, en gardant le texte de l'agent |
+| `celian check <dossier> --json` | `check` | `adr-check` dans le même processus, puis les entrées `hooks-agent`, `hooks`, `static`, `test` et `up` | l'index Git du projet, `.git/celian/` |
+| `celian commit <dossier>` | `deliver` | Git, puis les entrées `hooks-install` et `commit` | l'index Git, deux hooks sous `.git/hooks/`, le premier commit, ses journaux |
+| `celian update <dossier>` | `update` | Git, et Copier dans le même processus | les fichiers du blueprint et `celian.lock.yaml`, sans commit ; sur le code 0, `.git/celian/base-tree` et le compteur remis à zéro |
+
+`start` ajoute `--github-account <compte>` aux appels de `answers` quand il a
+lu le compte. Les options de chaque commande sont dans le
+[contrat](../specs/004-claude-code-plugin/contracts/cli-plugin.md).
+
+### La table fermée de `toolrun.py`
+
+En dehors de Git, la CLI ne lance que les sept entrées de
+[`cli/src/celian/toolrun.py`](../cli/src/celian/toolrun.py). L'argv est celui
+du code ; seule l'entrée `hooks-agent` reçoit en plus une liste de chemins.
+
+| Entrée | argv | Lancée par | Ce qu'elle démarre ou écrit | Délai |
+| --- | --- | --- | --- | --- |
+| `hooks` | `pre-commit run --all-files --show-diff-on-failure` | `check` | tous les hooks pre-commit du projet, sur tous ses fichiers ; au premier passage, pre-commit télécharge l'environnement des hooks. `trailing-whitespace`, `end-of-file-fixer` et `mixed-line-ending` peuvent réécrire un fichier, que `check` compte alors comme un défaut du blueprint | 900 s |
+| `hooks-agent` | `pre-commit run --show-diff-on-failure --files <chemin>...` | `check`, quand l'agent a écrit des ADR | les mêmes hooks, sur les seuls ADR ; chaque chemin vient de `git status` et doit valoir `^docs/adr/[0-9A-Za-z][0-9A-Za-z._-]*\.md$` | 900 s |
+| `static` | `task -x check` | `check` | les contrôles statiques du projet, couche GCP comprise, sans compte GCP ; le réseau pour `tofu init` et la base de Trivy | 1 200 s |
+| `test` | `task -x test` | `check` | les tests U01 à U03 du projet, qui construisent des images | 1 800 s |
+| `up` | `task -x up` | `check`, si le projet a la cible PC (`local/`) | un cluster kind et un conteneur miroir, des images publiques téléchargées, les ports 18080 et 18443 ouverts sur 127.0.0.1, `~/.kube/kind-<cluster>`, des Secrets dans le cluster, la mémoire du profil (3584 Mio en standard, 2048 Mio en lite) | 2 400 s |
+| `hooks-install` | `pre-commit install --overwrite` | `commit` | `.git/hooks/pre-commit` et `.git/hooks/commit-msg`, à la place de tout hook déjà posé | 120 s |
+| `commit` | `git commit -q -m "chore: generate the project from the CELIAN blueprint"` | `commit` | le premier commit, avec les hooks du projet ; seule entrée qui reçoit `SSH_AUTH_SOCK` et `GPG_AGENT_INFO`, pour un poste qui signe ses commits | 900 s |
+
+Le premier mot de l'argv n'est jamais lancé tel quel. La CLI le cherche une
+fois sur un `PATH` nettoyé, réduit aux dossiers absolus qui existent hors du
+projet, et lance le chemin absolu trouvé ; un outil trouvé dans le projet est
+refusé (code 2). Aucun shell n'intervient. Chaque entrée reçoit un
+environnement construit depuis une liste blanche, sans `SKIP` ni variable
+`GIT_*`, `TASK_*` ou `PROFILE`. À l'échéance du délai, la CLI arrête tout le
+groupe de processus, SIGTERM puis SIGKILL dix secondes plus tard, et rend le
+code 2 (`timeout`). Les conteneurs et le cluster appartiennent au moteur
+Docker et restent en place : `task down`, que la CLI ne lance pas, revient au
+tech lead.
+
+### Les commandes que les skills lancent eux-mêmes
+
+Ces commandes passent par l'outil Bash, donc par les règles de permission du
+tech lead. Le test `tests/ci/plugin-shape-test.sh` refuse dans les skills tout
+appel à `gh` autre que les deux de cette table.
+
+| Commande | Skill | Quand |
+| --- | --- | --- |
+| `gh api user --jq .login` | `start` | avant l'entretien, pour proposer le compte GitHub par défaut |
+| `gh repo create <compte/nom> --private --source=<dossier> --remote=origin` | `deliver` | après le oui du tech lead, avec `--public` ou `--internal` à la place de `--private` selon son choix |
+| `git push origin main`, depuis `<dossier>` | `deliver` | après le oui, juste après la création du dépôt |
+| `git -C <dossier> log --oneline -1` et `git -C <dossier> remote` | `deliver` | en lecture, avant la question |
+| `git -C <dossier> diff -- <fichier>` | `update` | en lecture, pour montrer un conflit |
+| `date +%s` | les quatre | mesure des durées |
+
+## Ce que le plugin ne fait jamais
+
+- Aucune commande cloud. Les skills ne nomment ni `gcloud` ni `kubectl`, et
+  aucun `tofu` ou `terraform` en `apply`, `destroy`, `import` ou `plan` ;
+  `tests/ci/plugin-shape-test.sh` le vérifie. Pour GCP, CELIAN écrit le code et
+  le guide, et le déploiement revient au tech lead, sur son propre projet.
+- Aucune création de dépôt ni aucun envoi sans le oui du tech lead. Sans
+  réponse claire, c'est non.
+- Jamais d'envoi forcé, jamais `--no-verify` ni variable `SKIP` : les hooks du
+  projet tournent à chaque vérification et au premier commit.
+- Aucun secret demandé, ni mot de passe ni jeton. `gh` et Git utilisent les
+  identifiants que le tech lead a déjà configurés ; si `gh` n'est pas connecté,
+  `deliver` lui demande de le connecter lui-même et s'arrête. La CLI ne
+  transmet aux outils ni `GH_TOKEN` ni `GITHUB_TOKEN`.
+- Aucune autre version de CELIAN que celle du plugin. Le lanceur refuse
+  `--blueprint-ref`, `--catalog`, `--schema`, `--questions` et
+  `--prerequisites`, abréviations comprises (E35-7).
+
+Dans le projet, l'agent n'écrit que deux choses. D'abord le contexte et les
+conséquences de chaque ADR de `docs/adr/`, entre les lignes
+`<!-- celian:agent context -->` (ou `consequences`) et
+`<!-- celian:agent end -->`. Ensuite la spec `celian.spec.yaml`, avec l'accord
+explicite du tech lead. Pendant l'entretien, il n'écrit lui-même ni le fichier
+de réponses ni la spec de travail : seule la CLI les écrit.
+
+`celian check` compare l'arbre à celui du rendu avant de lancer quoi que ce
+soit. Tout autre changement, un `.env` neuf compris, rend le code 3
+(`outside_zone`), et un texte hors des marques fait échouer `adr-check`
+(code 1). Le compte des corrections vit dans `.git/celian/` : un agent qui a le
+shell pourrait l'effacer, et il ne protège pas plus que la consigne du skill
+(E33-14).
+
+Cette zone arrête une erreur de l'agent, pas un agent détourné. L'arbre de
+référence `base-tree` et le résultat `last-check.json`, que lit `commit`, sont
+des fichiers de `.git/celian/` que l'agent peut écrire : en les récrivant, un
+agent détourné ferait lancer par `check` un `Taskfile.yml` modifié, ou
+committer sans vérification. Autoriser `celian` ne protège donc pas plus que
+les consignes des skills (S37-3, RS-07, point 5).
+
+## Où vont les données
+
+`${CLAUDE_PLUGIN_DATA}` est le dossier de données du plugin. Selon la
+documentation, c'est `~/.claude/plugins/data/<id>/`, gardé d'une mise à jour du
+plugin à l'autre, et supprimé par défaut quand on désinstalle le plugin du
+dernier endroit où il est installé (RS-01). Le lanceur le crée en 0700 s'il
+manque. Il refuse un chemin relatif, un lien, un dossier qui appartient à un
+autre utilisateur ou que d'autres peuvent modifier. Il y garde :
+
+- `repo/`, un clone complet de CELIAN au commit de `celian.pin` ;
+- `venv/<commit>/`, un environnement Python par commit figé, marqué prêt après
+  un `pip install` réussi ;
+- `setup.lock`, un verrou posé le temps de l'installation.
+
+Le dossier du plugin lui-même, `${CLAUDE_PLUGIN_ROOT}`, est la copie que Claude
+Code range dans son cache à l'installation. Il change à chaque mise à jour du
+plugin, et rien n'y est écrit (RS-01).
+
+Le dossier courant reçoit le fichier de réponses `celian-answers.yaml` et la
+spec de travail `celian-spec.yaml`. Un entretien interrompu reprend depuis ce
+fichier, et seules les questions sans réponse se posent de nouveau.
+
+Le projet généré porte sa spec `celian.spec.yaml`, son verrou
+`celian.lock.yaml` (commit du blueprint, empreinte et date du catalogue), ses
+ADR sous `docs/adr/`, et l'état de CELIAN sous `.git/celian/`, hors de l'arbre
+suivi :
+
+| Fichier | Contenu |
+| --- | --- |
+| `base-tree` | l'arbre du rendu, enregistré par `generate`, puis par chaque `update` de code 0 |
+| `attempts` | le nombre de passages, un par arbre différent |
+| `last-check.json` | le dernier résultat, avec l'arbre vérifié, que lit `commit` |
+| `checks-left.json` | ce qu'une vérification a laissé dans l'arbre, que le passage suivant attribue au blueprint |
+| `lock` | un seul `check` ou `commit` à la fois |
+| `logs/<passage>-<entrée>.log` | la sortie complète de chaque outil, en 0600 dans un dossier en 0700 |
+
+Un journal peut contenir une valeur qu'un outil a imprimée. Seule la fin
+transmise à l'agent est nettoyée : séquences de contrôle retirées, identifiants
+des URL masqués en `://***@`. Le journal complet reste lisible par son
+propriétaire, donc par l'agent (RS-07, point 5). Hors du projet, `task up`
+écrit `~/.kube/kind-<cluster>`, et pre-commit garde l'environnement des hooks
+dans son cache.
+
+## Le lanceur `bin/celian`
+
+Claude Code met le dossier `bin/` d'un plugin activé sur le `PATH` de l'outil
+Bash (RS-01). `bin/celian` prépare la CLI au premier appel et la lance à
+chaque appel, dans cet ordre :
+
+1. il lit `celian.pin`, qui doit contenir un SHA complet de 40 caractères
+   hexadécimaux en minuscules ; une branche, une étiquette, un SHA court ou
+   `unreleased` l'arrêtent ;
+2. il clone `https://github.com/Endikk/CELIAN.git`, adresse écrite en
+   constante, sans `--depth`, puis passe sur ce commit en HEAD détachée ;
+3. il crée le venv par `python -I -m venv` et y installe
+   `cli/requirements.lock` par
+   `pip install --require-hashes --only-binary :all: --no-deps` : chaque paquet
+   est vérifié par son empreinte, rien n'est compilé depuis les sources, et
+   aucune dépendance n'est résolue ;
+4. avant chaque appel, il vérifie que le clone n'a pas bougé, puis lance
+   `python -I -B -m celian` avec les arguments reçus.
+
+Un clone modifié arrête le lanceur (code 2). Il suffit de supprimer `repo/` :
+l'appel suivant clone de nouveau. Un `url.<base>.insteadOf` dans la
+configuration Git du poste redirigerait aussi ce clone ; l'intégrité repose
+alors sur le SHA complet et sur ce contrôle de propreté (E35-4). La sortie
+standard appartient à la CLI. Les messages du lanceur vont sur la sortie
+d'erreur, préfixés par `celian:`.
+
+Non vérifié : que le cache d'installation de Claude Code garde le bit
+exécutable de `bin/celian`. Les pages lues n'en disent rien, et si le bit se
+perd, aucun skill ne marche (E35-12).
+
+## Codes de sortie
+
+Toutes les commandes suivent la même convention. Le détail, commande par
+commande, est dans le
+[contrat](../specs/004-claude-code-plugin/contracts/cli-plugin.md), et dans le
+[README de la CLI](../cli/README.md) pour `generate` et `update`.
+
+| Code | Sens |
+| --- | --- |
+| 0 | réussite |
+| 1 | à corriger par l'agent ou le tech lead : spec refusée, réponse manquante, ADR en écart |
+| 2 | environnement : outil absent, préalable de `task up` refusé, délai dépassé, autre exécution en cours ; c'est aussi le code de tout refus du lanceur |
+| 3 | une personne doit agir : défaut du blueprint, limite de trois corrections, fichier hors zone, conflits après `update`, pas de `pass` avant `commit` |
+
+`doctor` ne rend que 0 ou 2, et `commit` jamais 1.

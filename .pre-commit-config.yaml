@@ -150,7 +150,7 @@ repos:
         name: test the celian CLI and the project spec
         language: python
         entry: pytest -p no:cacheprovider -q tests/cli tests/spec
-        files: ^(cli/|schema/|catalog/|scripts/catalog/|blueprints/|copier\.yml$|tests/(cli|spec|catalog)/|tests/conftest\.py$|\.pre-commit-config\.yaml$)
+        files: ^(cli/|schema/|catalog/|scripts/catalog/|blueprints/|plugin/data/|docs/prd-mvp\.md$|copier\.yml$|README\.md$|tests/(cli|spec|catalog)/|tests/conftest\.py$|\.pre-commit-config\.yaml$)
         pass_filenames: false
         additional_dependencies:
           - annotated-types==0.8.0

@@ -2,10 +2,12 @@
 
 Order: the guards, then the validation and the resolution, then the rendering.
 The rendering is atomic: Copier renders into a folder next to the destination,
-the spec is copied and the lock written there, Git is initialised there, and
-only then does the folder take the name of the destination. A failure at any
-point removes the folder and leaves the destination as it was. Nothing is
-written before the guards and the validation pass.
+the spec is copied and the lock written there, Git is initialised there and
+the tree of the render recorded in `.git/celian/base-tree` (spec 004, T013:
+every file is staged, nothing is committed), and only then does the folder take
+the name of the destination. A failure at any point removes the folder and
+leaves the destination as it was. Nothing is written before the guards and
+the validation pass.
 
 Exit codes are those of `validate`: 1 when the spec is refused, 2 when the
 environment, a guard, the destination or Copier refuses.
@@ -25,7 +27,8 @@ from typing import Any
 
 import yaml
 
-from celian import copier_run, guards
+from celian import copier_run, guards, project_tree
+from celian.catalog import Catalog, CatalogStamp, catalog_stamp
 from celian.check import check_spec
 from celian.exitcodes import EXIT_ENVIRONMENT, EXIT_OK
 from celian.gitrun import GitFailed, run_git
@@ -34,9 +37,9 @@ from celian.resolve import Resolution
 SPEC_COPY = "celian.spec.yaml"
 LOCK_FILE = "celian.lock.yaml"
 LOCK_HEADER = (
-    "# Written by `celian generate` and `celian update`. It records the blueprint commit\n"
-    "# and the options resolved from the catalog. It depends on the commit, like\n"
-    "# .copier-answers.yml.\n"
+    "# Written by `celian generate` and `celian update`. It records the blueprint commit,\n"
+    "# the catalog read (fingerprint and latest verification) and the options resolved\n"
+    "# from it. It depends on the commit, like .copier-answers.yml.\n"
 )
 
 
@@ -80,10 +83,10 @@ def generate(request: GenerateRequest) -> int:
         checked = check_spec(request.spec, shown, request.schema, request.catalog)
     for line in checked.lines:
         print(line, file=sys.stderr)
-    if checked.code != EXIT_OK or checked.resolution is None:
+    if checked.code != EXIT_OK or checked.resolution is None or checked.catalog is None:
         return checked.code
     try:
-        _render_atomically(request, sha, checked.data, checked.resolution, steps)
+        _render_atomically(request, sha, checked.data, checked.resolution, checked.catalog, steps)
     except (copier_run.RenderFailed, GitFailed, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_ENVIRONMENT
@@ -123,6 +126,7 @@ def _render_atomically(
     sha: str,
     spec_data: Mapping[str, Any],
     resolution: Resolution,
+    catalog: Catalog,
     steps: Steps,
 ) -> None:
     destination = request.destination
@@ -137,9 +141,13 @@ def _render_atomically(
         with steps.step("copy-spec"):
             (staged / SPEC_COPY).write_bytes(request.spec.read_bytes())
         with steps.step("write-lock"):
-            (staged / LOCK_FILE).write_text(lock_text(sha, spec_data, resolution), encoding="utf-8")
+            stamp = catalog_stamp(request.catalog, catalog)
+            text = lock_text(sha, spec_data, resolution, stamp)
+            (staged / LOCK_FILE).write_text(text, encoding="utf-8")
         with steps.step("git-init"):
             run_git(staged, "init", "-q", "-b", "main")
+        with steps.step("base-tree"):
+            project_tree.record_base_tree(staged)
         _take_the_name(staged, destination)
     finally:
         shutil.rmtree(holder, ignore_errors=True)
@@ -151,10 +159,13 @@ def _take_the_name(staged: Path, destination: Path) -> None:
     staged.rename(destination)
 
 
-def lock_text(sha: str, spec_data: Mapping[str, Any], resolution: Resolution) -> str:
+def lock_text(
+    sha: str, spec_data: Mapping[str, Any], resolution: Resolution, catalog: CatalogStamp
+) -> str:
     lock = {
         "blueprint_sha": sha,
         "schema_version": spec_data["schema_version"],
+        "catalog": {"sha256": catalog.sha256, "verified_on": catalog.verified_on},
         "bricks": [
             {
                 "brick": one.brick,

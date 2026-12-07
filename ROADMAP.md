@@ -1,15 +1,63 @@
 # Feuille de route
 
-Mise à jour le 05/12/2026, GATE 4 passée, phase 5 en cours. Le DSI tient
-ce fichier à jour à la fin de chaque session.
+Mise à jour le 07/12/2026, phase 5 en cours, premier lot prêt pour la PR. Le
+DSI tient ce fichier à jour à la fin de chaque session.
 
 ## Phase en cours : 5, plugin Claude Code
 
 GATE 4 passée le 05/12/2026 (voir « GATE 4, passée le 05/12/2026 » plus bas).
 Lucas lance la phase 5 sans présentation du plan court (« pas besoin de
-présentation, vas-y fait »). Spécification à venir : `specs/004-...`, par Spec
-Kit. En parallèle : le BENCH-018 (langage de l'API du blueprint, .NET contre
-Python), que Lucas tranchera.
+présentation, vas-y fait »). Spécification :
+[specs/004-claude-code-plugin/spec.md](specs/004-claude-code-plugin/spec.md),
+plan, recherche, contrat et tâches T001 à T022.
+
+Décisions de Lucas du 05/12/2026 : l'API du blueprint reste en ASP.NET
+Core 10 (BENCH-018, ADR-024) ; au MVP, une seule option d'hébergement couverte
+par brique, le service managé ; licence et langue du projet généré hors MVP ;
+critère du parcours à 15 minutes au plus.
+
+### Premier lot de la phase 5, 05/12 au 07/12/2026
+
+Fait, dans la branche `docs/spec-004-plugin`, une PR :
+
+- étape 29 : la CI du projet généré passe au premier push (Betterleaks
+  installé), rejouée par la matrice sur les cinq combinaisons ;
+- étapes 30 à 34 : `celian doctor`, `answers`, `adr-write`, `adr-check`,
+  `check` (boucle bornée à trois corrections, liste fermée de commandes
+  validée par [SECU]) et `commit` ;
+- étape 35 : le plugin (`plugin/`, place de marché à la racine,
+  `bin/celian`, skills `start`, `check`, `deliver`, `update`, README) ;
+- étape 36 : essai chronométré de la CLI seule. Sur `gcp-only`, de
+  l'entretien au premier commit, 171 à 192 s sur ce poste, caches chauds,
+  sans le temps humain ni `task up`. Une partie `matrix-trial` le rejoue en CI
+  sur les cinq combinaisons. L'essai a trouvé un défaut du blueprint (ligne
+  vide finale en trop dans trois modèles), corrigé ;
+- étape 37 : relecture [SECU] du lot. Aucun secret, rien ne bloque. S37-1
+  (réponse d'entretien passée par une ligne de shell), S37-2
+  (`.git/commondir`) et S37-3 (limite de la zone de l'agent) sont corrigés
+  dans ce lot ; S37-4 à S37-8 suivront.
+
+Décisions du DSI, détaillées dans les écarts de
+[tasks.md](specs/004-claude-code-plugin/tasks.md) : `check` lance toujours
+`adr-check` en premier (E33-16, E33-19) ; le premier commit passe par les
+hooks du projet, message prouvé contre le vrai commitlint (E34-2) ; le plugin
+ne démarre pas tant que `plugin/celian.pin` vaut `unreleased` (E35-1).
+
+Prochain :
+
+1. PR de suite qui écrit dans `plugin/celian.pin` le SHA d'un commit de
+   `main`, avec relecture [SECU] : c'est elle qui rend le plugin utilisable.
+2. Essai de bout en bout par Lucas (T022) : installation par
+   `/plugin marketplace add Endikk/CELIAN` puis `/plugin install celian@celian`,
+   entretien, génération, `check`, livraison vers un dépôt de test. Il demande
+   Claude Code 2.1.324 au moins ; le poste est en 2.1.322.
+3. Mesurer `matrix-trial` au premier run : si la matrice dépasse la cible de
+   15 minutes de la GATE 4, arbitrage du DSI (E36-10).
+4. GATE 5.
+
+Renovate, 07/12/2026 : #155, #149, #145, #152 et #154 fusionnées, #148 fermée
+par Renovate. #151 (`ubuntu-26.04-arm`) attend une version d'actionlint qui
+connaisse ce runner, disponible chez GitHub depuis le 17/09/2026.
 
 ## Phase 4, terminée le 05/12/2026 (GATE 4)
 
