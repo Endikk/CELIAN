@@ -409,7 +409,16 @@ que choisir les fichiers de configuration du poste (miroir, proxy, autorité de
 certification), et pose `GIT_TERMINAL_PROMPT=0` : un clone qui demanderait un
 mot de passe échoue au lieu d'attendre (S37-5). Git exporte `GIT_DIR` et
 d'autres vers ses hooks, et `GIT_CONFIG_COUNT` réécrit la configuration,
-jusqu'à faire lancer une commande par `git status`.
+jusqu'à faire lancer une commande par `git status`. Les trois variables gardées
+ont le même pouvoir : le fichier qu'elles désignent peut poser
+`core.fsmonitor` lui aussi. On peut les garder parce que Git ne les pose pas
+pour ses hooks : la page githooks ne les cite pas parmi les variables
+exportées pour retrouver le dépôt, et `git rev-parse --local-env-vars` ne les
+liste pas (<https://git-scm.com/docs/githooks>,
+<https://git-scm.com/docs/git-rev-parse>, lus le 2026-12-07 ; Git 2.54.0 du
+poste). Qui les pose tient déjà l'environnement de l'utilisateur. Si le lanceur
+échoue à lister les variables exportées (`compgen -e`), il s'arrête avec le
+code 2 au lieu de les laisser toutes passer (S39-4).
 
 L'entrée standard appartient à la CLI : Git, Python, venv et pip lisent
 `/dev/null`, pour qu'une réponse de `--set-stdin`, que le skill n'emploie plus

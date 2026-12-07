@@ -58,9 +58,19 @@ die() {
 # GIT_CONFIG_KEY_<n>, GIT_CONFIG_VALUE_<n> [...] override values in
 # configuration files" (<https://git-scm.com/docs/git-config>, read on
 # 2026-12-07), and core.fsmonitor or core.hookspath given that way run a
-# command. GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM and GIT_CONFIG_NOSYSTEM stay:
-# they only choose the configuration files of the user, where a mirror by
+# command. GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM and GIT_CONFIG_NOSYSTEM stay,
+# because they choose the configuration files of the user, where a mirror by
 # url.<base>.insteadOf, a proxy or a certificate authority live (same page).
+# They have the power of GIT_CONFIG_COUNT: a file they name can set
+# core.fsmonitor as well. They stay because Git does not set them for its
+# hooks: githooks names GIT_DIR and GIT_WORK_TREE among the variables
+# "exported so that Git commands run by the hook can correctly locate the
+# repository" (<https://git-scm.com/docs/githooks>, Git 2.54.0 to 2.56.1, read
+# on 2026-12-07) and never these three, and `git rev-parse --local-env-vars`,
+# "the GIT_* environment variables that are local to the repository"
+# (<https://git-scm.com/docs/git-rev-parse>, read on 2026-12-07), does not
+# list them (Git 2.54.0 of macOS, on 2026-12-07). Whoever sets them already
+# holds the environment of the user.
 # "GIT_TERMINAL_PROMPT: If this Boolean environment variable is set to false,
 # git will not prompt on the terminal" (<https://git-scm.com/docs/git>, read
 # on 2026-12-07): a clone that asks for a password fails instead of waiting.
