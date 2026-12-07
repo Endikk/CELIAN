@@ -35,7 +35,9 @@ Options ajoutées à l'étape 31 (E31-2) :
   n'écrit aucune réponse, sur un fichier qui en porte déjà, imprime
   `resumed: <fichier>: N answer(s) ...` sur la sortie d'erreur : le skill
   montre `answered` au tech lead avant toute question, le fichier pouvant
-  venir d'un dépôt cloné ;
+  venir d'un dépôt cloné. La CLI ne distingue pas une session d'un fichier
+  cloné, donc la ligne revient à chaque `--pending` sans réponse : le skill
+  ne la lit qu'au premier appel de la session (E43-5) ;
 - `--github-account` : le compte que le skill lit par
   `gh api user --jq .login`. La CLI ne lance pas `gh` (verdict [SECU] du
   2026-12-05, E31-1) ; sans compte, dépôt et propriétaires n'ont pas de
