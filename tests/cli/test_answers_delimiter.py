@@ -17,8 +17,10 @@ an agent that forgets the rule ends on a refusal of the CLI, not in the shell:
 - without `--delimiter`, or with another one, `--set-stdin` exits 2;
 - a delimiter serves once: `--set-stdin` uses it up, and a `--pending` in the
   same call draws the next;
-- an answer that holds the delimiter exits 2;
-- a refused call writes nothing, so the delimiter stays good for the retry.
+- an answer that holds the delimiter exits 2 and spends it: the next answer
+  waits for a new `--pending` (S39-3);
+- any other refused call writes nothing, so the delimiter stays good for the
+  retry.
 
 A here-document whose word is quoted is not expanded: "If any part of word is
 quoted, [...] the lines in the here-document are not expanded"
@@ -228,19 +230,27 @@ def test_a_refused_answer_keeps_the_delimiter_for_the_retry(
     assert read_yaml(answers)["answers"] == {"project-description": "une seule ligne"}
 
 
-def test_an_answer_that_holds_the_delimiter_is_refused(
+def test_an_answer_that_holds_the_delimiter_is_refused_and_spends_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """The delimiter is out once an answer shows it: it never serves again (S39-3)."""
     answers = answers_file(tmp_path / "notes")
     drawn = delimiter(capsys, answers)
-    before = answers.read_bytes()
     _with_stdin(monkeypatch, f"avant {drawn} après\n".encode())
+    refused = run(capsys, str(answers), "--set-stdin", "project-description", "--delimiter", drawn)
+    _with_stdin(monkeypatch, b"Suivi des stocks.\n")
 
-    result = run(capsys, str(answers), "--set-stdin", "project-description", "--delimiter", drawn)
+    again = run(capsys, str(answers), "--set-stdin", "project-description", "--delimiter", drawn)
 
-    assert result.code == 2
-    assert "delimiter" in result.err
-    assert answers.read_bytes() == before
+    assert refused.code == 2
+    assert "delimiter" in refused.err
+    assert "--pending" in refused.err
+    assert drawn not in refused.err
+    stored = read_yaml(answers)
+    assert "delimiter" not in stored
+    assert stored["answers"] == {}
+    assert again.code == 2
+    assert read_yaml(answers)["answers"] == {}
 
 
 def test_delimiter_without_set_stdin_is_refused(

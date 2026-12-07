@@ -39,7 +39,9 @@
 #   characters a folder may hold before it enters a command;
 # - no fixed delimiter in the skills (S37-9): the word comes from the field
 #   `delimiter` that `celian answers --pending` draws at each call, so no
-#   CELIAN_ANSWER, alone or with a suffix, is written in a skill;
+#   CELIAN_ANSWER, alone or with a suffix, is written in a skill; and the
+#   skill start asks for a new --pending once the CLI refuses an answer that
+#   holds the delimiter, since the refusal spends it (S39-3);
 # - every skill that passes `--github-account <compte>` states the shape of a
 #   GitHub login before the account enters a command (S37-10);
 # - the skill start reads the line `resumed:` and the field `answered` of
@@ -85,6 +87,10 @@ readonly CHOICE_PLACEHOLDER="<question-choix>"
 # shellcheck disable=SC2016 # the text of the skills, substituted by Claude Code
 readonly ANSWER_FILE='${CLAUDE_PLUGIN_DATA}/answers/<délimiteur>'
 readonly WRITE_RULE="avec l'outil Write, dans le fichier \`$ANSWER_FILE\`"
+# What the skill start does when the CLI refuses an answer that holds the
+# delimiter (S39-3): the delimiter is spent, so the next answer waits for a
+# new --pending; compared once every run of blanks is one space.
+readonly SPENT_RULE='le délimiteur est usé : relance'
 # The rule on the folder, compared once every run of blanks is one space.
 # shellcheck disable=SC2016 # the text of the skills, matched as written
 readonly FOLDER_RULE='lettres ASCII, des chiffres, `.`, `_`, `-` et `/`'
@@ -326,6 +332,8 @@ $here_documents"
 $unshaped"
   tr -s '[:space:]' ' ' <"$skills_dir/start/SKILL.md" 2>/dev/null | grep -q -F -e "$WRITE_RULE" ||
     fail "the skill start does not write the answer with the Write tool in $ANSWER_FILE: no '$WRITE_RULE' (S39-2)"
+  tr -s '[:space:]' ' ' <"$skills_dir/start/SKILL.md" 2>/dev/null | grep -q -F -e "$SPENT_RULE" ||
+    fail "the skill start does not ask for a new --pending once an answer spends the delimiter: no '$SPENT_RULE' (S39-3)"
   fixed="$(grep -r -n -F -e "$FIXED_DELIMITER" "$skills_dir" || true)"
   [ -z "$fixed" ] || fail "the skills write a fixed delimiter: the word is the field delimiter of the last --pending, drawn at each call (S37-9):
 $fixed"

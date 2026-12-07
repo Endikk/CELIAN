@@ -167,6 +167,32 @@ def test_a_delimiter_serves_once_by_set_file(
     assert (folder / drawn).exists()
 
 
+def test_an_answer_that_holds_the_delimiter_spends_it_and_removes_its_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The delimiter is out once an answer shows it: a new --pending draws the next (S39-3)."""
+    answers = answers_file(tmp_path / "notes")
+    folder = _answer_folder(tmp_path)
+    drawn = delimiter(capsys, answers)
+    (folder / drawn).write_bytes(f"avant {drawn} après\n".encode())
+    refused = _set_file(capsys, answers, "project-description", folder / drawn, drawn)
+    removed = not (folder / drawn).exists()
+    (folder / drawn).write_bytes(b"Suivi des stocks.\n")
+
+    again = _set_file(capsys, answers, "project-description", folder / drawn, drawn)
+    following = delimiter(capsys, answers)
+    (folder / following).write_bytes(b"Suivi des stocks.\n")
+    retried = _set_file(capsys, answers, "project-description", folder / following, following)
+
+    assert refused.code == 2
+    assert "--pending" in refused.err
+    assert drawn not in refused.err
+    assert removed
+    assert again.code == 2
+    assert retried.code == 0, retried.err
+    assert read_yaml(answers)["answers"] == {"project-description": "Suivi des stocks."}
+
+
 # Refusals before the file is read: it stays as it is, and nothing is written.
 
 
