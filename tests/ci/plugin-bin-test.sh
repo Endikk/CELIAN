@@ -40,7 +40,8 @@
 #   GIT_CONFIG_SYSTEM and GIT_CONFIG_NOSYSTEM, which choose the configuration
 #   files of the user, and GIT_TERMINAL_PROMPT set to 0 (S37-5): the stand-ins
 #   log the names they get, and GIT_CONFIG_COUNT with core.fsmonitor or
-#   GIT_TRACE would leave a file behind;
+#   GIT_TRACE would leave a file behind; and stop, with exit 2 and without
+#   running Git or the CLI, when compgen cannot list them (S39-4);
 # - make CLAUDE_PLUGIN_DATA/answers, the folder where the skill start writes
 #   each free answer with the Write tool, at mode 0700 on every call, close
 #   it again when it was opened to others, and refuse a link there, with exit
@@ -330,6 +331,23 @@ for label in "call that sets up" "next call"; do
 $kept"
   rm -f "$work/fsmonitor-ran" "$work/git-trace"
 done
+
+# --- compgen fails (S39-4) ------------------------------------------------------------------------
+
+# The launcher lists the exported variables by compgen -e. If compgen fails,
+# `for name in $(compgen -e)` runs no round and the script goes on, set -e
+# or not (seen with Bash 3.2 of macOS): every GIT_* variable would pass. A
+# Bash built without programmable completion has no compgen; the test gets
+# the same failure from a BASH_ENV, which a non-interactive Bash reads before
+# the script, that disables the builtin.
+printf 'enable -n compgen\n' >"$work/no-compgen"
+rm -f "$work/git-trace"
+before="$(log_lines)"
+run "$plugin" "$work/data-env" BASH_ENV="$work/no-compgen" "GIT_TRACE=$work/git-trace" -- doctor
+expect_code "compgen fails" 2
+[ ! -e "$work/git-trace" ] || fail "compgen fails: GIT_TRACE reached Git (S39-4)"
+[ -z "$(log_since "$before")" ] || fail "compgen fails: Git or the CLI ran (S39-4)"
+rm -f "$work/git-trace"
 
 # --- pins refused before any clone ----------------------------------------------------------------
 
