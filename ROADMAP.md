@@ -1,6 +1,6 @@
 # Feuille de route
 
-Mise à jour le 07/12/2026, phase 5 en cours, quatrième lot prêt pour la PR. Le
+Mise à jour le 07/12/2026, phase 5 en cours, plugin 0.1.0 prêt pour T022. Le
 DSI tient ce fichier à jour à la fin de chaque session.
 
 ## Phase en cours : 5, plugin Claude Code
@@ -72,15 +72,17 @@ Décisions du DSI, détaillées dans les écarts de
 hooks du projet, message prouvé contre le vrai commitlint (E34-2) ; le plugin
 ne démarre pas tant que `plugin/celian.pin` vaut `unreleased` (E35-1).
 
+Lot 4 : PR #164, fusionnée le 07/12/2026 (79ef8cd). Plugin en version 0.1.0,
+`plugin/celian.pin` sur ce commit : relecture [SECU] du lot 4 (étape 42), rien
+ne bloque ; reliquat S41-1 à S41-4 après la GATE 5.
+
 Prochain :
 
-1. PR de suite qui écrit dans `plugin/celian.pin` le SHA d'un commit de
-   `main`, avec relecture [SECU] : c'est elle qui rend le plugin utilisable.
-2. Essai de bout en bout par Lucas (T022) : installation par
+1. Essai de bout en bout par Lucas (T022) : installation par
    `/plugin marketplace add Endikk/CELIAN` puis `/plugin install celian@celian`,
-   entretien, génération, `check`, livraison vers un dépôt de test. Il demande
-   Claude Code 2.1.324 au moins ; le poste est en 2.1.337 depuis le 07/12.
-3. GATE 5. Si un run de la matrice dépasse la cible de 15 minutes d'ici là,
+   entretien, génération, `check`, livraison vers un dépôt de test. Il mesure
+   aussi les invites de Write dans `.celian-answer-files/` (E40-10).
+2. GATE 5. Si un run de la matrice dépasse la cible de 15 minutes d'ici là,
    arbitrage du DSI (E36-10, E38-2).
 
 Renovate, 07/12/2026 : #155, #149, #145, #152 et #154 fusionnées, #148 fermée

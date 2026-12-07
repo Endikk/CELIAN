@@ -13,22 +13,21 @@ Les identifiants cités plus bas (RS-01, E35-1...) renvoient aux décisions de
 
 ## État
 
-Le plugin ne démarre pas encore. [`celian.pin`](celian.pin) vaut `unreleased`,
-et le lanceur `scripts/celian` refuse de lancer la CLI tant que ce fichier ne
-nomme pas un commit de CELIAN (E35-1). Chaque skill s'arrête donc au premier appel de
-la CLI, sur ce message :
+Version 0.1.0, la première qui démarre. [`celian.pin`](celian.pin) nomme le
+commit `79ef8cd31893437676f959024810f54dbd41df48` de `main`, celui du lot 4 de
+la phase 5 : le lanceur `scripts/celian` clone CELIAN à ce commit et en lance
+la CLI (E35-1). `claude plugin validate --strict` passe sur le poste avec Claude
+Code 2.1.337 (seul reste l'avis sur l'icône manquante, qui ne change pas le
+résultat), mais pas en CI, où `claude` manque (E35-6). Aucune installation
+réelle n'a encore eu lieu : le premier essai de bout en bout est T022.
+
+Avant la version 0.1.0, `celian.pin` valait `unreleased` et chaque skill
+s'arrêtait au premier appel de la CLI, sur ce message, que le lanceur garde
+pour une copie qui n'aurait pas de pin :
 
 ```text
 celian: this version of the plugin is unreleased: celian.pin names no commit of CELIAN yet, so the CLI cannot run. Install a released version of the plugin.
 ```
-
-Une PR de suite écrira dans `celian.pin` le SHA complet d'un commit de `main`,
-et montera la `version` de `.claude-plugin/plugin.json`, qui vaut `0.0.0`
-jusque-là. Aucune installation réelle n'a encore eu lieu.
-`claude plugin validate --strict` passe sur le poste avec Claude Code 2.1.337
-depuis l'étape 41 (seul reste l'avis sur l'icône manquante, qui ne change pas
-le résultat), mais pas en CI, où `claude` manque (E35-6). Le premier essai de
-bout en bout reste à faire (T022).
 
 ## Prérequis
 
@@ -79,8 +78,8 @@ Depuis le shell, `claude plugin marketplace add Endikk/CELIAN` puis
 `/plugin install` ouvre la fiche du plugin et demande la portée avant
 d'installer. Forme des commandes lue le 2026-12-07 sur
 <https://code.claude.com/docs/en/discover-plugins.md> ; le nom `celian` est
-celui que déclare `marketplace.json`. Tant que `celian.pin` vaut `unreleased`,
-`scripts/celian` refuse de démarrer : aucun skill ne va au bout.
+celui que déclare `marketplace.json`. Si `celian.pin` valait `unreleased`,
+`scripts/celian` refuserait de démarrer et aucun skill n'irait au bout.
 
 Un fait relevé sur la seconde page compte pour la suite. Sans `ref`, une place
 de marché suit la branche par défaut du dépôt ; un `ref` peut aussi nommer le

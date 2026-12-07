@@ -347,3 +347,14 @@ Demande du DSI du 2026-12-07, dans le lot 4 : `claude plugin validate --strict .
 - E41-1 : le nom `plugin-bin-test.sh` reste, pour ne pas toucher aux workflows ; il teste `plugin/scripts/celian`.
 - E41-2 : `plan.md`, `research.md`, `research/r1-format-plugin.md`, `research/r2-cli-verifications.md` et `plugin-trial-2026-12-07.md` gardent `bin/celian` : ce sont des relevés datés de leur étape. `ROADMAP.md` aussi, que tient le DSI.
 - E41-3 : la CI n'a pas `claude`, la validation stricte n'y tourne pas (E35-6) ; seul le poste la prouve.
+
+### Étape 42, relecture [SECU] du lot 4 et PR du pin
+
+Relecture du diff `origin/main...fix/p5-secu-s40`, 2026-12-07, en lecture seule. Verdict : rien ne bloque la PR du lot 4 ni la PR du pin ; aucun constat de gravité moyenne ou plus. S40-1 à S40-6 sont fermés par le code ; le dossier `.celian-answer-files/` dans le dossier de travail n'ouvre pas de risque moyen (lien ou fichier à sa place refusés en code 2, délimiteur de 128 bits tiré après la fermeture du dossier, chemin physique par `os.getcwd()`) ; l'appel par `bash "${CLAUDE_PLUGIN_ROOT}/scripts/celian"` lance le même script par chemin absolu et ne passe plus par le `PATH`. Deux conditions pour le pin : le SHA figé est le squash du lot 4 sur `main` ou plus récent, puisque les skills passent `--set-file ID` sans chemin ; `claude plugin validate --strict` et l'essai T022 tournent sur le poste, la CI n'ayant pas `claude` (E41-3).
+
+Reliquat, après la GATE 5 (règle du DSI du 2026-12-07 : seul un constat de gravité moyenne ou plus bloque) :
+
+- S41-1, faible. `answer_file.py:119` et `:125` disent « remove it » alors que `start/SKILL.md:116-118` interdit de toucher au dossier : un clone qui porte un lien à cet endroit pousse l'agent vers un `rm`, que `acceptEdits` approuve sans demander. Correction : un message adressé au tech lead (« remove it yourself, or run from another folder »).
+- S41-2, très faible. E40-10 dit que la CLI garde le chemin tel qu'il est donné ; c'est faux pour le chemin relatif que passe le skill. Correction : le texte.
+- S41-3, très faible. La `version` de `plugin.json` finit dans `${CLAUDE_PLUGIN_ROOT}`, entre guillemets doubles. Correction : `plugin-shape-test.sh` refuse une version hors de `[0-9A-Za-z.+-]`.
+- S41-4, très faible. Une session coupée entre l'écriture et `--set-file` laisse le fichier de réponse jusqu'au `--pending` suivant ; dans un dépôt Git, un `git add -A` le committerait. Correction : le dire dans `plugin/README.md`, ou un `.gitignore` écrit par la CLI dans le dossier.
