@@ -112,12 +112,17 @@ l'agent vide).
 ## `celian commit <dossier>`
 
 Fait le premier commit si `last-check.json` rend `pass` pour l'arbre courant,
-avec les hooks du projet, sans `--no-verify`.
+avec les hooks du projet, sans `--no-verify`. Précisions de l'étape 34 (E34-1
+à E34-5) : mêmes contrôles préalables que `check` (`.git/`, verrou, zone, un
+fichier ignoré neuf compris), puis les entrées `hooks-install` et `commit` de
+la table fermée, avec un nouveau contrôle de `.git/hooks/` entre les deux.
+Seule l'entrée `commit` reçoit `SSH_AUTH_SOCK` et `GPG_AGENT_INFO`.
 
 | Code | Sens |
 | --- | --- |
-| 0 | commit fait |
-| 3 | pas de `pass` pour l'arbre courant |
+| 0 | commit fait ; une ligne `committed: <sha> <message>` |
+| 2 | environnement : dossier qui n'est pas un rendu, autre `check` ou `commit` en cours, `core.hooksPath` du poste, outil absent ou trouvé dans le projet, échec ou délai dépassé de `hooks-install` ou de `commit` (ajouté à l'étape 34, E34-3) |
+| 3 | pas de `pass` pour l'arbre courant, dépôt qui a déjà un commit, `.git/` ou zone modifiés ; une ligne `refused: <raison>` par refus |
 
 ## Ce que la CLI ne fait pas
 

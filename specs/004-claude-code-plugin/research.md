@@ -464,4 +464,4 @@ n'entre pas dans cette spec, la GATE 6 juge.
 | Liste fermée des commandes lancées par la CLI | [SECU] | tranché le 2026-12-05 (RS-07, verdict [SECU]) |
 | Option `-x` de Task 3.54.0 | [DEV] | tranché le 2026-12-05 (E33-4) |
 | Clés de `.git/config` posées par `git init`, sous macOS et Linux | [DEV] | tranché le 2026-12-05 (E33-5) |
-| Type `chore` et longueur d'en-tête acceptés par commitlint | [DEV] | T014 |
+| Type `chore` et longueur d'en-tête acceptés par commitlint | [DEV] | tranché le 2026-12-07 (E34-2) |

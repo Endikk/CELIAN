@@ -62,8 +62,8 @@ qu'un refus nomme. Ajouts de l'étape 33 (E33-8).
 | `attempts` | nombre de passages faits, un par arbre différent ; remis à 0 par un `update` de code 0 |
 | `last-check.json` | dernier résultat d'un passage qui a lancé les vérifications, avec l'arbre vérifié (`tree`), pour `commit` |
 | `checks-left.json` | arbre et fichiers ignorés laissés par une vérification : le passage suivant les attribue au blueprint |
-| `lock` | verrou d'un seul `check` à la fois |
-| `logs/` | journaux complets, `<passage>-<entrée>.log`, 0600 dans un dossier 0700 |
+| `lock` | verrou d'un seul `check` ou `commit` à la fois (E34-1) |
+| `logs/` | journaux complets, `<passage>-<entrée>.log`, 0600 dans un dossier 0700 ; `commit` écrit les siens sous le numéro du passage qui a rendu `pass` |
 
 ## ADR du projet (`docs/adr/` du rendu)
 
