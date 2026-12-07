@@ -1,17 +1,18 @@
 # celian, la CLI
 
-Huit commandes : `validate` vérifie une spec de projet, `generate` rend un
+Neuf commandes : `validate` vérifie une spec de projet, `generate` rend un
 projet depuis le blueprint, `update` met un projet généré à jour vers un commit
 plus récent du blueprint, `doctor` cherche sur le `PATH` les outils du parcours
 complet, `answers` traduit les réponses de l'entretien en spec, `adr-write`
-écrit la partie factuelle des ADR du projet, `adr-check` les vérifie et `check`
-lance les vérifications d'un projet généré. Le nom de l'exécutable et des
-commandes est provisoire, les noms définitifs se fixent en phase 5 (ADR-003).
+écrit la partie factuelle des ADR du projet, `adr-check` les vérifie, `check`
+lance les vérifications d'un projet généré et `commit` y fait le premier commit
+une fois ces vérifications passées. Le nom de l'exécutable et des commandes est
+provisoire, les noms définitifs se fixent en phase 5 (ADR-003).
 
 Contrats complets : [contracts/cli.md](../specs/002-blueprint-spec-cli/contracts/cli.md),
 [contracts/cli-update.md](../specs/003-validation-pipeline/contracts/cli-update.md)
 pour `update`, et [contracts/cli-plugin.md](../specs/004-claude-code-plugin/contracts/cli-plugin.md)
-pour `doctor`, `answers`, `adr-write`, `adr-check` et `check`.
+pour `doctor`, `answers`, `adr-write`, `adr-check`, `check` et `commit`.
 
 ## Prérequis
 
@@ -249,14 +250,58 @@ mise à jour réussie par `celian update` remet le compte à zéro.
 `--json` imprime le rapport décrit dans `data-model.md`. Sans `--json`, une
 ligne par vérification avec sa durée, puis `result: <statut>, attempt N of 3`.
 
+## `celian commit`
+
+```bash
+celian commit <dossier>
+```
+
+Fait le premier commit du projet généré `<dossier>`, avec les hooks du projet,
+si le dernier `celian check` a rendu `pass` pour l'arbre courant (spec 004,
+FR-014, RS-08). Le message est constant,
+`chore: generate the project from the CELIAN blueprint`, sans aucune donnée de
+l'entretien ; le hook commitlint du projet l'accepte. L'auteur du commit vient
+de la configuration Git du poste.
+
+Comme `check`, la commande refuse d'abord un `.git/` modifié (code 3) et un
+autre `check` ou `commit` en cours (code 2). Elle refuse ensuite :
+
+- un dépôt qui a déjà un commit (code 3) ;
+- un `core.hooksPath` posé dans la configuration Git du poste : les hooks du
+  projet ne tourneraient pas (code 2) ;
+- l'absence de `pass` pour l'arbre courant : `last-check.json` absent ou
+  illisible, dernier `check` qui n'a pas rendu `pass`, ou arbre changé depuis,
+  un ADR compris (code 3) ;
+- un changement hors de la zone de l'agent depuis le rendu, un fichier ignoré
+  neuf compris, un `.env` par exemple (code 3).
+
+Viennent alors deux entrées de la table fermée de `toolrun.py` :
+`pre-commit install --overwrite`, qui pose les hooks `pre-commit` et
+`commit-msg` à la place de tout hook déjà là, puis, après un nouveau contrôle
+de `.git/hooks/`, `git commit -q -m "<message>"`, sans `--no-verify` ni `-n`,
+et sans `SKIP` dans l'environnement. Seule cette dernière entrée reçoit
+`SSH_AUTH_SOCK` et `GPG_AGENT_INFO` quand ils sont définis, pour un poste qui
+signe ses commits. Journaux : `.git/celian/logs/<passage>-hooks-install.log`
+et `.git/celian/logs/<passage>-commit.log`, du passage qui a rendu `pass`.
+
+- code 0 : commit fait, une ligne `committed: <sha> <message>` ;
+- code 2 : environnement (dossier qui n'est pas un rendu, autre exécution en
+  cours, `core.hooksPath` du poste, outil absent, échec ou délai dépassé de
+  l'installation des hooks ou du commit : auteur absent, signature impossible,
+  hook qui refuse) ;
+- code 3 : pas de `pass` pour l'arbre courant, commit déjà fait, `.git/` ou
+  zone modifiés ; une ligne `refused: <raison>` par refus.
+
 ## Ce que la CLI ne fait pas
 
 - Aucun appel à `tofu`, `gcloud`, `kubectl` ni `docker` par la CLI elle-même,
-  aucune connexion réseau de sa part, aucune lecture de secret. Elle lance
+  aucune connexion réseau de sa part, aucune lecture de secret : la socket d'un
+  agent de signature n'est qu'un chemin, passé au seul `git commit`. Elle lance
   `git` et les sept entrées de la table fermée de `toolrun.py`, rien d'autre.
   Les outils que lance `celian check` ouvrent le réseau (environnements des
   hooks, registres d'images, `tofu init`, base de Trivy), et `task up` crée un
   cluster kind et des conteneurs sur le poste.
 - Pas d'entretien ni de modèle de langage : la CLI part d'une spec déjà écrite.
-- Pas de premier commit dans le projet rendu : `celian commit` arrive à
-  l'étape 34.
+- Ni dépôt distant ni push : `celian commit` fait le premier commit en local,
+  le skill de livraison crée le dépôt GitHub et pousse après la confirmation du
+  tech lead.

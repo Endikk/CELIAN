@@ -4,7 +4,8 @@ A caller names an entry of COMMANDS, never an argv. The only variable part is
 the list of paths of `hooks-agent`, each one held to AGENT_PATH. No shell: the
 argv is a list, the executable is found once on a cleaned PATH and started by
 its absolute path, in the folder of the project, with an environment built from
-an allow list. Each entry has its ceiling; past it, the whole process group is
+an allow list; `commit` alone adds the sockets of the signing agents. Each entry
+has its ceiling; past it, the whole process group is
 stopped, SIGTERM then SIGKILL. The output goes to a log readable by its owner
 alone; what reaches the agent is a short tail, cleaned of control sequences,
 with the credentials of URLs masked.
@@ -51,6 +52,9 @@ TIMEOUTS_S: dict[str, int] = {
 }
 KILL_GRACE_S = 10
 PATH_TAKER = "hooks-agent"
+# The one entry that receives SSH_AUTH_SOCK and GPG_AGENT_INFO (decision of
+# the DSI of 2026-12-05, RS-07, point 5): no other entry sees them.
+SIGNING_ENTRY = "commit"
 # A file of the agent: a direct child of docs/adr/, in Markdown (verdict, point 1).
 AGENT_PATH = re.compile(r"^docs/adr/[0-9A-Za-z][0-9A-Za-z._-]*\.md$")
 LOG_MODE = 0o600
@@ -116,8 +120,22 @@ def resolve(entry: str, project: Path) -> str:
     return found
 
 
-def child_environment(project: Path) -> dict[str, str]:
-    """The environment of a tool: the allow list of the verdict (point 2d), built from nothing."""
+def _signing_agents(entry: str) -> dict[str, str | None]:
+    """The sockets of the SSH and GPG agents, for the entry that commits alone."""
+    if entry != SIGNING_ENTRY:
+        return {}
+    return {
+        "SSH_AUTH_SOCK": os.environ.get("SSH_AUTH_SOCK"),
+        "GPG_AGENT_INFO": os.environ.get("GPG_AGENT_INFO"),
+    }
+
+
+def child_environment(project: Path, entry: str) -> dict[str, str]:
+    """The environment of a tool: the allow list of the verdict (point 2d), built from nothing.
+
+    The `commit` entry also gets the sockets of the signing agents, when they
+    are defined, so that a machine that signs its commits can sign this one.
+    """
     inherited = {
         "HOME": os.environ.get("HOME"),
         "USER": os.environ.get("USER"),
@@ -137,6 +155,7 @@ def child_environment(project: Path) -> dict[str, str]:
         "no_proxy": os.environ.get("no_proxy"),
         "XDG_CACHE_HOME": os.environ.get("XDG_CACHE_HOME"),
         "PRE_COMMIT_HOME": os.environ.get("PRE_COMMIT_HOME"),
+        **_signing_agents(entry),
     }
     kept = {key: value for key, value in inherited.items() if value is not None}
     return {**kept, "PATH": clean_path(project), "GIT_TERMINAL_PROMPT": "0", "NO_COLOR": "1"}
@@ -162,7 +181,7 @@ def run(entry: str, project: Path, log: Path, paths: Sequence[str] = ()) -> Tool
         child = subprocess.Popen(
             [executable, *COMMANDS[entry][1:], *paths],
             cwd=project.resolve(),
-            env=child_environment(project),
+            env=child_environment(project, entry),
             stdin=subprocess.DEVNULL,
             stdout=descriptor,
             stderr=subprocess.STDOUT,
@@ -200,17 +219,23 @@ def _stop_group(child: subprocess.Popen[bytes]) -> None:
     child.wait()
 
 
+# macOS answers EPERM to os.killpg on a group left with zombies alone, before
+# they are reaped (seen on the machine, E34-6). Such a group runs nothing more;
+# a process of another user in it could not be signalled anyway.
+_GROUP_GONE = (ProcessLookupError, PermissionError)
+
+
 def _signal_group(group: int, number: int) -> None:
     try:
         os.killpg(group, number)
-    except ProcessLookupError:
+    except _GROUP_GONE:
         pass
 
 
 def _group_alive(group: int) -> bool:
     try:
         os.killpg(group, 0)
-    except ProcessLookupError:
+    except _GROUP_GONE:
         return False
     return True
 

@@ -83,23 +83,24 @@ class _Pass:
 
 def check_project(project: Path) -> Outcome:
     root = project.resolve()
-    refusal = _not_a_project(root)
+    refusal = not_a_project(root)
     if refusal:
         return _finish("env", "not_a_project", 0, [_note("project", refusal)])
     problems = project_tree.repository_problems(root)
     if problems:
         return _finish("human", "outside_zone", 0, [_repository_entry(problems)])
     try:
-        lock = _lock(root)
+        lock = take_lock(root)
     except BlockingIOError:
-        return _finish("env", "busy", 0, [_note("lock", "another celian check runs here")])
+        return _finish("env", "busy", 0, [_note("lock", "another celian check or commit runs here")])
     try:
         return _checked(root)
     finally:
         os.close(lock)
 
 
-def _not_a_project(root: Path) -> str | None:
+def not_a_project(root: Path) -> str | None:
+    """Why `root` is not the root of a render with its recorded tree; None when it is."""
     if not (root / ".git").is_dir() or not (root / LOCK_FILE).is_file():
         return f"{root} is not the root of a project rendered by celian generate"
     if project_tree.read_base_tree(root) is None:
@@ -107,7 +108,11 @@ def _not_a_project(root: Path) -> str | None:
     return None
 
 
-def _lock(root: Path) -> int:
+def take_lock(root: Path) -> int:
+    """The lock of a project, held by one `check` or one `commit` at a time.
+
+    Raises BlockingIOError when another run holds it.
+    """
     path = root / project_tree.STATE / LOCK
     descriptor = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, project_tree.PRIVATE_FILE)
     try:
@@ -274,12 +279,16 @@ def _run_adr_check(state: _Pass, log: Path) -> None:
     )
 
 
+def read_last_check(root: Path) -> dict[str, Any]:
+    """The last result of a pass that ran the checks, with its tree; empty when unreadable."""
+    return _read_json(root / project_tree.STATE / LAST_CHECK)
+
+
 def _attempt_for(root: Path, tree: str) -> int:
-    state = root / project_tree.STATE
-    last = _read_json(state / LAST_CHECK)
+    last = read_last_check(root)
     if last.get("tree") == tree and isinstance(last.get("attempt"), int):
         return int(last["attempt"])
-    return _read_count(state / project_tree.ATTEMPTS)
+    return _read_count(root / project_tree.STATE / project_tree.ATTEMPTS)
 
 
 def _write_attempts(root: Path, attempt: int) -> None:

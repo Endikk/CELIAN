@@ -1,7 +1,7 @@
-"""Command line of CELIAN (spec 002, FR-017; spec 003, T018; spec 004, T005, T008, T010, T013).
+"""Command line of CELIAN (spec 002, FR-017; spec 003, T018; spec 004, T005, T008, T010, T013, T015).
 
-Eight commands and no other: `validate`, `generate`, `update`, `doctor`, `answers`,
-`adr-write`, `adr-check` and `check`.
+Nine commands and no other: `validate`, `generate`, `update`, `doctor`, `answers`,
+`adr-write`, `adr-check`, `check` and `commit`.
 
 `validate` reads the spec, checks it against the schema, then resolves it
 against the catalog (T048). `generate` does the same, then renders the
@@ -34,6 +34,11 @@ catalog (specs/004-claude-code-plugin/contracts/cli-plugin.md). Codes: 0 done,
 toolrun.py, and keeps the count of the corrections
 (specs/004-claude-code-plugin/contracts/cli-plugin.md). Codes: 0 every check
 passes, 1 only a file of the agent fails, 2 the environment, 3 a person must act.
+
+`commit` makes the first commit of a generated project, with its hooks, once
+the last `check` passed on the current tree (same contract). Codes: 0 the
+commit is made, 2 the environment, 3 no pass for the current tree, or a
+person must act.
 """
 
 from __future__ import annotations
@@ -60,6 +65,7 @@ COMMANDS = (
     "adr-write",
     "adr-check",
     "check",
+    "commit",
 )
 DEFAULT_BLUEPRINT = REPO_ROOT
 BLUEPRINT_REF_HELP = (
@@ -99,12 +105,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_answers(subcommands)
     _add_adr(subcommands)
+    _add_project_commands(subcommands)
+    return parser
+
+
+def _add_project_commands(
+    subcommands: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
     check = subcommands.add_parser(
         "check", help="run the checks of a generated project and count the corrections"
     )
     check.add_argument("project", help="the root of the generated project")
     check.add_argument("--json", action="store_true", help="print the report as JSON")
-    return parser
+    commit = subcommands.add_parser(
+        "commit", help="make the first commit of a generated project once its check passed"
+    )
+    commit.add_argument("project", help="the root of the generated project")
 
 
 def _add_answers(subcommands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -187,7 +203,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _answers(args)
     if args.command == "check":
         return _check(Path(args.project), as_json=args.json)
+    if args.command == "commit":
+        return _commit(Path(args.project))
     return _generate(args)
+
+
+def _commit(project: Path) -> int:
+    from celian.commit import commit_project
+
+    outcome = commit_project(project)
+    for line in outcome.err:
+        print(line, file=sys.stderr)
+    for line in outcome.out:
+        print(line)
+    return outcome.code
 
 
 def _adr(args: argparse.Namespace) -> int:
