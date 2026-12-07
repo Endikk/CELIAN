@@ -33,7 +33,14 @@
 #   venv and pip read /dev/null, at the call that sets up as at the next
 #   ones, so that the answer of `answers --set-stdin` reaches the CLI byte for
 #   byte; pip runs with --no-input. tests/ci/fakes/plugin/git stands before
-#   Git on the PATH and logs any byte it reads.
+#   Git on the PATH and logs any byte it reads;
+# - refuse, with exit 2 and without running the CLI, a clone that holds a file
+#   its .gitignore hides, such as a .pyc of __pycache__ (S37-5);
+# - pass to Git and to the CLI no GIT_* variable but GIT_CONFIG_GLOBAL,
+#   GIT_CONFIG_SYSTEM and GIT_CONFIG_NOSYSTEM, which choose the configuration
+#   files of the user, and GIT_TERMINAL_PROMPT set to 0 (S37-5): the stand-ins
+#   log the names they get, and GIT_CONFIG_COUNT with core.fsmonitor or
+#   GIT_TRACE would leave a file behind.
 #
 # Usage: bash tests/ci/plugin-bin-test.sh
 set -euo pipefail
@@ -84,6 +91,8 @@ mkdir -p "$origin/cli/src/celian"
 git -C "$origin" init -q -b main
 printf 'pinned==1.0 --hash=sha256:%064d\n' 0 >"$origin/cli/requirements.lock"
 printf '"""Stand-in for the package of the CLI."""\n' >"$origin/cli/src/celian/__init__.py"
+# The two lines of the .gitignore of CELIAN that hide the bytecode (S37-5).
+printf '__pycache__/\n*.py[cod]\n' >"$origin/.gitignore"
 first="$(commit_all first)"
 printf 'second\n' >"$origin/README.md"
 second="$(commit_all second)"
@@ -251,6 +260,49 @@ expect_code "untracked file in the clone" 2
 rm -f "$repo/cli/src/celian/planted.py"
 run "$plugin" "$data" -- doctor
 expect_code "clone restored" 0
+# S37-5: Python loads a .pyc of __pycache__ whose header matches the source,
+# and the .gitignore of CELIAN hides it from a plain git status.
+for planted in "cli/src/celian/__pycache__/__init__.cpython-312.pyc" "cli/src/celian/loader.pyc"; do
+  mkdir -p "$(dirname -- "$repo/$planted")"
+  printf 'planted\n' >"$repo/$planted"
+  before="$(log_lines)"
+  run "$plugin" "$data" -- doctor
+  expect_code "ignored file in the clone: $planted" 2
+  [ -z "$(log_since "$before")" ] || fail "ignored file in the clone: $planted: the CLI ran"
+  printf '%s\n' "$err" | grep -q -F -e "${planted%/*}" ||
+    fail "ignored file in the clone: $planted: the message does not name it: $err"
+  rm -rf "$repo/cli/src/celian/__pycache__" "$repo/cli/src/celian/loader.pyc"
+done
+run "$plugin" "$data" -- doctor
+expect_code "clone restored after the ignored files" 0
+
+# --- the Git variables that reach Git and the CLI (S37-5) -----------------------------------------
+
+# Each one changes what Git does in the clone when it is kept: a command run
+# by git status, a trace file, another repository, a helper for a password.
+cat >"$work/fsmonitor-hook" <<EOF
+#!/bin/sh
+: >"$work/fsmonitor-ran"
+exit 1
+EOF
+chmod +x "$work/fsmonitor-hook"
+hostile=(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor "GIT_CONFIG_VALUE_0=$work/fsmonitor-hook"
+  "GIT_TRACE=$work/git-trace" "GIT_DIR=$work/elsewhere" GIT_ASKPASS=/bin/false GIT_SSH_COMMAND=false
+  GIT_TERMINAL_PROMPT=1 FAKE_ENV_LOG="$work/env-log")
+allowed="GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM GIT_TERMINAL_PROMPT "
+for label in "call that sets up" "next call"; do
+  rm -f "$work/env-log"
+  run "$plugin" "$work/data-env" "${hostile[@]}" -- doctor
+  expect_code "Git variables, $label" 0
+  [ ! -e "$work/fsmonitor-ran" ] || fail "Git variables, $label: GIT_CONFIG_COUNT reached Git, which ran core.fsmonitor"
+  [ ! -e "$work/git-trace" ] || fail "Git variables, $label: GIT_TRACE reached Git"
+  grep -q -e '^git|' "$work/env-log" 2>/dev/null || fail "Git variables, $label: Git did not run"
+  grep -q -e '^celian|' "$work/env-log" 2>/dev/null || fail "Git variables, $label: the CLI did not run"
+  kept="$(grep -v -x -F -e "git|$allowed|prompt=0" -e "celian|$allowed|prompt=0" "$work/env-log" 2>/dev/null || true)"
+  [ -z "$kept" ] || fail "Git variables, $label: other GIT_* than $allowed(prompt 0) reached Git or the CLI:
+$kept"
+  rm -f "$work/fsmonitor-ran" "$work/git-trace"
+done
 
 # --- pins refused before any clone ----------------------------------------------------------------
 

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Stand-in for the interpreter that runs the celian CLI, used by
 # tests/ci/plugin-trial-test.sh through CELIAN_PYTHON. It runs no Python, no
-# Copier and no tool: `-m celian <command>` acts out
+# Copier and no tool: `-B -m celian <command>` acts out
 # specs/004-claude-code-plugin/contracts/cli-plugin.md just enough for
 # scripts/ci/plugin-trial.sh, and prints its JSON as json.dumps(indent=2) does.
-# Each call goes to FAKE_LOG.
+# Each call goes to FAKE_LOG. Without -B, as the launcher of the plugin runs
+# the CLI (S37-5), it exits 9.
 #
 # doctor                exits FAKE_DOCTOR_CODE (0), with a missing: line on 2
 # answers <file> [--set=<id>=<value>]... [--set-stdin <id> --delimiter <d>]
@@ -36,15 +37,17 @@
 #                       none at all with FAKE_CHECK_NONE=1;
 #                       exits FAKE_CHECK_CODE (0), with hooks in fail on 3
 # commit <dir>          git add -A and git commit, committed: <sha> <message>
+#                       FAKE_IGNORED_FILE: a file it also writes, as a CLI
+#                       that leaves bytecode in the checkout would
 set -euo pipefail
 
 : "${FAKE_LOG:?}"
 printf 'python %s\n' "$*" >>"$FAKE_LOG"
-[ "${1:-}" = -m ] && [ "${2:-}" = celian ] || {
-  echo "fake python: only -m celian is known" >&2
+[ "${1:-}" = -B ] && [ "${2:-}" = -m ] && [ "${3:-}" = celian ] || {
+  echo "fake python: only -B -m celian is known" >&2
   exit 9
 }
-shift 2
+shift 3
 command="$1"
 shift
 
@@ -265,6 +268,10 @@ case "$command" in
     git -C "$project" add -A
     git -C "$project" commit -q -m "chore: generate the project from the CELIAN blueprint"
     echo "committed: $(git -C "$project" rev-parse HEAD) chore: generate the project from the CELIAN blueprint"
+    if [ -n "${FAKE_IGNORED_FILE:-}" ]; then
+      mkdir -p "$(dirname -- "$FAKE_IGNORED_FILE")"
+      : >"$FAKE_IGNORED_FILE"
+    fi
     ;;
   *)
     echo "fake python: unknown command $command" >&2
