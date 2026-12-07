@@ -202,7 +202,10 @@ vérification (S37-1) :
 
 Les deux exigent `--delimiter D`, égal au dernier que `--pending` a tiré
 (`CELIAN_ANSWER_` et 32 chiffres hexadécimaux, par le module `secrets`) ; il
-sert une fois, et une réponse qui le contient est refusée (S37-9).
+sert une fois, et une réponse qui le contient est refusée (S37-9). Ce refus
+retire aussi le délimiteur du fichier de réponses : il est usé, et la réponse
+suivante attend un nouveau `--pending` (S39-3). Tout autre refus le laisse
+valable.
 
 Une réponse tient sur une ligne : un saut de ligne est refusé, par n'importe
 quelle option, comme une réponse de plus de 4096 octets ou qui n'est pas du

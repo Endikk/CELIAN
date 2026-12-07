@@ -27,7 +27,7 @@ options couvertes » ; aucun `id`, `text` ni `spec_field` ne nomme un secret
 | `version` | version du format |
 | `answers` | dictionnaire `id` vers valeur |
 | `updated_at` | horodatage de la dernière réponse |
-| `delimiter` | délimiteur que le dernier `--pending` a tiré, attendu par le prochain `--set-file` ou `--set-stdin` puis retiré (S37-9) ; il nomme aussi le fichier de `--set-file` (S39-2) ; absent sinon |
+| `delimiter` | délimiteur que le dernier `--pending` a tiré, attendu par le prochain `--set-file` ou `--set-stdin` puis retiré (S37-9), retiré aussi par le refus d'une réponse qui le contient (S39-3) ; il nomme aussi le fichier de `--set-file` (S39-2) ; absent sinon |
 
 Règles : jamais de secret ; une réponse rendue caduque par une autre est retirée
 (FR-007) ; la reprise ne repose que les questions sans réponse (FR-017). Un

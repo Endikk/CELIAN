@@ -60,9 +60,11 @@ Option ajoutée après le complément [SECU] du 2026-12-07 (S37-9) :
   `CELIAN_ANSWER_` suivi de 32 chiffres hexadécimaux (`secrets.token_hex(16)`)
   et le garde dans le fichier de réponses ; `--set-stdin` n'accepte que le
   dernier tiré, une seule fois. Un refus de la réponse le laisse valable. Une
-  réponse qui contient le délimiteur est refusée. Personne ne connaît le mot
-  avant que la CLI le tire : une réponse collée ne peut pas fermer le
-  here-document avant sa fin, et un agent qui oublie la règle reçoit un refus.
+  réponse qui contient le délimiteur est refusée, et le consomme : le fichier
+  de réponses ne le garde plus, et le message demande un nouveau `--pending`
+  (S39-3). Personne ne connaît le mot avant que la CLI le tire : une réponse
+  collée ne peut pas fermer le here-document avant sa fin, et un agent qui
+  oublie la règle reçoit un refus.
 
 Option ajoutée après la relecture [SECU] du lot 2 (S39-2, décision du DSI du
 2026-12-07) :
@@ -106,7 +108,7 @@ la spec que remplit une question n'en accepte (`line200` et les motifs de
 | --- | --- |
 | 0 | spec écrite et valide, ou réponse écrite, ou questions affichées |
 | 1 | réponses qui donnent une spec refusée ; erreurs de `validate` ; une ligne `missing: <id>` par réponse manquante |
-| 2 | fichier illisible ou hors de sa forme, question inconnue ou non affichée, choix hors liste, réponse hors de la forme de son champ ou qui porte un caractère interdit (S39-1), réponse sur plusieurs lignes, entrée standard vide, trop longue ou hors UTF-8, fichier de `--set-file` refusé (S39-2), deux réponses libres dans un appel, réponse libre doublée d'un `--set` sur la même question, `--delimiter` absent, faux, déjà servi ou sans réponse libre, réponse qui contient le délimiteur, compte GitHub hors de la règle, fichier de réponses ou cible de `--out` qui est un lien, environnement |
+| 2 | fichier illisible ou hors de sa forme, question inconnue ou non affichée, choix hors liste, réponse hors de la forme de son champ ou qui porte un caractère interdit (S39-1), réponse sur plusieurs lignes, entrée standard vide, trop longue ou hors UTF-8, fichier de `--set-file` refusé (S39-2), deux réponses libres dans un appel, réponse libre doublée d'un `--set` sur la même question, `--delimiter` absent, faux, déjà servi ou sans réponse libre, réponse qui contient le délimiteur (qui est alors consommé, S39-3), compte GitHub hors de la règle, fichier de réponses ou cible de `--out` qui est un lien, environnement |
 
 ## `celian check <dossier> [--json]`
 

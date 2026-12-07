@@ -26,7 +26,8 @@ data-model.md) and the questions of questions.py, then, in this order:
   last `--pending` drew and kept in the answers file (S37-9): a token used
   once, which binds the answer to the question just shown. The file of
   `--set-file` is named after it, so each answer has a new file. An answer
-  that holds the delimiter is refused;
+  that holds the delimiter is refused, and spends it: the file no longer
+  keeps it, so the next answer waits for a new `--pending` (S39-3);
 - `--pending` prints, as JSON, an object: `delimiter`, drawn by the `secrets`
   module at each call; `answered`, every answer of the file with the text of
   its question; and `questions`, the questions shown and not answered yet, in
@@ -131,6 +132,10 @@ class AnswersRefused(Exception):
     """The answers file or an answer cannot be used: exit code 2."""
 
 
+class DelimiterSpent(AnswersRefused):
+    """An answer holds the delimiter: it is shown, so it serves no more (S39-3)."""
+
+
 @dataclass(frozen=True)
 class AnswersRequest:
     answers: Path
@@ -200,7 +205,7 @@ def run(request: AnswersRequest) -> int:
         context = _context(request, interview, catalog)
         refuse_links(request)
         stored = read_answers(request.answers, interview, context.forms)
-        assignments = requested_assignments(request, stored.delimiter)
+        assignments = _assignments_or_spent(request, interview, stored)
         answers = stored.answers
         if assignments:
             answers, dropped = apply_assignments(interview, answers, assignments, context)
@@ -448,6 +453,17 @@ def name_from_folder(folder: str) -> str | None:
 # --set, --set-file and --set-stdin
 
 
+def _assignments_or_spent(
+    request: AnswersRequest, interview: Interview, stored: AnswersFile
+) -> tuple[tuple[str, str], ...]:
+    """The answers to write; a delimiter shown in an answer leaves the file first (S39-3)."""
+    try:
+        return requested_assignments(request, stored.delimiter)
+    except DelimiterSpent:
+        write_answers(request.answers, interview, AnswersFile(stored.answers, None, stored.updated_at))
+        raise
+
+
 def requested_assignments(
     request: AnswersRequest, waiting: str | None
 ) -> tuple[tuple[str, str], ...]:
@@ -558,7 +574,9 @@ def decode_answer(raw: bytes, delimiter: str) -> str:
     except UnicodeDecodeError as exc:
         raise AnswersRefused("the answer is not UTF-8 text") from exc
     if delimiter in text:
-        raise AnswersRefused("the answer holds the delimiter: ask for the answer again")
+        raise DelimiterSpent(
+            "the answer holds the delimiter, so the delimiter is spent: run --pending again"
+        )
     return text
 
 

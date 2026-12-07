@@ -161,9 +161,12 @@ de la dernière sortie de `--pending`, recopiée telle quelle.
   et demande au tech lead sa réponse sur une seule ligne.
 - Après un refus de la réponse (code 2), le délimiteur reste valable : la CLI
   a retiré le fichier, écris la réponse corrigée dans un fichier du même nom
-  et relance la même commande. Si le message parle du délimiteur lui-même,
-  relance `... celian answers celian-answers.yaml --pending --github-account <compte>`
-  pour en obtenir un nouveau.
+  et relance la même commande.
+- Si le message dit `the delimiter is spent`, la réponse contenait le
+  délimiteur, et le délimiteur est usé : relance
+  `... celian answers celian-answers.yaml --pending --github-account <compte>`,
+  puis écris la réponse dans le fichier qui porte le nouveau délimiteur. Fais
+  de même si le message parle du délimiteur lui-même.
 
 ### Demande hors du MVP
 
