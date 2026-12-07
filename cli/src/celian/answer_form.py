@@ -7,12 +7,17 @@ subschema of that field alone, its pattern, its length, its number of items.
 The rules that tie two fields, such as a name of 4 to 20 characters with the
 gcp target, stay at `--out`, which checks the whole spec.
 
-An answer holds no character of the Unicode categories Cc (controls, the line
-breaks and the escape of a terminal included) and Cf (format characters: the
-marks of bidirectional text, the spaces of zero width), nor U+2028 LINE
-SEPARATOR and U+2029 PARAGRAPH SEPARATOR, which a reader can take for a line
-break. The description, a line of 200 characters, is the one field whose
-pattern lets them through.
+An answer holds no character of a Unicode category that starts with C, "C |
+Other | Cc | Cf | Cs | Co | Cn" (<https://www.unicode.org/reports/tr44/>,
+table 12, Unicode 18.0.0, read on 2026-12-07): Cc (controls, the line breaks
+and the escape of a terminal included), Cf (format characters: the marks of
+bidirectional text, the spaces of zero width), and since S40-3 Cs
+(surrogates), Co (private use) and Cn (unassigned). PyYAML turns the escape
+`\\uD800` of a found file into a lone surrogate, which UTF-8 cannot write:
+`--pending` failed on its JSON with a trace. Nor U+2028 LINE SEPARATOR and
+U+2029 PARAGRAPH SEPARATOR, which a reader can take for a line break. The
+description, a line of 200 characters, is the one field whose pattern lets
+them through.
 
 The empty answer, "" or [], is left to `--out`: it leaves its field out, and
 `--out` names it missing when the field is required. A refusal names the rule
@@ -31,9 +36,13 @@ from jsonschema import Draft202012Validator
 from celian.questions import Interview, Question
 from celian.validate import SchemaUnavailable
 
-FORBIDDEN_CATEGORIES = frozenset({"Cc", "Cf"})
+# The first letter of the Unicode categories refused: Cc, Cf, Cs, Co and Cn.
+FORBIDDEN_CATEGORY = "C"
 FORBIDDEN_CHARACTERS = frozenset({"\u2028", "\u2029"})
-CHARACTERS = "it holds a control or format character (Unicode Cc or Cf, U+2028 or U+2029)"
+CHARACTERS = (
+    "it holds a character of a Unicode category C (control, format, surrogate, "
+    "private use or unassigned), or U+2028 or U+2029"
+)
 
 
 @dataclass(frozen=True)
@@ -69,7 +78,7 @@ def _texts(question: Question, value: Any) -> list[str] | None:
 
 def forbidden(text: str) -> bool:
     return any(
-        unicodedata.category(one) in FORBIDDEN_CATEGORIES or one in FORBIDDEN_CHARACTERS
+        unicodedata.category(one).startswith(FORBIDDEN_CATEGORY) or one in FORBIDDEN_CHARACTERS
         for one in text
     )
 
