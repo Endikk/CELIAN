@@ -37,6 +37,7 @@ from answers_testing import (
     delimiter,
     pending,
     pending_document,
+    raw_questions,
     read_yaml,
     run,
     set_answer,
@@ -279,3 +280,63 @@ def test_a_default_that_follows_its_source_out_of_its_field_is_asked_again(
     assert "dropped: gcp-project-id" in renamed.err
     assert "gcp-project-id" not in read_yaml(answers)["answers"]
     assert "gcp-project-id" in [one["id"] for one in pending(capsys, answers, ACCOUNT)]
+
+
+# The rule of a field in words (trial T022, E43-4): "PodsTop" was refused by
+# "it does not fit the field project.name of the spec (pattern)", which says
+# neither what the name may hold nor how long it may be.
+
+FREE_KINDS = frozenset({"text", "list"})
+RULES = {question["id"]: question.get("rule") for question in raw_questions()}
+
+
+def test_each_free_question_says_the_rule_of_its_field_in_words() -> None:
+    for question in raw_questions():
+        rule = question.get("rule")
+        if question["kind"] not in FREE_KINDS:
+            assert rule is None, question["id"]
+            continue
+        assert isinstance(rule, str) and rule, question["id"]
+        assert rule == rule.strip() and "\n" not in rule, question["id"]
+
+
+def test_pending_gives_the_rule_with_each_free_question(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    answers = answers_file(tmp_path / "notes")
+    assert set_answer(capsys, answers, "targets", "local-and-gcp", ACCOUNT).code == 0
+
+    questions = pending_document(capsys, answers, ACCOUNT)["questions"]
+
+    assert {one["kind"] for one in questions} >= FREE_KINDS
+    for question in questions:
+        if question["kind"] in FREE_KINDS:
+            rule = question.get("rule")
+            assert isinstance(rule, str) and rule == RULES[question["id"]], question["id"]
+        else:
+            assert "rule" not in question, question["id"]
+
+
+@pytest.mark.parametrize(
+    ("question", "value"),
+    [
+        ("project-name", "PodsTop"),
+        ("project-description", "x" * 201),
+        ("repository", "octo"),
+        ("owners", "octo"),
+        ("gcp-project-id", "Podstop-prod"),
+        ("gcp-region", "Europe"),
+    ],
+)
+def test_a_refusal_says_the_rule_of_the_field_in_words(
+    question: str, value: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    answers = answers_file(tmp_path / "notes")
+    assert set_answer(capsys, answers, "targets", "local-and-gcp", ACCOUNT).code == 0
+    document = pending_document(capsys, answers, ACCOUNT)
+
+    result = set_free(capsys, answers, document, question, value, ACCOUNT)
+
+    assert result.code == 2
+    assert f"{question}: the value is not a valid answer" in result.err
+    assert isinstance(RULES[question], str) and RULES[question] in result.err, result.err
