@@ -24,8 +24,9 @@
 # - pass the exit code of the CLI through;
 # - refuse, with exit 2 and before any clone: a pin that is not one line of 40
 #   lowercase hexadecimal characters (short SHA, branch, tag), "unreleased", a
-#   missing pin, a CLAUDE_PLUGIN_DATA unset, relative or writable by others,
-#   and a setup already in progress;
+#   missing pin, a CLAUDE_PLUGIN_DATA unset, relative, writable by others or
+#   holding a character of category Cc, U+2028 or U+2029, the rule of the
+#   CLI for the folder of the tools (S43-4), and a setup already in progress;
 # - refuse, with exit 2, a pinned commit absent from CELIAN, a clone that holds
 #   changes, a Python older than 3.12, and a failed install, which leaves no
 #   ready venv behind;
@@ -403,6 +404,20 @@ printf '%s\n' "$err" | grep -q -F -e CLAUDE_PLUGIN_DATA ||
   fail "CLAUDE_PLUGIN_DATA unset: the message does not name the variable: $err"
 run "$plugin" "relative/data" -- doctor
 expect_code "CLAUDE_PLUGIN_DATA relative" 2
+# S43-2, S43-4: the folder of the tools enters the line `install:` of the CLI,
+# which refuses a character of category Cc, U+2028 and U+2029 there
+# (tests/cli/test_doctor_install.py); the launcher refuses the same, before
+# any clone. Letters beyond ASCII pass.
+for name in newline:$'\n' carriage-return:$'\r' tab:$'\t' escape:$'\x1b' delete:$'\x7f' \
+  next-line:$'\xc2\x85' line-separator:$'\xe2\x80\xa8' paragraph-separator:$'\xe2\x80\xa9'; do
+  run "$plugin" "$work/data-${name#*:}-x" -- doctor
+  expect_code "CLAUDE_PLUGIN_DATA with a ${name%%:*}" 2
+  [ ! -e "$work/data-${name#*:}-x" ] || fail "CLAUDE_PLUGIN_DATA with a ${name%%:*}: the folder was made"
+  printf '%s\n' "$err" | grep -q -F -e CLAUDE_PLUGIN_DATA ||
+    fail "CLAUDE_PLUGIN_DATA with a ${name%%:*}: the message does not name the variable: $err"
+done
+run "$plugin" "$work/data-Développement" -- doctor
+expect_code "CLAUDE_PLUGIN_DATA with letters beyond ASCII" 0
 mkdir -p "$work/data-open"
 chmod 0777 "$work/data-open"
 run "$plugin" "$work/data-open" -- doctor

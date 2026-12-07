@@ -11,8 +11,12 @@ plugin/data/prerequisites.yaml marks those tools `pinned: true`.
 
 The folder is CELIAN_TOOLS_DIR, which the launcher of the plugin sets to
 `${CLAUDE_PLUGIN_DATA}/tools` and puts first on the PATH of the CLI. Without
-it, the command names a placeholder and says to put the folder on the PATH.
-doctor still starts no process: test_doctor.py proves it.
+a valid folder, or with a script whose path would cut the line, there is no
+line `install:` and each tool keeps its link (S43-2, S43-4): the skill start
+runs that line as it is. Valid means absolute, with no character of category
+Cc and no U+2028 or U+2029; letters beyond ASCII pass. The launcher refuses
+the same characters in CLAUDE_PLUGIN_DATA. doctor still starts no process:
+test_doctor.py proves it.
 """
 
 from __future__ import annotations
@@ -24,7 +28,7 @@ from typing import Any
 
 import pytest
 import yaml
-from celian import cli
+from celian import cli, tool_install
 
 REPO = Path(__file__).resolve().parents[2]
 PREREQUISITES = REPO / "plugin" / "data" / "prerequisites.yaml"
@@ -100,23 +104,46 @@ def test_the_tools_the_script_installs_get_one_install_line_and_no_link(
     ]
 
 
-def test_without_the_folder_of_the_plugin_the_line_names_a_placeholder(
+def test_without_a_folder_of_the_tools_there_is_no_install_line_and_each_tool_keeps_its_link(
     empty_path: Path,
     three_tools: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    # S43-4: a line with a placeholder, which the skill start runs as it is.
     monkeypatch.delenv("CELIAN_TOOLS_DIR", raising=False)
 
     code, err = _doctor(capsys, "--prerequisites", str(three_tools))
 
-    script = shlex.quote(str(GOLDEN_SCRIPT))
     assert code == 2
-    assert err[-1] == f"install: bash {script} <dir> kustomize conftest, then put <dir> first on the PATH"
+    assert err == [
+        "missing: alpha: https://alpha.example.invalid/install",
+        "missing: kustomize: https://kustomize.example.invalid/install",
+        "missing: conftest: https://conftest.example.invalid/install",
+    ]
 
 
-@pytest.mark.parametrize("value", ["relative/tools", "/data/to\x1bols", ""], ids=["relative", "escape", "empty"])
-def test_a_folder_that_is_not_a_printable_absolute_path_is_not_printed(
+# Values that would cut the line `install:` or hide part of it, each refused by
+# the launcher too (tests/ci/plugin-bin-test.sh, S43-2 and S43-4): category Cc,
+# and the separators that str.splitlines also takes for a line break.
+CUTTING = {
+    "newline": "\n",
+    "carriage-return": "\r",
+    "tab": "\t",
+    "escape": "\x1b",
+    "delete": "\x7f",
+    "next-line": "\x85",
+    "line-separator": "\u2028",
+    "paragraph-separator": "\u2029",
+}
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["relative/tools", "", *(f"/data/to{char}ols" for char in CUTTING.values())],
+    ids=["relative", "empty", *CUTTING],
+)
+def test_a_folder_that_is_not_a_printable_absolute_path_gives_no_install_line(
     value: str,
     empty_path: Path,
     three_tools: Path,
@@ -125,10 +152,54 @@ def test_a_folder_that_is_not_a_printable_absolute_path_is_not_printed(
 ) -> None:
     monkeypatch.setenv("CELIAN_TOOLS_DIR", value)
 
+    code, err = _doctor(capsys, "--prerequisites", str(three_tools))
+
+    assert code == 2
+    assert not [line for line in err if line.startswith("install:")], err
+    assert "<dir>" not in "\n".join(err)
+    assert len(err) == 3, err
+
+
+def test_a_folder_with_letters_beyond_ascii_gets_the_install_line(
+    empty_path: Path,
+    three_tools: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    folder = tmp_path / "Développement" / "tools"
+    monkeypatch.setenv("CELIAN_TOOLS_DIR", str(folder))
+
     _, err = _doctor(capsys, "--prerequisites", str(three_tools))
 
-    assert " <dir> " in err[-1]
-    assert "\x1b" not in "\n".join(err)
+    assert err[-1] == f"install: bash {shlex.quote(str(GOLDEN_SCRIPT))} {shlex.quote(str(folder))} kustomize conftest"
+
+
+@pytest.mark.parametrize("char", CUTTING.values(), ids=list(CUTTING))
+def test_a_script_whose_path_would_cut_the_line_gives_no_command(
+    char: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # S43-2: a parent folder of the project named with a line break.
+    root = tmp_path / f"par{char}ent" / "project"
+    script = root / tool_install.SCRIPT
+    script.parent.mkdir(parents=True)
+    script.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    monkeypatch.setenv("CELIAN_TOOLS_DIR", str(tmp_path / "tools"))
+
+    assert tool_install.install_command(root, ["kustomize"]) is None
+
+
+def test_a_script_under_letters_beyond_ascii_gets_its_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = tmp_path / "Développement" / "project"
+    script = root / tool_install.SCRIPT
+    script.parent.mkdir(parents=True)
+    script.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    folder = tmp_path / "tools"
+    monkeypatch.setenv("CELIAN_TOOLS_DIR", str(folder))
+
+    command = tool_install.install_command(root, ["kustomize"])
+
+    assert command == f"bash {shlex.quote(str(script))} {shlex.quote(str(folder))} kustomize"
 
 
 def test_the_list_of_celian_gives_every_tool_of_the_script_in_one_line(

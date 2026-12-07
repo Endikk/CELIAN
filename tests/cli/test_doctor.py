@@ -230,6 +230,8 @@ def test_each_tool_of_the_list_of_celian_is_named_when_it_is_missing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     tools = _real_tools()
+    # The folder of the tools that the launcher names (E43-1); without it, no install line (S43-4).
+    monkeypatch.setenv("CELIAN_TOOLS_DIR", str(tmp_path / "tools"))
     for missing in tools:
         folder = tmp_path / f"without-{missing['name']}"
         folder.mkdir()
