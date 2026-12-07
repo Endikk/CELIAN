@@ -35,6 +35,12 @@ des ADR. Tu n'écris jamais toi-même le fichier de réponses ni la spec.
   lettres ASCII, des chiffres, `.`, `_`, `-` et `/`, sans commencer par `-`.
   Sinon, ne lance rien et demande au tech lead un autre chemin, relatif au
   dossier courant au besoin.
+- Le compte GitHub n'entre dans une commande que s'il a la forme d'un
+  identifiant GitHub : des lettres ASCII, des chiffres et des tirets, 39
+  caractères au plus, sans tiret au début ni à la fin, jamais deux tirets de
+  suite. Sinon, ne t'en sers pas : lance les commandes sans
+  `--github-account`, et le dépôt et les relecteurs n'auront pas de valeur par
+  défaut.
 
 ## Durées
 
@@ -64,10 +70,11 @@ fichier existe déjà, c'est une reprise : la CLI ne repose que les questions
 sans réponse.
 
 1. Le compte GitHub sert de valeur par défaut au dépôt et aux relecteurs.
-   Lance `gh api user --jq .login` et garde l'identifiant qu'il imprime. Si la
-   commande échoue (l'outil `gh` n'est pas connecté), n'insiste pas : ces deux
-   questions n'auront pas de valeur par défaut. Ne lance aucune autre commande
-   de `gh`.
+   Lance `gh api user --jq .login` et garde l'identifiant qu'il imprime, s'il
+   suit la règle du compte (section Règles). Si la commande échoue (l'outil
+   `gh` n'est pas connecté) ou si l'identifiant ne suit pas cette règle,
+   n'insiste pas : ces deux questions n'auront pas de valeur par défaut. Ne
+   lance aucune autre commande de `gh`.
 2. Demande les questions restantes :
    `... celian answers celian-answers.yaml --pending --github-account <compte>`,
    sans `--github-account` quand tu n'as pas de compte. La sortie est un objet

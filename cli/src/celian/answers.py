@@ -79,7 +79,13 @@ ANSWERS_KEYS = frozenset({"version", "answers", "updated_at", "delimiter"})
 DELIMITER_PREFIX = "CELIAN_ANSWER_"
 DELIMITER_BYTES = 16
 DELIMITER = re.compile(r"CELIAN_ANSWER_[0-9a-f]{32}")
-ACCOUNT = re.compile(r"^(?=.{1,39}$)[A-Za-z0-9]+(-[A-Za-z0-9]+)*$")
+# A GitHub login (S37-10; RS-15 of spec 002, page read again on 2026-12-07):
+# "Usernames for user accounts on GitHub can only contain alphanumeric
+# characters and dashes", "can't start or end with a dash", "can't contain two
+# consecutive dashes", "must not exceed 39 characters"
+# (<https://docs.github.com/en/enterprise-cloud@latest/admin/managing-iam/iam-configuration-reference/username-considerations-for-external-authentication>).
+# Held to the whole value by fullmatch: `$` would let a final line break in.
+ACCOUNT = re.compile(r"(?=[A-Za-z0-9-]{1,39}\Z)[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
 NAME_MIN, NAME_MAX = 4, 20
 TOP_ORDER = ("schema_version", "project", "targets", "profile", "gcp", "components", "hosting")
 PROJECT_ORDER = ("name", "description", "repository", "owners")
@@ -200,7 +206,7 @@ def _environment(problems: Sequence[str]) -> int:
 
 def _context(request: AnswersRequest, interview: Interview, catalog: Catalog) -> Context:
     account = request.github_account
-    if account is not None and not ACCOUNT.match(account):
+    if account is not None and not ACCOUNT.fullmatch(account):
         raise AnswersRefused(f"{account!r} is not a GitHub account")
     folder = request.answers.resolve().parent.name
     return Context(account, folder, has_choice(catalog, interview.bricks))
