@@ -13,6 +13,10 @@ disable-model-invocation: true
 - Chaque appel de la CLI s'écrit ainsi, préfixe compris :
   `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian <commande> ...`. Claude
   Code ne transmet pas cette variable à l'outil Bash.
+- Le dossier du projet n'entre dans une commande que s'il ne porte que des
+  lettres ASCII, des chiffres, `.`, `_`, `-` et `/`, sans commencer par `-`.
+  Sinon, ne lance rien et demande au tech lead un autre chemin, relatif au
+  dossier courant au besoin.
 - Rien ne quitte le poste sans la confirmation explicite du tech lead : ni
   création de dépôt, ni envoi. Sans réponse claire, c'est non.
 - Jamais d'envoi forcé, jamais d'option qui saute les hooks du projet.

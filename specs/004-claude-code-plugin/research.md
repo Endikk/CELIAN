@@ -187,7 +187,8 @@ poste du tech lead, avec ses droits et son moteur Docker. Sous Linux, le groupe
 (<https://docs.docker.com/engine/install/linux-postinstall/>). Deux choses sont
 à tenir : que la CLI ne lance rien d'autre que ce code, et que ce code n'ait pas
 changé avant le lancement. La table tient la première, la zone d'écriture et
-les contrôles de `.git/` tiennent la seconde.
+les contrôles de `.git/` tiennent la seconde contre une erreur de l'agent,
+pas contre un agent détourné (précision du 2026-12-07, point 5, S37-3).
 
 #### 1. Liste fermée
 
@@ -453,6 +454,20 @@ fichier indexé (X01 indexe tout avant de les lancer, `x01-standalone-copy.sh:77
   figé par SHA et passé par la matrice (principe I), la zone d'écriture
   vérifiée avant tout lancement, l'inventaire des commandes qui créent ou
   suppriment (`Taskfile.yml:6-30`, vérifié par S04).
+- **La zone arrête une erreur de l'agent, pas un agent détourné.** Précision
+  de [SECU] du 2026-12-07 (S37-3). `check` compare l'arbre à
+  `.git/celian/base-tree`, et `commit` n'exige qu'un `last-check.json` qui
+  porte `pass` et l'arbre courant. Ce sont des fichiers que l'agent peut
+  écrire avec son shell. Un agent détourné qui récrit `base-tree` avec la
+  sortie de `git write-tree` fait passer un `Taskfile.yml` ou un
+  `.pre-commit-config.yaml` modifié pour conforme, puis `check` le lance ; un
+  `last-check.json` forgé fait committer sans vérification. E33-14 le disait
+  du seul compteur. Rien ne fuit de plus que ce qu'un agent qui a le shell
+  peut déjà lancer, mais l'utilisateur qui n'autorise que `celian` perd la
+  barrière qu'il croit avoir. Suite à instruire par [ARCHI] et [DEV], non
+  faite : calculer l'arbre de référence par un rendu depuis le clone du
+  plugin, plutôt que le lire dans le projet ; la spec modifiée avec l'accord
+  du tech lead complique ce calcul.
 - **Les règles de permission voient `celian check`, pas `task up`.** Elles
   filtrent le texte de la commande (`CLAUDE.md`, section « Garde-fous »).
   Autoriser `celian` revient à autoriser toute la table. Le skill dit en une
@@ -478,6 +493,14 @@ fichier indexé (X01 indexe tout avant de les lancer, `x01-standalone-copy.sh:77
   `GPG_*` fait échouer `commit` (code 2). Question ouverte : passer la socket de
   l'agent SSH pour la seule entrée `commit`, ou laisser le tech lead committer
   lui-même. Tranché par le DSI le 2026-12-05 : la seule entrée `commit` reçoit `SSH_AUTH_SOCK` et `GPG_AGENT_INFO` quand ils sont définis ; aucune autre entrée ne les voit.
+  Précision de [SECU] du 2026-12-07 (E34-4) : « aucune autre entrée » vaut
+  pour les entrées de la table, pas pour le code qu'elles lancent. `git commit`
+  lance les hooks du projet aux stades `pre-commit` et `commit-msg`, commitlint
+  et ses paquets npm non relus compris, et ils héritent de `SSH_AUTH_SOCK` :
+  pendant le commit, ils peuvent s'authentifier par l'agent SSH sur tout dépôt
+  que ses clés ouvrent. C'est l'exposition d'un `git commit` lancé à la main
+  par le tech lead, et chaque entrée tourne déjà avec les droits du compte, qui
+  lisent `~/.ssh`.
 
 ## RS-08. Livraison
 

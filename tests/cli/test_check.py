@@ -24,6 +24,7 @@ from check_testing import (
     bench,  # noqa: F401 (fixture)
     git,
     hooks_body,
+    plant_common_dir,
     task_body,
     without_local,
 )
@@ -355,6 +356,20 @@ def test_a_hook_or_an_attribute_file_in_git_is_code_3(bench: Bench, path: str) -
 
     assert (outcome.code, outcome.report["reason"]) == (3, "outside_zone")
     assert outcome.report["checks"][0]["files"] == [path]
+    assert bench.tool_calls() == []
+
+
+@pytest.mark.parametrize("as_link", [False, True], ids=["file", "link"])
+def test_a_common_dir_named_in_git_is_code_3_and_its_hooks_never_run(
+    bench: Bench, as_link: bool
+) -> None:
+    marker = plant_common_dir(bench, as_link=as_link)
+
+    outcome = _check(bench.project)
+
+    assert (outcome.code, outcome.report["reason"]) == (3, "outside_zone")
+    assert outcome.report["checks"][0]["files"] == [".git/commondir"]
+    assert not marker.exists()
     assert bench.tool_calls() == []
 
 

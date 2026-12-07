@@ -13,6 +13,10 @@ argument-hint: "<dossier du projet>"
   `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian <commande> ...`. Claude
   Code ne transmet pas cette variable à l'outil Bash. Dans la suite, `...` en
   tête d'une commande désigne ce préfixe.
+- Le dossier du projet n'entre dans une commande que s'il ne porte que des
+  lettres ASCII, des chiffres, `.`, `_`, `-` et `/`, sans commencer par `-`.
+  Sinon, ne lance rien et demande au tech lead un autre chemin, relatif au
+  dossier courant au besoin.
 - Tu ne corriges que deux choses : le texte des ADR de `docs/adr/`, entre les
   marques `celian:agent`, et la spec `celian.spec.yaml` du projet, seulement
   avec l'accord explicite du tech lead. Tout le reste est hors de ta zone : les

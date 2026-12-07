@@ -31,16 +31,33 @@ Options ajoutées à l'étape 31 (E31-2) :
   défaut ;
 - `--questions` : un autre fichier de questions que `plugin/data/questions.yaml`.
 
+Option ajoutée après la relecture [SECU] du 2026-12-07 (S37-1) :
+
+- `--set-stdin ID` : écrit la réponse à `ID` lue sur l'entrée standard,
+  4096 octets au plus, en UTF-8. Une seule fois par appel, appliquée après
+  les `--set` ; refusée avec un `--set` sur la même question. Le skill y passe
+  toute réponse de texte ou de liste, par un here-document au délimiteur cité
+  (`<<'CELIAN_ANSWER'`) : aucune réponse libre n'entre dans la ligne de
+  commande. `--set` ne garde que les choix, dont la valeur est fermée ; une
+  valeur hors de la liste est refusée avant toute écriture et toute sortie.
+
+Une réponse tient sur une ligne, par l'une ou l'autre option : un saut de
+ligne dans la valeur, blancs de bord retirés, rend le code 2. Aucun champ de
+la spec que remplit une question n'en accepte (`line200` et les motifs de
+`schema/spec.schema.json`) : le refus arrive avec la question, et non à
+`--out` après tout l'entretien.
+
 | Code | Sens |
 | --- | --- |
 | 0 | spec écrite et valide, ou réponse écrite, ou questions affichées |
 | 1 | réponses qui donnent une spec refusée ; erreurs de `validate` ; une ligne `missing: <id>` par réponse manquante |
-| 2 | fichier illisible, question inconnue ou non affichée, choix hors liste, environnement |
+| 2 | fichier illisible, question inconnue ou non affichée, choix hors liste, réponse sur plusieurs lignes, entrée standard trop longue ou hors UTF-8, `--set-stdin` répété ou doublé d'un `--set` sur la même question, environnement |
 
 ## `celian check <dossier> [--json]`
 
-Contrôle `.git/config`, `.git/hooks/` et `.git/info/attributes`, puis compare
-l'arbre au `base-tree` avant de commencer ; `.DS_Store` et `Thumbs.db` ne
+Contrôle `.git/config`, `.git/hooks/`, `.git/info/attributes` et
+`.git/commondir` (S37-2), puis compare l'arbre au `base-tree` avant de
+commencer ; `.DS_Store` et `Thumbs.db` ne
 comptent pas (E33-17). Lance ensuite `celian adr-check`, dans le même
 processus (E33-16, E33-19) ; son échec saute les vérifications du blueprint. Puis les entrées de la table fermée (RS-07,
 verdict [SECU]), dans l'ordre :

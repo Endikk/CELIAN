@@ -8,6 +8,13 @@ data-model.md) and the questions of questions.py, then, in this order:
   (FR-007), and an answer equal to the default it had before follows its
   source: renaming the project renames the repository that was proposed,
   never one that was typed;
+- `--set-stdin ID` writes the answer to ID read on standard input, once per
+  call, after every `--set` (S37-1). The skill passes every text or list
+  answer that way, through a here-document with a quoted delimiter, so that
+  no free answer enters a line of shell; `--set` keeps the closed choices.
+  An answer holds one line, by either option: no field of the spec that a
+  question fills accepts a line break (`line200` and the patterns of the
+  schema), so the refusal comes with the question, not at `--out`;
 - `--pending` prints, as JSON, the questions shown and not answered yet, in
   order, each with its default. The skill asks the first, sets it, and asks
   again, because a default can depend on the answer before it (FR-017);
@@ -64,6 +71,11 @@ SPEC_HEADER = "# Spec du projet, écrite par celian answers depuis les réponses
 NO_OPTION = "no option is covered and offered on gcp"
 STALE = "no longer shown with the current answers"
 NO_DEFAULT = "its default no longer holds: ask it again"
+# The longest field a question fills is a list of 10 owners of 100 characters
+# (schema/spec.schema.json): 4096 bytes leave room, and stop a file piped by
+# mistake.
+MAX_STDIN_BYTES = 4096
+LINE_BREAKS = ("\n", "\r")
 
 
 class AnswersRefused(Exception):
@@ -77,6 +89,9 @@ class AnswersRequest:
     schema: Path
     catalog: Path
     assignments: tuple[str, ...] = ()
+    # The questions of `--set-stdin`, and what standard input held when one is given.
+    stdin_questions: tuple[str, ...] = ()
+    stdin_data: bytes | None = None
     pending: bool = False
     out: Path | None = None
     github_account: str | None = None
@@ -110,16 +125,18 @@ class BuiltSpec:
 
 
 def run(request: AnswersRequest) -> int:
-    if not request.assignments and not request.pending and request.out is None:
-        print("error: give --set, --pending or --out", file=sys.stderr)
+    asked = request.assignments or request.stdin_questions or request.pending
+    if not asked and request.out is None:
+        print("error: give --set, --set-stdin, --pending or --out", file=sys.stderr)
         return EXIT_ENVIRONMENT
     try:
         interview = load_interview(request.questions)
         catalog = load_catalog(request.catalog, request.schema.parent / ENTRY_SCHEMA_NAME)
         context = _context(request, interview, catalog)
         answers = read_answers(request.answers, interview)
-        if request.assignments:
-            answers, dropped = apply_assignments(interview, answers, request.assignments, context)
+        assignments = requested_assignments(request)
+        if assignments:
+            answers, dropped = apply_assignments(interview, answers, assignments, context)
             write_answers(request.answers, interview, answers)
         else:
             dropped = tuple((name, STALE) for name in evaluate(interview, answers, context).stale)
@@ -211,9 +228,11 @@ def _check_answer(question: Question, value: Any) -> None:
 
 
 def parse_value(question: Question, raw: str) -> Any:
-    if question.kind == "list":
-        return [item.strip() for item in raw.split(",") if item.strip()]
     value = raw.strip()
+    if any(mark in value for mark in LINE_BREAKS):
+        raise AnswersRefused(f"{question.id}: an answer holds one line, without a line break")
+    if question.kind == "list":
+        return [item.strip() for item in value.split(",") if item.strip()]
     _check_answer(question, value)
     return value
 
@@ -298,19 +317,48 @@ def name_from_folder(folder: str) -> str | None:
     return trimmed if len(trimmed) >= NAME_MIN else None
 
 
-# --set
+# --set and --set-stdin
+
+
+def requested_assignments(request: AnswersRequest) -> tuple[tuple[str, str], ...]:
+    """The answers to write, (question id, raw value): each `--set` in order, then `--set-stdin`."""
+    pairs = [split_assignment(text) for text in request.assignments]
+    if len(request.stdin_questions) > 1:
+        raise AnswersRefused("--set-stdin is given more than once: standard input holds one answer")
+    for name in request.stdin_questions:
+        if any(name == other for other, _ in pairs):
+            raise AnswersRefused(f"{name} is answered by --set and by --set-stdin: give one")
+        pairs.append((name, decode_stdin(request.stdin_data)))
+    return tuple(pairs)
+
+
+def split_assignment(text: str) -> tuple[str, str]:
+    name, separator, raw = text.partition("=")
+    if not separator:
+        raise AnswersRefused(f"--set {text!r}: write ID=VALUE")
+    return name, raw
+
+
+def decode_stdin(data: bytes | None) -> str:
+    raw = data or b""
+    if len(raw) > MAX_STDIN_BYTES:
+        raise AnswersRefused(f"standard input holds more than {MAX_STDIN_BYTES} bytes")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise AnswersRefused("standard input is not UTF-8 text") from exc
 
 
 def apply_assignments(
-    interview: Interview, answers: Mapping[str, Any], assignments: Sequence[str], context: Context
+    interview: Interview,
+    answers: Mapping[str, Any],
+    assignments: Sequence[tuple[str, str]],
+    context: Context,
 ) -> tuple[dict[str, Any], tuple[tuple[str, str], ...]]:
-    """Apply each `--set` in turn; return the answers and the (id, why) of those dropped."""
+    """Apply each (id, raw value) in turn; return the answers and the (id, why) of those dropped."""
     current = dict(answers)
     dropped: list[tuple[str, str]] = []
-    for assignment in assignments:
-        name, separator, raw = assignment.partition("=")
-        if not separator:
-            raise AnswersRefused(f"--set {assignment!r}: write ID=VALUE")
+    for name, raw in assignments:
         question = _question(interview, name)
         before = evaluate(interview, current, context)
         if name not in before.defaults:

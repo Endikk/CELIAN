@@ -230,6 +230,33 @@ def bench(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Bench]:
     yield Bench(tmp_path, project, folder, records, home)
 
 
+def plant_common_dir(bench: Bench, *, as_link: bool = False) -> Path:
+    """A `.git/commondir` that sends Git to a copy of `.git/` whose hook notes that it ran.
+
+    "If this file exists, $GIT_COMMON_DIR [...] will be set to the path
+    specified in this file", and `hooks`, `info` and `config` are then read
+    there (<https://git-scm.com/docs/gitrepository-layout>, page of Git 2.49.0
+    unchanged up to 2.56.1, read on 2026-12-07; S37-2). The hook
+    `post-index-change` runs when Git writes the index, as `git add -A` does.
+    `as_link` makes `.git/commondir` a link to a file that names the copy.
+    Returns the file the hook creates when it runs.
+    """
+    common = bench.root / "common"
+    shutil.copytree(bench.project / ".git", common, symlinks=True)
+    marker = bench.root / "common-hook-ran"
+    hook = common / "hooks" / "post-index-change"
+    hook.write_text(f"#!/bin/sh\n: > '{marker}'\n", encoding="utf-8")
+    hook.chmod(0o755)
+    planted = bench.project / ".git" / "commondir"
+    if as_link:
+        named = bench.root / "commondir-target"
+        named.write_text(f"{common}\n", encoding="utf-8")
+        planted.symlink_to(named)
+    else:
+        planted.write_text(f"{common}\n", encoding="utf-8")
+    return marker
+
+
 def without_local(bench: Bench) -> Bench:
     """The same bench on a render that has no local/ layer."""
     shutil.rmtree(bench.project)

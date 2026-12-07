@@ -28,6 +28,15 @@
 #   its first `gh repo create` and its first `git push`;
 # - every `celian <command>` of a skill is a command of cli/src/celian/cli.py,
 #   or one that contracts/cli-plugin.md fixes before its code (step 34);
+# - no free answer of the interview on a command line (S37-1): `--set` takes
+#   only a question of kind choice of plugin/data/questions.yaml, or the
+#   placeholder <question-choix>; a text or list answer goes by
+#   `--set-stdin`, whose line ends with the here-document <<'CELIAN_ANSWER'
+#   (quoted delimiter: "the lines in the here-document are not expanded",
+#   <https://www.gnu.org/software/bash/manual/html_node/Redirections.html>,
+#   read on 2026-12-07), closed by a line CELIAN_ANSWER alone; no other
+#   here-document or here-string; every skill that takes <dossier> states the
+#   characters a folder may hold before it enters a command;
 # - plugin/celian.pin holds one line: a full lowercase commit SHA, or
 #   "unreleased" before the first release (E35-1). A SHA must be a commit of
 #   the history, an ancestor of HEAD, and the CLI at that commit must declare
@@ -54,6 +63,12 @@ readonly PIN_FILE="$PLUGIN_DIR/celian.pin"
 readonly LAUNCHER="$PLUGIN_DIR/bin/celian"
 readonly CLI_SOURCE="cli/src/celian/cli.py"
 readonly CONTRACT="specs/004-claude-code-plugin/contracts/cli-plugin.md"
+readonly QUESTIONS="$PLUGIN_DIR/data/questions.yaml"
+readonly ANSWER_DELIMITER="CELIAN_ANSWER"
+readonly CHOICE_PLACEHOLDER="<question-choix>"
+# The rule on the folder, compared once every run of blanks is one space.
+# shellcheck disable=SC2016 # the text of the skills, matched as written
+readonly FOLDER_RULE='lettres ASCII, des chiffres, `.`, `_`, `-` et `/`'
 readonly ENGINES_FLOOR="2.1.324"
 readonly SKILLS="check deliver start update"
 # Regular expressions, kept in variables so that Bash passes them to the regex
@@ -104,6 +119,14 @@ cli_commands() {
     /^COMMANDS = \($/ { inside = 1; next }
     inside && /^\)$/ { exit }
     inside { gsub(/[",[:space:]]/, ""); if ($0 != "") print }
+  ' "$1"
+}
+
+# question_kinds FILE: "<id>\t<kind>" for each question of questions.yaml.
+question_kinds() {
+  awk '
+    /^  - id: / { id = $3; next }
+    /^    kind: / && id != "" { print id "\t" $2; id = "" }
   ' "$1"
 }
 
@@ -245,6 +268,39 @@ $forced"
   for command in $used; do
     printf '%s\n' "$known" | grep -q -x -F -e "$command" ||
       fail "the skills call \`celian $command\`, a command of neither $CLI_SOURCE nor $CONTRACT"
+  done
+
+  # S37-1: a free answer never enters a command line, only standard input.
+  choices="$(question_kinds "$root/$QUESTIONS" | awk -F '\t' '$2 == "choice" { print $1 }')"
+  [ -n "$choices" ] || fail "$QUESTIONS: no question of kind choice found"
+  allowed=" $(printf '%s\n' "$choices" | tr '\n' ' ')$CHOICE_PLACEHOLDER "
+  set_hits="$(grep -r -n -o -E -e '--set[=[:space:]][^=[:space:]`]*=' "$skills_dir" || true)"
+  while IFS= read -r hit; do
+    [ -n "$hit" ] || continue
+    question="$(printf '%s\n' "$hit" | sed -E 's/^.*--set[=[:space:]]//; s/=$//')"
+    case "$allowed" in
+      *" $question "*) ;;
+      *) fail "the skills pass \`$question\` by --set: only a question of kind choice may, a text or a list goes by --set-stdin (S37-1): $hit" ;;
+    esac
+  done <<<"$set_hits"
+  stdin_calls="$(grep -r -n -E -e 'celian answers .*--set-stdin' "$skills_dir" || true)"
+  [ -n "$(printf '%s\n' "$stdin_calls" | grep -F -e "/start/SKILL.md:" || true)" ] ||
+    fail "the skill start never writes an answer by --set-stdin: a text or a list has no way in but the command line (S37-1)"
+  unquoted="$(printf '%s\n' "$stdin_calls" | grep -v -E -e "<<'$ANSWER_DELIMITER'\`?\$" | grep -v -x -e '' || true)"
+  [ -z "$unquoted" ] || fail "the skills call --set-stdin without ending the line with <<'$ANSWER_DELIMITER' (S37-1):
+$unquoted"
+  grep -q -x -F -e "$ANSWER_DELIMITER" "$skills_dir/start/SKILL.md" 2>/dev/null ||
+    fail "the skill start has no line $ANSWER_DELIMITER alone, at the start of the line, to close its here-document (S37-1)"
+  other_here="$(grep -r -n -E -e '<<' "$skills_dir" | grep -v -F -e "<<'$ANSWER_DELIMITER'" || true)"
+  [ -z "$other_here" ] || fail "the skills use a here-document or a here-string other than <<'$ANSWER_DELIMITER' (S37-1):
+$other_here"
+  for skill in $SKILLS; do
+    file="$skills_dir/$skill/SKILL.md"
+    if [ ! -f "$file" ] || ! grep -q -F -e "<dossier>" "$file"; then
+      continue
+    fi
+    tr -s '[:space:]' ' ' <"$file" | grep -q -F -e "$FOLDER_RULE" ||
+      fail "$PLUGIN_DIR/skills/$skill/SKILL.md: puts <dossier> in a command without the rule on its characters ($FOLDER_RULE) (S37-1)"
   done
 fi
 

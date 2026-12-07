@@ -169,6 +169,36 @@ lue. Le [README de CELIAN](../README.md#prérequis) reprend la liste.
   `https://` sans espace ni caractère de contrôle, une date de lecture et au
   moins une étape.
 
+## `celian answers`
+
+```bash
+celian answers <réponses> [--set ID=VALUE]... [--set-stdin ID] [--pending | --out <spec>]
+               [--github-account <compte>] [--questions FILE] [--catalog DIR] [--schema FILE]
+```
+
+Écrit les réponses de l'entretien dans le fichier `<réponses>`, puis en tire
+la spec. `--set ID=VALUE` écrit une réponse et peut se répéter ; une liste prend
+des valeurs séparées par des virgules. `--set-stdin ID` écrit la réponse à `ID`
+lue sur l'entrée standard, une fois par appel, après les `--set`. Le skill
+`start` du plugin s'en sert pour tout texte et toute liste, par un
+here-document au délimiteur cité : une réponse libre n'entre jamais dans la
+ligne de commande, où Bash interpréterait `$(...)` avant toute vérification.
+`--set` ne garde que les choix, dont la valeur est fermée.
+
+Une réponse tient sur une ligne : un saut de ligne est refusé, par l'une ou
+l'autre option, comme une entrée standard de plus de 4096 octets ou qui n'est
+pas du texte UTF-8. Un choix hors de sa liste est refusé avant toute écriture.
+`--pending` imprime en JSON les questions restantes, `--out` écrit la spec une
+fois valide. La commande ne lance aucun processus.
+
+- code 0 : réponse écrite, questions imprimées, ou spec écrite et valide ;
+- code 1 : réponses qui donnent une spec refusée, une ligne `missing: <id>` par
+  réponse manquante ;
+- code 2 : fichier illisible, question inconnue ou non affichée, réponse
+  refusée (choix hors liste, plusieurs lignes, entrée standard trop longue ou
+  hors UTF-8), `--set-stdin` répété ou doublé d'un `--set` sur la même
+  question.
+
 ## `celian adr-write` et `celian adr-check`
 
 ```bash
@@ -213,8 +243,9 @@ sont indexés, rien n'est committé.
 Avant de lancer quoi que ce soit, la commande refuse :
 
 - un `.git/config` qui porte une clé hors de la liste blanche, un hook autre
-  que les exemples, `pre-commit` et `commit-msg`, ou un `.git/info/attributes`
-  (code 3) ;
+  que les exemples, `pre-commit` et `commit-msg`, un `.git/info/attributes`,
+  ou un `.git/commondir`, qui ferait lire à Git les hooks et la configuration
+  d'un autre dossier (code 3) ;
 - un changement hors de la zone de l'agent : il ajoute ou modifie des fichiers
   Markdown placés directement sous `docs/adr/`, et modifie la spec avec
   l'accord du tech lead. Un fichier ignoré neuf compte aussi, sauf sous
@@ -281,7 +312,10 @@ Viennent alors deux entrées de la table fermée de `toolrun.py` :
 de `.git/hooks/`, `git commit -q -m "<message>"`, sans `--no-verify` ni `-n`,
 et sans `SKIP` dans l'environnement. Seule cette dernière entrée reçoit
 `SSH_AUTH_SOCK` et `GPG_AGENT_INFO` quand ils sont définis, pour un poste qui
-signe ses commits. Journaux : `.git/celian/logs/<passage>-hooks-install.log`
+signe ses commits. Les hooks du projet que lance le commit, commitlint et ses
+paquets npm compris, en héritent : pendant le commit, ils peuvent
+s'authentifier par l'agent SSH, comme lors d'un `git commit` lancé à la main
+(E34-4). Journaux : `.git/celian/logs/<passage>-hooks-install.log`
 et `.git/celian/logs/<passage>-commit.log`, du passage qui a rendu `pass`.
 
 - code 0 : commit fait, une ligne `committed: <sha> <message>` ;
@@ -296,7 +330,8 @@ et `.git/celian/logs/<passage>-commit.log`, du passage qui a rendu `pass`.
 
 - Aucun appel à `tofu`, `gcloud`, `kubectl` ni `docker` par la CLI elle-même,
   aucune connexion réseau de sa part, aucune lecture de secret : la socket d'un
-  agent de signature n'est qu'un chemin, passé au seul `git commit`. Elle lance
+  agent de signature n'est qu'un chemin, passé au seul `git commit`, donc aussi
+  aux hooks du projet qu'il lance (E34-4). Elle lance
   `git` et les sept entrées de la table fermée de `toolrun.py`, rien d'autre.
   Les outils que lance `celian check` ouvrent le réseau (environnements des
   hooks, registres d'images, `tofu init`, base de Trivy), et `task up` crée un

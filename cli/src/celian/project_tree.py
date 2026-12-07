@@ -13,9 +13,14 @@ and not the agent. After a written update, `celian update` records the tree
 again, through an index of its own, and sets the count of `check` to zero.
 
 Before Git reads the index, `.git/config` holds only keys of an allow list,
-`.git/hooks/` only the samples and the two hooks of pre-commit, and
-`.git/info/attributes` does not exist: `core.fsmonitor`, a filter or a hook
-would otherwise run a command of the repository.
+`.git/hooks/` only the samples and the two hooks of pre-commit, and neither
+`.git/info/attributes` nor `.git/commondir` exists: `core.fsmonitor`, a
+filter or a hook would otherwise run a command of the repository. Git reads
+`commondir` in any Git folder, then takes `hooks`, `info` and `config` from
+the folder it names, out of sight of these controls (S37-2;
+<https://git-scm.com/docs/gitrepository-layout>, page of Git 2.49.0 unchanged
+up to 2.56.1, read on 2026-12-07). The same page names no other file of
+`.git/` that moves the hooks: `objects/info/alternates` only borrows objects.
 """
 
 from __future__ import annotations
@@ -59,6 +64,9 @@ ALLOWED_CONFIG_PATTERNS = (
     re.compile(r"branch\..+\.(?:remote|merge)"),
 )
 ALLOWED_HOOKS = frozenset({"pre-commit", "commit-msg"})
+# Files of `.git/` refused as a file or a link: attributes name filters, and
+# commondir sends Git to the hooks, info and config of another folder (S37-2).
+MUST_NOT_EXIST = ("commondir", "info/attributes")
 
 
 @dataclass(frozen=True)
@@ -215,11 +223,13 @@ def repository_problems(project: Path) -> list[Problem]:
         for name in ("celian", f"celian/{LOGS}")
         if (git_dir / name).is_symlink()
     ]
+    problems.extend(
+        Problem(f".git/{name}", "must not exist")
+        for name in MUST_NOT_EXIST
+        if (git_dir / name).exists() or (git_dir / name).is_symlink()
+    )
     problems.extend(_config_problems(project))
     problems.extend(_hook_problems(git_dir / "hooks"))
-    attributes = git_dir / "info" / "attributes"
-    if attributes.exists() or attributes.is_symlink():
-        problems.append(Problem(".git/info/attributes", "must not exist"))
     return problems
 
 

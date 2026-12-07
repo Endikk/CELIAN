@@ -22,7 +22,8 @@ tool is found, 2 a tool is missing or the list cannot be read.
 `validate` does (specs/004-claude-code-plugin/contracts/cli-plugin.md). Codes:
 0 done, 1 the answers give a refused spec or miss an answer, 2 a file that
 cannot be read, an unknown question, the environment. The GitHub account comes
-in by `--github-account`: the command starts no process.
+in by `--github-account`: the command starts no process. A free answer comes
+in by `--set-stdin`, on standard input, never on the command line (S37-1).
 
 `adr-write` writes the factual part of the ADR of a generated project, one per
 field of the spec that changes the architecture; `adr-check` checks that each
@@ -136,6 +137,17 @@ def _add_answers(subcommands: argparse._SubParsersAction[argparse.ArgumentParser
         metavar="ID=VALUE",
         help="write one answer (a list takes values separated by commas); may repeat",
     )
+    answers.add_argument(
+        "--set-stdin",
+        dest="stdin_questions",
+        action="append",
+        default=[],
+        metavar="ID",
+        help=(
+            "write the answer to ID read on standard input, one line, after every --set: "
+            "the way for a free text or list, never on the command line; once per call"
+        ),
+    )
     shown = answers.add_mutually_exclusive_group()
     shown.add_argument(
         "--pending", action="store_true", help="print the questions left to ask, as JSON"
@@ -247,8 +259,11 @@ def _check(project: Path, *, as_json: bool) -> int:
 
 
 def _answers(args: argparse.Namespace) -> int:
-    from celian.answers import AnswersRequest, run
+    from celian.answers import MAX_STDIN_BYTES, AnswersRequest, run
 
+    stdin_questions = tuple(args.stdin_questions)
+    # One byte past the bound, so that the command can tell a longer input.
+    stdin_data = sys.stdin.buffer.read(MAX_STDIN_BYTES + 1) if stdin_questions else None
     return run(
         AnswersRequest(
             answers=args.answers,
@@ -256,6 +271,8 @@ def _answers(args: argparse.Namespace) -> int:
             schema=args.schema,
             catalog=args.catalog,
             assignments=tuple(args.assignments),
+            stdin_questions=stdin_questions,
+            stdin_data=stdin_data,
             pending=args.pending,
             out=args.out,
             github_account=args.github_account,

@@ -29,6 +29,12 @@ des ADR. Tu n'écris jamais toi-même le fichier de réponses ni la spec.
   déploiement revient au tech lead, plus tard, sur son propre projet.
 - N'invente aucune réponse : chaque valeur vient du tech lead, ou de la valeur
   par défaut qu'il accepte.
+- Ce que tape le tech lead n'entre jamais dans une ligne de commande : une
+  réponse libre passe par l'entrée standard (section « Écrire une réponse »).
+- Le dossier du projet n'entre dans une commande que s'il ne porte que des
+  lettres ASCII, des chiffres, `.`, `_`, `-` et `/`, sans commencer par `-`.
+  Sinon, ne lance rien et demande au tech lead un autre chemin, relatif au
+  dossier courant au besoin.
 
 ## Durées
 
@@ -70,17 +76,46 @@ sans réponse.
 3. Pose seulement la première question de la liste : son texte, sa valeur par
    défaut, et la phrase `effect`, qui dit ce que la réponse change. Pour un
    choix, propose les libellés de `choices`.
-4. Écris la réponse par la CLI :
-   `... celian answers celian-answers.yaml --set=<id>=<valeur> --pending --github-account <compte>`.
-   Pour un choix, la valeur est l'`id` du choix ; pour une liste, des valeurs
-   séparées par des virgules. La sortie redonne les questions restantes : une
-   réponse peut en faire apparaître ou disparaître, et les valeurs par défaut
-   suivent les réponses précédentes. Pose toujours la première de la nouvelle
-   liste.
+4. Écris la réponse par la CLI, selon le `kind` de la question (section
+   suivante). La sortie redonne les questions restantes : une réponse peut en
+   faire apparaître ou disparaître, et les valeurs par défaut suivent les
+   réponses précédentes. Pose toujours la première de la nouvelle liste.
 5. Recommence jusqu'à une liste vide.
 
-Si la CLI rend le code 2 (valeur hors de la liste, question inconnue), montre
-son message et repose la question.
+Si la CLI rend le code 2 (valeur hors de la liste, réponse sur plusieurs
+lignes, question inconnue), montre son message et repose la question.
+
+### Écrire une réponse
+
+Ce que tape le tech lead n'entre jamais dans la ligne de commande : Bash y
+interpréterait `$(...)`, un accent grave ou un guillemet avant toute
+vérification. Seul l'`id` d'un choix, pris dans sa liste, y entre.
+
+Pour un choix (`kind: choice`), la valeur est l'`id` d'une entrée de
+`choices`, jamais le texte que le tech lead a tapé. Passe-la par `--set`, où
+`<question-choix>` est l'`id` de la question :
+`... celian answers celian-answers.yaml --set=<question-choix>=<id-du-choix> --pending --github-account <compte>`.
+
+Pour un texte (`kind: text`) ou une liste (`kind: list`), passe la réponse sur
+l'entrée standard, par `--set-stdin` et un here-document, exactement sous
+cette forme, la dernière ligne seule et sans espace avant :
+
+```bash
+CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian answers celian-answers.yaml --set-stdin <id> --pending --github-account <compte> <<'CELIAN_ANSWER'
+<la réponse du tech lead, telle quelle, sur une seule ligne>
+CELIAN_ANSWER
+```
+
+- Les apostrophes autour du premier `CELIAN_ANSWER` empêchent Bash
+  d'interpréter la réponse : `$`, l'accent grave, les guillemets et la barre
+  oblique inverse arrivent tels quels à la CLI. Ne les retire jamais, ne mets
+  pas la réponse entre guillemets et ne la modifie pas.
+- Pour une liste, les valeurs vont sur la même ligne, séparées par des
+  virgules.
+- Une réponse tient sur une ligne. Si elle en compte plusieurs, ou si elle
+  vaut `CELIAN_ANSWER`, ne lance rien : la ligne fermerait le here-document
+  et la suite partirait dans le shell. Demande au tech lead sa réponse sur une
+  seule ligne, et sans ce mot seul.
 
 ### Demande hors du MVP
 
@@ -99,15 +134,17 @@ reformuler. Reviens ensuite à la question en cours.
      puis relance.
 2. Montre la spec au tech lead (lis `celian-spec.yaml`) et demande-lui s'il
    veut changer une réponse.
-3. Pour un changement : `--set=<id>=<valeur>` sur la seule réponse visée, puis
+3. Pour un changement, écris la nouvelle réponse comme pendant l'entretien
+   (section « Écrire une réponse »), sur la seule question visée, puis lance
    `--out` de nouveau. La CLI retire les réponses devenues caduques : ne
    recommence pas l'entretien.
 
 ## 4. La génération
 
 1. Le dossier du projet : l'argument de la commande s'il y en a un, sinon
-   `./<nom du projet>`. Il ne doit pas exister, ou être vide. S'il existe et
-   n'est pas vide, propose un autre nom ; n'écrase rien.
+   `./<nom du projet>`. Il suit la règle du dossier (section Règles). Il ne
+   doit pas exister, ou être vide. S'il existe et n'est pas vide, propose un
+   autre nom ; n'écrase rien.
 2. Lance `... celian generate celian-spec.yaml <dossier>`. Code 1 : la spec est
    refusée, montre les erreurs. Code 2 : montre la condition refusée et
    arrête-toi.

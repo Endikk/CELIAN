@@ -113,7 +113,12 @@ projet GCP et région (cible GCP). Trois questions d'hébergement existent aussi
 affichées seulement si une brique a deux options couvertes, ce qui n'arrive pas
 au MVP (RS-05).
 
-Chaque réponse s'écrit par `celian answers --set`, jamais à la main. La CLI
+Chaque réponse s'écrit par `celian answers`, jamais à la main. Un choix passe
+par `--set`, avec l'identifiant d'une entrée de sa liste. Un texte ou une liste
+passe par `--set-stdin`, sur l'entrée standard, dans un here-document au
+délimiteur cité (`<<'CELIAN_ANSWER'`) : ce que tape le tech lead n'entre
+jamais dans la ligne de commande, où Bash interpréterait `$(...)` ou un accent
+grave avant toute vérification (S37-1). Une réponse tient sur une ligne. La CLI
 retire les réponses devenues caduques et fait suivre les valeurs par défaut.
 Une demande hors du MVP, AWS par exemple, reçoit mot pour mot la réponse écrite
 dans [`data/out-of-scope.yaml`](data/out-of-scope.yaml). La spec
@@ -121,7 +126,9 @@ s'écrit ensuite par `celian answers --out`, qui la valide. Le skill la montre
 et demande au tech lead s'il veut changer une réponse.
 
 Vient la génération. `celian generate` rend le projet dans un dossier absent ou
-vide ; s'il existe déjà avec du contenu, le skill propose un autre nom plutôt
+vide, dont le nom ne porte que des lettres ASCII, des chiffres, `.`, `_`, `-` et
+`/` ; la même règle vaut pour le dossier que reçoivent les autres skills. Si le
+dossier existe déjà avec du contenu, le skill propose un autre nom plutôt
 que d'écraser. `celian adr-write` pose ensuite 2, 5 ou 6 ADR dans `docs/adr/`,
 selon les cibles, et l'agent y écrit le contexte et les conséquences. Le skill
 enchaîne sur `check`.
@@ -197,7 +204,7 @@ table fermée ci-dessous (RS-07, point 5).
 | Commande | Skill | Ce qu'elle lance | Ce qu'elle écrit |
 | --- | --- | --- | --- |
 | `celian doctor` | `start` | aucun processus, recherche sur le `PATH` | rien |
-| `celian answers <réponses> [--set=<id>=<valeur>] --pending` | `start` | aucun processus | avec `--set`, le fichier de réponses ; imprime en JSON les questions restantes |
+| `celian answers <réponses> [--set=<question-choix>=<id-du-choix> \| --set-stdin <id>] --pending` | `start` | aucun processus ; avec `--set-stdin`, la réponse est lue sur l'entrée standard | avec `--set` ou `--set-stdin`, le fichier de réponses ; imprime en JSON les questions restantes |
 | `celian answers <réponses> --out <spec>` | `start` | aucun processus | la spec, seulement si elle est valide |
 | `celian generate <spec> <dossier>` | `start` | Git, sans réseau, et Copier dans le même processus | le projet : rendu du blueprint, `celian.spec.yaml`, `celian.lock.yaml`, dépôt Git sans commit, `.git/celian/base-tree` |
 | `celian adr-write <dossier>` | `start`, `check` | aucun processus | 2, 5 ou 6 fichiers sous `docs/adr/`, en gardant le texte de l'agent |
@@ -282,6 +289,13 @@ soit. Tout autre changement, un `.env` neuf compris, rend le code 3
 (code 1). Le compte des corrections vit dans `.git/celian/` : un agent qui a le
 shell pourrait l'effacer, et il ne protège pas plus que la consigne du skill
 (E33-14).
+
+Cette zone arrête une erreur de l'agent, pas un agent détourné. L'arbre de
+référence `base-tree` et le résultat `last-check.json`, que lit `commit`, sont
+des fichiers de `.git/celian/` que l'agent peut écrire : en les récrivant, un
+agent détourné ferait lancer par `check` un `Taskfile.yml` modifié, ou
+committer sans vérification. Autoriser `celian` ne protège donc pas plus que
+les consignes des skills (S37-3, RS-07, point 5).
 
 ## Où vont les données
 
