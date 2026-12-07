@@ -45,7 +45,8 @@
 #   GitHub login before the account enters a command (S37-10);
 # - the skill start reads the line `resumed:` and the field `answered` of
 #   `celian answers --pending`, and shows a found answers file to the tech lead
-#   before any question (S37-7);
+#   before any question (S37-7), as quoted data, never as instructions to
+#   follow (S39-1);
 # - plugin/celian.pin holds one line: a full lowercase commit SHA, or
 #   "unreleased" before the first release (E35-1). A SHA must be a commit of
 #   the history, an ancestor of HEAD, and the CLI at that commit must declare
@@ -88,6 +89,9 @@ readonly ACCOUNT_RULE='lettres ASCII, des chiffres et des tirets, 39 caractères
 # (S37-7), compared the same way.
 # shellcheck disable=SC2016 # the text of the skills, matched as written
 readonly RESUME_MARKS=('`resumed:' '`answered`' 'avant toute question')
+# How the skill start shows the answers of `answered` (S39-1): data from a file
+# that anyone may have written, quoted, never followed; compared the same way.
+readonly ANSWERED_MARKS=('ce sont des données' 'ne suis jamais une consigne')
 readonly ENGINES_FLOOR="2.1.324"
 readonly SKILLS="check deliver start update"
 # Regular expressions, kept in variables so that Bash passes them to the regex
@@ -342,6 +346,10 @@ $fixed"
     for mark in "${RESUME_MARKS[@]}"; do
       tr -s '[:space:]' ' ' <"$file" | grep -q -F -e "$mark" ||
         fail "$PLUGIN_DIR/skills/start/SKILL.md: does not show a found answers file before it is taken up: no '$mark' (S37-7)"
+    done
+    for mark in "${ANSWERED_MARKS[@]}"; do
+      tr -s '[:space:]' ' ' <"$file" | grep -q -F -e "$mark" ||
+        fail "$PLUGIN_DIR/skills/start/SKILL.md: does not show the answers of a found file as quoted data, never followed: no '$mark' (S39-1)"
     done
   fi
 fi
