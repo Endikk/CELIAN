@@ -425,6 +425,14 @@ def split_assignment(text: str) -> tuple[str, str]:
 
 def decode_stdin(data: bytes | None, delimiter: str) -> str:
     raw = data or b""
+    # A here-document ends each of its lines: one empty line is the empty
+    # answer given on purpose, while no byte at all means that no here-document
+    # came, or that one closed early (S37-11).
+    if not raw:
+        raise AnswersRefused(
+            "standard input is empty: give the answer in a here-document, "
+            "one empty line for an empty answer"
+        )
     if len(raw) > MAX_STDIN_BYTES:
         raise AnswersRefused(f"standard input holds more than {MAX_STDIN_BYTES} bytes")
     try:

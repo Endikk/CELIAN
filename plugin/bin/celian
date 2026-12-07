@@ -106,13 +106,6 @@ data_dir() {
   printf '%s\n' "$data"
 }
 
-pin="$(read_pin)"
-check_options "$@"
-data="$(data_dir)"
-repo="$data/repo"
-venv="$data/venv/$pin"
-lock="$data/setup.lock"
-
 commit_present() {
   [ "$(git -C "$repo" rev-parse --verify --quiet "$pin^{commit}" 2>/dev/null || true)" = "$pin" ]
 }
@@ -170,7 +163,10 @@ prepare_clone() {
 # marked ready last. pip: "--require-hashes: Require a hash to check each
 # requirement against", "--only-binary [...] :all: to disable all source
 # packages", "--no-deps: Don't install package dependencies"
-# (<https://pip.pypa.io/en/stable/cli/pip_install/>, read on 2026-12-07).
+# (<https://pip.pypa.io/en/stable/cli/pip_install/>, read on 2026-12-07), and
+# "--no-input: Disable prompting for input", a general option written after
+# the command as in "python -m pip <command> [options]"
+# (<https://pip.pypa.io/en/stable/cli/pip/>, pip 26.3, read on 2026-12-07).
 prepare_venv() {
   local python site venv_real
   [ ! -f "$venv/.celian-ready" ] || return 0
@@ -179,7 +175,7 @@ prepare_venv() {
   mkdir -p -- "$data/venv"
   printf 'celian: installing %s into %s\n' "$repo/cli/requirements.lock" "$venv" >&2
   "$python" -I -m venv "$venv" >&2 || die "python -m venv failed: the venv module of Python is missing or broken."
-  "$venv/bin/python" -I -m pip install --require-hashes --only-binary :all: --no-deps \
+  "$venv/bin/python" -I -m pip install --no-input --require-hashes --only-binary :all: --no-deps \
     -r "$repo/cli/requirements.lock" >&2 ||
     die "pip install of cli/requirements.lock failed. Nothing is marked ready: the next call tries again."
   site="$("$venv/bin/python" -I -c 'import sysconfig; print(sysconfig.get_path("purelib"))')" ||
@@ -196,20 +192,34 @@ prepare_venv() {
   printf '%s\n' "$pin" >"$venv/.celian-ready"
 }
 
-if ! ready; then
-  started=$SECONDS
-  mkdir -- "$lock" 2>/dev/null ||
-    die "another setup of the CLI is running, or one stopped midway: if no celian call runs, remove $lock."
-  trap 'rmdir -- "$lock" 2>/dev/null || true' EXIT
-  prepare_clone
-  prepare_venv
-  rmdir -- "$lock"
-  trap - EXIT
-  printf 'celian: setup: %s s\n' "$((SECONDS - started))" >&2
-fi
+# Standard input belongs to the CLI alone (S37-11): `celian answers
+# --set-stdin` reads the answer there. Every command before it, Git, Python,
+# venv and pip included, reads /dev/null, on the call that sets up as on the
+# next ones, so that none of them eats the answer or waits for one. The braces
+# keep the variables in this shell; a redirection on them opens no subshell.
+{
+  pin="$(read_pin)"
+  check_options "$@"
+  data="$(data_dir)"
+  repo="$data/repo"
+  venv="$data/venv/$pin"
+  lock="$data/setup.lock"
 
-[ "$(git -C "$repo" rev-parse --verify --quiet HEAD || true)" = "$pin" ] || die "the clone $repo is not at commit $pin."
-clean_or_die
+  if ! ready; then
+    started=$SECONDS
+    mkdir -- "$lock" 2>/dev/null ||
+      die "another setup of the CLI is running, or one stopped midway: if no celian call runs, remove $lock."
+    trap 'rmdir -- "$lock" 2>/dev/null || true' EXIT
+    prepare_clone
+    prepare_venv
+    rmdir -- "$lock"
+    trap - EXIT
+    printf 'celian: setup: %s s\n' "$((SECONDS - started))" >&2
+  fi
+
+  [ "$(git -C "$repo" rev-parse --verify --quiet HEAD || true)" = "$pin" ] || die "the clone $repo is not at commit $pin."
+  clean_or_die
+} </dev/null
 
 # -I: "isolated mode [...] does not prepend the potentially unsafe path
 # sys._path0 to sys.path, and ignores all PYTHON* environment variables", so a

@@ -127,6 +127,9 @@ CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian answers celian-answers.yaml --
   pas la réponse entre guillemets et ne la modifie pas.
 - Pour une liste, les valeurs vont sur la même ligne, séparées par des
   virgules.
+- Pour une réponse vide (le dépôt hors GCP, par exemple), laisse vide la ligne
+  de la réponse, entre les deux lignes du délimiteur. La CLI refuse une entrée
+  standard sans aucune ligne.
 - Une réponse tient sur une ligne. Si elle en compte plusieurs, ou si elle
   contient le délimiteur, ne lance rien et demande au tech lead sa réponse sur
   une seule ligne. La CLI refuse aussi ces deux cas, mais le shell lit le

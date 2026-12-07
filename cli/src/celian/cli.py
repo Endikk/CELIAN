@@ -269,11 +269,10 @@ def _check(project: Path, *, as_json: bool) -> int:
 
 
 def _answers(args: argparse.Namespace) -> int:
-    from celian.answers import MAX_STDIN_BYTES, AnswersRequest, run
+    from celian.answers import AnswersRequest, run
 
     stdin_questions = tuple(args.stdin_questions)
-    # One byte past the bound, so that the command can tell a longer input.
-    stdin_data = sys.stdin.buffer.read(MAX_STDIN_BYTES + 1) if stdin_questions else None
+    stdin_data = _read_stdin() if stdin_questions else None
     return run(
         AnswersRequest(
             answers=args.answers,
@@ -289,6 +288,16 @@ def _answers(args: argparse.Namespace) -> int:
             github_account=args.github_account,
         )
     )
+
+
+def _read_stdin() -> bytes:
+    """Standard input, one byte past the bound so that a longer input shows; no bytes when closed."""
+    from celian.answers import MAX_STDIN_BYTES
+
+    # Python leaves sys.stdin at None when the process starts without descriptor 0.
+    if sys.stdin is None:
+        return b""
+    return sys.stdin.buffer.read(MAX_STDIN_BYTES + 1)
 
 
 def _doctor(prerequisites: Path) -> int:
