@@ -8,7 +8,7 @@
 # the CLI (S37-5), it exits 9.
 #
 # doctor                exits FAKE_DOCTOR_CODE (0), with a missing: line on 2
-# answers <file> [--set=<id>=<value>]... [--set-file <id>=<path> --delimiter <d>]
+# answers <file> [--set=<id>=<value>]... [--set-file <id> --delimiter <d>]
 #   [--pending] [--out <spec>] [--github-account <account>]
 #                       the answers in <file>, one <id>=<value> per line; the
 #                       questions: targets (choice, default local-and-gcp),
@@ -18,16 +18,24 @@
 #                       is not local), then FAKE_EXTRA_QUESTIONS more texts
 #                       (0); FAKE_ESCAPED=1 puts a backslash in the default of
 #                       project-name, FAKE_DELIMITER_IN_DEFAULT=1 the
-#                       delimiter of the same call. As the CLI does since S37-1
-#                       and S39-2: --set takes a choice only, exit 2 for a text
-#                       or a list; --set-file reads one line in <path>, a
-#                       regular file named after the delimiter that the last
-#                       --pending drew and kept in <file>.delimiter, used once,
-#                       in a folder at mode 0700, then removes it; exit 2
-#                       otherwise; it logs "file <id>=<value>". --set-stdin is
-#                       unknown here: the skill no longer passes an answer
-#                       through the shell. --pending prints an object,
-#                       {"delimiter", "questions"}, a new delimiter each time
+#                       delimiter of the same call. As the CLI does since S39-2,
+#                       S40-1 and S40-6: --set takes a choice only, exit 2 for
+#                       a text or a list; --set-file takes the id alone, and
+#                       reads one line in the file named after the delimiter
+#                       that the last --pending drew and kept in
+#                       <file>.delimiter, used once, in the folder
+#                       .celian-answer-files beside <file>, at mode 0700, then
+#                       removes it; exit 2 otherwise; it logs
+#                       "file <id>=<value>". --set-stdin is unknown here: the
+#                       skill no longer passes an answer through the shell.
+#                       --pending makes that folder at mode 0700, or closes it
+#                       again, refuses a link there, and prints an object,
+#                       {"delimiter", "answer_file", "questions"}, a new
+#                       delimiter each time, answer_file the absolute path of
+#                       the file to write, as Path.absolute gives it (the
+#                       physical current folder for a relative <file>);
+#                       FAKE_ANSWER_FILE_ELSEWHERE=1 prints a path out of that
+#                       folder
 # generate <spec> <dir> a folder with docs/adr/, local/ when the spec has the
 #                       local target, a Git repository on main; exits
 #                       FAKE_GENERATE_CODE (0)
@@ -113,6 +121,12 @@ case "$command" in
       esac
       shift
     done
+    answer_folder="$(dirname -- "$file")/.celian-answer-files"
+    if { [ "$pending" = true ] || [ -n "$file_arg" ]; } &&
+      { [ -L "$answer_folder" ] || { [ -e "$answer_folder" ] && [ ! -d "$answer_folder" ]; }; }; then
+      echo "fake python: $answer_folder is a link or not a folder" >&2
+      exit 2
+    fi
     touch "$file"
     waiting="$file.delimiter"
     for one in "${sets[@]+"${sets[@]}"}"; do
@@ -124,21 +138,18 @@ case "$command" in
     file_id=""
     received=""
     if [ -n "$file_arg" ]; then
-      file_id="${file_arg%%=*}"
-      path="${file_arg#*=}"
-      folder="$(dirname -- "$path")"
-      if [ "$file_id" = "$file_arg" ] || [ ! -f "$waiting" ] || [ "$given" != "$(cat "$waiting")" ]; then
-        echo "fake python: --set-file ID=PATH with the delimiter the last --pending drew" >&2
+      file_id="$file_arg"
+      case "$file_id" in
+        *=* | */*) echo "fake python: --set-file takes the id of the question alone" >&2 && exit 2 ;;
+      esac
+      if [ ! -f "$waiting" ] || [ "$given" != "$(cat "$waiting")" ]; then
+        echo "fake python: --set-file ID with the delimiter the last --pending drew" >&2
         exit 2
       fi
-      case "$path" in
-        /*) ;;
-        *) echo "fake python: --set-file needs an absolute path" >&2 && exit 2 ;;
-      esac
-      if [ "$(basename -- "$path")" != "$given" ] || [ -L "$folder" ] ||
-        [ "$(find "$folder" -maxdepth 0 -perm 700 2>/dev/null)" != "$folder" ] ||
+      path="$answer_folder/$given"
+      if [ "$(find "$answer_folder" -maxdepth 0 -perm 700 2>/dev/null)" != "$answer_folder" ] ||
         [ -L "$path" ] || [ ! -f "$path" ]; then
-        echo "fake python: the file of the answer is not named after the delimiter, in a folder at mode 0700" >&2
+        echo "fake python: no regular file named after the delimiter in $answer_folder, at mode 0700" >&2
         exit 2
       fi
       rm -f "$waiting"
@@ -157,9 +168,17 @@ case "$command" in
     done
     [ -z "$file_id" ] || printf '%s=%s\n' "$file_id" "$received" >>"$file"
     delimiter=""
+    answer_file=""
     if [ "$pending" = true ]; then
       delimiter="CELIAN_ANSWER_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
       printf '%s\n' "$delimiter" >"$waiting"
+      [ -d "$answer_folder" ] || mkdir -m 700 "$answer_folder"
+      chmod 700 "$answer_folder"
+      case "$answer_folder" in
+        /*) answer_file="$answer_folder/$delimiter" ;;
+        *) answer_file="$(pwd -P)/$answer_folder/$delimiter" ;;
+      esac
+      [ "${FAKE_ANSWER_FILE_ELSEWHERE:-0}" -eq 0 ] || answer_file="$(dirname -- "$answer_folder")/$delimiter"
     fi
     answer() { sed -n "s/^$1=//p" "$file" | tail -n 1; }
     targets="$(answer targets)"
@@ -181,7 +200,7 @@ case "$command" in
       grep -q "^$id=" "$file" || left+=("$one")
     done
     if [ "$pending" = true ]; then
-      printf '{\n  "delimiter": "%s",\n' "$delimiter"
+      printf '{\n  "delimiter": "%s",\n  "answer_file": "%s",\n' "$delimiter" "$answer_file"
       if [ "${#left[@]}" -eq 0 ]; then
         printf '  "questions": []\n}\n'
       else

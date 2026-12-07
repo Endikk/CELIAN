@@ -31,12 +31,14 @@
 # - no free answer of the interview on a command line (S37-1), nor in the
 #   shell at all (S39-2): `--set` takes only a question of kind choice of
 #   plugin/data/questions.yaml, or the placeholder <question-choix>; a text or
-#   list answer is written by the Write tool in the file
-#   ${CLAUDE_PLUGIN_DATA}/answers/<délimiteur>, then passed by
-#   `--set-file <id>="${CLAUDE_PLUGIN_DATA}/answers/<délimiteur>"
-#   --delimiter <délimiteur>`; no `--set-stdin`, no here-document and no
-#   here-string in a skill; every skill that takes <dossier> states the
-#   characters a folder may hold before it enters a command;
+#   list answer is written by the Write tool at the path of the field
+#   `answer_file` of --pending, then passed by
+#   `--set-file <id> --delimiter <délimiteur>`, with no path: the CLI keeps
+#   the file beside the answers file and finds it itself, and no skill writes
+#   under ${CLAUDE_PLUGIN_DATA}/answers, in ~/.claude/ (S40-1); no
+#   `--set-stdin`, no here-document and no here-string in a skill; every
+#   skill that takes <dossier> states the characters a folder may hold before
+#   it enters a command;
 # - no fixed delimiter in the skills (S37-9): the word comes from the field
 #   `delimiter` that `celian answers --pending` draws at each call, so no
 #   CELIAN_ANSWER, alone or with a suffix, is written in a skill; and the
@@ -52,8 +54,14 @@
 #   "unreleased" before the first release (E35-1). A SHA must be a commit of
 #   the history, an ancestor of HEAD, and the CLI at that commit must declare
 #   every command the skills call;
-# - plugin/bin/celian is tracked by Git as an executable file: the .gitignore
-#   of CELIAN ignores every bin/ folder, for .NET;
+# - the launcher is plugin/scripts/celian, tracked by Git, and the plugin has
+#   no bin/ folder: "claude.ai refuses a plugin with files in its bin/ folder,
+#   though Claude Code loads it. To publish there, move the files to another
+#   folder and run them by path" (claude plugin validate --strict, Claude Code
+#   2.1.337, on 2026-12-07; step 41). Every skill runs it by path, with bash,
+#   through CALL_PREFIX, so the executable bit of the copy in the plugin cache
+#   no longer matters, and none calls a bare `celian` that bin/ put on the
+#   PATH;
 # - claude plugin validate --strict on the marketplace and on the plugin, only
 #   when claude is on the PATH at 2.1.324 or later: an older one strips
 #   engines with a warning, which --strict fails.
@@ -71,7 +79,15 @@ readonly MARKETPLACE=".claude-plugin/marketplace.json"
 readonly PLUGIN_DIR="plugin"
 readonly MANIFEST="$PLUGIN_DIR/.claude-plugin/plugin.json"
 readonly PIN_FILE="$PLUGIN_DIR/celian.pin"
-readonly LAUNCHER="$PLUGIN_DIR/bin/celian"
+readonly LAUNCHER="$PLUGIN_DIR/scripts/celian"
+# How a skill runs the launcher (step 41): Claude Code replaces
+# ${CLAUDE_PLUGIN_ROOT} and ${CLAUDE_PLUGIN_DATA} in the text of a skill
+# (research.md, RS-01), and bash reads the script, executable or not.
+# shellcheck disable=SC2016 # the text of the skills, matched as written
+readonly CALL_PREFIX='CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/celian"'
+# The call of step 35, a bare celian that bin/ put on the PATH.
+# shellcheck disable=SC2016 # the text of the skills, matched as written
+readonly BARE_CALL='CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian '
 readonly CLI_SOURCE="cli/src/celian/cli.py"
 readonly CONTRACT="specs/004-claude-code-plugin/contracts/cli-plugin.md"
 readonly QUESTIONS="$PLUGIN_DIR/data/questions.yaml"
@@ -80,17 +96,28 @@ readonly QUESTIONS="$PLUGIN_DIR/data/questions.yaml"
 readonly DELIMITER_PLACEHOLDER="<délimiteur>"
 readonly FIXED_DELIMITER="CELIAN_ANSWER"
 readonly CHOICE_PLACEHOLDER="<question-choix>"
-# The file of a free answer (S39-2), in the folder at mode 0700 that the
-# launcher makes, named after the delimiter; and the sentence of the skill
-# start that has the agent write it with the Write tool, compared once every
-# run of blanks is one space.
-# shellcheck disable=SC2016 # the text of the skills, substituted by Claude Code
-readonly ANSWER_FILE='${CLAUDE_PLUGIN_DATA}/answers/<délimiteur>'
-readonly WRITE_RULE="avec l'outil Write, dans le fichier \`$ANSWER_FILE\`"
+# The file of a free answer (S39-2, S40-1): the CLI makes its folder beside the
+# answers file and prints its path in the field answer_file of --pending; the
+# command names no file. The sentence of the skill start that has the agent
+# write it with the Write tool at that path is compared once every run of
+# blanks is one space.
+# shellcheck disable=SC2016 # the text of the skills, matched as written
+readonly WRITE_RULE='avec l'"'"'outil Write, au chemin du champ `answer_file`'
+readonly SET_FILE_CALL="--set-file <id> --delimiter $DELIMITER_PLACEHOLDER "
+# The folder of the answers under the data of the plugin, that is under
+# ~/.claude/, a protected path of Claude Code (S40-1).
+readonly DATA_ANSWERS_RE='CLAUDE_PLUGIN_DATA[}]?/answers'
 # What the skill start does when the CLI refuses an answer that holds the
 # delimiter (S39-3): the delimiter is spent, so the next answer waits for a
 # new --pending; compared once every run of blanks is one space.
 readonly SPENT_RULE='le délimiteur est usé : relance'
+# What the skill start does when the CLI refuses a free answer before reading
+# its file (S40-4): the answer was not judged, so it is not asked again; and it
+# never says that the CLI removed the file, which such a refusal leaves for the
+# next --pending. Both compared once every run of blanks is one space.
+# shellcheck disable=SC2016 # the text of the skills, matched as written
+readonly UNREAD_RULE='`left unread`'
+readonly REMOVED_CLAIM='a retiré le fichier'
 # The rule on the folder, compared once every run of blanks is one space.
 # shellcheck disable=SC2016 # the text of the skills, matched as written
 readonly FOLDER_RULE='lettres ASCII, des chiffres, `.`, `_`, `-` et `/`'
@@ -296,8 +323,18 @@ $forced"
     sed -E 's/^[^g]*//' | sort -u | grep -v -x -E -e 'gh api user|gh repo create' || true)"
   [ -z "$other_gh" ] || fail "the skills call gh beyond \`gh api user\` and \`gh repo create\`: $other_gh"
 
-  used="$(grep -r -h -o -E -e '(^|[^a-zA-Z0-9_./-])celian [a-z][a-z-]*' "$skills_dir" |
-    sed -E 's/^.*celian //' | sort -u)"
+  used="$(grep -r -h -o -E -e '(^|[^a-zA-Z0-9_./-])celian [a-z][a-z-]*' -e 'scripts/celian" [a-z][a-z-]*' "$skills_dir" |
+    sed -E 's/^.*celian"? //' | sort -u)"
+  # Step 41: every skill runs the launcher by path, with bash; none calls the
+  # bare celian of bin/.
+  bare="$(grep -r -n -F -e "$BARE_CALL" "$skills_dir" || true)"
+  [ -z "$bare" ] || fail "the skills call a bare celian, which only bin/ puts on the PATH: write $CALL_PREFIX (step 41):
+$bare"
+  for skill in $SKILLS; do
+    file="$skills_dir/$skill/SKILL.md"
+    [ ! -f "$file" ] || grep -q -F -e "$CALL_PREFIX" "$file" ||
+      fail "$PLUGIN_DIR/skills/$skill/SKILL.md: does not run the CLI by $CALL_PREFIX (step 41)"
+  done
   [ -n "$used" ] || fail "the skills call no celian command"
   known="$(cli_commands "$root/$CLI_SOURCE"; grep -o -E -e '^## `celian [a-z-]+' "$root/$CONTRACT" | sed -E 's/^## `celian //')"
   for command in $used; do
@@ -324,16 +361,21 @@ $stdin_calls"
   here_documents="$(grep -r -n -F -e '<<' "$skills_dir" || true)"
   [ -z "$here_documents" ] || fail "the skills use a here-document or a here-string: the text of the tech lead never goes through the shell (S39-2):
 $here_documents"
-  file_calls="$(grep -r -n -F -e 'celian answers celian-answers.yaml --set-file' "$skills_dir" || true)"
+  file_calls="$(grep -r -n -E -e 'celian"? answers celian-answers\.yaml --set-file' "$skills_dir" || true)"
   [ -n "$(printf '%s\n' "$file_calls" | grep -F -e "/start/SKILL.md:" || true)" ] ||
     fail "the skill start never writes an answer by --set-file: a text or a list has no way in (S39-2)"
-  unshaped="$(printf '%s\n' "$file_calls" | grep -v -F -e "--set-file <id>=\"$ANSWER_FILE\" --delimiter $DELIMITER_PLACEHOLDER " | grep -v -x -e '' || true)"
-  [ -z "$unshaped" ] || fail "the skills call --set-file other than as --set-file <id>=\"$ANSWER_FILE\" --delimiter $DELIMITER_PLACEHOLDER (S39-2):
+  unshaped="$(printf '%s\n' "$file_calls" | grep -v -F -e "$SET_FILE_CALL" | grep -v -x -e '' || true)"
+  [ -z "$unshaped" ] || fail "the skills call --set-file other than as $SET_FILE_CALL: the CLI finds the file itself (S40-1):
 $unshaped"
   tr -s '[:space:]' ' ' <"$skills_dir/start/SKILL.md" 2>/dev/null | grep -q -F -e "$WRITE_RULE" ||
-    fail "the skill start does not write the answer with the Write tool in $ANSWER_FILE: no '$WRITE_RULE' (S39-2)"
+    fail "the skill start does not write the answer with the Write tool at the path that --pending prints: no '$WRITE_RULE' (S40-1)"
+  forbid "$DATA_ANSWERS_RE" "write an answer under the data of the plugin, in ~/.claude/, which Claude Code protects (S40-1)"
   tr -s '[:space:]' ' ' <"$skills_dir/start/SKILL.md" 2>/dev/null | grep -q -F -e "$SPENT_RULE" ||
     fail "the skill start does not ask for a new --pending once an answer spends the delimiter: no '$SPENT_RULE' (S39-3)"
+  tr -s '[:space:]' ' ' <"$skills_dir/start/SKILL.md" 2>/dev/null | grep -q -F -e "$UNREAD_RULE" ||
+    fail "the skill start does not tell a refusal before reading from the others: no '$UNREAD_RULE' (S40-4)"
+  ! tr -s '[:space:]' ' ' <"$skills_dir/start/SKILL.md" 2>/dev/null | grep -q -F -e "$REMOVED_CLAIM" ||
+    fail "the skill start says that the CLI removed the file of the answer, which a refusal before reading leaves: '$REMOVED_CLAIM' (S40-4)"
   fixed="$(grep -r -n -F -e "$FIXED_DELIMITER" "$skills_dir" || true)"
   [ -z "$fixed" ] || fail "the skills write a fixed delimiter: the word is the field delimiter of the last --pending, drawn at each call (S37-9):
 $fixed"
@@ -376,7 +418,7 @@ if [ ! -f "$pin_path" ]; then
 else
   pin="$(cat "$pin_path")"
   if [ "$pin" = "unreleased" ]; then
-    printf 'note: %s is "unreleased": bin/celian refuses to run until a release pins a commit (E35-1).\n' "$PIN_FILE"
+    printf 'note: %s is "unreleased": %s refuses to run until a release pins a commit (E35-1).\n' "$PIN_FILE" "$LAUNCHER"
   elif [[ ! "$pin" =~ $SHA_RE ]]; then
     fail "$PIN_FILE holds \"$pin\": expected one line, a full lowercase commit SHA or \"unreleased\""
   elif ! git -C "$root" rev-parse --verify --quiet "$pin^{commit}" >/dev/null; then
@@ -397,9 +439,10 @@ fi
 
 # --- the launcher -------------------------------------------------------------------------
 
-mode="$(git -C "$root" ls-files -s -- "$LAUNCHER" | awk '{ print $1 }')"
-[ "$mode" = "100755" ] ||
-  fail "$LAUNCHER is not tracked as an executable file (mode \"$mode\"); .gitignore ignores bin/ folders"
+git -C "$root" ls-files --error-unmatch -- "$LAUNCHER" >/dev/null 2>&1 ||
+  fail "$LAUNCHER is not tracked by Git"
+[ ! -e "$root/$PLUGIN_DIR/bin" ] ||
+  fail "$PLUGIN_DIR/bin exists: claude.ai refuses a plugin with files in its bin/ folder, and claude plugin validate --strict fails on it (step 41)"
 
 # --- claude plugin validate -----------------------------------------------------------------
 

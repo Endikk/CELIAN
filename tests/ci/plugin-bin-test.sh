@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests of plugin/bin/celian, the launcher of the CLI in the Claude Code plugin
+# Tests of plugin/scripts/celian, the launcher of the CLI in the Claude Code plugin
 # (spec 004, T017 and T018; research RS-02; E35-1, E35-2), with no network,
 # no Python and no pip. The launcher keeps a full clone of CELIAN at the commit
 # of plugin/celian.pin under CLAUDE_PLUGIN_DATA, a venv installed from
@@ -12,6 +12,9 @@
 # python stands in for every interpreter the launcher looks for.
 #
 # The launcher must:
+# - run as the skills run it since step 41, `bash <plugin>/scripts/celian`,
+#   from a copy without the executable bit, and find celian.pin one folder
+#   up;
 # - clone, check out the pinned commit, make the venv, install the lock with
 #   --require-hashes --only-binary :all: --no-deps, add cli/src of the clone
 #   by a .pth file, then run celian with the arguments as given, and show the
@@ -42,17 +45,16 @@
 #   log the names they get, and GIT_CONFIG_COUNT with core.fsmonitor or
 #   GIT_TRACE would leave a file behind; and stop, with exit 2 and without
 #   running Git or the CLI, when compgen cannot list them (S39-4);
-# - make CLAUDE_PLUGIN_DATA/answers, the folder where the skill start writes
-#   each free answer with the Write tool, at mode 0700 on every call, close
-#   it again when it was opened to others, and refuse a link there, with exit
-#   2 and without running the CLI (S39-2).
+# - make no folder for the free answers under CLAUDE_PLUGIN_DATA: since S40-1
+#   the CLI keeps them beside the answers file, in the working folder, out of
+#   ~/.claude/, which Claude Code protects.
 #
 # Usage: bash tests/ci/plugin-bin-test.sh
 set -euo pipefail
 
 here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 root="$(CDPATH='' cd -- "$here/../.." && pwd)"
-launcher="$root/plugin/bin/celian"
+launcher="$root/plugin/scripts/celian"
 fake="$here/fakes/plugin/python"
 readonly PUBLIC_URL="https://github.com/Endikk/CELIAN.git"
 readonly INTERPRETERS="python3.12 python3.13 python3.14 python3.15 python3"
@@ -64,7 +66,7 @@ fail() {
 }
 
 if [ ! -f "$launcher" ]; then
-  fail "plugin/bin/celian is missing"
+  fail "plugin/scripts/celian is missing"
   printf '%s failure(s).\n' "$failures"
   exit 1
 fi
@@ -108,21 +110,23 @@ cat >"$work/gitconfig" <<EOF
 EOF
 
 # plugin_copy DIR PIN: a copy of the plugin whose celian.pin holds PIN, or no
-# pin file when PIN is "-".
+# pin file when PIN is "-". The launcher is copied without the executable bit:
+# the skills run it by path with bash (step 41), and nothing says that the
+# plugin cache of Claude Code keeps that bit (E35-12).
 plugin_copy() {
   rm -rf "$1"
-  mkdir -p "$1/bin"
-  cp "$launcher" "$1/bin/celian"
-  chmod +x "$1/bin/celian"
+  mkdir -p "$1/scripts"
+  cp "$launcher" "$1/scripts/celian"
+  chmod 0644 "$1/scripts/celian"
   if [ "$2" != "-" ]; then
     printf '%s\n' "$2" >"$1/celian.pin"
   fi
 }
 
-# run PLUGIN DATA [VAR=VALUE...] -- ARGS...: runs the launcher of PLUGIN with
-# CLAUDE_PLUGIN_DATA=DATA ("-" leaves it unset) in a clean environment, its
-# standard input read from $stdin_file. Sets code, out (stdout) and err
-# (stderr).
+# run PLUGIN DATA [VAR=VALUE...] -- ARGS...: runs the launcher of PLUGIN as
+# the skills do, `bash <plugin>/scripts/celian`, with CLAUDE_PLUGIN_DATA=DATA
+# ("-" leaves it unset) in a clean environment, its standard input read from
+# $stdin_file. Sets code, out (stdout) and err (stderr).
 run() {
   local plugin="$1" data="$2" vars=()
   shift 2
@@ -135,7 +139,7 @@ run() {
   set +e
   out="$(cd "$work" && env -i HOME="$work/home" PATH="$run_path" \
     GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1 FAKE_LOG="$work/log" \
-    FAKE_REAL_GIT="$real_git" ${vars[@]+"${vars[@]}"} "$plugin/bin/celian" "$@" \
+    FAKE_REAL_GIT="$real_git" ${vars[@]+"${vars[@]}"} bash "$plugin/scripts/celian" "$@" \
     <"$stdin_file" 2>"$work/stderr")"
   code=$?
   set -e
@@ -184,12 +188,10 @@ $calls"
 [ -f "$venv/.celian-ready" ] || fail "first call: the venv is not marked ready"
 printf '%s\n' "$err" | grep -q -E -e '^celian: doctor: [0-9]+ s$' ||
   fail "first call: no line \"celian: doctor: N s\" on stderr (FR-018): $err"
-# S39-2: the folder of the files of the answers, made by the launcher at mode
-# 0700 before the CLI runs, never by the Write tool.
-{ [ -d "$data/answers" ] && [ ! -L "$data/answers" ]; } ||
-  fail "first call: no folder $data/answers for the files of the answers (S39-2)"
-[ "$(find "$data/answers" -maxdepth 0 -perm 700 2>/dev/null)" = "$data/answers" ] ||
-  fail "first call: $data/answers is not at mode 0700 (S39-2)"
+# S40-1: no folder of the answers under CLAUDE_PLUGIN_DATA, a protected path
+# of Claude Code; the CLI keeps it beside the answers file.
+{ [ ! -e "$data/answers" ] && [ ! -L "$data/answers" ]; } ||
+  fail "first call: the launcher made $data/answers, under ~/.claude/ for Claude Code (S40-1)"
 
 # --- the next call: nothing to set up, arguments passed as given --------------------------
 
@@ -219,23 +221,6 @@ for label in "call that sets up" "next call"; do
   [ -z "$eaten" ] || fail "standard input, $label: a command before the CLI read standard input:
 $eaten"
 done
-
-# --- the folder of the answers (S39-2) -----------------------------------------------------
-
-mkdir -p "$data/answers"
-chmod 0755 "$data/answers"
-run "$plugin" "$data" -- doctor
-expect_code "answers folder open to others" 0
-[ "$(find "$data/answers" -maxdepth 0 -perm 700 2>/dev/null)" = "$data/answers" ] ||
-  fail "answers folder open to others: the launcher does not close it again to 0700 (S39-2)"
-mv "$data/answers" "$work/answers-elsewhere"
-ln -s "$work/answers-elsewhere" "$data/answers"
-before="$(log_lines)"
-run "$plugin" "$data" -- doctor
-expect_code "answers folder that is a link" 2
-[ -z "$(log_since "$before")" ] || fail "answers folder that is a link: the CLI ran (S39-2)"
-rm -f "$data/answers"
-mv "$work/answers-elsewhere" "$data/answers"
 
 for code_of_cli in 1 2 3; do
   run "$plugin" "$data" FAKE_CELIAN_CODE="$code_of_cli" -- check proj --json
@@ -412,4 +397,4 @@ if [ "$failures" -gt 0 ]; then
   printf '%s failure(s).\n' "$failures"
   exit 1
 fi
-printf 'plugin-bin-test: clone, venv, pin, options and exit codes of plugin/bin/celian behave.\n'
+printf 'plugin-bin-test: clone, venv, pin, options and exit codes of plugin/scripts/celian behave.\n'

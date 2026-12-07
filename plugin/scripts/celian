@@ -2,10 +2,16 @@
 # celian: the launcher of the CELIAN CLI in the Claude Code plugin (spec 004,
 # RS-02, D30; T018). Bash 3.2 compatible, for macOS.
 #
-# Claude Code puts the bin/ folder of an enabled plugin on the PATH of its Bash
-# tool: "Files here are on the Bash tool's PATH while the plugin is enabled, so
-# Claude runs them as bare commands"
-# (<https://code.claude.com/docs/en/plugins-reference.md>, read on 2026-12-07).
+# The skills run it by path, with bash (step 41):
+#   CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/celian" <command> ...
+# Claude Code replaces both variables in the text of a skill (research.md,
+# RS-01). The script used to live in bin/, which Claude Code puts on the PATH
+# of its Bash tool; claude plugin validate --strict refuses that folder:
+# "claude.ai refuses a plugin with files in its bin/ folder, though Claude
+# Code loads it. To publish there, move the files to another folder and run
+# them by path" (Claude Code 2.1.337, on 2026-12-07). Run by bash, the script
+# needs no executable bit in the plugin cache (E35-12). It finds celian.pin
+# one folder up, at the root of the plugin.
 #
 # The CLI works only from a full Git clone of CELIAN: it reads the schema, the
 # catalog and the blueprint beside it, and the history for `update` (R2, Q1).
@@ -15,8 +21,6 @@
 #   venv/<commit>/   a venv with the packages of cli/requirements.lock of that
 #                    commit, every hash required, wheels only, no dependency
 #                    resolution, and a .pth file that adds cli/src of the clone;
-#   answers/         at mode 0700, the files of the free answers that the
-#                    skill start writes and the CLI reads, then removes (S39-2);
 # then runs `python -I -B -m celian "$@"` and prints the duration of the call
 # on stderr (FR-018). Stdout belongs to the CLI: everything else goes to stderr.
 #
@@ -143,23 +147,6 @@ data_dir() {
   printf '%s\n' "$data"
 }
 
-# answers_dir: makes $data/answers, the folder where the skill start writes
-# each free answer with the Write tool of Claude Code, one file named after
-# the delimiter of `celian answers --pending`; `celian answers --set-file`
-# reads the file and removes it (S39-2). The folder is made here, at mode
-# 0700, and closed again on each call, never left to the Write tool: the
-# pages of Claude Code read on 2026-12-07 do not say whether Write makes a
-# missing folder, nor with which mode. A link in its place is refused.
-answers_dir() {
-  local folder="$data/answers"
-  [ -e "$folder" ] || [ -L "$folder" ] || mkdir -m 700 -- "$folder" || die "cannot create $folder."
-  { [ -d "$folder" ] && [ ! -L "$folder" ]; } || die "$folder is not a folder."
-  [ -O "$folder" ] || die "$folder does not belong to you."
-  # The path is absolute (data_dir), so it cannot pass for an option; BSD
-  # chmod would read a "--" after the mode as a file name.
-  chmod 700 "$folder" || die "cannot set $folder to mode 0700."
-}
-
 commit_present() {
   [ "$(git -C "$repo" rev-parse --verify --quiet "$pin^{commit}" 2>/dev/null || true)" = "$pin" ]
 }
@@ -259,7 +246,8 @@ prepare_venv() {
 
 # Standard input belongs to the CLI alone (S37-11): `celian answers
 # --set-stdin`, typed at a terminal, reads the answer there; the skills write
-# it in a file of answers/ instead (S39-2). Every command before it, Git, Python,
+# it in a file that the CLI keeps beside the answers file instead (S39-2,
+# S40-1), never under this folder. Every command before it, Git, Python,
 # venv and pip included, reads /dev/null, on the call that sets up as on the
 # next ones, so that none of them eats the answer or waits for one. The braces
 # keep the variables in this shell; a redirection on them opens no subshell.
@@ -267,7 +255,6 @@ prepare_venv() {
   pin="$(read_pin)"
   check_options "$@"
   data="$(data_dir)"
-  answers_dir
   repo="$data/repo"
   venv="$data/venv/$pin"
   lock="$data/setup.lock"

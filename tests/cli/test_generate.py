@@ -101,6 +101,24 @@ def test_an_empty_destination_is_filled(blueprint: Blueprint, tmp_path: Path) ->
     assert (out / "README.md").is_file()
 
 
+def test_the_folder_of_the_answer_files_is_never_a_destination(
+    blueprint: Blueprint, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`celian answers --pending` keeps that folder empty beside the answers file (S40-1).
+
+    Empty, it would pass for a destination, and the next answer of an
+    interview would land in the root of the project.
+    """
+    out = tmp_path / ".celian-answer-files"
+    out.mkdir(mode=0o700)
+
+    code = _generate(blueprint, out)
+
+    assert code == 2
+    assert "answers" in capsys.readouterr().err
+    assert tree(out) == {}
+
+
 def test_a_destination_that_is_a_file_is_refused(
     blueprint: Blueprint, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

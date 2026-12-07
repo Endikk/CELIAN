@@ -4,17 +4,18 @@ Contract: specs/004-claude-code-plugin/contracts/cli-plugin.md. The command
 reads the answers file of the session (`version`, `answers`, `updated_at`,
 data-model.md) and the questions of questions.py, then, in this order:
 
-- `--set ID=VALUE` writes one answer. The answers it makes stale are removed
-  (FR-007), and an answer equal to the default it had before follows its
-  source: renaming the project renames the repository that was proposed,
-  never one that was typed;
-- `--set-file ID=PATH` writes the answer to ID read from the file PATH, once
-  per call, after every `--set` (S39-2). The skill passes every text or list
-  answer that way: the agent writes the text with the Write tool of Claude
-  Code in a file of a folder at mode 0700 under CLAUDE_PLUGIN_DATA, made by
-  the launcher, and the command line carries the id, the delimiter and the
-  path, never the text. Neither the shell nor its quoting sees the answer
-  (answer_file.py); `--set` keeps the closed choices;
+- `--set ID=VALUE` writes the answer to a question of kind choice, and to no
+  other (S40-6). The answers it makes stale are removed (FR-007), and an
+  answer equal to the default it had before follows its source: renaming the
+  project renames the repository that was proposed, never one that was typed;
+- `--set-file ID` writes the answer to ID read from its file, once per call,
+  after every `--set` (S39-2). The skill passes every text or list answer
+  that way: the agent writes the text with the Write tool of Claude Code at
+  the path that the last `--pending` printed, in the folder
+  `.celian-answer-files` beside the answers file, and the command line
+  carries the id and the delimiter, never the text nor a path: the CLI
+  builds the path again (S40-1). Neither the shell nor its quoting sees the
+  answer (answer_file.py);
 - `--set-stdin ID` writes the answer to ID read on standard input, the same
   way (S37-1). The skill no longer uses it: the quotes of a here-document
   around the answer depended on the agent alone (S39-2). It stays for a
@@ -28,11 +29,18 @@ data-model.md) and the questions of questions.py, then, in this order:
   `--set-file` is named after it, so each answer has a new file. An answer
   that holds the delimiter is refused, and spends it: the file no longer
   keeps it, so the next answer waits for a new `--pending` (S39-3);
-- `--pending` prints, as JSON, an object: `delimiter`, drawn by the `secrets`
-  module at each call; `answered`, every answer of the file with the text of
-  its question; and `questions`, the questions shown and not answered yet, in
-  order, each with its default. The skill asks the first, sets it, and asks
-  again, because a default can depend on the answer before it (FR-017);
+- a refusal of a `--set-file` call that comes before its file is read says
+  UNREAD, "left unread": the answer was not judged (S40-4);
+- `--pending` makes the folder of the answer files at mode 0700, or closes it
+  again, and refuses a link there (answer_file.py, S40-1); then it removes
+  the files that earlier delimiters named, left unread (S40-4). It prints, as
+  JSON, an object: `delimiter`, drawn by the `secrets` module at each call;
+  `answer_file`, the absolute path of the file of the next free answer, that
+  folder then the delimiter; `answered`, every answer of the file with the
+  text of its question; and `questions`, the questions shown and not answered
+  yet, in order, each with its default. The skill asks the first, sets it,
+  and asks again, because a default can depend on the answer before it
+  (FR-017);
 - a `--pending` that writes no answer, on a file that already holds answers,
   prints `resumed:` on stderr (S37-7): the file can come from a cloned
   folder, written by someone else, so the skill shows `answered` to the tech
@@ -41,6 +49,8 @@ data-model.md) and the questions of questions.py, then, in this order:
   it fills in the schema of the spec, and holds no control or format
   character (answer_form.py, S39-1). A file that fails is refused with code
   2, and nothing of what it holds is printed;
+- `updated_at`, written back as found, is absent or of the one form that
+  _now() writes (S40-5);
 - `--out` writes the spec, then checks it as `celian validate` does. The file
   only replaces the previous one once the check passes.
 
@@ -73,7 +83,14 @@ from typing import Any
 
 import yaml
 
-from celian.answer_file import AnswerFileRefused, read_answer_file
+from celian.answer_file import (
+    AnswerFileRefused,
+    AnswerFolderRefused,
+    AnswerTooLong,
+    answer_folder,
+    prepare_folder,
+    read_answer,
+)
 from celian.answer_form import AnswerForms, load_forms
 from celian.catalog import ENTRY_SCHEMA_NAME, Catalog, CatalogUnavailable, load_catalog
 from celian.check import check_spec
@@ -110,6 +127,14 @@ DELIMITER = re.compile(r"CELIAN_ANSWER_[0-9a-f]{32}")
 # (<https://docs.github.com/en/enterprise-cloud@latest/admin/managing-iam/iam-configuration-reference/username-considerations-for-external-authentication>).
 # Held to the whole value by fullmatch: `$` would let a final line break in.
 ACCOUNT = re.compile(r"(?=[A-Za-z0-9-]{1,39}\Z)[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
+# The time of the last answer, as _now() writes it (S40-5):
+# `datetime.now(UTC).isoformat(timespec="seconds")`, the form
+# "YYYY-MM-DDTHH:MM:SS+HH:MM" of an aware time without microseconds, "+00:00"
+# for UTC (<https://docs.python.org/3/library/datetime.html>, Python 3.15.2,
+# read on 2026-12-07). A found file is written back with its updated_at as
+# found, so nothing else comes in. `[0-9]`, not `\d`: ASCII digits only.
+UPDATED_AT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\+00:00")
+UPDATED_AT_FORM = "such as 2026-12-01T09:00:00+00:00, quoted"
 NAME_MIN, NAME_MAX = 4, 20
 TOP_ORDER = ("schema_version", "project", "targets", "profile", "gcp", "components", "hosting")
 PROJECT_ORDER = ("name", "description", "repository", "owners")
@@ -123,6 +148,10 @@ RESUMED = 'answer(s) already in the file, listed in "answered": show them before
 # (schema/spec.schema.json): 4096 bytes leave room, and stop a file piped by
 # mistake. The same bound holds for the file of `--set-file` (S39-2).
 MAX_STDIN_BYTES = 4096
+# What a refusal of a `--set-file` call says when the CLI did not read the
+# file (S40-4): the answer was not judged, and the next `--pending` removes
+# the file. The skill gives the same answer again at the new path.
+UNREAD = "--set-file: the file of the answer is left unread"
 # The mode of the answers file and of the spec: neither holds a secret.
 FILE_MODE = 0o644
 LINE_BREAKS = ("\n", "\r")
@@ -146,8 +175,8 @@ class AnswersRequest:
     # The questions of `--set-stdin`, and what standard input held when one is given.
     stdin_questions: tuple[str, ...] = ()
     stdin_data: bytes | None = None
-    # Each `--set-file ID=PATH` (S39-2).
-    file_assignments: tuple[str, ...] = ()
+    # The questions of `--set-file ID` (S39-2, S40-1).
+    file_questions: tuple[str, ...] = ()
     # The delimiter that the last `--pending` drew, given with a free answer (S37-9).
     delimiter: str | None = None
     pending: bool = False
@@ -161,7 +190,7 @@ class AnswersFile:
 
     answers: dict[str, Any]
     delimiter: str | None = None
-    updated_at: Any = None
+    updated_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -194,7 +223,7 @@ class BuiltSpec:
 
 
 def run(request: AnswersRequest) -> int:
-    free = request.stdin_questions or request.file_assignments
+    free = request.stdin_questions or request.file_questions
     asked = request.assignments or free or request.pending
     if not asked and request.out is None:
         print("error: give --set, --set-file, --set-stdin, --pending or --out", file=sys.stderr)
@@ -211,6 +240,8 @@ def run(request: AnswersRequest) -> int:
             answers, dropped = apply_assignments(interview, answers, assignments, context)
         else:
             dropped = tuple((name, STALE) for name in evaluate(interview, answers, context).stale)
+        if request.pending:
+            _prepare_folder(request.answers)
         delimiter = next_delimiter(request, stored.delimiter)
         if assignments or delimiter != stored.delimiter:
             updated_at = _now() if assignments else stored.updated_at
@@ -221,7 +252,9 @@ def run(request: AnswersRequest) -> int:
             print(f"dropped: {name}: {why}", file=sys.stderr)
         state = evaluate(interview, answers, context)
         if request.pending:
-            document = pending_document(state, delimiter, answered_view(interview, answers))
+            document = pending_document(
+                state, delimiter, answered_view(interview, answers), request.answers
+            )
             print(json.dumps(document, ensure_ascii=False, indent=2))
         if request.out is not None:
             return _write_spec(request, request.out, interview, catalog, state)
@@ -235,6 +268,14 @@ def run(request: AnswersRequest) -> int:
     except (SchemaUnavailable, OSError) as exc:
         return _environment([str(exc)])
     return EXIT_OK
+
+
+def _prepare_folder(answers: Path) -> None:
+    """The folder of the answer files ready at mode 0700, before `--pending` writes or prints."""
+    try:
+        prepare_folder(answer_folder(answers), DELIMITER)
+    except AnswerFolderRefused as exc:
+        raise AnswersRefused(str(exc)) from exc
 
 
 def _environment(problems: Sequence[str]) -> int:
@@ -298,7 +339,20 @@ def read_answers(path: Path, interview: Interview, forms: AnswerForms) -> Answer
     delimiter = data.get("delimiter")
     if delimiter is not None and not (isinstance(delimiter, str) and DELIMITER.fullmatch(delimiter)):
         raise AnswersRefused("delimiter is not one that --pending draws")
+    if "updated_at" in data and not _written_time(data["updated_at"]):
+        raise AnswersRefused(f"updated_at is not a time that the CLI writes, {UPDATED_AT_FORM}")
     return AnswersFile(dict(found), delimiter, data.get("updated_at"))
+
+
+def _written_time(value: Any) -> bool:
+    """VALUE is a text of the one form that _now() writes, and a real time (S40-5)."""
+    if not (isinstance(value, str) and UPDATED_AT.fullmatch(value)):
+        return False
+    try:
+        datetime.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
 
 
 def write_answers(path: Path, interview: Interview, stored: AnswersFile) -> None:
@@ -458,61 +512,82 @@ def _assignments_or_spent(
 ) -> tuple[tuple[str, str], ...]:
     """The answers to write; a delimiter shown in an answer leaves the file first (S39-3)."""
     try:
-        return requested_assignments(request, stored.delimiter)
+        return requested_assignments(request, stored.delimiter, interview)
     except DelimiterSpent:
         write_answers(request.answers, interview, AnswersFile(stored.answers, None, stored.updated_at))
         raise
 
 
 def requested_assignments(
-    request: AnswersRequest, waiting: str | None
+    request: AnswersRequest, waiting: str | None, interview: Interview
 ) -> tuple[tuple[str, str], ...]:
     """The answers to write, (question id, raw value): each `--set` in order, then the free one.
 
     `waiting` is the delimiter the last `--pending` drew, kept in the answers file.
     A free answer comes by `--set-file` (S39-2) or `--set-stdin` (S37-1), one per call.
+    A refusal of a `--set-file` call before its file is read says UNREAD (S40-4).
     """
-    pairs = [split_assignment(text) for text in request.assignments]
+    try:
+        pairs, name, delimiter = _checked_request(request, waiting, interview)
+    except AnswersRefused as exc:
+        if request.file_questions:
+            raise AnswersRefused(f"{UNREAD}: {exc}") from exc
+        raise
+    if name is None or delimiter is None:
+        return pairs
+    if request.stdin_questions:
+        raw = stdin_bytes(request.stdin_data)
+    else:
+        raw = _file_bytes(request.answers, delimiter)
+    return (*pairs, (name, decode_answer(raw, delimiter)))
+
+
+def _checked_request(
+    request: AnswersRequest, waiting: str | None, interview: Interview
+) -> tuple[tuple[tuple[str, str], ...], str | None, str | None]:
+    """The `--set` pairs, the question of the free answer and its delimiter, before any read."""
+    pairs = tuple(_choice_assignment(text, interview) for text in request.assignments)
     name = _free_question(request)
     if name is None:
         if request.delimiter is not None:
             raise AnswersRefused("--delimiter goes with --set-file or --set-stdin, and only with them")
-        return tuple(pairs)
+        return pairs, None, None
     if any(name == other for other, _ in pairs):
         raise AnswersRefused(f"{name} is answered by --set and by a free answer: give one")
-    delimiter = check_delimiter(request.delimiter, waiting)
-    if request.stdin_questions:
-        raw = stdin_bytes(request.stdin_data)
-    else:
-        raw = _file_bytes(split_file(request.file_assignments[0])[1], delimiter)
-    return (*pairs, (name, decode_answer(raw, delimiter)))
+    return pairs, name, check_delimiter(request.delimiter, waiting)
 
 
 def _free_question(request: AnswersRequest) -> str | None:
     """The question of the free answer of the call, by `--set-file` or `--set-stdin`."""
-    if len(request.stdin_questions) + len(request.file_assignments) > 1:
+    if len(request.stdin_questions) + len(request.file_questions) > 1:
         raise AnswersRefused(
             "--set-file or --set-stdin is given more than once: one free answer per call"
         )
     if request.stdin_questions:
         return request.stdin_questions[0]
-    if request.file_assignments:
-        return split_file(request.file_assignments[0])[0]
+    if request.file_questions:
+        return _file_question(request.file_questions[0])
     return None
 
 
-def split_file(text: str) -> tuple[str, Path]:
-    name, separator, path = text.partition("=")
-    if not separator or not name or not path:
-        raise AnswersRefused("--set-file: write ID=PATH")
-    return name, Path(path)
+def _file_question(name: str) -> str:
+    """The id of `--set-file`, alone: the CLI finds the file itself (S40-1)."""
+    if not name or "=" in name or "/" in name:
+        raise AnswersRefused(
+            "--set-file takes the id of the question alone: the CLI reads the file "
+            "that the last --pending named"
+        )
+    return name
 
 
-def _file_bytes(path: Path, delimiter: str) -> bytes:
+def _file_bytes(answers: Path, delimiter: str) -> bytes:
+    """The bytes of the file of the answer, built from the answers file and the delimiter (S40-1)."""
     try:
-        return read_answer_file(path, delimiter, MAX_STDIN_BYTES)
+        return read_answer(answer_folder(answers), delimiter, MAX_STDIN_BYTES)
+    except AnswerTooLong as exc:
+        raise AnswersRefused(str(exc)) from exc
     except AnswerFileRefused as exc:
-        raise AnswersRefused(f"--set-file: {exc}") from exc
+        raise AnswersRefused(f"{UNREAD}: {exc}") from exc
 
 
 def check_delimiter(given: str | None, waiting: str | None) -> str:
@@ -538,9 +613,27 @@ def next_delimiter(request: AnswersRequest, waiting: str | None) -> str | None:
     """A new delimiter for each `--pending`; a free answer uses the waiting one up."""
     if request.pending:
         return DELIMITER_PREFIX + secrets.token_hex(DELIMITER_BYTES)
-    if request.stdin_questions or request.file_assignments:
+    if request.stdin_questions or request.file_questions:
         return None
     return waiting
+
+
+def _choice_assignment(text: str, interview: Interview) -> tuple[str, str]:
+    """`--set ID=VALUE` for a question of kind choice (S40-6).
+
+    The value of a choice is closed: the `id` of one of its entries. A text or
+    a list goes by `--set-file`, or by `--set-stdin` at a terminal, never on a
+    command line where a shell would read it first (S37-1). An id that no
+    question has is left to the refusal that names it.
+    """
+    name, raw = split_assignment(text)
+    question = interview.get(name)
+    if question is not None and question.kind != "choice":
+        raise AnswersRefused(
+            f"--set takes a choice only: {name} is a question of kind {question.kind}, "
+            "give it by --set-file, or by --set-stdin at a terminal"
+        )
+    return name, raw
 
 
 def split_assignment(text: str) -> tuple[str, str]:
@@ -668,10 +761,16 @@ def answered_view(interview: Interview, answers: Mapping[str, Any]) -> list[dict
 
 
 def pending_document(
-    state: State, delimiter: str | None, answered: list[dict[str, Any]]
+    state: State, delimiter: str | None, answered: list[dict[str, Any]], answers: Path
 ) -> dict[str, Any]:
-    """What `--pending` prints: the delimiter of the next `--set-stdin`, the answers, the questions left."""
-    return {"delimiter": delimiter, "answered": answered, "questions": pending_view(state)}
+    """What `--pending` prints: the delimiter and the file of the next free answer, the answers, the questions left."""
+    answer_file = None if delimiter is None else str(answer_folder(answers) / delimiter)
+    return {
+        "delimiter": delimiter,
+        "answer_file": answer_file,
+        "answered": answered,
+        "questions": pending_view(state),
+    }
 
 
 # --out

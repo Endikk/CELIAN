@@ -26,7 +26,8 @@ Options ajoutées à l'étape 31 (E31-2) :
   retire les réponses rendues caduques et fait suivre les défauts dérivés
   (FR-007). Une liste prend des valeurs séparées par des virgules ;
 - `--pending` : affiche en JSON un objet : `delimiter`, le délimiteur du
-  prochain `--set-file` ou `--set-stdin` (S37-9) ; `answered`, chaque réponse
+  prochain `--set-file` ou `--set-stdin` (S37-9) ; `answer_file`, le chemin
+  absolu du fichier de la prochaine réponse libre (S40-1) ; `answered`, chaque réponse
   du fichier avec `id`, `text` et `value`, dans l'ordre des questions (S37-7) ;
   `questions`, les questions affichées et sans réponse, dans l'ordre, avec
   leur valeur par défaut (FR-017). Exclusive de `--out`. Un `--pending` qui
@@ -69,25 +70,54 @@ Option ajoutée après le complément [SECU] du 2026-12-07 (S37-9) :
 Option ajoutée après la relecture [SECU] du lot 2 (S39-2, décision du DSI du
 2026-12-07) :
 
-- `--set-file ID=PATH` : écrit la réponse à `ID` lue dans le fichier `PATH`,
-  puis retire le fichier. Mêmes règles que `--set-stdin` (une réponse libre
-  par appel, après les `--set`, `--delimiter` exigé), sauf qu'un fichier vide
-  est la réponse vide. Le skill y passe désormais toute réponse de texte ou de
-  liste : l'agent l'écrit avec l'outil Write dans
-  `${CLAUDE_PLUGIN_DATA}/answers/<délimiteur>`, et la ligne de commande ne
-  porte que l'`id`, le délimiteur et le chemin. Le chemin est absolu ; son
-  dernier nom est le délimiteur attendu ; son dossier est un dossier, pas un
-  lien, appartient à l'utilisateur et n'ouvre aucun droit aux autres (0700) ;
-  le fichier s'ouvre avec `O_NOFOLLOW` et `O_NONBLOCK` et doit être un fichier
-  régulier. Un fichier refusé avant d'être lu reste en place. `--set-stdin`
-  reste pour une personne au terminal ; le skill ne l'emploie plus, ni aucun
-  here-document.
+- `--set-file ID` : écrit la réponse à `ID` lue dans son fichier, puis
+  retire le fichier. Mêmes règles que `--set-stdin` (une réponse libre par
+  appel, après les `--set`, `--delimiter` exigé), sauf qu'un fichier vide est
+  la réponse vide. Le skill y passe désormais toute réponse de texte ou de
+  liste : l'agent l'écrit avec l'outil Write au chemin `answer_file` du
+  dernier `--pending`, et la ligne de commande ne porte que l'`id` et le
+  délimiteur.
+
+Changement après la relecture [SECU] du lot 3 (S40-1, S40-2 et S40-4,
+décision du DSI du 2026-12-07) : le fichier quitte
+`${CLAUDE_PLUGIN_DATA}/answers/`, sous `~/.claude/`, chemin protégé de Claude
+Code.
+
+- Le fichier vit dans `.celian-answer-files/<délimiteur>`, à côté du fichier
+  de réponses. `--set-file ID` ne prend plus de chemin : un `ID` qui porte `=`
+  ou `/` est refusé, et la CLI reconstruit le chemin depuis le fichier de
+  réponses et le délimiteur donné.
+- `--pending` crée ce dossier en 0700, ou le referme en 0700 ; il refuse un
+  lien, un objet qui n'est pas un dossier ou un dossier d'un autre compte
+  (code 2, rien d'écrit ni d'imprimé). Il retire ensuite, par le descripteur
+  du dossier et sans suivre de lien, chaque entrée dont le nom entier a la
+  forme d'un délimiteur, un dossier excepté.
+- `--set-file` ouvre le dossier en `O_DIRECTORY|O_NOFOLLOW`, vérifie par
+  `fstat` qu'il appartient à l'utilisateur et qu'il est en 0700, sans le
+  réparer ; puis il ouvre le fichier par ce descripteur (`dir_fd`) en
+  `O_NOFOLLOW|O_NONBLOCK`, vérifie par `fstat` un fichier régulier de
+  l'utilisateur de 4096 octets au plus, le lit et le retire par le même
+  descripteur.
+- Un refus de `--set-file` qui tombe avant la lecture du fichier porte
+  `--set-file: the file of the answer is left unread` ; le fichier reste, et
+  le `--pending` suivant le retire. Un refus après la lecture ne le porte pas,
+  et le fichier est déjà retiré.
+- `--set-stdin` reste pour une personne au terminal ; le skill ne l'emploie
+  plus, ni aucun here-document.
+
+Règles ajoutées par la même relecture (S40-5, S40-6) : `--set` ne prend
+qu'une question de type `choice` ; sur un texte ou une liste, il rend le code
+2, `--set takes a choice only`. Le champ `updated_at` d'un fichier de réponses
+trouvé manque, ou a la forme qu'écrit la CLI,
+`datetime.now(UTC).isoformat(timespec="seconds")` en texte ; sinon le fichier
+est refusé, code 2, sans que la valeur soit imprimée.
 
 Règle ajoutée après la même relecture (S39-1) : chaque réponse, tapée ou
 trouvée dans le fichier de réponses, est tenue à la forme du champ de la spec
 qu'elle remplit dans `schema/spec.schema.json` (motif, `maxLength`,
-`maxItems`), et ne porte aucun caractère des catégories Unicode Cc et Cf, ni
-U+2028 ou U+2029. Un fichier de réponses refusé rend le code 2 sans imprimer
+`maxItems`), et ne porte aucun caractère d'une catégorie Unicode qui commence
+par C (Cc et Cf, puis Cs, Co et Cn depuis S40-3), ni U+2028 ou U+2029. Un
+fichier de réponses refusé rend le code 2 sans imprimer
 aucune de ses valeurs ni de ses clés. Une valeur par défaut qui ne tient plus
 son champ, après le changement d'une autre réponse, est retirée.
 
@@ -108,7 +138,7 @@ la spec que remplit une question n'en accepte (`line200` et les motifs de
 | --- | --- |
 | 0 | spec écrite et valide, ou réponse écrite, ou questions affichées |
 | 1 | réponses qui donnent une spec refusée ; erreurs de `validate` ; une ligne `missing: <id>` par réponse manquante |
-| 2 | fichier illisible ou hors de sa forme, question inconnue ou non affichée, choix hors liste, réponse hors de la forme de son champ ou qui porte un caractère interdit (S39-1), réponse sur plusieurs lignes, entrée standard vide, trop longue ou hors UTF-8, fichier de `--set-file` refusé (S39-2), deux réponses libres dans un appel, réponse libre doublée d'un `--set` sur la même question, `--delimiter` absent, faux, déjà servi ou sans réponse libre, réponse qui contient le délimiteur (qui est alors consommé, S39-3), compte GitHub hors de la règle, fichier de réponses ou cible de `--out` qui est un lien, environnement |
+| 2 | fichier illisible ou hors de sa forme, `updated_at` compris (S40-5), question inconnue ou non affichée, `--set` sur un texte ou une liste (S40-6), choix hors liste, réponse hors de la forme de son champ ou qui porte un caractère interdit (S39-1, S40-3), réponse sur plusieurs lignes, entrée standard vide, trop longue ou hors UTF-8, dossier des réponses libres ou fichier de `--set-file` refusé, chemin donné à `--set-file` (S39-2, S40-1, S40-2), deux réponses libres dans un appel, réponse libre doublée d'un `--set` sur la même question, `--delimiter` absent, faux, déjà servi ou sans réponse libre, réponse qui contient le délimiteur (qui est alors consommé, S39-3), compte GitHub hors de la règle, fichier de réponses ou cible de `--out` qui est un lien, environnement |
 
 ## `celian check <dossier> [--json]`
 

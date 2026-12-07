@@ -4,7 +4,9 @@
 pending questions, answers the first one with its default (or with a value the
 test chooses), then asks again, because a default can depend on an earlier
 answer. Every call goes through `cli.main`, the same entry point as the
-command line.
+command line. A choice goes by `--set`; a text or a list by the file that
+`--pending` names, then `--set-file`, since the CLI refuses `--set` for them
+(S40-6).
 """
 
 from __future__ import annotations
@@ -93,6 +95,30 @@ def as_argument(value: Any) -> str:
     return value
 
 
+def goes_by_set(question: str) -> bool:
+    """A choice goes by `--set`, and so does an id the interview does not know (S40-6)."""
+    kinds = {one["id"]: one["kind"] for one in raw_questions()}
+    return kinds.get(question, "choice") == "choice"
+
+
+def set_free(
+    capsys: pytest.CaptureFixture[str],
+    answers: Path,
+    document: Mapping[str, Any],
+    question: str,
+    value: Any,
+    extra: Sequence[str] = (),
+) -> Run:
+    """A text or a list written at the `answer_file` of DOCUMENT, then given by `--set-file`.
+
+    DOCUMENT is what the last `--pending` printed (S39-2, S40-1), as the skill
+    writes the answer with the Write tool.
+    """
+    Path(document["answer_file"]).write_text(as_argument(value) + "\n", encoding="utf-8")
+    drawn = document["delimiter"]
+    return run(capsys, str(answers), "--set-file", question, "--delimiter", drawn, *extra)
+
+
 def set_answer(
     capsys: pytest.CaptureFixture[str],
     answers: Path,
@@ -100,7 +126,11 @@ def set_answer(
     value: Any,
     extra: Sequence[str] = (),
 ) -> Run:
-    return run(capsys, str(answers), "--set", f"{question}={as_argument(value)}", *extra)
+    """One answer as the skill gives it: a choice by `--set`, a text or a list by its file (S40-6)."""
+    if goes_by_set(question):
+        return run(capsys, str(answers), "--set", f"{question}={as_argument(value)}", *extra)
+    document = pending_document(capsys, answers, [one for one in extra if one != "--pending"])
+    return set_free(capsys, answers, document, question, value, extra)
 
 
 def accept_defaults(
@@ -113,13 +143,17 @@ def accept_defaults(
     chosen = dict(overrides or {})
     asked: list[str] = []
     for _ in range(MAX_ROUNDS):
-        questions = pending(capsys, answers, extra)
+        document = pending_document(capsys, answers, extra)
+        questions = document["questions"]
         if not questions:
             return asked
         first = questions[0]
         value = chosen.get(first["id"], first["default"])
         assert value is not None, f"{first['id']} has no default"
-        result = set_answer(capsys, answers, first["id"], value, extra)
+        if goes_by_set(first["id"]):
+            result = set_answer(capsys, answers, first["id"], value, extra)
+        else:
+            result = set_free(capsys, answers, document, first["id"], value, extra)
         assert result.code == 0, result.err
         asked.append(first["id"])
     pytest.fail("the interview does not end")

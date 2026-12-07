@@ -3,8 +3,9 @@
 The questions live in `plugin/data/questions.yaml`. `celian answers <answers>`
 reads the answers file of the session and:
 
-- `--set ID=VALUE` writes one answer, removes the answers it makes stale and
-  moves the defaults that depend on it;
+- `--set ID=VALUE` writes the answer to a choice, removes the answers it makes
+  stale and moves the defaults that depend on it; a text or a list goes by
+  `--set-file`, and `--set` on one is refused, code 2 (S40-6);
 - `--pending` prints, as JSON, the questions shown and not answered yet, with
   their default;
 - `--out <spec>` writes the spec, then checks it as `celian validate` does.
@@ -382,6 +383,41 @@ def test_an_unknown_question_is_refused_with_code_2(
     assert result.code == 2
     assert "license" in result.err
     assert not answers.exists()
+
+
+@pytest.mark.parametrize(
+    ("question", "value"),
+    [
+        ("project-name", "notes"),
+        ("project-description", "Suivi des stocks."),
+        ("repository", "octo/notes"),
+        ("owners", "@octo"),
+        ("gcp-region", "europe-west9"),
+    ],
+)
+def test_set_takes_a_choice_only(
+    question: str, value: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """S40-6: a text or a list goes by --set-file, or by --set-stdin at a terminal."""
+    answers = answers_file(tmp_path / "notes")
+
+    result = run(capsys, str(answers), "--set", f"{question}={value}", "--pending", *ACCOUNT)
+
+    assert result.code == 2
+    assert result.out == ""
+    assert "--set takes a choice only" in result.err
+    assert question in result.err
+    assert not answers.exists()
+    assert not (answers.parent / ".celian-answer-files").exists()
+
+
+def test_set_still_takes_a_choice(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    answers = answers_file(tmp_path / "notes")
+
+    result = run(capsys, str(answers), "--set", "targets=local", "--set", "profile=lite")
+
+    assert result.code == 0, result.err
+    assert read_yaml(answers)["answers"] == {"targets": "local", "profile": "lite"}
 
 
 def test_a_choice_outside_the_list_is_refused(

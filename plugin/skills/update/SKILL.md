@@ -11,8 +11,9 @@ disable-model-invocation: true
 ## Règles
 
 - Chaque appel de la CLI s'écrit ainsi, préfixe compris :
-  `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian <commande> ...`. Claude
-  Code ne transmet pas cette variable à l'outil Bash.
+  `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/celian" <commande> ...`.
+  Claude Code ne transmet pas `CLAUDE_PLUGIN_DATA` à l'outil Bash. Le lanceur
+  se lance par son chemin, avec `bash`, jamais par un `celian` nu.
 - Le dossier du projet n'entre dans une commande que s'il ne porte que des
   lettres ASCII, des chiffres, `.`, `_`, `-` et `/`, sans commencer par `-`.
   Sinon, ne lance rien et demande au tech lead un autre chemin, relatif au
@@ -34,7 +35,7 @@ après, et annonce la durée.
 Le projet doit avoir au moins un commit et un arbre propre ; sinon la CLI
 refuse, avec le code 2.
 
-Lance `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian update <dossier>`.
+Lance `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/celian" update <dossier>`.
 
 - Code 0 : la ligne `ok: <dossier>: <sha N> -> <sha N+1>`, ou `already at <sha>`.
   Montre-la, puis lance le skill `check` sur `<dossier>`.
@@ -57,7 +58,7 @@ zone de l'agent. Une fois tous les conflits résolus :
 
 1. le tech lead committe lui-même la mise à jour et sa résolution, avec un
    message au format Conventional Commits ;
-2. relance `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian update <dossier>` :
+2. relance `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/celian" update <dossier>` :
    elle répond `already at <sha>` avec le code 0, et repart de l'arbre
    committé pour les vérifications ;
 3. lance le skill `check` sur `<dossier>`.
