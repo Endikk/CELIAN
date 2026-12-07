@@ -94,14 +94,20 @@ def _inside(path: Path, root: Path) -> bool:
     return path == root or root in path.parents
 
 
-def clean_path(project: Path) -> str:
-    """The PATH of the process, kept to absolute folders that exist, outside the project."""
-    root = project.resolve()
+def clean_path(project: Path | None = None) -> str:
+    """The PATH of the process, kept to absolute folders that exist, outside the project.
+
+    Without a project, as for `celian doctor` (S37-6), the last criterion
+    does not apply.
+    """
+    root = project.resolve() if project is not None else None
     kept: list[str] = []
     for entry in os.environ.get("PATH", "").split(os.pathsep):
         if not entry or not os.path.isabs(entry) or not os.path.isdir(entry):
             continue
-        if _inside(Path(entry).resolve(), root) or entry in kept:
+        if root is not None and _inside(Path(entry).resolve(), root):
+            continue
+        if entry in kept:
             continue
         kept.append(entry)
     return os.pathsep.join(kept)
