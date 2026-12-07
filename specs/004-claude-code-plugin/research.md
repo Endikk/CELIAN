@@ -95,6 +95,13 @@ l'historique.
 
 **Écarté.** Paquet publié et `uv tool install` depuis Git (R2, Q1).
 
+**Mise en œuvre (étape 35, E35-1 et E35-5).** Le SHA vit dans
+`plugin/celian.pin`. Tant qu'aucune release n'existe, le fichier vaut
+`unreleased` et `bin/celian` refuse de démarrer ; une PR de suite y écrit le
+SHA complet d'un commit de `main`, avec la `version` de `plugin.json`. Le
+lanceur n'accepte qu'un SHA complet et ne résout aucune étiquette : la
+comparaison avec une release attend le workflow de release.
+
 ## RS-03. Prérequis
 
 **Décision.** `plugin/data/prerequisites.yaml` liste les outils du parcours
