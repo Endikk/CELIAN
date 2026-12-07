@@ -18,8 +18,8 @@
 #                       is not local), then FAKE_EXTRA_QUESTIONS more texts
 #                       (0); FAKE_ESCAPED=1 puts a backslash in the default of
 #                       project-name, FAKE_DELIMITER_IN_DEFAULT=1 the
-#                       delimiter of the same call. As the CLI does since S37-1,
-#                       S39-2 and S40-1: --set takes a choice only, exit 2 for
+#                       delimiter of the same call. As the CLI does since S39-2,
+#                       S40-1 and S40-6: --set takes a choice only, exit 2 for
 #                       a text or a list; --set-file takes the id alone, and
 #                       reads one line in the file named after the delimiter
 #                       that the last --pending drew and kept in

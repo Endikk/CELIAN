@@ -3,8 +3,9 @@
 The questions live in `plugin/data/questions.yaml`. `celian answers <answers>`
 reads the answers file of the session and:
 
-- `--set ID=VALUE` writes one answer, removes the answers it makes stale and
-  moves the defaults that depend on it;
+- `--set ID=VALUE` writes the answer to a choice, removes the answers it makes
+  stale and moves the defaults that depend on it; a text or a list goes by
+  `--set-file`, and `--set` on one is refused, code 2 (S40-6);
 - `--pending` prints, as JSON, the questions shown and not answered yet, with
   their default;
 - `--out <spec>` writes the spec, then checks it as `celian validate` does.

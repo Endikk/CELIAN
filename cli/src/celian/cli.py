@@ -138,8 +138,11 @@ def _add_answers(subcommands: argparse._SubParsersAction[argparse.ArgumentParser
         dest="assignments",
         action="append",
         default=[],
-        metavar="ID=VALUE",
-        help="write one answer (a list takes values separated by commas); may repeat",
+        metavar="ID=CHOICE",
+        help=(
+            "write the answer to a question of kind choice, the id of one of its "
+            "choices; may repeat (a text or a list goes by --set-file or --set-stdin)"
+        ),
     )
     answers.add_argument(
         "--set-file",

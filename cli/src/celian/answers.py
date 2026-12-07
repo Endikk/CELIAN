@@ -4,10 +4,10 @@ Contract: specs/004-claude-code-plugin/contracts/cli-plugin.md. The command
 reads the answers file of the session (`version`, `answers`, `updated_at`,
 data-model.md) and the questions of questions.py, then, in this order:
 
-- `--set ID=VALUE` writes one answer. The answers it makes stale are removed
-  (FR-007), and an answer equal to the default it had before follows its
-  source: renaming the project renames the repository that was proposed,
-  never one that was typed;
+- `--set ID=VALUE` writes the answer to a question of kind choice, and to no
+  other (S40-6). The answers it makes stale are removed (FR-007), and an
+  answer equal to the default it had before follows its source: renaming the
+  project renames the repository that was proposed, never one that was typed;
 - `--set-file ID` writes the answer to ID read from its file, once per call,
   after every `--set` (S39-2). The skill passes every text or list answer
   that way: the agent writes the text with the Write tool of Claude Code at
@@ -15,7 +15,7 @@ data-model.md) and the questions of questions.py, then, in this order:
   `.celian-answer-files` beside the answers file, and the command line
   carries the id and the delimiter, never the text nor a path: the CLI
   builds the path again (S40-1). Neither the shell nor its quoting sees the
-  answer (answer_file.py); `--set` keeps the closed choices;
+  answer (answer_file.py);
 - `--set-stdin ID` writes the answer to ID read on standard input, the same
   way (S37-1). The skill no longer uses it: the quotes of a here-document
   around the answer depended on the agent alone (S39-2). It stays for a
@@ -512,14 +512,14 @@ def _assignments_or_spent(
 ) -> tuple[tuple[str, str], ...]:
     """The answers to write; a delimiter shown in an answer leaves the file first (S39-3)."""
     try:
-        return requested_assignments(request, stored.delimiter)
+        return requested_assignments(request, stored.delimiter, interview)
     except DelimiterSpent:
         write_answers(request.answers, interview, AnswersFile(stored.answers, None, stored.updated_at))
         raise
 
 
 def requested_assignments(
-    request: AnswersRequest, waiting: str | None
+    request: AnswersRequest, waiting: str | None, interview: Interview
 ) -> tuple[tuple[str, str], ...]:
     """The answers to write, (question id, raw value): each `--set` in order, then the free one.
 
@@ -528,7 +528,7 @@ def requested_assignments(
     A refusal of a `--set-file` call before its file is read says UNREAD (S40-4).
     """
     try:
-        pairs, name, delimiter = _checked_request(request, waiting)
+        pairs, name, delimiter = _checked_request(request, waiting, interview)
     except AnswersRefused as exc:
         if request.file_questions:
             raise AnswersRefused(f"{UNREAD}: {exc}") from exc
@@ -543,10 +543,10 @@ def requested_assignments(
 
 
 def _checked_request(
-    request: AnswersRequest, waiting: str | None
+    request: AnswersRequest, waiting: str | None, interview: Interview
 ) -> tuple[tuple[tuple[str, str], ...], str | None, str | None]:
     """The `--set` pairs, the question of the free answer and its delimiter, before any read."""
-    pairs = tuple(split_assignment(text) for text in request.assignments)
+    pairs = tuple(_choice_assignment(text, interview) for text in request.assignments)
     name = _free_question(request)
     if name is None:
         if request.delimiter is not None:
@@ -616,6 +616,24 @@ def next_delimiter(request: AnswersRequest, waiting: str | None) -> str | None:
     if request.stdin_questions or request.file_questions:
         return None
     return waiting
+
+
+def _choice_assignment(text: str, interview: Interview) -> tuple[str, str]:
+    """`--set ID=VALUE` for a question of kind choice (S40-6).
+
+    The value of a choice is closed: the `id` of one of its entries. A text or
+    a list goes by `--set-file`, or by `--set-stdin` at a terminal, never on a
+    command line where a shell would read it first (S37-1). An id that no
+    question has is left to the refusal that names it.
+    """
+    name, raw = split_assignment(text)
+    question = interview.get(name)
+    if question is not None and question.kind != "choice":
+        raise AnswersRefused(
+            f"--set takes a choice only: {name} is a question of kind {question.kind}, "
+            "give it by --set-file, or by --set-stdin at a terminal"
+        )
+    return name, raw
 
 
 def split_assignment(text: str) -> tuple[str, str]:
