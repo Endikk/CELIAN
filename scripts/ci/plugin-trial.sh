@@ -294,6 +294,7 @@ while IFS=$'\t' read -r name status seconds; do
 done < <(json_checks "$report")
 [ "$step_code" -eq 0 ] || fail check "check exits $step_code, $verdict"
 ran="$(json_checks "$report" | awk -F '\t' '{ printf "%s ", $1 }')"
+[ -n "$ran" ] || fail check "no check read from the report of check --json"
 case "$has_local:$ran" in
   yes:*" up "*) ;;
   yes:*) fail check "the render has local/, and check did not run up: $ran" ;;
