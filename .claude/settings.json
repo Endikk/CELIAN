@@ -16,13 +16,15 @@
     "claude-code-workflows": {
       "source": {
         "source": "github",
-        "repo": "wshobson/agents"
+        "repo": "wshobson/agents",
+        "ref": "9c61ab243def98f72da12abd41cfcf5bcd91af9d"
       }
     },
     "hashicorp": {
       "source": {
         "source": "github",
-        "repo": "hashicorp/agent-skills"
+        "repo": "hashicorp/agent-skills",
+        "ref": "5e30fa5c867ba6777c37e4206babfd08049c396f"
       }
     }
   },
