@@ -31,12 +31,14 @@
 # - no free answer of the interview on a command line (S37-1), nor in the
 #   shell at all (S39-2): `--set` takes only a question of kind choice of
 #   plugin/data/questions.yaml, or the placeholder <question-choix>; a text or
-#   list answer is written by the Write tool in the file
-#   ${CLAUDE_PLUGIN_DATA}/answers/<délimiteur>, then passed by
-#   `--set-file <id>="${CLAUDE_PLUGIN_DATA}/answers/<délimiteur>"
-#   --delimiter <délimiteur>`; no `--set-stdin`, no here-document and no
-#   here-string in a skill; every skill that takes <dossier> states the
-#   characters a folder may hold before it enters a command;
+#   list answer is written by the Write tool at the path of the field
+#   `answer_file` of --pending, then passed by
+#   `--set-file <id> --delimiter <délimiteur>`, with no path: the CLI keeps
+#   the file beside the answers file and finds it itself, and no skill writes
+#   under ${CLAUDE_PLUGIN_DATA}/answers, in ~/.claude/ (S40-1); no
+#   `--set-stdin`, no here-document and no here-string in a skill; every
+#   skill that takes <dossier> states the characters a folder may hold before
+#   it enters a command;
 # - no fixed delimiter in the skills (S37-9): the word comes from the field
 #   `delimiter` that `celian answers --pending` draws at each call, so no
 #   CELIAN_ANSWER, alone or with a suffix, is written in a skill; and the
@@ -80,13 +82,17 @@ readonly QUESTIONS="$PLUGIN_DIR/data/questions.yaml"
 readonly DELIMITER_PLACEHOLDER="<délimiteur>"
 readonly FIXED_DELIMITER="CELIAN_ANSWER"
 readonly CHOICE_PLACEHOLDER="<question-choix>"
-# The file of a free answer (S39-2), in the folder at mode 0700 that the
-# launcher makes, named after the delimiter; and the sentence of the skill
-# start that has the agent write it with the Write tool, compared once every
-# run of blanks is one space.
-# shellcheck disable=SC2016 # the text of the skills, substituted by Claude Code
-readonly ANSWER_FILE='${CLAUDE_PLUGIN_DATA}/answers/<délimiteur>'
-readonly WRITE_RULE="avec l'outil Write, dans le fichier \`$ANSWER_FILE\`"
+# The file of a free answer (S39-2, S40-1): the CLI makes its folder beside the
+# answers file and prints its path in the field answer_file of --pending; the
+# command names no file. The sentence of the skill start that has the agent
+# write it with the Write tool at that path is compared once every run of
+# blanks is one space.
+# shellcheck disable=SC2016 # the text of the skills, matched as written
+readonly WRITE_RULE='avec l'"'"'outil Write, au chemin du champ `answer_file`'
+readonly SET_FILE_CALL="--set-file <id> --delimiter $DELIMITER_PLACEHOLDER "
+# The folder of the answers under the data of the plugin, that is under
+# ~/.claude/, a protected path of Claude Code (S40-1).
+readonly DATA_ANSWERS_RE='CLAUDE_PLUGIN_DATA[}]?/answers'
 # What the skill start does when the CLI refuses an answer that holds the
 # delimiter (S39-3): the delimiter is spent, so the next answer waits for a
 # new --pending; compared once every run of blanks is one space.
@@ -327,11 +333,12 @@ $here_documents"
   file_calls="$(grep -r -n -F -e 'celian answers celian-answers.yaml --set-file' "$skills_dir" || true)"
   [ -n "$(printf '%s\n' "$file_calls" | grep -F -e "/start/SKILL.md:" || true)" ] ||
     fail "the skill start never writes an answer by --set-file: a text or a list has no way in (S39-2)"
-  unshaped="$(printf '%s\n' "$file_calls" | grep -v -F -e "--set-file <id>=\"$ANSWER_FILE\" --delimiter $DELIMITER_PLACEHOLDER " | grep -v -x -e '' || true)"
-  [ -z "$unshaped" ] || fail "the skills call --set-file other than as --set-file <id>=\"$ANSWER_FILE\" --delimiter $DELIMITER_PLACEHOLDER (S39-2):
+  unshaped="$(printf '%s\n' "$file_calls" | grep -v -F -e "$SET_FILE_CALL" | grep -v -x -e '' || true)"
+  [ -z "$unshaped" ] || fail "the skills call --set-file other than as $SET_FILE_CALL: the CLI finds the file itself (S40-1):
 $unshaped"
   tr -s '[:space:]' ' ' <"$skills_dir/start/SKILL.md" 2>/dev/null | grep -q -F -e "$WRITE_RULE" ||
-    fail "the skill start does not write the answer with the Write tool in $ANSWER_FILE: no '$WRITE_RULE' (S39-2)"
+    fail "the skill start does not write the answer with the Write tool at the path that --pending prints: no '$WRITE_RULE' (S40-1)"
+  forbid "$DATA_ANSWERS_RE" "write an answer under the data of the plugin, in ~/.claude/, which Claude Code protects (S40-1)"
   tr -s '[:space:]' ' ' <"$skills_dir/start/SKILL.md" 2>/dev/null | grep -q -F -e "$SPENT_RULE" ||
     fail "the skill start does not ask for a new --pending once an answer spends the delimiter: no '$SPENT_RULE' (S39-3)"
   fixed="$(grep -r -n -F -e "$FIXED_DELIMITER" "$skills_dir" || true)"

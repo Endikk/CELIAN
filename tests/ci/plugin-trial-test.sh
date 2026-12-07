@@ -12,13 +12,16 @@
 # - answer each question with the default of the CLI, but for the targets and
 #   the profile of the combination, a list default joined by commas;
 # - write a choice by --set, and a text or a list as the skill does since
-#   S39-2: in a file of a folder at mode 0700, as the launcher makes it, named
-#   after the delimiter of the last --pending, as the Write tool writes it,
-#   then passed by --set-file <id>=<file> --delimiter <delimiter>; never by
+#   S39-2 and S40-1: at the path of the field answer_file of the last
+#   --pending, as the Write tool writes it, once that path is the file named
+#   after the delimiter in .celian-answer-files beside the answers file, then
+#   passed by --set-file <id> --delimiter <delimiter>, with no path; never by
 #   --set-stdin or a here-document. The stand-in refuses --set for a text or
-#   a list, --set-stdin, a wrong delimiter, a file not named after it or out
-#   of a folder at mode 0700, removes the file once read, and logs what it
-#   read;
+#   a list, --set-stdin, a path given to --set-file, a wrong delimiter, a file
+#   out of that folder at mode 0700, removes the file once read, and logs
+#   what it read; the trial makes no folder of answers of its own;
+# - fail at the step of the answer when answer_file is not beside the answers
+#   file;
 # - write the fixed text between the marked lines of the ADR, and nothing else;
 # - fail, naming the step, and keep durations.md, when a step fails: doctor,
 #   generate, check; when more than twelve questions are asked (SC-001), when
@@ -129,24 +132,25 @@ else
   fail "gcp-only: no ADR in the project"
 fi
 [ "$(git -C "$work/project" rev-list --count HEAD 2>/dev/null)" = 1 ] || fail "gcp-only: the project has no first commit"
-# S37-12, S39-2: the path of the skill, a choice by --set, a text or a list in
-# a file of the folder of the answers.
+# S37-12, S39-2, S40-1: the path of the skill, a choice by --set, a text or a
+# list in the file that --pending names, beside the answers file.
 log="$scratch/case-$case_number.log"
 grep -q -E -e '^python -B -m celian answers [^ ]+ --set=targets=gcp --pending --github-account celian-trial$' "$log" ||
   fail "gcp-only: the choice targets is not written by --set"
 for id in project-name owners region; do
-  grep -q -E -e "^python -B -m celian answers [^ ]+ --set-file $id=[^ ]+/answers/CELIAN_ANSWER_[0-9a-f]{32} --delimiter CELIAN_ANSWER_[0-9a-f]{32} --pending --github-account celian-trial\$" "$log" ||
-    fail "gcp-only: $id is not written by --set-file with the delimiter of --pending (S39-2)"
+  grep -q -E -e "^python -B -m celian answers [^ ]+ --set-file $id --delimiter CELIAN_ANSWER_[0-9a-f]{32} --pending --github-account celian-trial\$" "$log" ||
+    fail "gcp-only: $id is not written by --set-file <id> with the delimiter of --pending, and no path (S40-1)"
   ! grep -q -F -e "--set=$id=" "$log" || fail "gcp-only: $id is written by --set, on the command line (S37-12)"
 done
 ! grep -q -F -e "--set-stdin" "$log" || fail "gcp-only: an answer goes by --set-stdin, through the shell (S39-2)"
 for line in "file project-name=gcp-only" "file owners=@celian-trial" "file region=europe-west9"; do
   grep -q -x -F -e "$line" "$log" || fail "gcp-only: the stand-in did not read \"${line#file }\" in the file of the answer"
 done
-folder="$work/plugin-data/answers"
+folder="$work/gcp-only/.celian-answer-files"
 [ "$(find "$folder" -maxdepth 0 -perm 700 2>/dev/null)" = "$folder" ] ||
-  fail "gcp-only: no folder $folder at mode 0700, as the launcher makes it (S39-2)"
+  fail "gcp-only: no folder $folder at mode 0700 beside the answers file (S40-1)"
 [ -z "$(find "$folder" -type f 2>/dev/null)" ] || fail "gcp-only: a file of an answer stayed in $folder (S39-2)"
+[ ! -e "$work/plugin-data" ] || fail "gcp-only: the trial made $work/plugin-data, a folder of answers of its own (S40-1)"
 
 # --- a render with the local target ---------------------------------------------------
 
@@ -199,6 +203,12 @@ expect_failure "a default to unescape" interview-1
 trial gcp-only FAKE_DELIMITER_IN_DEFAULT=1
 expect_failure "a default that holds the delimiter" interview-2
 grep -q -F -e "holds the delimiter" <<<"$out" || fail "a default that holds the delimiter: the reason is not named. Output: $out"
+
+trial gcp-only FAKE_ANSWER_FILE_ELSEWHERE=1
+expect_failure "an answer_file out of the folder beside the answers file" interview-2
+grep -q -F -e "answer_file" <<<"$out" || fail "an answer_file elsewhere: the field is not named. Output: $out"
+[ -z "$(find "$work/gcp-only" -maxdepth 1 -name 'CELIAN_ANSWER_*' 2>/dev/null)" ] ||
+  fail "an answer_file elsewhere: the trial wrote the answer there"
 
 trial gcp-only FAKE_IGNORED_FILE="$probe"
 expect_failure "an ignored file written in the checkout" checkout
