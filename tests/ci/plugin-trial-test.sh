@@ -4,19 +4,26 @@
 # Python and no tool of the checks. CELIAN_PYTHON names a stand-in for the CLI
 # (tests/ci/fakes/trial/python) that acts out contracts/cli-plugin.md and
 # prints its JSON as json.dumps(indent=2) does. The trial must:
+# - run the CLI with -B, as the launcher of the plugin does (S37-5);
 # - play doctor, the interview, the spec, generate, adr-write, the text of the
 #   ADR, adr-check, check and commit, in that order, and pass when each keeps
 #   to the contract; write durations.tsv and durations.md, one row per step,
 #   one per step that generate prints, one per check of the report;
 # - answer each question with the default of the CLI, but for the targets and
 #   the profile of the combination, a list default joined by commas;
+# - write a choice by --set, and a text or a list by --set-stdin with the
+#   delimiter of the last --pending, on standard input, as the skill does
+#   (S37-12); the stand-in refuses --set for a text or a list, a wrong
+#   delimiter and an empty input, and logs what it read;
 # - write the fixed text between the marked lines of the ADR, and nothing else;
 # - fail, naming the step, and keep durations.md, when a step fails: doctor,
 #   generate, check; when more than twelve questions are asked (SC-001), when
 #   adr-write writes another count of ADR than the targets ask (SC-005), when
 #   check runs up on a render without local/ or skips it on one with local/,
 #   when the report of check holds no check,
-#   when a default would need unescaping;
+#   when a default would need unescaping, when a default holds the delimiter,
+#   when a file that the .gitignore of CELIAN hides appears in the checkout
+#   (S37-5);
 # - refuse a wrong call: an unknown combination, a work folder not empty.
 #
 # Usage: bash tests/ci/plugin-trial-test.sh
@@ -34,7 +41,14 @@ fail() {
 }
 
 scratch="$(mktemp -d)"
-trap 'rm -rf "$scratch"' EXIT
+# S37-5: an ignored file that a case writes in the checkout, removed on exit.
+probe="$root/cli/src/celian/__pycache__/plugin-trial-test-$$.pyc"
+cleanup() {
+  rm -rf "$scratch"
+  rm -f "$probe"
+  rmdir "$(dirname -- "$probe")" 2>/dev/null || true
+}
+trap cleanup EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=trial-test GIT_AUTHOR_EMAIL=trial-test@example.invalid
 export GIT_COMMITTER_NAME=trial-test GIT_COMMITTER_EMAIL=trial-test@example.invalid
@@ -111,6 +125,18 @@ else
   fail "gcp-only: no ADR in the project"
 fi
 [ "$(git -C "$work/project" rev-list --count HEAD 2>/dev/null)" = 1 ] || fail "gcp-only: the project has no first commit"
+# S37-12: the path of the skill, a choice by --set, a text or a list on standard input.
+log="$scratch/case-$case_number.log"
+grep -q -E -e '^python -B -m celian answers [^ ]+ --set=targets=gcp --pending --github-account celian-trial$' "$log" ||
+  fail "gcp-only: the choice targets is not written by --set"
+for id in project-name owners region; do
+  grep -q -E -e "^python -B -m celian answers [^ ]+ --set-stdin $id --delimiter CELIAN_ANSWER_[0-9a-f]{32} --pending --github-account celian-trial\$" "$log" ||
+    fail "gcp-only: $id is not written by --set-stdin with the delimiter of --pending (S37-12)"
+  ! grep -q -F -e "--set=$id=" "$log" || fail "gcp-only: $id is written by --set, on the command line (S37-12)"
+done
+for line in "stdin project-name=gcp-only" "stdin owners=@celian-trial" "stdin region=europe-west9"; do
+  grep -q -x -F -e "$line" "$log" || fail "gcp-only: the stand-in did not read \"${line#stdin }\" on standard input"
+done
 
 # --- a render with the local target ---------------------------------------------------
 
@@ -159,6 +185,15 @@ expect_failure "a report without checks" check
 
 trial gcp-only FAKE_ESCAPED=1
 expect_failure "a default to unescape" interview-1
+
+trial gcp-only FAKE_DELIMITER_IN_DEFAULT=1
+expect_failure "a default that holds the delimiter" interview-2
+grep -q -F -e "holds the delimiter" <<<"$out" || fail "a default that holds the delimiter: the reason is not named. Output: $out"
+
+trial gcp-only FAKE_IGNORED_FILE="$probe"
+expect_failure "an ignored file written in the checkout" checkout
+grep -q -F -e "${probe#"$root/"}" <<<"$out" || fail "an ignored file written in the checkout: the file is not named. Output: $out"
+rm -f "$probe"
 
 # --- wrong calls ---------------------------------------------------------------------------
 

@@ -31,12 +31,21 @@
 # - no free answer of the interview on a command line (S37-1): `--set` takes
 #   only a question of kind choice of plugin/data/questions.yaml, or the
 #   placeholder <question-choix>; a text or list answer goes by
-#   `--set-stdin`, whose line ends with the here-document <<'CELIAN_ANSWER'
-#   (quoted delimiter: "the lines in the here-document are not expanded",
+#   `--set-stdin`, whose line holds `--delimiter <délimiteur>` and ends with
+#   the here-document <<'<délimiteur>' (quoted delimiter: "the lines in the
+#   here-document are not expanded",
 #   <https://www.gnu.org/software/bash/manual/html_node/Redirections.html>,
-#   read on 2026-12-07), closed by a line CELIAN_ANSWER alone; no other
+#   read on 2026-12-07), closed by a line <délimiteur> alone; no other
 #   here-document or here-string; every skill that takes <dossier> states the
 #   characters a folder may hold before it enters a command;
+# - no fixed delimiter in the skills (S37-9): the word comes from the field
+#   `delimiter` that `celian answers --pending` draws at each call, so no
+#   CELIAN_ANSWER, alone or with a suffix, is written in a skill;
+# - every skill that passes `--github-account <compte>` states the shape of a
+#   GitHub login before the account enters a command (S37-10);
+# - the skill start reads the line `resumed:` and the field `answered` of
+#   `celian answers --pending`, and shows a found answers file to the tech lead
+#   before any question (S37-7);
 # - plugin/celian.pin holds one line: a full lowercase commit SHA, or
 #   "unreleased" before the first release (E35-1). A SHA must be a commit of
 #   the history, an ancestor of HEAD, and the CLI at that commit must declare
@@ -64,11 +73,21 @@ readonly LAUNCHER="$PLUGIN_DIR/bin/celian"
 readonly CLI_SOURCE="cli/src/celian/cli.py"
 readonly CONTRACT="specs/004-claude-code-plugin/contracts/cli-plugin.md"
 readonly QUESTIONS="$PLUGIN_DIR/data/questions.yaml"
-readonly ANSWER_DELIMITER="CELIAN_ANSWER"
+# The placeholder of the delimiter in the skills, and the fixed prefix that the
+# CLI draws after: the skills never write the latter (S37-9).
+readonly DELIMITER_PLACEHOLDER="<délimiteur>"
+readonly FIXED_DELIMITER="CELIAN_ANSWER"
 readonly CHOICE_PLACEHOLDER="<question-choix>"
 # The rule on the folder, compared once every run of blanks is one space.
 # shellcheck disable=SC2016 # the text of the skills, matched as written
 readonly FOLDER_RULE='lettres ASCII, des chiffres, `.`, `_`, `-` et `/`'
+# The rule on the GitHub account, the shape of a login (S37-10, RS-15 of spec
+# 002), compared the same way.
+readonly ACCOUNT_RULE='lettres ASCII, des chiffres et des tirets, 39 caractères au plus'
+# What the skill start reads of a found answers file, and when it shows it
+# (S37-7), compared the same way.
+# shellcheck disable=SC2016 # the text of the skills, matched as written
+readonly RESUME_MARKS=('`resumed:' '`answered`' 'avant toute question')
 readonly ENGINES_FLOOR="2.1.324"
 readonly SKILLS="check deliver start update"
 # Regular expressions, kept in variables so that Bash passes them to the regex
@@ -286,14 +305,20 @@ $forced"
   stdin_calls="$(grep -r -n -E -e 'celian answers .*--set-stdin' "$skills_dir" || true)"
   [ -n "$(printf '%s\n' "$stdin_calls" | grep -F -e "/start/SKILL.md:" || true)" ] ||
     fail "the skill start never writes an answer by --set-stdin: a text or a list has no way in but the command line (S37-1)"
-  unquoted="$(printf '%s\n' "$stdin_calls" | grep -v -E -e "<<'$ANSWER_DELIMITER'\`?\$" | grep -v -x -e '' || true)"
-  [ -z "$unquoted" ] || fail "the skills call --set-stdin without ending the line with <<'$ANSWER_DELIMITER' (S37-1):
+  unquoted="$(printf '%s\n' "$stdin_calls" | grep -v -E -e "<<'$DELIMITER_PLACEHOLDER'\`?\$" | grep -v -x -e '' || true)"
+  [ -z "$unquoted" ] || fail "the skills call --set-stdin without ending the line with <<'$DELIMITER_PLACEHOLDER' (S37-1, S37-9):
 $unquoted"
-  grep -q -x -F -e "$ANSWER_DELIMITER" "$skills_dir/start/SKILL.md" 2>/dev/null ||
-    fail "the skill start has no line $ANSWER_DELIMITER alone, at the start of the line, to close its here-document (S37-1)"
-  other_here="$(grep -r -n -E -e '<<' "$skills_dir" | grep -v -F -e "<<'$ANSWER_DELIMITER'" || true)"
-  [ -z "$other_here" ] || fail "the skills use a here-document or a here-string other than <<'$ANSWER_DELIMITER' (S37-1):
+  undelimited="$(printf '%s\n' "$stdin_calls" | grep -v -F -e "--delimiter $DELIMITER_PLACEHOLDER " | grep -v -x -e '' || true)"
+  [ -z "$undelimited" ] || fail "the skills call --set-stdin without --delimiter $DELIMITER_PLACEHOLDER, the word that --pending drew (S37-9):
+$undelimited"
+  grep -q -x -F -e "$DELIMITER_PLACEHOLDER" "$skills_dir/start/SKILL.md" 2>/dev/null ||
+    fail "the skill start has no line $DELIMITER_PLACEHOLDER alone, at the start of the line, to close its here-document (S37-1, S37-9)"
+  other_here="$(grep -r -n -E -e '<<' "$skills_dir" | grep -v -F -e "<<'$DELIMITER_PLACEHOLDER'" || true)"
+  [ -z "$other_here" ] || fail "the skills use a here-document or a here-string other than <<'$DELIMITER_PLACEHOLDER' (S37-1, S37-9):
 $other_here"
+  fixed="$(grep -r -n -F -e "$FIXED_DELIMITER" "$skills_dir" || true)"
+  [ -z "$fixed" ] || fail "the skills write a fixed delimiter: the word is the field delimiter of the last --pending, drawn at each call (S37-9):
+$fixed"
   for skill in $SKILLS; do
     file="$skills_dir/$skill/SKILL.md"
     if [ ! -f "$file" ] || ! grep -q -F -e "<dossier>" "$file"; then
@@ -302,6 +327,23 @@ $other_here"
     tr -s '[:space:]' ' ' <"$file" | grep -q -F -e "$FOLDER_RULE" ||
       fail "$PLUGIN_DIR/skills/$skill/SKILL.md: puts <dossier> in a command without the rule on its characters ($FOLDER_RULE) (S37-1)"
   done
+  # S37-10: the account that gh prints enters a command only with the shape of a login.
+  for skill in $SKILLS; do
+    file="$skills_dir/$skill/SKILL.md"
+    if [ ! -f "$file" ] || ! grep -q -F -e "--github-account <compte>" "$file"; then
+      continue
+    fi
+    tr -s '[:space:]' ' ' <"$file" | grep -q -F -e "$ACCOUNT_RULE" ||
+      fail "$PLUGIN_DIR/skills/$skill/SKILL.md: puts the GitHub account in a command without the rule on its characters ($ACCOUNT_RULE) (S37-10)"
+  done
+  # S37-7: a found answers file is shown to the tech lead before it is taken up.
+  file="$skills_dir/start/SKILL.md"
+  if [ -f "$file" ]; then
+    for mark in "${RESUME_MARKS[@]}"; do
+      tr -s '[:space:]' ' ' <"$file" | grep -q -F -e "$mark" ||
+        fail "$PLUGIN_DIR/skills/start/SKILL.md: does not show a found answers file before it is taken up: no '$mark' (S37-7)"
+    done
+  fi
 fi
 
 # --- the pin of the CLI -----------------------------------------------------------------

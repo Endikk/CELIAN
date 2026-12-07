@@ -2,10 +2,13 @@
 
 The list is plugin/data/prerequisites.yaml: one entry per tool, with the steps
 that need it and its official install link, read on a date. Each name is
-looked up on the PATH with shutil.which, which reads the file system and
-nothing else. doctor starts no process, so it reads no version: the CLI starts
-Git alone (tests/cli/test_no_cloud_no_secret.py), and the closed list of the
-commands it may start is for the security review (spec 004, T011).
+looked up with shutil.which, which reads the file system and nothing else,
+on the PATH that `check` uses: absolute folders that exist
+(toolrun.clean_path, RS-07 point 2f; S37-6). An empty, `.` or relative entry
+would find a tool that `check` then refuses. doctor starts no process, so it
+reads no version: the CLI starts Git alone (tests/cli/test_no_cloud_no_secret.py),
+and the closed list of the commands it may start is for the security review
+(spec 004, T011).
 
 Exit codes (specs/004-claude-code-plugin/contracts/cli-plugin.md): 0 every
 tool is found; 2 a tool is missing, one line `missing: <tool>: <link>` each in
@@ -24,6 +27,7 @@ from typing import Any
 from celian.exitcodes import EXIT_ENVIRONMENT, EXIT_OK
 from celian.findings import ROOT_PATH, Finding, error, pointer
 from celian.strict_yaml import load_document
+from celian.toolrun import clean_path
 from celian.validate import REPO_ROOT
 
 DEFAULT_PREREQUISITES = REPO_ROOT / "plugin" / "data" / "prerequisites.yaml"
@@ -69,7 +73,7 @@ def diagnose(path: Path, shown: str) -> Diagnosis:
     tools, findings = load_prerequisites(path, shown)
     if findings:
         return Diagnosis(EXIT_ENVIRONMENT, (), tuple(finding.render() for finding in findings))
-    missing = tuple(tool for tool in tools if shutil.which(tool.name) is None)
+    missing = tuple(tool for tool in tools if shutil.which(tool.name, path=clean_path()) is None)
     if missing:
         lines = tuple(f"missing: {tool.name}: {tool.install}" for tool in missing)
         return Diagnosis(EXIT_ENVIRONMENT, (), lines)

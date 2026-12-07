@@ -1,21 +1,31 @@
 #!/usr/bin/env bash
 # Stand-in for the interpreter that runs the celian CLI, used by
 # tests/ci/plugin-trial-test.sh through CELIAN_PYTHON. It runs no Python, no
-# Copier and no tool: `-m celian <command>` acts out
+# Copier and no tool: `-B -m celian <command>` acts out
 # specs/004-claude-code-plugin/contracts/cli-plugin.md just enough for
 # scripts/ci/plugin-trial.sh, and prints its JSON as json.dumps(indent=2) does.
-# Each call goes to FAKE_LOG.
+# Each call goes to FAKE_LOG. Without -B, as the launcher of the plugin runs
+# the CLI (S37-5), it exits 9.
 #
 # doctor                exits FAKE_DOCTOR_CODE (0), with a missing: line on 2
-# answers <file> [--set=<id>=<value>]... [--pending] [--out <spec>]
-#   [--github-account <account>]
+# answers <file> [--set=<id>=<value>]... [--set-stdin <id> --delimiter <d>]
+#   [--pending] [--out <spec>] [--github-account <account>]
 #                       the answers in <file>, one <id>=<value> per line; the
 #                       questions: targets (choice, default local-and-gcp),
-#                       project-name (default: the folder of <file>), profile
-#                       (when targets is not gcp), owners (a list, default
-#                       @<account>), region (when targets is not local), then
-#                       FAKE_EXTRA_QUESTIONS more (0); FAKE_ESCAPED=1 puts a
-#                       backslash in the default of project-name
+#                       project-name (text, default: the folder of <file>),
+#                       profile (choice, when targets is not gcp), owners (a
+#                       list, default @<account>), region (text, when targets
+#                       is not local), then FAKE_EXTRA_QUESTIONS more texts
+#                       (0); FAKE_ESCAPED=1 puts a backslash in the default of
+#                       project-name, FAKE_DELIMITER_IN_DEFAULT=1 the
+#                       delimiter of the same call. As the CLI does since S37-1
+#                       and S37-9: --set takes a choice only, exit 2 for a text
+#                       or a list; --set-stdin reads one line on standard
+#                       input, with the delimiter that the last --pending drew
+#                       and kept in <file>.delimiter, used once, exit 2
+#                       otherwise or on an empty input; it logs
+#                       "stdin <id>=<value>". --pending prints an object,
+#                       {"delimiter", "questions"}, a new delimiter each time
 # generate <spec> <dir> a folder with docs/adr/, local/ when the spec has the
 #                       local target, a Git repository on main; exits
 #                       FAKE_GENERATE_CODE (0)
@@ -27,15 +37,17 @@
 #                       none at all with FAKE_CHECK_NONE=1;
 #                       exits FAKE_CHECK_CODE (0), with hooks in fail on 3
 # commit <dir>          git add -A and git commit, committed: <sha> <message>
+#                       FAKE_IGNORED_FILE: a file it also writes, as a CLI
+#                       that leaves bytecode in the checkout would
 set -euo pipefail
 
 : "${FAKE_LOG:?}"
 printf 'python %s\n' "$*" >>"$FAKE_LOG"
-[ "${1:-}" = -m ] && [ "${2:-}" = celian ] || {
-  echo "fake python: only -m celian is known" >&2
+[ "${1:-}" = -B ] && [ "${2:-}" = -m ] && [ "${3:-}" = celian ] || {
+  echo "fake python: only -B -m celian is known" >&2
   exit 9
 }
-shift 2
+shift 3
 command="$1"
 shift
 
@@ -45,21 +57,31 @@ marked_adr() {
   printf '## Conséquences\n\n<!-- celian:agent consequences -->\n\n<!-- celian:agent end -->\n'
 }
 
-# question ID KIND DEFAULT [LIST]: one object of the --pending list, as
-# json.dumps(indent=2) writes it; LIST=list writes DEFAULT as a list of one.
+# question ID KIND DEFAULT: one object of the list "questions" of --pending,
+# as json.dumps(indent=2) writes it inside the object; a list default is a
+# list of one.
 question() {
-  printf '  {\n    "id": "%s",\n    "text": "Question %s ?",\n' "$1" "$1"
-  printf '    "effect": "Ce que change %s.",\n    "kind": "%s",\n' "$1" "$2"
-  if [ "${4:-}" = list ]; then
-    printf '    "default": [\n      "%s"\n    ],\n' "$3"
+  printf '    {\n      "id": "%s",\n      "text": "Question %s ?",\n' "$1" "$1"
+  printf '      "effect": "Ce que change %s.",\n      "kind": "%s",\n' "$1" "$2"
+  if [ "$2" = list ]; then
+    printf '      "default": [\n        "%s"\n      ],\n' "$3"
   else
-    printf '    "default": "%s",\n' "$3"
+    printf '      "default": "%s",\n' "$3"
   fi
-  printf '    "spec_field": "%s"' "$1"
+  printf '      "spec_field": "%s"' "$1"
   if [ "$2" = choice ]; then
-    printf ',\n    "choices": [\n      {\n        "id": "%s",\n        "label": "Choix"\n      }\n    ]' "$3"
+    printf ',\n      "choices": [\n        {\n          "id": "%s",\n          "label": "Choix"\n        }\n      ]' "$3"
   fi
-  printf '\n  }'
+  printf '\n    }'
+}
+
+# kind_of ID: the kind of a question of the fake.
+kind_of() {
+  case "$1" in
+    targets | profile) echo choice ;;
+    owners) echo list ;;
+    *) echo text ;;
+  esac
 }
 
 case "$command" in
@@ -72,12 +94,16 @@ case "$command" in
     file="$1"
     shift
     sets=()
+    stdin_id=""
+    given=""
     pending=false
     out=""
     account=""
     while [ "$#" -gt 0 ]; do
       case "$1" in
         --set=*) sets+=("${1#--set=}") ;;
+        --set-stdin) stdin_id="$2" && shift ;;
+        --delimiter) given="$2" && shift ;;
         --pending) pending=true ;;
         --out) out="$2" && shift ;;
         --github-account) account="$2" && shift ;;
@@ -86,13 +112,45 @@ case "$command" in
       shift
     done
     touch "$file"
+    waiting="$file.delimiter"
+    for one in "${sets[@]+"${sets[@]}"}"; do
+      if [ "$(kind_of "${one%%=*}")" != choice ]; then
+        echo "fake python: ${one%%=*} is a text or a list: --set-stdin, not --set" >&2
+        exit 2
+      fi
+    done
+    received=""
+    if [ -n "$stdin_id" ]; then
+      if [ ! -f "$waiting" ] || [ "$given" != "$(cat "$waiting")" ]; then
+        echo "fake python: --delimiter is not the one the last --pending drew" >&2
+        exit 2
+      fi
+      rm -f "$waiting"
+      # The x keeps the final line break, that $(...) would drop.
+      received="$(cat && printf x)"
+      received="${received%x}"
+      lines="$(printf '%s' "$received" | wc -l | tr -d ' ')"
+      if [ -z "$received" ] || [ "$lines" != 1 ] || [ "${received%$'\n'}" = "$received" ]; then
+        echo "fake python: standard input must hold one line" >&2
+        exit 2
+      fi
+      received="${received%$'\n'}"
+      printf 'stdin %s=%s\n' "$stdin_id" "$received" >>"$FAKE_LOG"
+    fi
     for one in "${sets[@]+"${sets[@]}"}"; do
       printf '%s\n' "$one" >>"$file"
     done
+    [ -z "$stdin_id" ] || printf '%s=%s\n' "$stdin_id" "$received" >>"$file"
+    delimiter=""
+    if [ "$pending" = true ]; then
+      delimiter="CELIAN_ANSWER_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+      printf '%s\n' "$delimiter" >"$waiting"
+    fi
     answer() { sed -n "s/^$1=//p" "$file" | tail -n 1; }
     targets="$(answer targets)"
     folder="$(basename "$(dirname "$file")")"
     [ "${FAKE_ESCAPED:-0}" -eq 0 ] || folder='back\\slash'
+    [ "${FAKE_DELIMITER_IN_DEFAULT:-0}" -eq 0 ] || folder="$delimiter"
     shown=("targets choice local-and-gcp" "project-name text $folder")
     [ "${targets:-local-and-gcp}" = gcp ] || shown+=("profile choice standard")
     shown+=("owners list @$account")
@@ -108,20 +166,19 @@ case "$command" in
       grep -q "^$id=" "$file" || left+=("$one")
     done
     if [ "$pending" = true ]; then
+      printf '{\n  "delimiter": "%s",\n' "$delimiter"
       if [ "${#left[@]}" -eq 0 ]; then
-        echo "[]"
+        printf '  "questions": []\n}\n'
       else
-        echo "["
+        printf '  "questions": [\n'
         first=true
         for one in "${left[@]}"; do
           [ "$first" = true ] || echo ","
           first=false
           read -r id kind default <<<"$one"
-          kind_shown="$kind"
-          [ "$kind" != list ] || kind_shown=list
-          question "$id" "$kind_shown" "$default" "$([ "$kind" = list ] && echo list)"
+          question "$id" "$kind" "$default"
         done
-        printf '\n]\n'
+        printf '\n  ]\n}\n'
       fi
     fi
     if [ -n "$out" ]; then
@@ -211,6 +268,10 @@ case "$command" in
     git -C "$project" add -A
     git -C "$project" commit -q -m "chore: generate the project from the CELIAN blueprint"
     echo "committed: $(git -C "$project" rev-parse HEAD) chore: generate the project from the CELIAN blueprint"
+    if [ -n "${FAKE_IGNORED_FILE:-}" ]; then
+      mkdir -p "$(dirname -- "$FAKE_IGNORED_FILE")"
+      : >"$FAKE_IGNORED_FILE"
+    fi
     ;;
   *)
     echo "fake python: unknown command $command" >&2

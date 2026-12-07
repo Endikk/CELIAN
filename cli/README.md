@@ -160,7 +160,9 @@ celian doctor [--prerequisites FILE]
 Cherche sur le `PATH` chaque outil de la liste, par défaut
 `plugin/data/prerequisites.yaml` du dépôt, avant l'entretien. La recherche se
 fait par `shutil.which` : aucun outil n'est lancé, donc aucune version n'est
-lue. Le [README de CELIAN](../README.md#prérequis) reprend la liste.
+lue. Elle ne garde du `PATH` que les dossiers absolus qui existent, comme
+`check` : une entrée vide, `.` ou relative ne compte pas (S37-6). Le
+[README de CELIAN](../README.md#prérequis) reprend la liste.
 
 - code 0 : `ok: <liste>: N tools found on the PATH` ;
 - code 2 : une ligne `missing: <outil>: <lien officiel>` par outil absent, dans
@@ -172,7 +174,7 @@ lue. Le [README de CELIAN](../README.md#prérequis) reprend la liste.
 ## `celian answers`
 
 ```bash
-celian answers <réponses> [--set ID=VALUE]... [--set-stdin ID] [--pending | --out <spec>]
+celian answers <réponses> [--set ID=VALUE]... [--set-stdin ID --delimiter D] [--pending | --out <spec>]
                [--github-account <compte>] [--questions FILE] [--catalog DIR] [--schema FILE]
 ```
 
@@ -182,22 +184,34 @@ des valeurs séparées par des virgules. `--set-stdin ID` écrit la réponse à 
 lue sur l'entrée standard, une fois par appel, après les `--set`. Le skill
 `start` du plugin s'en sert pour tout texte et toute liste, par un
 here-document au délimiteur cité : une réponse libre n'entre jamais dans la
-ligne de commande, où Bash interpréterait `$(...)` avant toute vérification.
-`--set` ne garde que les choix, dont la valeur est fermée.
+ligne de commande, où le shell interpréterait `$(...)` avant toute
+vérification. `--set` ne garde que les choix, dont la valeur est fermée.
+`--set-stdin` exige `--delimiter D`, le mot du here-document, égal au dernier
+que `--pending` a tiré (`CELIAN_ANSWER_` et 32 chiffres hexadécimaux, par le
+module `secrets`) ; il sert une fois, et une réponse qui le contient est
+refusée (S37-9).
 
 Une réponse tient sur une ligne : un saut de ligne est refusé, par l'une ou
-l'autre option, comme une entrée standard de plus de 4096 octets ou qui n'est
-pas du texte UTF-8. Un choix hors de sa liste est refusé avant toute écriture.
-`--pending` imprime en JSON les questions restantes, `--out` écrit la spec une
-fois valide. La commande ne lance aucun processus.
+l'autre option, comme une entrée standard vide (la réponse vide s'écrit par une
+ligne vide), de plus de 4096 octets ou qui n'est pas du texte UTF-8. Un choix
+hors de sa liste est refusé avant toute écriture. `--pending` imprime en JSON
+un objet : `delimiter`, `answered` (les réponses déjà dans le fichier, avec le
+texte de leur question) et `questions` (les questions restantes). Sur un
+fichier qui porte déjà des réponses, un `--pending` qui n'en écrit aucune
+imprime `resumed:` sur la sortie d'erreur (S37-7). `--out` écrit la spec une
+fois valide. `--github-account` n'accepte que la forme d'un identifiant
+GitHub (S37-10). Le fichier de réponses et la spec s'écrivent par `mkstemp`
+puis `os.replace`, et aucun des deux ne peut être un lien (S37-4). La commande
+ne lance aucun processus.
 
 - code 0 : réponse écrite, questions imprimées, ou spec écrite et valide ;
 - code 1 : réponses qui donnent une spec refusée, une ligne `missing: <id>` par
   réponse manquante ;
 - code 2 : fichier illisible, question inconnue ou non affichée, réponse
-  refusée (choix hors liste, plusieurs lignes, entrée standard trop longue ou
-  hors UTF-8), `--set-stdin` répété ou doublé d'un `--set` sur la même
-  question.
+  refusée (choix hors liste, plusieurs lignes, entrée standard vide, trop
+  longue ou hors UTF-8, délimiteur contenu), `--set-stdin` répété ou doublé
+  d'un `--set` sur la même question, `--delimiter` absent ou faux, compte
+  GitHub hors de la règle, fichier de réponses ou spec qui est un lien.
 
 ## `celian adr-write` et `celian adr-check`
 

@@ -15,11 +15,29 @@ data-model.md) and the questions of questions.py, then, in this order:
   An answer holds one line, by either option: no field of the spec that a
   question fills accepts a line break (`line200` and the patterns of the
   schema), so the refusal comes with the question, not at `--out`;
-- `--pending` prints, as JSON, the questions shown and not answered yet, in
+- `--set-stdin` asks for `--delimiter`, the word of the here-document, equal
+  to the one the last `--pending` drew and kept in the answers file (S37-9).
+  Nobody knows that word before the CLI draws it, so an answer cannot close
+  the here-document early, and an agent that forgets the rule meets a refusal
+  here instead of a shell that runs the rest. The word serves once, and an
+  answer that holds it is refused;
+- `--pending` prints, as JSON, an object: `delimiter`, drawn by the `secrets`
+  module at each call; `answered`, every answer of the file with the text of
+  its question; and `questions`, the questions shown and not answered yet, in
   order, each with its default. The skill asks the first, sets it, and asks
   again, because a default can depend on the answer before it (FR-017);
+- a `--pending` that writes no answer, on a file that already holds answers,
+  prints `resumed:` on stderr (S37-7): the file can come from a cloned
+  folder, written by someone else, so the skill shows `answered` to the tech
+  lead before any question. A stored answer is held to the rules of a typed
+  one, one line included;
 - `--out` writes the spec, then checks it as `celian validate` does. The file
   only replaces the previous one once the check passes.
+
+The answers file and the spec are written in a temporary file of their
+folder, drawn by mkstemp, then put in place by os.replace: no link is ever
+followed. An answers file or a target of `--out` that is a link, a dead one
+included, is refused (S37-4).
 
 Codes: 0 done; 1 the answers give a refused spec, a missing answer included;
 2 a file that cannot be read, an unknown question or a broken environment.
@@ -31,8 +49,11 @@ The GitHub account comes in by `--github-account`. The skill reads it with
 from __future__ import annotations
 
 import json
+import os
 import re
+import secrets
 import sys
+import tempfile
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -61,8 +82,22 @@ from celian.strict_yaml import load_spec
 from celian.validate import SchemaUnavailable
 
 ANSWERS_VERSION = 1
-ANSWERS_KEYS = frozenset({"version", "answers", "updated_at"})
-ACCOUNT = re.compile(r"^(?=.{1,39}$)[A-Za-z0-9]+(-[A-Za-z0-9]+)*$")
+ANSWERS_KEYS = frozenset({"version", "answers", "updated_at", "delimiter"})
+# The word of the here-document (S37-9): a fixed prefix, then 16 bytes of
+# `secrets.token_hex`, "each byte converted to two hex digits"
+# (<https://docs.python.org/3/library/secrets.html>, Python 3.15.2, read on
+# 2026-12-07). 128 bits that nobody can write in an answer before the CLI
+# draws them; letters, digits and `_` only, none of which a shell reads.
+DELIMITER_PREFIX = "CELIAN_ANSWER_"
+DELIMITER_BYTES = 16
+DELIMITER = re.compile(r"CELIAN_ANSWER_[0-9a-f]{32}")
+# A GitHub login (S37-10; RS-15 of spec 002, page read again on 2026-12-07):
+# "Usernames for user accounts on GitHub can only contain alphanumeric
+# characters and dashes", "can't start or end with a dash", "can't contain two
+# consecutive dashes", "must not exceed 39 characters"
+# (<https://docs.github.com/en/enterprise-cloud@latest/admin/managing-iam/iam-configuration-reference/username-considerations-for-external-authentication>).
+# Held to the whole value by fullmatch: `$` would let a final line break in.
+ACCOUNT = re.compile(r"(?=[A-Za-z0-9-]{1,39}\Z)[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
 NAME_MIN, NAME_MAX = 4, 20
 TOP_ORDER = ("schema_version", "project", "targets", "profile", "gcp", "components", "hosting")
 PROJECT_ORDER = ("name", "description", "repository", "owners")
@@ -71,10 +106,13 @@ SPEC_HEADER = "# Spec du projet, écrite par celian answers depuis les réponses
 NO_OPTION = "no option is covered and offered on gcp"
 STALE = "no longer shown with the current answers"
 NO_DEFAULT = "its default no longer holds: ask it again"
+RESUMED = 'answer(s) already in the file, listed in "answered": show them before any question'
 # The longest field a question fills is a list of 10 owners of 100 characters
 # (schema/spec.schema.json): 4096 bytes leave room, and stop a file piped by
 # mistake.
 MAX_STDIN_BYTES = 4096
+# The mode of the answers file and of the spec: neither holds a secret.
+FILE_MODE = 0o644
 LINE_BREAKS = ("\n", "\r")
 
 
@@ -92,9 +130,20 @@ class AnswersRequest:
     # The questions of `--set-stdin`, and what standard input held when one is given.
     stdin_questions: tuple[str, ...] = ()
     stdin_data: bytes | None = None
+    # The word of the here-document that brought standard input (S37-9).
+    delimiter: str | None = None
     pending: bool = False
     out: Path | None = None
     github_account: str | None = None
+
+
+@dataclass(frozen=True)
+class AnswersFile:
+    """What the answers file holds: the answers, the delimiter waiting, the time of the last answer."""
+
+    answers: dict[str, Any]
+    delimiter: str | None = None
+    updated_at: Any = None
 
 
 @dataclass(frozen=True)
@@ -133,18 +182,26 @@ def run(request: AnswersRequest) -> int:
         interview = load_interview(request.questions)
         catalog = load_catalog(request.catalog, request.schema.parent / ENTRY_SCHEMA_NAME)
         context = _context(request, interview, catalog)
-        answers = read_answers(request.answers, interview)
-        assignments = requested_assignments(request)
+        refuse_links(request)
+        stored = read_answers(request.answers, interview)
+        assignments = requested_assignments(request, stored.delimiter)
+        answers = stored.answers
         if assignments:
             answers, dropped = apply_assignments(interview, answers, assignments, context)
-            write_answers(request.answers, interview, answers)
         else:
             dropped = tuple((name, STALE) for name in evaluate(interview, answers, context).stale)
+        delimiter = next_delimiter(request, stored.delimiter)
+        if assignments or delimiter != stored.delimiter:
+            updated_at = _now() if assignments else stored.updated_at
+            write_answers(request.answers, interview, AnswersFile(answers, delimiter, updated_at))
+        if request.pending and not assignments and stored.answers:
+            print(f"resumed: {request.answers}: {len(stored.answers)} {RESUMED}", file=sys.stderr)
         for name, why in dropped:
             print(f"dropped: {name}: {why}", file=sys.stderr)
         state = evaluate(interview, answers, context)
         if request.pending:
-            print(json.dumps(pending_view(state), ensure_ascii=False, indent=2))
+            document = pending_document(state, delimiter, answered_view(interview, answers))
+            print(json.dumps(document, ensure_ascii=False, indent=2))
         if request.out is not None:
             return _write_spec(request, request.out, interview, catalog, state)
     except AnswersRefused as exc:
@@ -167,7 +224,7 @@ def _environment(problems: Sequence[str]) -> int:
 
 def _context(request: AnswersRequest, interview: Interview, catalog: Catalog) -> Context:
     account = request.github_account
-    if account is not None and not ACCOUNT.match(account):
+    if account is not None and not ACCOUNT.fullmatch(account):
         raise AnswersRefused(f"{account!r} is not a GitHub account")
     folder = request.answers.resolve().parent.name
     return Context(account, folder, has_choice(catalog, interview.bricks))
@@ -176,9 +233,23 @@ def _context(request: AnswersRequest, interview: Interview, catalog: Catalog) ->
 # The answers file.
 
 
-def read_answers(path: Path, interview: Interview) -> dict[str, Any]:
+def refuse_links(request: AnswersRequest) -> None:
+    """The answers file and the target of `--out` are regular files or absent, never a link (S37-4).
+
+    A cloned folder could point them at a file of the account; a dead link
+    would create its target. Both are refused before anything is read.
+    """
+    if request.answers.is_symlink():
+        raise AnswersRefused("the answers file is a symbolic link: give a regular file")
+    if request.out is not None and request.out.is_symlink():
+        raise AnswersRefused(f"--out {request.out} is a symbolic link: give a regular file")
+
+
+def read_answers(path: Path, interview: Interview) -> AnswersFile:
+    if path.is_symlink():
+        raise AnswersRefused("the answers file is a symbolic link: give a regular file")
     if not path.exists():
-        return {}
+        return AnswersFile({})
     loaded = load_spec(path, path.name)
     if loaded.findings:
         raise AnswersRefused("; ".join(finding.render() for finding in loaded.findings))
@@ -192,17 +263,50 @@ def read_answers(path: Path, interview: Interview) -> dict[str, Any]:
         raise AnswersRefused("answers must be a mapping of question ids")
     for name, value in found.items():
         _check_answer(_question(interview, name), value)
-    return dict(found)
+    delimiter = data.get("delimiter")
+    if delimiter is not None and not (isinstance(delimiter, str) and DELIMITER.fullmatch(delimiter)):
+        raise AnswersRefused("delimiter is not one that --pending draws")
+    return AnswersFile(dict(found), delimiter, data.get("updated_at"))
 
 
-def write_answers(path: Path, interview: Interview, answers: Mapping[str, Any]) -> None:
+def write_answers(path: Path, interview: Interview, stored: AnswersFile) -> None:
+    answers = stored.answers
     ordered = {one.id: answers[one.id] for one in interview.questions if one.id in answers}
-    data = {
-        "version": ANSWERS_VERSION,
-        "updated_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "answers": ordered,
-    }
-    path.write_text(ANSWERS_HEADER + _dump(data), encoding="utf-8")
+    data: dict[str, Any] = {"version": ANSWERS_VERSION}
+    if stored.updated_at is not None:
+        data["updated_at"] = stored.updated_at
+    data["answers"] = ordered
+    if stored.delimiter is not None:
+        data["delimiter"] = stored.delimiter
+    temporary = _temporary(path, ".tmp", ANSWERS_HEADER + _dump(data))
+    try:
+        os.replace(temporary, path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def _temporary(path: Path, suffix: str, text: str) -> Path:
+    """TEXT in a new file of the folder of PATH, drawn by mkstemp (S37-4).
+
+    os.replace then renames it over PATH: a link found there is replaced,
+    never followed, as adr_project._write and the lock of update.py do
+    (E22-12). A failure leaves no temporary file.
+    """
+    handle, name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=suffix, dir=path.parent)
+    temporary = Path(name)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
+            os.fchmod(stream.fileno(), FILE_MODE)
+            stream.write(text)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+    return temporary
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _dump(data: Mapping[str, Any]) -> str:
@@ -218,13 +322,18 @@ def _question(interview: Interview, name: Any) -> Question:
 
 def _check_answer(question: Question, value: Any) -> None:
     if question.kind == "list":
-        valid = isinstance(value, list) and all(isinstance(item, str) for item in value)
+        valid = isinstance(value, list) and all(_one_line(item) for item in value)
     elif question.kind == "choice":
         valid = question.choice(value) is not None
     else:
-        valid = isinstance(value, str)
+        valid = _one_line(value)
     if not valid:
         raise AnswersRefused(f"{question.id}: {value!r} is not a valid answer")
+
+
+def _one_line(value: Any) -> bool:
+    """A text without a line break: as typed (parse_value), so as found in the file (S37-7)."""
+    return isinstance(value, str) and not any(mark in value for mark in LINE_BREAKS)
 
 
 def parse_value(question: Question, raw: str) -> Any:
@@ -320,16 +429,52 @@ def name_from_folder(folder: str) -> str | None:
 # --set and --set-stdin
 
 
-def requested_assignments(request: AnswersRequest) -> tuple[tuple[str, str], ...]:
-    """The answers to write, (question id, raw value): each `--set` in order, then `--set-stdin`."""
+def requested_assignments(
+    request: AnswersRequest, waiting: str | None
+) -> tuple[tuple[str, str], ...]:
+    """The answers to write, (question id, raw value): each `--set` in order, then `--set-stdin`.
+
+    `waiting` is the delimiter the last `--pending` drew, kept in the answers file.
+    """
     pairs = [split_assignment(text) for text in request.assignments]
+    if request.delimiter is not None and not request.stdin_questions:
+        raise AnswersRefused("--delimiter goes with --set-stdin, and only with it")
     if len(request.stdin_questions) > 1:
         raise AnswersRefused("--set-stdin is given more than once: standard input holds one answer")
     for name in request.stdin_questions:
         if any(name == other for other, _ in pairs):
             raise AnswersRefused(f"{name} is answered by --set and by --set-stdin: give one")
-        pairs.append((name, decode_stdin(request.stdin_data)))
+        delimiter = check_delimiter(request.delimiter, waiting)
+        pairs.append((name, decode_stdin(request.stdin_data, delimiter)))
     return tuple(pairs)
+
+
+def check_delimiter(given: str | None, waiting: str | None) -> str:
+    """The delimiter of `--set-stdin`, once it is the one the last `--pending` drew (S37-9)."""
+    if given is None:
+        raise AnswersRefused(
+            "--set-stdin needs --delimiter: the delimiter that the last --pending printed, "
+            "also the word after << and on the closing line of the here-document"
+        )
+    if waiting is None:
+        raise AnswersRefused(
+            "no delimiter is waiting: run --pending, then give --delimiter the one it prints"
+        )
+    # The pattern first: compare_digest takes ASCII text only.
+    if DELIMITER.fullmatch(given) is None or not secrets.compare_digest(given, waiting):
+        raise AnswersRefused(
+            "--delimiter is not the one the last --pending printed: run --pending again"
+        )
+    return given
+
+
+def next_delimiter(request: AnswersRequest, waiting: str | None) -> str | None:
+    """A new delimiter for each `--pending`; `--set-stdin` uses the waiting one up."""
+    if request.pending:
+        return DELIMITER_PREFIX + secrets.token_hex(DELIMITER_BYTES)
+    if request.stdin_questions:
+        return None
+    return waiting
 
 
 def split_assignment(text: str) -> tuple[str, str]:
@@ -339,14 +484,27 @@ def split_assignment(text: str) -> tuple[str, str]:
     return name, raw
 
 
-def decode_stdin(data: bytes | None) -> str:
+def decode_stdin(data: bytes | None, delimiter: str) -> str:
     raw = data or b""
+    # A here-document ends each of its lines: one empty line is the empty
+    # answer given on purpose, while no byte at all means that no here-document
+    # came, or that one closed early (S37-11).
+    if not raw:
+        raise AnswersRefused(
+            "standard input is empty: give the answer in a here-document, "
+            "one empty line for an empty answer"
+        )
     if len(raw) > MAX_STDIN_BYTES:
         raise AnswersRefused(f"standard input holds more than {MAX_STDIN_BYTES} bytes")
     try:
-        return raw.decode("utf-8")
+        text = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise AnswersRefused("standard input is not UTF-8 text") from exc
+    if delimiter in text:
+        raise AnswersRefused(
+            "the answer holds the delimiter of its here-document: ask for the answer again"
+        )
+    return text
 
 
 def apply_assignments(
@@ -421,6 +579,26 @@ def pending_view(state: State) -> list[dict[str, Any]]:
     return view
 
 
+def answered_view(interview: Interview, answers: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Every answer of the file, in the order of the questions, with the text of its question (S37-7).
+
+    An answer that the current answers do not show is listed too: a later
+    answer can show its question again, and the answer with it.
+    """
+    return [
+        {"id": one.id, "text": one.text, "value": answers[one.id]}
+        for one in interview.questions
+        if one.id in answers
+    ]
+
+
+def pending_document(
+    state: State, delimiter: str | None, answered: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """What `--pending` prints: the delimiter of the next `--set-stdin`, the answers, the questions left."""
+    return {"delimiter": delimiter, "answered": answered, "questions": pending_view(state)}
+
+
 # --out
 
 
@@ -490,9 +668,8 @@ def _write_spec(
         return EXIT_REFUSED
     if not out.parent.is_dir():
         return _environment([f"the folder of the spec does not exist: {out.parent}"])
-    temporary = out.with_name(f".{out.name}.celian-tmp")
+    temporary = _temporary(out, ".celian-tmp", SPEC_HEADER + _dump(built.data))
     try:
-        temporary.write_text(SPEC_HEADER + _dump(built.data), encoding="utf-8")
         checked = check_spec(temporary, str(out), request.schema, request.catalog)
         for line in checked.lines:
             print(line, file=sys.stderr)

@@ -16,6 +16,16 @@
 # Each call appends one line to FAKE_LOG: the kind of call, then its arguments
 # joined by "|", so that an argument with a space stays one field. A celian
 # call also logs the .pth file of its venv.
+#
+# Standard input (S37-11): every call but celian reads it to the end, as a
+# command that waits for an answer would, and logs "stdin|<kind>|<bytes>"
+# when it got any; the launcher must give those calls none. The celian call
+# copies it to FAKE_STDIN_COPY when that variable is set, so that the test
+# compares the bytes the CLI received with those it sent.
+#
+# With FAKE_ENV_LOG set (S37-5), the celian call appends to that file the
+# names of the GIT_* variables it received, sorted, and the value of
+# GIT_TERMINAL_PROMPT: "celian|<names>|prompt=<value or unset>".
 set -euo pipefail
 
 log="${FAKE_LOG:?FAKE_LOG is not set}"
@@ -30,17 +40,27 @@ record() {
   )
 }
 
+# drain KIND: read standard input to the end and log the bytes found.
+drain() {
+  local consumed
+  consumed="$(cat | wc -c | tr -d ' ')"
+  [ "$consumed" = 0 ] || record stdin "$1" "$consumed"
+}
+
 case "$*" in
   "-I -c "*version_info*)
+    drain version
     record version "$self"
     [ -z "${FAKE_PYTHON_OLD:-}" ]
     ;;
   "-I -c "*purelib*)
+    drain purelib
     record purelib "$self"
     venv="$(CDPATH='' cd -- "$(dirname -- "$self")/.." && pwd)"
     printf '%s\n' "$venv/lib/site-packages"
     ;;
   "-I -m venv "*)
+    drain venv
     dir="$4"
     record venv "$dir"
     mkdir -p "$dir/bin" "$dir/lib/site-packages"
@@ -49,6 +69,7 @@ case "$*" in
     exit "${FAKE_VENV_CODE:-0}"
     ;;
   "-I -m pip "*)
+    drain pip
     shift 3
     record pip "$@"
     # pip writes its progress on stdout: the launcher must keep it off the
@@ -59,6 +80,13 @@ case "$*" in
   "-I -B -m celian"*)
     shift 4
     record celian "$@"
+    if [ -n "${FAKE_ENV_LOG:-}" ]; then
+      names="$(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p' | sort | tr '\n' ' ')"
+      printf 'celian|%s|prompt=%s\n' "$names" "${GIT_TERMINAL_PROMPT-unset}" >>"$FAKE_ENV_LOG"
+    fi
+    if [ -n "${FAKE_STDIN_COPY:-}" ]; then
+      cat >"$FAKE_STDIN_COPY"
+    fi
     venv="$(CDPATH='' cd -- "$(dirname -- "$self")/.." && pwd)"
     pth="$venv/lib/site-packages/celian-src.pth"
     if [ -f "$pth" ]; then

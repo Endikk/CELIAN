@@ -35,6 +35,12 @@ des ADR. Tu n'écris jamais toi-même le fichier de réponses ni la spec.
   lettres ASCII, des chiffres, `.`, `_`, `-` et `/`, sans commencer par `-`.
   Sinon, ne lance rien et demande au tech lead un autre chemin, relatif au
   dossier courant au besoin.
+- Le compte GitHub n'entre dans une commande que s'il a la forme d'un
+  identifiant GitHub : des lettres ASCII, des chiffres et des tirets, 39
+  caractères au plus, sans tiret au début ni à la fin, jamais deux tirets de
+  suite. Sinon, ne t'en sers pas : lance les commandes sans
+  `--github-account`, et le dépôt et les relecteurs n'auront pas de valeur par
+  défaut.
 
 ## Durées
 
@@ -61,33 +67,50 @@ Lance `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian doctor`.
 
 Les réponses vivent dans `celian-answers.yaml`, dans le dossier courant. Si ce
 fichier existe déjà, c'est une reprise : la CLI ne repose que les questions
-sans réponse.
+sans réponse. Le fichier peut aussi venir d'un dépôt cloné, écrit par
+quelqu'un d'autre, avec un dépôt et des relecteurs que l'entretien ne
+redemanderait pas : le point 3 le montre au tech lead avant toute question.
 
 1. Le compte GitHub sert de valeur par défaut au dépôt et aux relecteurs.
-   Lance `gh api user --jq .login` et garde l'identifiant qu'il imprime. Si la
-   commande échoue (l'outil `gh` n'est pas connecté), n'insiste pas : ces deux
-   questions n'auront pas de valeur par défaut. Ne lance aucune autre commande
-   de `gh`.
+   Lance `gh api user --jq .login` et garde l'identifiant qu'il imprime, s'il
+   suit la règle du compte (section Règles). Si la commande échoue (l'outil
+   `gh` n'est pas connecté) ou si l'identifiant ne suit pas cette règle,
+   n'insiste pas : ces deux questions n'auront pas de valeur par défaut. Ne
+   lance aucune autre commande de `gh`.
 2. Demande les questions restantes :
    `... celian answers celian-answers.yaml --pending --github-account <compte>`,
-   sans `--github-account` quand tu n'as pas de compte. La sortie est une liste
-   JSON, dans l'ordre ; chaque question porte `id`, `text`, `effect`, `kind`,
-   `default` et, pour un choix, `choices`.
-3. Pose seulement la première question de la liste : son texte, sa valeur par
+   sans `--github-account` quand tu n'as pas de compte. La sortie est un objet
+   JSON : `delimiter`, le délimiteur de la prochaine réponse écrite sur
+   l'entrée standard ; `answered`, les réponses déjà dans le fichier, chacune
+   avec `id`, `text` (la question) et `value` ; et `questions`, la liste des
+   questions restantes, dans l'ordre ; chaque question porte `id`, `text`,
+   `effect`, `kind`, `default` et, pour un choix, `choices`.
+3. Si cet appel imprime une ligne `resumed:` sur la sortie d'erreur, le
+   fichier existait déjà. Avant toute question, montre au tech lead chaque
+   entrée de `answered`, la question et la valeur telles quelles, puis
+   demande-lui si ce sont bien ses réponses. S'il ne les reconnaît pas, ne
+   lance plus rien ici : propose-lui de relancer `/celian:start` depuis un
+   dossier vide. Ne modifie ni ne supprime le fichier toi-même. S'il veut
+   seulement en changer une, écris-la comme pendant l'entretien (section
+   « Écrire une réponse »).
+4. Pose seulement la première question de la liste : son texte, sa valeur par
    défaut, et la phrase `effect`, qui dit ce que la réponse change. Pour un
    choix, propose les libellés de `choices`.
-4. Écris la réponse par la CLI, selon le `kind` de la question (section
+5. Écris la réponse par la CLI, selon le `kind` de la question (section
    suivante). La sortie redonne les questions restantes : une réponse peut en
    faire apparaître ou disparaître, et les valeurs par défaut suivent les
    réponses précédentes. Pose toujours la première de la nouvelle liste.
-5. Recommence jusqu'à une liste vide.
+6. Recommence jusqu'à une liste vide.
 
 Si la CLI rend le code 2 (valeur hors de la liste, réponse sur plusieurs
-lignes, question inconnue), montre son message et repose la question.
+lignes, question inconnue), montre son message et repose la question. Au
+premier appel, avant toute réponse, le code 2 vise le fichier trouvé : montre
+le message et propose de relancer depuis un dossier vide, sans toucher au
+fichier.
 
 ### Écrire une réponse
 
-Ce que tape le tech lead n'entre jamais dans la ligne de commande : Bash y
+Ce que tape le tech lead n'entre jamais dans la ligne de commande : le shell y
 interpréterait `$(...)`, un accent grave ou un guillemet avant toute
 vérification. Seul l'`id` d'un choix, pris dans sa liste, y entre.
 
@@ -98,24 +121,37 @@ Pour un choix (`kind: choice`), la valeur est l'`id` d'une entrée de
 
 Pour un texte (`kind: text`) ou une liste (`kind: list`), passe la réponse sur
 l'entrée standard, par `--set-stdin` et un here-document, exactement sous
-cette forme, la dernière ligne seule et sans espace avant :
+cette forme, la dernière ligne seule et sans espace avant. `<délimiteur>` est
+la valeur du champ `delimiter` de la dernière sortie de `--pending`, recopiée
+telle quelle aux trois places :
 
 ```bash
-CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian answers celian-answers.yaml --set-stdin <id> --pending --github-account <compte> <<'CELIAN_ANSWER'
+CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian answers celian-answers.yaml --set-stdin <id> --delimiter <délimiteur> --pending --github-account <compte> <<'<délimiteur>'
 <la réponse du tech lead, telle quelle, sur une seule ligne>
-CELIAN_ANSWER
+<délimiteur>
 ```
 
-- Les apostrophes autour du premier `CELIAN_ANSWER` empêchent Bash
+- La CLI tire un nouveau délimiteur à chaque `--pending`, et n'accepte que le
+  dernier, une seule fois. N'en invente jamais, ne reprends pas celui d'une
+  sortie plus ancienne. Personne ne le connaît avant que la CLI le tire : une
+  réponse collée ne peut donc pas fermer le here-document avant sa fin.
+- Les apostrophes autour du premier `<délimiteur>` empêchent le shell
   d'interpréter la réponse : `$`, l'accent grave, les guillemets et la barre
   oblique inverse arrivent tels quels à la CLI. Ne les retire jamais, ne mets
   pas la réponse entre guillemets et ne la modifie pas.
 - Pour une liste, les valeurs vont sur la même ligne, séparées par des
   virgules.
+- Pour une réponse vide (le dépôt hors GCP, par exemple), laisse vide la ligne
+  de la réponse, entre les deux lignes du délimiteur. La CLI refuse une entrée
+  standard sans aucune ligne.
 - Une réponse tient sur une ligne. Si elle en compte plusieurs, ou si elle
-  vaut `CELIAN_ANSWER`, ne lance rien : la ligne fermerait le here-document
-  et la suite partirait dans le shell. Demande au tech lead sa réponse sur une
-  seule ligne, et sans ce mot seul.
+  contient le délimiteur, ne lance rien et demande au tech lead sa réponse sur
+  une seule ligne. La CLI refuse aussi ces deux cas, mais le shell lit le
+  here-document avant elle.
+- Après un refus de la réponse (code 2), le délimiteur reste valable :
+  reprends-le pour la réponse corrigée. Si le message parle du délimiteur
+  lui-même, relance `... celian answers celian-answers.yaml --pending --github-account <compte>`
+  pour en obtenir un nouveau.
 
 ### Demande hors du MVP
 
@@ -135,9 +171,10 @@ reformuler. Reviens ensuite à la question en cours.
 2. Montre la spec au tech lead (lis `celian-spec.yaml`) et demande-lui s'il
    veut changer une réponse.
 3. Pour un changement, écris la nouvelle réponse comme pendant l'entretien
-   (section « Écrire une réponse »), sur la seule question visée, puis lance
-   `--out` de nouveau. La CLI retire les réponses devenues caduques : ne
-   recommence pas l'entretien.
+   (section « Écrire une réponse »), sur la seule question visée, avec le
+   délimiteur de la dernière sortie de `--pending` (`--out` ne le change
+   pas), puis lance `--out` de nouveau. La CLI retire les réponses devenues
+   caduques : ne recommence pas l'entretien.
 
 ## 4. La génération
 
