@@ -81,11 +81,13 @@ Lot 5 (étape 43) : les cinq défauts du premier passage de T022, le
 ligne `install:` qui lance le script du projet, versions figées et SHA-256
 vérifiés ; un outil de mauvaise version rend le code 2 `wrong_tool` ; titres
 d'ADR, règle des champs libres dite en clair, rappel `resumed:` au premier
-appel seulement.
+appel seulement. PR #166, fusionnée le 07/12/2026 (1f669375). Relecture
+[SECU] (étape 44) : S43-1, moyen, fermé dans le lot ; reliquat S43-5 à S43-7,
+S44-1 et S44-2 après la GATE 5.
 
 Prochain :
 
-1. Fusion du lot 5, puis PR du pin (plugin 0.1.1).
+1. PR du pin : plugin 0.1.1 sur 1f669375.
 2. Second passage de T022 par Lucas, en cible PC et GCP (`task up` sur le
    poste) et en `claude --permission-mode default`, pour mesurer les invites
    de Write dans `.celian-answer-files/` (E40-10).
