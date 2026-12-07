@@ -44,12 +44,14 @@ SPEC_FILE = "celian.spec.yaml"
 # The questions whose labels and effects the ADR quote.
 QUOTED_QUESTIONS = ("targets", "profile", "gcp-region")
 
-# The bricks with a hosting mode, their number and how a title names them.
+# The bricks with a hosting mode, their number and how a title names them,
+# after "Hébergement": "de" and the article, contracted where French contracts
+# it (du, des; trial T022, E43-3).
 HOSTING = {
-    "database": (3, "la base de données"),
-    "cache": (4, "le cache"),
-    "gateway": (5, "la passerelle d'entrée (Gateway API)"),
-    "secrets": (6, "les secrets"),
+    "database": (3, "de la base de données"),
+    "cache": (4, "du cache"),
+    "gateway": (5, "de la passerelle d'entrée (Gateway API)"),
+    "secrets": (6, "des secrets"),
 }
 MODE_KIND = {"managed": "managed", "self-hosted": "oss"}
 MODE_LABEL = {"managed": "managé", "self-hosted": "auto-hébergé dans le cluster"}
@@ -285,7 +287,7 @@ def _hosting(brick: str, context: AdrContext) -> Parts:
     intro = f"Raison donnée à l'entretien, reprise de `/hosting/{brick}/reason` :"
     decision.extend(_quote(intro, reason))
     groups = ((option.service or brick, option) for option in choices)
-    return f"Hébergement de {HOSTING[brick][1]} sur GCP", options, decision, _sources(groups)
+    return f"Hébergement {HOSTING[brick][1]} sur GCP", options, decision, _sources(groups)
 
 
 def _kept(chosen: bool) -> str:
