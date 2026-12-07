@@ -15,6 +15,7 @@ import re
 from pathlib import Path
 
 from celian import environment
+from celian.answer_file import FOLDER_NAME
 from celian.copier_config import read_config, special_entries
 from celian.gitrun import GitFailed, run_git
 
@@ -106,6 +107,10 @@ def _template_refusals(source: Path, sha: str, folder: str) -> list[str]:
 
 
 def destination_refusals(destination: Path) -> list[str]:
+    # `celian answers --pending` keeps this folder empty beside the answers
+    # file: the next answer of an interview would land in the project (S40-1).
+    if FOLDER_NAME in (destination.name, destination.resolve().name):
+        return [f"destination {destination} is the folder of the answers of the interview"]
     if destination.exists() and not destination.is_dir():
         return [f"destination {destination} is not a directory"]
     if destination.is_dir() and any(destination.iterdir()):

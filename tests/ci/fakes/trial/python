@@ -32,9 +32,10 @@
 #                       again, refuses a link there, and prints an object,
 #                       {"delimiter", "answer_file", "questions"}, a new
 #                       delimiter each time, answer_file the absolute path of
-#                       the file to write, from the physical path of the
-#                       folder, as os.getcwd gives it; FAKE_ANSWER_FILE_ELSEWHERE=1
-#                       prints a path out of that folder
+#                       the file to write, as Path.absolute gives it (the
+#                       physical current folder for a relative <file>);
+#                       FAKE_ANSWER_FILE_ELSEWHERE=1 prints a path out of that
+#                       folder
 # generate <spec> <dir> a folder with docs/adr/, local/ when the spec has the
 #                       local target, a Git repository on main; exits
 #                       FAKE_GENERATE_CODE (0)
@@ -173,7 +174,10 @@ case "$command" in
       printf '%s\n' "$delimiter" >"$waiting"
       [ -d "$answer_folder" ] || mkdir -m 700 "$answer_folder"
       chmod 700 "$answer_folder"
-      answer_file="$(CDPATH='' cd -- "$answer_folder" && pwd -P)/$delimiter"
+      case "$answer_folder" in
+        /*) answer_file="$answer_folder/$delimiter" ;;
+        *) answer_file="$(pwd -P)/$answer_folder/$delimiter" ;;
+      esac
       [ "${FAKE_ANSWER_FILE_ELSEWHERE:-0}" -eq 0 ] || answer_file="$(dirname -- "$answer_folder")/$delimiter"
     fi
     answer() { sed -n "s/^$1=//p" "$file" | tail -n 1; }

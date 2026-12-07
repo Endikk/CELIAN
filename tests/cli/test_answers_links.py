@@ -56,10 +56,13 @@ def test_the_spec_leaves_no_temporary_file(
 
     assert run(capsys, str(answers), "--out", str(spec), *ACCOUNT).code == 0
 
+    # The folder of the answer files, made by --pending, stays empty (S40-1).
     assert sorted(path.name for path in answers.parent.iterdir()) == [
+        ".celian-answer-files",
         "celian-answers.yaml",
         "celian-spec.yaml",
     ]
+    assert list((answers.parent / ".celian-answer-files").iterdir()) == []
 
 
 def test_a_spec_that_is_a_link_is_refused(

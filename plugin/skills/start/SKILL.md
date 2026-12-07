@@ -81,11 +81,12 @@ redemanderait pas : le point 3 le montre au tech lead avant toute question.
 2. Demande les questions restantes :
    `... celian answers celian-answers.yaml --pending --github-account <compte>`,
    sans `--github-account` quand tu n'as pas de compte. La sortie est un objet
-   JSON : `delimiter`, le délimiteur de la prochaine réponse libre, qui nomme
-   son fichier ; `answered`, les réponses déjà dans le fichier, chacune
-   avec `id`, `text` (la question) et `value` ; et `questions`, la liste des
-   questions restantes, dans l'ordre ; chaque question porte `id`, `text`,
-   `effect`, `kind`, `default` et, pour un choix, `choices`.
+   JSON : `delimiter`, le délimiteur de la prochaine réponse libre ;
+   `answer_file`, le chemin absolu du fichier où l'écrire ; `answered`, les
+   réponses déjà dans le fichier, chacune avec `id`, `text` (la question) et
+   `value` ; et `questions`, la liste des questions restantes, dans l'ordre ;
+   chaque question porte `id`, `text`, `effect`, `kind`, `default` et, pour
+   un choix, `choices`.
 3. Si cet appel imprime une ligne `resumed:` sur la sortie d'erreur, le
    fichier existait déjà. Avant toute question, montre au tech lead chaque
    entrée de `answered`, la question et la valeur telles quelles, puis
@@ -109,9 +110,9 @@ redemanderait pas : le point 3 le montre au tech lead avant toute question.
 Si la CLI rend le code 2 (valeur hors de la liste, réponse sur plusieurs
 lignes ou hors de la forme de son champ, question inconnue), montre son
 message et repose la question. Au
-premier appel, avant toute réponse, le code 2 vise le fichier trouvé : montre
-le message et propose de relancer depuis un dossier vide, sans toucher au
-fichier.
+premier appel, avant toute réponse, le code 2 vise le fichier trouvé, ou le
+dossier `.celian-answer-files` à côté de lui : montre le message et propose
+de relancer depuis un dossier vide, sans toucher ni au fichier ni au dossier.
 
 ### Écrire une réponse
 
@@ -129,33 +130,31 @@ Pour un texte (`kind: text`) ou une liste (`kind: list`), la réponse passe par
 un fichier, en deux temps. `<délimiteur>` est la valeur du champ `delimiter`
 de la dernière sortie de `--pending`, recopiée telle quelle.
 
-1. Écris la réponse avec l'outil Write, dans le fichier
-   `${CLAUDE_PLUGIN_DATA}/answers/<délimiteur>`. Le contenu est la réponse du
-   tech lead, telle quelle, sur une seule ligne, et rien d'autre : ni
-   guillemets, ni commentaire. Pour une liste, les valeurs vont sur la même
-   ligne, séparées par des virgules. Pour une réponse vide (le dépôt hors GCP,
-   par exemple), le fichier est vide.
+1. Écris la réponse avec l'outil Write, au chemin du champ `answer_file` de
+   la même sortie, recopié tel quel. Le contenu est la réponse du tech lead,
+   telle quelle, sur une seule ligne, et rien d'autre : ni guillemets, ni
+   commentaire. Pour une liste, les valeurs vont sur la même ligne, séparées
+   par des virgules. Pour une réponse vide (le dépôt hors GCP, par exemple),
+   le fichier est vide.
 2. Lance cette commande, où seuls `<id>`, `<délimiteur>` et `<compte>`
    changent (sans `--github-account` quand tu n'as pas de compte) :
 
    ```bash
-   CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian answers celian-answers.yaml --set-file <id>="${CLAUDE_PLUGIN_DATA}/answers/<délimiteur>" --delimiter <délimiteur> --pending --github-account <compte>
+   CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian answers celian-answers.yaml --set-file <id> --delimiter <délimiteur> --pending --github-account <compte>
    ```
 
-- La CLI lit le fichier, le retire, puis écrit la réponse. Le dossier
-  `answers/` est créé par le lanceur, fermé aux autres comptes : n'en crée pas
-  d'autre, et n'écris la réponse nulle part ailleurs, ni dans le dossier
-  courant.
+- La commande ne porte aucun chemin : la CLI retrouve le fichier, le lit, le
+  retire, puis écrit la réponse. `answer_file` est dans le dossier
+  `.celian-answer-files`, que la CLI crée à côté de `celian-answers.yaml`,
+  fermé aux autres comptes : n'en crée pas d'autre, ne touche ni au dossier
+  ni à ses droits, et n'écris la réponse nulle part ailleurs.
 - La CLI tire un nouveau délimiteur à chaque `--pending`, et n'accepte que le
-  dernier, une seule fois ; le fichier porte son nom, donc chaque réponse a un
-  fichier neuf. N'en invente jamais, ne reprends pas celui d'une sortie plus
-  ancienne.
-- Ce fichier est dans le dossier de configuration de Claude Code
-  (`~/.claude/` par défaut), que Claude Code protège :
-  selon le mode d'autorisation, il demande au tech lead d'autoriser chaque
-  écriture, ou il la refuse. Avant la première, préviens le tech lead qu'il
-  lui suffit d'accepter cette écriture seule, et non l'option qui ouvre tout
-  `~/.claude/` pour la session. Si l'écriture est refusée, arrête-toi et
+  dernier, une seule fois ; `answer_file` porte son nom, donc chaque réponse a
+  un fichier neuf. N'invente jamais ni délimiteur ni chemin, ne reprends pas
+  ceux d'une sortie plus ancienne.
+- Ce fichier est dans le dossier courant, hors de `~/.claude/` : selon le
+  mode d'autorisation, Claude Code demande au tech lead d'accepter
+  l'écriture, ou l'accepte seul. Si l'écriture est refusée, arrête-toi et
   dis-le.
 - Une réponse tient sur une ligne. Si elle en compte plusieurs, n'écris rien
   et demande au tech lead sa réponse sur une seule ligne.
@@ -187,8 +186,8 @@ reformuler. Reviens ensuite à la question en cours.
    veut changer une réponse.
 3. Pour un changement, écris la nouvelle réponse comme pendant l'entretien
    (section « Écrire une réponse »), sur la seule question visée, avec le
-   délimiteur de la dernière sortie de `--pending` (`--out` ne le change
-   pas), puis lance `--out` de nouveau. La CLI retire les réponses devenues
+   délimiteur et le chemin `answer_file` de la dernière sortie de `--pending`
+   (`--out` ne les change pas), puis lance `--out` de nouveau. La CLI retire les réponses devenues
    caduques : ne recommence pas l'entretien.
 
 ## 4. La génération

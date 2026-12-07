@@ -23,8 +23,9 @@ tool is found, 2 a tool is missing or the list cannot be read.
 0 done, 1 the answers give a refused spec or miss an answer, 2 a file that
 cannot be read, an unknown question, the environment. The GitHub account comes
 in by `--github-account`: the command starts no process. A free answer comes
-in by `--set-file`, from a file of a folder at mode 0700 that the agent writes
-with the Write tool, never through the shell (S39-2), or by `--set-stdin`, on
+in by `--set-file ID`, from the file that the last `--pending` named, which
+the agent writes with the Write tool, never through the shell (S39-2), in a
+folder at mode 0700 beside the answers file (S40-1); or by `--set-stdin`, on
 standard input (S37-1); either with `--delimiter`, the token that the last
 `--pending` drew (S37-9).
 
@@ -142,14 +143,14 @@ def _add_answers(subcommands: argparse._SubParsersAction[argparse.ArgumentParser
     )
     answers.add_argument(
         "--set-file",
-        dest="file_assignments",
+        dest="file_questions",
         action="append",
         default=[],
-        metavar="ID=PATH",
+        metavar="ID",
         help=(
-            "write the answer to ID read from the file PATH, then remove the file: an absolute "
-            "path named after the delimiter, in a folder at mode 0700; the way of the plugin "
-            "for a free text or list, never through the shell; once per call"
+            "write the answer to ID read from the file that the last --pending named "
+            "(answer_file), then remove the file; the way of the plugin for a free text or "
+            "list, never through the shell; once per call"
         ),
     )
     answers.add_argument(
@@ -295,7 +296,7 @@ def _answers(args: argparse.Namespace) -> int:
             assignments=tuple(args.assignments),
             stdin_questions=stdin_questions,
             stdin_data=stdin_data,
-            file_assignments=tuple(args.file_assignments),
+            file_questions=tuple(args.file_questions),
             delimiter=args.delimiter,
             pending=args.pending,
             out=args.out,

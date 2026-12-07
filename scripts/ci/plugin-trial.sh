@@ -11,12 +11,13 @@
 # - interview: `answers --pending`, then an answer to the first question of
 #   the list, until the list is empty, as the skill start asks them. A choice
 #   goes by `answers --set=<id>=<value> --pending`. A text or a list is
-#   written in a file named after the delimiter that the last `--pending`
-#   drew, in a folder at mode 0700 (plugin-data/answers/, as the launcher
-#   makes it under CLAUDE_PLUGIN_DATA), then passed by
-#   `answers --set-file <id>=<file> --delimiter <delimiter> --pending`, as the
-#   skill writes it with the Write tool (S37-1, S37-9, S39-2): the answer never
-#   enters a command line nor a shell. Each
+#   written at the path of the field `answer_file` that the last `--pending`
+#   printed, once that path is the file named after the delimiter in the
+#   folder .celian-answer-files beside the answers file, which the CLI makes
+#   at mode 0700 (S40-1), then passed by
+#   `answers --set-file <id> --delimiter <delimiter> --pending`, as the skill
+#   writes it with the Write tool (S37-1, S37-9, S39-2): the answer never
+#   enters a command line nor a shell, and the command names no file. Each
 #   answer is the default that the CLI offers, but for the targets and the
 #   profile, which choose the combination. At most twelve questions (SC-001);
 # - spec: `answers --out`, a spec written and valid;
@@ -44,17 +45,17 @@
 # key per line, a nested key indented two more spaces, every line break
 # structural. The trial reads `--pending` and the report of `check` that way,
 # with awk, and refuses a value it would have to unescape. An answer goes to
-# the CLI in a file, never through the shell (S39-2): only the delimiter, held
-# to the pattern the CLI draws, and the path of the file enter its command.
+# the CLI in a file, never through the shell (S39-2): only the id and the
+# delimiter, held to the pattern the CLI draws, enter its command (S40-1).
 #
 # Usage: scripts/ci/plugin-trial.sh <combination> <work folder>
 # combination: local-lite, local-standard, both-lite, both-standard or
 # gcp-only (tests/matrix/test_matrix_combinations.py). The work folder must
-# not exist, or be empty. The trial writes there the answers and the spec
-# (<combination>/), the folder of the answers (plugin-data/answers/), the
-# project (project/), the output of each step (logs/), durations.tsv and
-# durations.md, a table for the summary of a job; the last two hold the steps
-# done so far when a step fails.
+# not exist, or be empty. The trial writes there the answers, the folder of
+# the answer files that the CLI makes beside them, and the spec
+# (<combination>/), the project (project/), the output of each step (logs/),
+# durations.tsv and durations.md, a table for the summary of a job; the last
+# two hold the steps done so far when a step fails.
 # Environment: CELIAN_PYTHON, the interpreter that holds the lock of
 # cli/requirements.lock (python by default); on the PATH, the tools of
 # plugin/data/prerequisites.yaml; a Git identity for the first commit, in the
@@ -75,6 +76,9 @@ readonly CONSEQUENCES_TEXT="Texte fixe de l'essai du plugin, à la place des con
 readonly TAIL_LINES=40
 # The delimiter that `celian answers --pending` draws (answers.py, S37-9).
 readonly DELIMITER_RE='^CELIAN_ANSWER_[0-9a-f]{32}$'
+# The folder of the answer files, that the CLI makes beside the answers file
+# (answer_file.py, S40-1).
+readonly ANSWER_FOLDER_NAME=".celian-answer-files"
 
 die() {
   printf 'plugin-trial: %s\n' "$1" >&2
@@ -104,14 +108,13 @@ session="$work/$combination"
 logs="$work/logs"
 project="$work/project"
 answers="$session/celian-answers.yaml"
-# The folder of the answers, at mode 0700, as the launcher makes it under
-# CLAUDE_PLUGIN_DATA (S39-2); the CLI refuses a file out of such a folder.
-answer_folder="$work/plugin-data/answers"
 spec="$session/celian-spec.yaml"
 tsv="$work/durations.tsv"
 markdown="$work/durations.md"
-mkdir "$session" "$logs" "$work/plugin-data"
-mkdir -m 700 "$answer_folder"
+mkdir "$session" "$logs"
+# The folder of the file of each free answer, as the CLI names it beside the
+# answers file, whose path the trial gives absolute.
+answer_folder="$session/$ANSWER_FOLDER_NAME"
 printf 'step\tseconds\tcode\tnote\n' >"$tsv"
 
 started_at="$(date +%s)"
@@ -170,26 +173,28 @@ timed() {
   step_seconds=$(($(date +%s) - begin))
 }
 
-# file_step STEP DELIMITER ANSWER ID ARG...: ANSWER written in the file of
-# the folder of the answers named DELIMITER, as the skill start writes it with
-# the Write tool, then `answers <answers file> --set-file ID=<file> --delimiter
-# DELIMITER ARG...`; sets step_code and step_seconds like timed. The CLI
-# removes the file once read.
+# file_step STEP DELIMITER FILE ANSWER ID ARG...: ANSWER written in FILE, the
+# answer_file of the last --pending, as the skill start writes it with the
+# Write tool, once FILE is the file named DELIMITER in the folder of the
+# answer files beside the answers file; then `answers <answers file>
+# --set-file ID --delimiter DELIMITER ARG...`; sets step_code and
+# step_seconds like timed. The CLI removes the file once read.
 file_step() {
-  local name="$1" delimiter="$2" answer="$3" id="$4" file
-  shift 4
+  local name="$1" delimiter="$2" file="$3" answer="$4" id="$5"
+  shift 5
   [[ "$delimiter" =~ $DELIMITER_RE ]] || fail "$name" "the delimiter of --pending is not one the CLI draws: '$delimiter'"
+  [ "$file" = "$answer_folder/$delimiter" ] ||
+    fail "$name" "the answer_file of --pending is '$file', not the file named after the delimiter in $answer_folder (S40-1)"
   case "$answer" in
     *"$delimiter"* | *$'\n'* | *$'\r'*)
       fail "$name" "the answer holds the delimiter or a line break: the skill asks again, the trial stops"
       ;;
   esac
-  file="$answer_folder/$delimiter"
   if [ -e "$file" ] || [ -L "$file" ]; then
     fail "$name" "a file is already named after the delimiter of --pending: each answer has a new one"
   fi
   printf '%s' "$answer" >"$file"
-  timed "$name" answers "$answers" --set-file "$id=$file" --delimiter "$delimiter" "$@"
+  timed "$name" answers "$answers" --set-file "$id" --delimiter "$delimiter" "$@"
   if [ "$step_code" -eq 0 ] && { [ -e "$file" ] || [ -L "$file" ]; }; then
     fail "$name" "the CLI kept the file of the answer: it removes it once read (S39-2)"
   fi
@@ -198,8 +203,19 @@ file_step() {
 # json_delimiter FILE: the delimiter of the object that `answers --pending`
 # prints.
 json_delimiter() {
-  awk '
-    /^  "delimiter": "/ { line = $0; sub(/^  "delimiter": "/, "", line); sub(/",?$/, "", line); print line; exit }
+  json_text "$1" delimiter
+}
+
+# json_text FILE KEY: a text of the top level of the object that
+# `answers --pending` prints, such as answer_file (S40-1); "unescape" when the
+# text holds a backslash, which the trial would have to unescape.
+json_text() {
+  awk -v key="$2" '
+    index($0, "  \"" key "\": \"") == 1 {
+      line = $0; sub(/^  "[a-z_]+": "/, "", line); sub(/",?$/, "", line)
+      if (line ~ /\\/) { print "unescape" } else { print line }
+      exit
+    }
   ' "$1"
 }
 
@@ -293,9 +309,9 @@ while :; do
       ;;
     text | list)
       delimiter="$(json_delimiter "$pending")"
-      file_step "interview-$questions" "$delimiter" "$answer" "$id" \
+      file_step "interview-$questions" "$delimiter" "$(json_text "$pending" answer_file)" "$answer" "$id" \
         --pending --github-account "$ACCOUNT"
-      [ "$step_code" -eq 0 ] || fail "interview-$questions" "answers --set-file $id=... exits $step_code"
+      [ "$step_code" -eq 0 ] || fail "interview-$questions" "answers --set-file $id exits $step_code"
       ;;
     *) fail "interview-$((questions - 1))" "the question $id has the kind '$kind', neither choice, text nor list" ;;
   esac
