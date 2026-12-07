@@ -41,8 +41,12 @@ for name in BETTERLEAKS_VALIDATE BETTERLEAKS_ANALYZE; do
   fi
 done
 
+# A missing betterleaks, or one outside the accepted range, is a fact of the
+# machine: the message holds "wrong tool: betterleaks: expected <version>,
+# found <what>", which `celian check` reads to answer code 2, the
+# environment, and not 3.
 command -v betterleaks >/dev/null 2>&1 ||
-  die "betterleaks is not installed: run tests/tools/install.sh <dir> betterleaks, then put <dir> on the PATH."
+  die "wrong tool: betterleaks: expected 1.x.y from $BETTERLEAKS_MIN_VERSION on, found none on the PATH: run tests/tools/install.sh <dir> betterleaks, then put <dir> on the PATH."
 
 version="$(betterleaks version 2>/dev/null | head -n 1 | tr -d '[:space:]')"
 version="${version#v}"
@@ -57,7 +61,7 @@ if ! awk -v have="$version" -v want="$BETTERLEAKS_MIN_VERSION" 'BEGIN {
   }
   exit 0
 }'; then
-  die "betterleaks $version is not accepted: 1.x.y from $BETTERLEAKS_MIN_VERSION on (GHSA-93cv-92xc-php5; ADR-017, conditions 2 and 9)."
+  die "wrong tool: betterleaks: expected 1.x.y from $BETTERLEAKS_MIN_VERSION on, found $version (GHSA-93cv-92xc-php5; ADR-017, conditions 2 and 9)."
 fi
 
 exec betterleaks git --pre-commit --staged --redact --verbose --no-banner --config "$config"

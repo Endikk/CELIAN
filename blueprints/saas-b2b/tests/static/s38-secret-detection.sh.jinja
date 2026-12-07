@@ -34,19 +34,22 @@ fail() {
   printf 'S38: %s\n' "$1" >&2
 }
 
-if ! command -v betterleaks >/dev/null 2>&1; then
-  echo "betterleaks is not installed: run tests/tools/install.sh <dir> betterleaks, then put <dir> on PATH (ADR-017, condition 5)." >&2
-  exit 1
-fi
-
+# A missing betterleaks, or one at another version, is a fact of the machine:
+# the message starts with "wrong tool: betterleaks: expected <version>, found
+# <what>", which `celian check` reads to answer code 2, the environment, and
+# not 3.
 pinned="$(sed -n -e 's/^BETTERLEAKS_VERSION="\([0-9][0-9.]*\)"$/\1/p' tests/tools/install.sh | head -n 1)"
 if [ -z "$pinned" ]; then
   echo "S38: no BETTERLEAKS_VERSION in tests/tools/install.sh." >&2
   exit 1
 fi
+if ! command -v betterleaks >/dev/null 2>&1; then
+  echo "wrong tool: betterleaks: expected $pinned, found none on the PATH: run tests/tools/install.sh <dir> betterleaks, then put <dir> on PATH (ADR-017, condition 5)." >&2
+  exit 1
+fi
 found_version="$(betterleaks version 2>/dev/null | head -n 1 | tr -d '[:space:]')"
 if [ "$found_version" != "$pinned" ]; then
-  echo "S38: betterleaks on the PATH is '$found_version', the installer pins $pinned. Run tests/tools/install.sh <dir> betterleaks and put <dir> first on the PATH." >&2
+  echo "wrong tool: betterleaks: expected $pinned, found '$found_version': the installer pins $pinned. Run tests/tools/install.sh <dir> betterleaks and put <dir> first on the PATH." >&2
   exit 1
 fi
 

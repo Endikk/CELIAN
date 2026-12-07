@@ -80,6 +80,13 @@ lead, avec la fin de sortie de la vérification visée :
 
 - `missing_tool`, `tool_in_project` : un outil manque sur le poste, ou se
   trouve dans le dossier du projet ;
+- `wrong_tool` : un contrôle du projet a trouvé un outil du poste absent, ou
+  d'une autre version que celle que le projet fige. Montre les lignes
+  `wrong tool:` de `output_tail`, qui nomment l'outil et la version attendue.
+  Si `output_tail` finit par une ligne `install: <commande>`, c'est la seule
+  commande d'installation à proposer : demande au tech lead s'il veut que tu
+  la lances, puis, s'il accepte, lance-la telle quelle et relance `check`.
+  Ne propose jamais un gestionnaire de paquets ;
 - `preflight` : le préalable de `task up` refuse (moteur de conteneurs arrêté,
   mémoire, port pris) ; la fin de sortie dit lequel ;
 - `timeout` : une vérification a dépassé son délai. Des conteneurs ou le

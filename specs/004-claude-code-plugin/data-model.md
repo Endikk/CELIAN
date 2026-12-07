@@ -65,7 +65,7 @@ La spec v1 de la phase 3 (`schema/spec.schema.json`), écrite par
 | `attempt` | numéro du passage, 0 pour l'initial, 3 au plus |
 | `checks` | liste de `{name, status, duration_s, output_tail, files, executable, log}` |
 | `status` | `pass`, `fix` (code 1), `env` (code 2), `human` (code 3) |
-| `reason` | pour `human` : `blueprint`, `limit`, `outside_zone` ; pour `env` : `missing_tool`, `tool_in_project`, `preflight`, `timeout`, `busy`, `not_a_project`, `launch`, `git`, `adr_check` ; `null` sinon |
+| `reason` | pour `human` : `blueprint`, `limit`, `outside_zone` ; pour `env` : `missing_tool`, `tool_in_project`, `wrong_tool` (E43-2), `preflight`, `timeout`, `busy`, `not_a_project`, `launch`, `git`, `adr_check` ; `null` sinon |
 
 Une vérification : `name` est une entrée de la table fermée (`hooks-agent`,
 `hooks`, `static`, `test`, `up`), `adr-check`, ou `zone`, `repository`,

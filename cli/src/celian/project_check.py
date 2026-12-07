@@ -15,6 +15,14 @@ Codes: 0 every check passes; 1 only a file of the agent fails, the agent may
 correct it; 2 the environment (a missing tool, the preflight of `up`, a
 ceiling reached); 3 a person must act (`outside_zone`, `blueprint`, `limit`).
 
+A blueprint entry that fails with a line "wrong tool: <tool>: ..." in its log
+failed on the machine: a control of the render found a tool missing, or at
+another version than the project pins (S09, S38 and the hook of Betterleaks).
+That is code 2, reason `wrong_tool`, not `blueprint` (trial T022, E43-2). The
+report then gives those lines and, for the tools marked `pinned` in
+plugin/data/prerequisites.yaml, the install line of tests/tools/install.sh of
+the project (tool_install.py, E43-1).
+
 A pass is numbered: 0 the first one, then one more each time the tree changes,
 three corrections at most. A new pass on the same tree keeps its number, so a
 tool installed after a code 2 costs no correction. The number, the last result
@@ -28,13 +36,14 @@ import fcntl
 import io
 import json
 import os
+import re
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from celian import project_tree, toolrun
+from celian import doctor, project_tree, tool_install, toolrun
 from celian.exitcodes import EXIT_ENVIRONMENT, EXIT_HUMAN, EXIT_OK, EXIT_REFUSED
 from celian.gitrun import GitFailed, run_git
 from celian.project_tree import Left, Problem, Zone
@@ -52,6 +61,12 @@ CODES = {"pass": EXIT_OK, "fix": EXIT_REFUSED, "env": EXIT_ENVIRONMENT, "human":
 TIMEOUT_HINT = (
     "the containers and the local cluster may still run: `task down` removes them"
 )
+# The line a control of the render writes when a tool of the machine is
+# missing or at another version (E43-2); tests/run-static.sh puts the control
+# before it, so it is searched for anywhere in a line.
+WRONG_TOOL = re.compile(r"wrong tool: ([a-z0-9][a-z0-9._-]*): \S[^\n]*")
+WRONG_TOOL_REASON = "wrong_tool"
+MAX_WRONG_TOOLS = 10
 
 
 @dataclass(frozen=True)
@@ -211,8 +226,12 @@ def _run_entry(state: _Pass, entry: str, paths: tuple[str, ...], log: Path) -> N
         path for path, (status, mode) in sorted(diffs.items())
         if not project_tree.is_agent_change(path, status, mode)
     ]
-    verdict = _judge(state, entry, done, log, [*strays, *new_ignored])
-    tail = toolrun.output_tail(log)
+    wrong = _wrong_tools(log) if done.returncode not in (0, None) else []
+    verdict = _judge(state, entry, done, log, [*strays, *new_ignored], bool(wrong))
+    if state.stop == ("env", WRONG_TOOL_REASON):
+        tail = _wrong_tool_tail(root, wrong)
+    else:
+        tail = toolrun.output_tail(log)
     if done.timed_out:
         tail = f"{tail}\ntimeout after {toolrun.TIMEOUTS_S[entry]} s: {TIMEOUT_HINT}"
     state.checks.append(
@@ -229,13 +248,21 @@ def _run_entry(state: _Pass, entry: str, paths: tuple[str, ...], log: Path) -> N
 
 
 def _judge(
-    state: _Pass, entry: str, done: toolrun.ToolRun, log: Path, strays: list[str]
+    state: _Pass,
+    entry: str,
+    done: toolrun.ToolRun,
+    log: Path,
+    strays: list[str],
+    wrong_tool: bool = False,
 ) -> str:
     if done.timed_out:
         state.stop = ("env", "timeout")
         return "timeout"
     if done.returncode == 0 and not strays:
         return "pass"
+    if wrong_tool and not strays and entry in BLUEPRINT_ENTRIES:
+        state.stop = ("env", WRONG_TOOL_REASON)
+        return "fail"
     if entry == "hooks-agent" and not strays:
         state.agent_failed = True
     elif entry == "up" and not strays and PREFLIGHT_DONE not in log.read_bytes():
@@ -243,6 +270,39 @@ def _judge(
     else:
         state.stop = ("human", "blueprint")
     return "fail"
+
+
+def _wrong_tools(log: Path) -> list[tuple[str, str]]:
+    """The tool and the cleaned line of each "wrong tool:" of the log, once each, ten at most."""
+    found: list[tuple[str, str]] = []
+    with log.open("rb") as handle:
+        for raw in handle:
+            match = WRONG_TOOL.search(raw.decode("utf-8", errors="replace"))
+            if match is None:
+                continue
+            line = toolrun.clean_tail(match.group(0))
+            if all(line != seen for _, seen in found):
+                found.append((match.group(1), line))
+            if len(found) == MAX_WRONG_TOOLS:
+                break
+    return found
+
+
+def _wrong_tool_tail(root: Path, wrong: Sequence[tuple[str, str]]) -> str:
+    """The lines of the wrong tools, then the install line for those the script installs."""
+    pinned = _pinned_tools()
+    tools = [tool for tool in dict.fromkeys(name for name, _ in wrong) if tool in pinned]
+    command = tool_install.install_command(root, tools)
+    lines = [line for _, line in wrong]
+    if command is not None:
+        lines.append(f"install: {command}")
+    return toolrun.clean_tail("\n".join(lines))
+
+
+def _pinned_tools() -> frozenset[str]:
+    """The tools that tests/tools/install.sh installs, from the list of doctor; none if unreadable."""
+    tools, findings = doctor.load_prerequisites(doctor.DEFAULT_PREREQUISITES, "prerequisites.yaml")
+    return frozenset() if findings else frozenset(tool.name for tool in tools if tool.pinned)
 
 
 def adr_check_code(root: Path) -> tuple[int, str]:

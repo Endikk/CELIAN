@@ -334,7 +334,12 @@ seul propriétaire ; le rapport n'en garde que la fin, nettoyée et masquée.
 - code 0 : tout passe ;
 - code 1 : seul un fichier de l'agent échoue (hooks sur ses ADR, `adr-check`) ;
 - code 2 : environnement (outil absent, refus du préalable de `task up`, délai
-  dépassé, autre `check` en cours) ;
+  dépassé, autre `check` en cours). Une vérification du blueprint qui échoue
+  avec une ligne `wrong tool: <outil>: ...` dans son journal (S09, S38, hook de
+  Betterleaks : outil absent ou d'une autre version que celle figée) rend 2,
+  raison `wrong_tool` ; le rapport donne ces lignes, puis la ligne
+  `install:` de `tests/tools/install.sh` du projet pour les outils qu'il
+  installe (E43-2) ;
 - code 3 : une personne doit agir, avec la raison `outside_zone`, `blueprint`
   (échec des hooks, du statique, des tests ou du démarrage, ou fichier modifié
   par une vérification) ou `limit` (quatrième correction).

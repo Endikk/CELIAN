@@ -162,7 +162,7 @@ zéro sur son code 0 (E33-18).
 | --- | --- |
 | 0 | toutes les vérifications passent |
 | 1 | seul un fichier de l'agent (ADR) échoue ; l'agent peut corriger |
-| 2 | environnement : outil absent ou trouvé dans le projet, refus du préalable de `task up` (moteur, mémoire, ports), délai dépassé, autre `check` en cours, dossier qui n'est pas un rendu |
+| 2 | environnement : outil absent ou trouvé dans le projet, outil du poste absent ou d'une autre version que celle que le projet fige (ligne `wrong tool:` d'un contrôle, raison `wrong_tool`, E43-2), refus du préalable de `task up` (moteur, mémoire, ports), délai dépassé, autre `check` en cours, dossier qui n'est pas un rendu |
 | 3 | une personne doit agir : défaut du blueprint (`blueprint`), limite de trois corrections atteinte (`limit`), fichier hors zone modifié ou `.git/` modifié (`outside_zone`) |
 
 ## `celian adr-write <dossier>`
