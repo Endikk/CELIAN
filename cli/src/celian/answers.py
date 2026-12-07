@@ -49,6 +49,8 @@ data-model.md) and the questions of questions.py, then, in this order:
   it fills in the schema of the spec, and holds no control or format
   character (answer_form.py, S39-1). A file that fails is refused with code
   2, and nothing of what it holds is printed;
+- `updated_at`, written back as found, is absent or of the one form that
+  _now() writes (S40-5);
 - `--out` writes the spec, then checks it as `celian validate` does. The file
   only replaces the previous one once the check passes.
 
@@ -125,6 +127,14 @@ DELIMITER = re.compile(r"CELIAN_ANSWER_[0-9a-f]{32}")
 # (<https://docs.github.com/en/enterprise-cloud@latest/admin/managing-iam/iam-configuration-reference/username-considerations-for-external-authentication>).
 # Held to the whole value by fullmatch: `$` would let a final line break in.
 ACCOUNT = re.compile(r"(?=[A-Za-z0-9-]{1,39}\Z)[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
+# The time of the last answer, as _now() writes it (S40-5):
+# `datetime.now(UTC).isoformat(timespec="seconds")`, the form
+# "YYYY-MM-DDTHH:MM:SS+HH:MM" of an aware time without microseconds, "+00:00"
+# for UTC (<https://docs.python.org/3/library/datetime.html>, Python 3.15.2,
+# read on 2026-12-07). A found file is written back with its updated_at as
+# found, so nothing else comes in. `[0-9]`, not `\d`: ASCII digits only.
+UPDATED_AT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\+00:00")
+UPDATED_AT_FORM = "such as 2026-12-01T09:00:00+00:00, quoted"
 NAME_MIN, NAME_MAX = 4, 20
 TOP_ORDER = ("schema_version", "project", "targets", "profile", "gcp", "components", "hosting")
 PROJECT_ORDER = ("name", "description", "repository", "owners")
@@ -180,7 +190,7 @@ class AnswersFile:
 
     answers: dict[str, Any]
     delimiter: str | None = None
-    updated_at: Any = None
+    updated_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -329,7 +339,20 @@ def read_answers(path: Path, interview: Interview, forms: AnswerForms) -> Answer
     delimiter = data.get("delimiter")
     if delimiter is not None and not (isinstance(delimiter, str) and DELIMITER.fullmatch(delimiter)):
         raise AnswersRefused("delimiter is not one that --pending draws")
+    if "updated_at" in data and not _written_time(data["updated_at"]):
+        raise AnswersRefused(f"updated_at is not a time that the CLI writes, {UPDATED_AT_FORM}")
     return AnswersFile(dict(found), delimiter, data.get("updated_at"))
+
+
+def _written_time(value: Any) -> bool:
+    """VALUE is a text of the one form that _now() writes, and a real time (S40-5)."""
+    if not (isinstance(value, str) and UPDATED_AT.fullmatch(value)):
+        return False
+    try:
+        datetime.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
 
 
 def write_answers(path: Path, interview: Interview, stored: AnswersFile) -> None:
