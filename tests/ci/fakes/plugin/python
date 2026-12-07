@@ -26,6 +26,9 @@
 # With FAKE_ENV_LOG set (S37-5), the celian call appends to that file the
 # names of the GIT_* variables it received, sorted, and the value of
 # GIT_TERMINAL_PROMPT: "celian|<names>|prompt=<value or unset>".
+#
+# With FAKE_PATH_LOG set (E43-1), the celian call appends to that file the
+# PATH and the CELIAN_TOOLS_DIR it received: "path|<PATH>|tools=<value or unset>".
 set -euo pipefail
 
 log="${FAKE_LOG:?FAKE_LOG is not set}"
@@ -83,6 +86,9 @@ case "$*" in
     if [ -n "${FAKE_ENV_LOG:-}" ]; then
       names="$(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p' | sort | tr '\n' ' ')"
       printf 'celian|%s|prompt=%s\n' "$names" "${GIT_TERMINAL_PROMPT-unset}" >>"$FAKE_ENV_LOG"
+    fi
+    if [ -n "${FAKE_PATH_LOG:-}" ]; then
+      printf 'path|%s|tools=%s\n' "$PATH" "${CELIAN_TOOLS_DIR-unset}" >>"$FAKE_PATH_LOG"
     fi
     if [ -n "${FAKE_STDIN_COPY:-}" ]; then
       cat >"$FAKE_STDIN_COPY"

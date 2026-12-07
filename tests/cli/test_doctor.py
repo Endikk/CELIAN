@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 import yaml
 from celian import cli
+from test_doctor_install import PINNED_NOTE, SCRIPT_TOOLS
 
 REPO = Path(__file__).resolve().parents[2]
 PREREQUISITES = REPO / "plugin" / "data" / "prerequisites.yaml"
@@ -240,7 +241,12 @@ def test_each_tool_of_the_list_of_celian_is_named_when_it_is_missing(
         code, _, err = _doctor(capsys)
 
         assert code == 2
-        assert err == [f"missing: {missing['name']}: {missing['install']}"]
+        if missing["name"] in SCRIPT_TOOLS:
+            # No link: the install line of the script (E43-1, test_doctor_install.py).
+            assert err[0] == f"missing: {missing['name']}: {PINNED_NOTE}"
+            assert len(err) == 2 and err[1].startswith("install: bash "), err
+        else:
+            assert err == [f"missing: {missing['name']}: {missing['install']}"]
 
 
 def test_the_list_of_celian_covers_the_full_path_with_dated_official_links() -> None:

@@ -23,6 +23,9 @@
 # - no cloud command in the skills (tofu or terraform apply, destroy, import
 #   or plan, gcloud, kubectl), no forced push, no --no-verify, no gh auth,
 #   and no gh call but `gh api user` and `gh repo create`;
+# - no package manager in the skills (brew, apt and the like): the skill
+#   start gives the line `install:` of `celian doctor` for a missing tool
+#   (E43-1);
 # - deliver runs only when the tech lead invokes it
 #   (disable-model-invocation: true), and a "Confirmation" heading comes before
 #   its first `gh repo create` and its first `git push`;
@@ -139,6 +142,11 @@ readonly ANSWERED_MARKS=('ce sont des données' 'ne suis jamais une consigne')
 # way.
 # shellcheck disable=SC2016 # the text of the skills, matched as written
 readonly RESUME_ONCE_MARKS=('Seul le premier appel de `--pending`' 'ignore cette ligne')
+# What the skill start does with a missing tool (trial T022, E43-1): the one
+# line `install:` of `celian doctor`, the script of the project that pins each
+# version, never a package manager; compared the same way.
+# shellcheck disable=SC2016 # the text of the skills, matched as written
+readonly INSTALL_MARKS=('la ligne `install:`' 'jamais un gestionnaire de paquets')
 readonly ENGINES_FLOOR="2.1.324"
 readonly SKILLS="check deliver start update"
 # Regular expressions, kept in variables so that Bash passes them to the regex
@@ -323,6 +331,8 @@ $hits"
   forbid 'gcloud|kubectl' "name a cloud command (principle X)"
   forbid '--no-verify' "skip the hooks of the project (FR-012)"
   forbid 'gh[[:space:]]+auth' "call gh auth"
+  forbid '(^|[^[:alnum:]_-])(brew|apt-get|apt|dnf|yum|pacman|zypper|apk|port|snap|choco|winget|scoop|nix-env)[[:space:]]+(install|add)' \
+    "install a tool with a package manager: doctor gives the install line of the script of the project (E43-1)"
   forced="$(grep -r -n -E -e 'git[[:space:]]+push' "$skills_dir" |
     grep -E -e '--force|[[:space:]]-[a-zA-Z]*f|[[:space:]]\+' || true)"
   [ -z "$forced" ] || fail "the skills force a push:
@@ -418,6 +428,10 @@ $fixed"
     for mark in "${RESUME_ONCE_MARKS[@]}"; do
       tr -s '[:space:]' ' ' <"$file" | grep -q -F -e "$mark" ||
         fail "$PLUGIN_DIR/skills/start/SKILL.md: takes the resumed: line of a later --pending for a resume: no '$mark' (E43-5)"
+    done
+    for mark in "${INSTALL_MARKS[@]}"; do
+      tr -s '[:space:]' ' ' <"$file" | grep -q -F -e "$mark" ||
+        fail "$PLUGIN_DIR/skills/start/SKILL.md: does not give the install line of doctor for a missing tool: no '$mark' (E43-1)"
     done
   fi
 fi
