@@ -11,7 +11,8 @@ Now the CLI holds each answer, found in the file or typed, to the form of the
 field it fills in schema/spec.schema.json (pattern, length, number of items,
 what the field itself says; the rules that tie two fields, such as the name
 of 4 to 20 characters with GCP, stay at `--out`), and refuses a character of
-the Unicode categories Cc or Cf, U+2028 and U+2029. The empty answer is kept:
+a Unicode category that starts with C (Cc, Cf, and since S40-3 Cs, Co and
+Cn), U+2028 and U+2029. The empty answer is kept:
 it leaves the field out, and `--out` names what is missing. A file that fails
 is refused with code 2, and nothing of what it holds is printed: neither the
 value, nor a key, nor a line of YAML.
@@ -93,6 +94,60 @@ def test_a_found_answer_outside_the_form_of_its_field_is_refused_and_not_printed
     assert result.out == ""
     assert MARK not in result.err
     assert f"{question}: " in result.err and "is not a valid answer" in result.err
+    assert answers.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "escaped",
+    [
+        pytest.param(r"\uD800", id="cs-surrogate"),
+        pytest.param(r"\uE000", id="co-private-use"),
+        pytest.param(r"\u0378", id="cn-unassigned"),
+    ],
+)
+def test_a_found_answer_with_any_other_category_c_is_refused_without_a_trace(
+    escaped: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Cs, Co and Cn too (S40-3): PyYAML turns the escape \\uD800 into a lone surrogate.
+
+    That character cannot be written in UTF-8, so `--pending` failed on its
+    JSON with a trace and the code 1, after the answers file was written again.
+    """
+    answers = answers_file(tmp_path / "clone")
+    answers.write_text(
+        f'version: 1\nanswers:\n  targets: local\n  project-description: "{MARK} x{escaped}"\n',
+        encoding="utf-8",
+    )
+    before = answers.read_bytes()
+
+    result = run(capsys, str(answers), "--pending", *ACCOUNT)
+
+    assert result.code == 2
+    assert result.out == ""
+    assert "Traceback" not in result.err
+    assert MARK not in result.err
+    assert "project-description: " in result.err and "is not a valid answer" in result.err
+    assert answers.read_bytes() == before
+
+
+@pytest.mark.parametrize("character", ["\ue000", "\u0378"], ids=["co-private-use", "cn-unassigned"])
+def test_a_typed_answer_with_any_other_category_c_is_refused_and_not_written(
+    character: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    answers = answers_file(tmp_path / "notes")
+    drawn = delimiter(capsys, answers)
+    before = answers.read_bytes()
+    _with_stdin(monkeypatch, f"Suivi {MARK}{character} des stocks\n".encode())
+
+    result = run(
+        capsys, str(answers), "--set-stdin", "project-description", "--delimiter", drawn
+    )
+
+    assert result.code == 2
+    assert MARK not in result.err
     assert answers.read_bytes() == before
 
 
