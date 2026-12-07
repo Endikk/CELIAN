@@ -34,6 +34,11 @@ data-model.md) and the questions of questions.py, then, in this order:
 - `--out` writes the spec, then checks it as `celian validate` does. The file
   only replaces the previous one once the check passes.
 
+The answers file and the spec are written in a temporary file of their
+folder, drawn by mkstemp, then put in place by os.replace: no link is ever
+followed. An answers file or a target of `--out` that is a link, a dead one
+included, is refused (S37-4).
+
 Codes: 0 done; 1 the answers give a refused spec, a missing answer included;
 2 a file that cannot be read, an unknown question or a broken environment.
 
@@ -44,9 +49,11 @@ The GitHub account comes in by `--github-account`. The skill reads it with
 from __future__ import annotations
 
 import json
+import os
 import re
 import secrets
 import sys
+import tempfile
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -104,6 +111,8 @@ RESUMED = 'answer(s) already in the file, listed in "answered": show them before
 # (schema/spec.schema.json): 4096 bytes leave room, and stop a file piped by
 # mistake.
 MAX_STDIN_BYTES = 4096
+# The mode of the answers file and of the spec: neither holds a secret.
+FILE_MODE = 0o644
 LINE_BREAKS = ("\n", "\r")
 
 
@@ -173,6 +182,7 @@ def run(request: AnswersRequest) -> int:
         interview = load_interview(request.questions)
         catalog = load_catalog(request.catalog, request.schema.parent / ENTRY_SCHEMA_NAME)
         context = _context(request, interview, catalog)
+        refuse_links(request)
         stored = read_answers(request.answers, interview)
         assignments = requested_assignments(request, stored.delimiter)
         answers = stored.answers
@@ -223,7 +233,21 @@ def _context(request: AnswersRequest, interview: Interview, catalog: Catalog) ->
 # The answers file.
 
 
+def refuse_links(request: AnswersRequest) -> None:
+    """The answers file and the target of `--out` are regular files or absent, never a link (S37-4).
+
+    A cloned folder could point them at a file of the account; a dead link
+    would create its target. Both are refused before anything is read.
+    """
+    if request.answers.is_symlink():
+        raise AnswersRefused("the answers file is a symbolic link: give a regular file")
+    if request.out is not None and request.out.is_symlink():
+        raise AnswersRefused(f"--out {request.out} is a symbolic link: give a regular file")
+
+
 def read_answers(path: Path, interview: Interview) -> AnswersFile:
+    if path.is_symlink():
+        raise AnswersRefused("the answers file is a symbolic link: give a regular file")
     if not path.exists():
         return AnswersFile({})
     loaded = load_spec(path, path.name)
@@ -254,7 +278,31 @@ def write_answers(path: Path, interview: Interview, stored: AnswersFile) -> None
     data["answers"] = ordered
     if stored.delimiter is not None:
         data["delimiter"] = stored.delimiter
-    path.write_text(ANSWERS_HEADER + _dump(data), encoding="utf-8")
+    temporary = _temporary(path, ".tmp", ANSWERS_HEADER + _dump(data))
+    try:
+        os.replace(temporary, path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def _temporary(path: Path, suffix: str, text: str) -> Path:
+    """TEXT in a new file of the folder of PATH, drawn by mkstemp (S37-4).
+
+    os.replace then renames it over PATH: a link found there is replaced,
+    never followed, as adr_project._write and the lock of update.py do
+    (E22-12). A failure leaves no temporary file.
+    """
+    handle, name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=suffix, dir=path.parent)
+    temporary = Path(name)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
+            os.fchmod(stream.fileno(), FILE_MODE)
+            stream.write(text)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+    return temporary
 
 
 def _now() -> str:
@@ -620,9 +668,8 @@ def _write_spec(
         return EXIT_REFUSED
     if not out.parent.is_dir():
         return _environment([f"the folder of the spec does not exist: {out.parent}"])
-    temporary = out.with_name(f".{out.name}.celian-tmp")
+    temporary = _temporary(out, ".celian-tmp", SPEC_HEADER + _dump(built.data))
     try:
-        temporary.write_text(SPEC_HEADER + _dump(built.data), encoding="utf-8")
         checked = check_spec(temporary, str(out), request.schema, request.catalog)
         for line in checked.lines:
             print(line, file=sys.stderr)
