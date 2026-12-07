@@ -341,9 +341,12 @@ seul propriétaire ; le rapport n'en garde que la fin, nettoyée et masquée.
   dépassé, autre `check` en cours). Une vérification du blueprint qui échoue
   avec une ligne `wrong tool: <outil>: ...` dans son journal (S09, S38, hook de
   Betterleaks : outil absent ou d'une autre version que celle figée) rend 2,
-  raison `wrong_tool` ; le rapport donne ces lignes, puis la ligne
-  `install:` de `tests/tools/install.sh` du projet pour les outils qu'il
-  installe (E43-2) ;
+  raison `wrong_tool`, si l'outil est de la liste de `doctor` (E43-2). La
+  vérification donne alors ces outils dans `wrong_tools` et, dans `install`,
+  la commande de `tests/tools/install.sh` du projet pour ceux qu'il installe,
+  construite par la CLI seule ; aucun texte du journal n'y entre, et
+  `output_tail` garde la fin de sortie habituelle sans les lignes
+  `wrong tool:` (S43-1, S43-3) ;
 - code 3 : une personne doit agir, avec la raison `outside_zone`, `blueprint`
   (échec des hooks, du statique, des tests ou du démarrage, ou fichier modifié
   par une vérification) ou `limit` (quatrième correction).

@@ -63,7 +63,7 @@ La spec v1 de la phase 3 (`schema/spec.schema.json`), écrite par
 | Champ | Règle |
 | --- | --- |
 | `attempt` | numéro du passage, 0 pour l'initial, 3 au plus |
-| `checks` | liste de `{name, status, duration_s, output_tail, files, executable, log}` |
+| `checks` | liste de `{name, status, duration_s, output_tail, files, executable, log, wrong_tools, install}` |
 | `status` | `pass`, `fix` (code 1), `env` (code 2), `human` (code 3) |
 | `reason` | pour `human` : `blueprint`, `limit`, `outside_zone` ; pour `env` : `missing_tool`, `tool_in_project`, `wrong_tool` (E43-2), `preflight`, `timeout`, `busy`, `not_a_project`, `launch`, `git`, `adr_check` ; `null` sinon |
 
@@ -75,6 +75,13 @@ fusion des étapes 32 et 33, E33-19). `executable` est le chemin absolu de l'out
 `log` le journal relatif au projet ; les deux valent `null` sans outil.
 `files` : les chemins donnés à l'entrée, ceux qu'elle a modifiés, ou ceux
 qu'un refus nomme. Ajouts de l'étape 33 (E33-8).
+`output_tail` est la fin de la sortie, nettoyée, sans les lignes
+`wrong tool:`. `wrong_tools` liste les outils que ces lignes nomment, chacun
+un nom de `plugin/data/prerequisites.yaml`, quand la raison est
+`wrong_tool` ; vide sinon. `install` est la commande que la CLI construit
+seule pour ceux que pose `tests/tools/install.sh` du projet, ou `null` : rien
+à installer, pas de dossier des outils valide, ou un chemin qui couperait la
+ligne. Aucun texte du journal n'y entre (S43-1, S43-3).
 
 ## Tentative (`.git/celian/`)
 

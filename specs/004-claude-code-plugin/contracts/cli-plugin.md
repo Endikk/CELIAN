@@ -158,6 +158,20 @@ du rendu). Un échec du blueprint arrête les suivantes. Rapport `--json` :
 `data-model.md`. `celian update` réécrit `base-tree` et remet le compteur à
 zéro sur son code 0 (E33-18).
 
+Décision du DSI sur S43-1 et S43-3 (étape 44). Une ligne `wrong tool:` du
+journal ne sert qu'à classer l'échec (code 2, raison `wrong_tool`) et à
+nommer l'outil, puisque la sortie du projet peut l'écrire. Elle ne classe
+que si elle nomme un outil de `plugin/data/prerequisites.yaml`. Chaque
+vérification porte deux champs : `wrong_tools`, les noms de ces outils, et
+`install`, la commande que la CLI construit seule à partir des outils
+`pinned` de la liste et du script `tests/tools/install.sh` du projet, ou
+`null` quand il n'y a rien à installer. Aucun texte du journal n'entre dans
+`install`. `output_tail` reprend la fin de sortie habituelle, sans les lignes
+`wrong tool:`. Le skill `check` ne propose que le champ `install`, jamais une
+commande lue dans `output_tail`. Sans `--json`, la sortie d'erreur ajoute
+`<vérification>: wrong tools: <outils>` et `<vérification>: install:
+<commande>`.
+
 | Code | Sens |
 | --- | --- |
 | 0 | toutes les vérifications passent |

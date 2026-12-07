@@ -247,8 +247,12 @@ def _group_alive(group: int) -> bool:
     return True
 
 
-def output_tail(log: Path) -> str:
-    """The cleaned end of a log; a line cut by the window of the read is left out."""
+def output_tail(log: Path, without: re.Pattern[str] | None = None) -> str:
+    """The cleaned end of a log; a line cut by the window of the read is left out.
+
+    So is each line in which WITHOUT is found, before the cleaning, so that a
+    long one cannot leave its end behind (S43-1).
+    """
     with log.open("rb") as handle:
         size = handle.seek(0, os.SEEK_END)
         start = max(0, size - TAIL_WINDOW)
@@ -257,7 +261,10 @@ def output_tail(log: Path) -> str:
     if start > 0:
         cut = data.find(b"\n")
         data = data[cut + 1 :] if cut >= 0 else b""
-    return clean_tail(data.decode("utf-8", errors="replace"))
+    text = data.decode("utf-8", errors="replace")
+    if without is not None:
+        text = "\n".join(line for line in text.split("\n") if without.search(line) is None)
+    return clean_tail(text)
 
 
 def clean_tail(text: str) -> str:
