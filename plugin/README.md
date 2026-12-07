@@ -116,9 +116,14 @@ au MVP (RS-05).
 Chaque réponse s'écrit par `celian answers`, jamais à la main. Un choix passe
 par `--set`, avec l'identifiant d'une entrée de sa liste. Un texte ou une liste
 passe par `--set-stdin`, sur l'entrée standard, dans un here-document au
-délimiteur cité (`<<'CELIAN_ANSWER'`) : ce que tape le tech lead n'entre
-jamais dans la ligne de commande, où Bash interpréterait `$(...)` ou un accent
-grave avant toute vérification (S37-1). Une réponse tient sur une ligne. La CLI
+délimiteur cité : ce que tape le tech lead n'entre jamais dans la ligne de
+commande, où le shell interpréterait `$(...)` ou un accent grave avant toute
+vérification (S37-1). Le délimiteur, la CLI le tire au hasard à chaque
+`--pending` et ne l'accepte qu'une fois : une réponse collée ne peut pas fermer
+le here-document avant sa fin (S37-9). Une réponse tient sur une ligne. Si le
+dossier courant porte déjà un `celian-answers.yaml`, d'un dépôt cloné par
+exemple, le skill en montre les réponses au tech lead avant toute question
+(S37-7). La CLI
 retire les réponses devenues caduques et fait suivre les valeurs par défaut.
 Une demande hors du MVP, AWS par exemple, reçoit mot pour mot la réponse écrite
 dans [`data/out-of-scope.yaml`](data/out-of-scope.yaml). La spec
@@ -204,7 +209,7 @@ table fermée ci-dessous (RS-07, point 5).
 | Commande | Skill | Ce qu'elle lance | Ce qu'elle écrit |
 | --- | --- | --- | --- |
 | `celian doctor` | `start` | aucun processus, recherche sur le `PATH` | rien |
-| `celian answers <réponses> [--set=<question-choix>=<id-du-choix> \| --set-stdin <id>] --pending` | `start` | aucun processus ; avec `--set-stdin`, la réponse est lue sur l'entrée standard | avec `--set` ou `--set-stdin`, le fichier de réponses ; imprime en JSON les questions restantes |
+| `celian answers <réponses> [--set=<question-choix>=<id-du-choix> \| --set-stdin <id> --delimiter <délimiteur>] --pending` | `start` | aucun processus ; avec `--set-stdin`, la réponse est lue sur l'entrée standard | le fichier de réponses, qui garde le délimiteur tiré ; imprime en JSON le délimiteur, les réponses déjà données et les questions restantes |
 | `celian answers <réponses> --out <spec>` | `start` | aucun processus | la spec, seulement si elle est valide |
 | `celian generate <spec> <dossier>` | `start` | Git, sans réseau, et Copier dans le même processus | le projet : rendu du blueprint, `celian.spec.yaml`, `celian.lock.yaml`, dépôt Git sans commit, `.git/celian/base-tree` |
 | `celian adr-write <dossier>` | `start`, `check` | aucun processus | 2, 5 ou 6 fichiers sous `docs/adr/`, en gardant le texte de l'agent |
@@ -353,18 +358,34 @@ chaque appel, dans cet ordre :
    constante, sans `--depth`, puis passe sur ce commit en HEAD détachée ;
 3. il crée le venv par `python -I -m venv` et y installe
    `cli/requirements.lock` par
-   `pip install --require-hashes --only-binary :all: --no-deps` : chaque paquet
-   est vérifié par son empreinte, rien n'est compilé depuis les sources, et
-   aucune dépendance n'est résolue ;
-4. avant chaque appel, il vérifie que le clone n'a pas bougé, puis lance
-   `python -I -B -m celian` avec les arguments reçus.
+   `pip install --no-input --require-hashes --only-binary :all: --no-deps` :
+   chaque paquet est vérifié par son empreinte, rien n'est compilé depuis les
+   sources, et aucune dépendance n'est résolue ;
+4. avant chaque appel, il vérifie que le clone n'a pas bougé, fichiers que
+   cache le `.gitignore` compris, puis lance `python -I -B -m celian` avec les
+   arguments reçus.
 
-Un clone modifié arrête le lanceur (code 2). Il suffit de supprimer `repo/` :
-l'appel suivant clone de nouveau. Un `url.<base>.insteadOf` dans la
-configuration Git du poste redirigerait aussi ce clone ; l'intégrité repose
-alors sur le SHA complet et sur ce contrôle de propreté (E35-4). La sortie
-standard appartient à la CLI. Les messages du lanceur vont sur la sortie
-d'erreur, préfixés par `celian:`.
+Un clone modifié arrête le lanceur (code 2), y compris par un fichier ignoré :
+Python charge un `.pyc` de `__pycache__/` dont l'en-tête correspond à la
+source (S37-5). Il suffit de supprimer `repo/` : l'appel suivant clone de
+nouveau. Ce contrôle vaut contre une dérive du clone, pas contre un processus
+du même compte, qui peut modifier n'importe quel fichier de ce compte. Un
+`url.<base>.insteadOf` dans la configuration Git du poste redirigerait aussi
+ce clone ; l'intégrité repose alors sur le SHA complet et sur ce contrôle de
+propreté (E35-4).
+
+Le lanceur retire toute variable `GIT_*` de son environnement sauf
+`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` et `GIT_CONFIG_NOSYSTEM`, qui ne font
+que choisir les fichiers de configuration du poste (miroir, proxy, autorité de
+certification), et pose `GIT_TERMINAL_PROMPT=0` : un clone qui demanderait un
+mot de passe échoue au lieu d'attendre (S37-5). Git exporte `GIT_DIR` et
+d'autres vers ses hooks, et `GIT_CONFIG_COUNT` réécrit la configuration,
+jusqu'à faire lancer une commande par `git status`.
+
+L'entrée standard appartient à la CLI : Git, Python, venv et pip lisent
+`/dev/null`, pour que la réponse de `--set-stdin` arrive entière (S37-11). La
+sortie standard appartient aussi à la CLI. Les messages du lanceur vont sur la
+sortie d'erreur, préfixés par `celian:`.
 
 Non vérifié : que le cache d'installation de Claude Code garde le bit
 exécutable de `bin/celian`. Les pages lues n'en disent rien, et si le bit se

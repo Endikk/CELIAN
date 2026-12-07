@@ -6,7 +6,9 @@ pour `update`.
 
 ## `celian doctor`
 
-Contrôle chaque outil de `plugin/data/prerequisites.yaml`.
+Contrôle chaque outil de `plugin/data/prerequisites.yaml`, sur le `PATH` que
+`check` utilise : dossiers absolus qui existent (`toolrun.clean_path`, RS-07
+point 2f). Une entrée vide, `.` ou relative ne compte pas (S37-6).
 
 | Code | Sens |
 | --- | --- |
@@ -23,12 +25,21 @@ Options ajoutées à l'étape 31 (E31-2) :
 - `--set ID=VALUE`, répétable : écrit une réponse dans le fichier de réponses,
   retire les réponses rendues caduques et fait suivre les défauts dérivés
   (FR-007). Une liste prend des valeurs séparées par des virgules ;
-- `--pending` : affiche en JSON les questions affichées et sans réponse, dans
-  l'ordre, avec leur valeur par défaut (FR-017). Exclusive de `--out` ;
+- `--pending` : affiche en JSON un objet : `delimiter`, le délimiteur du
+  prochain `--set-stdin` (S37-9) ; `answered`, chaque réponse du fichier avec
+  `id`, `text` et `value`, dans l'ordre des questions (S37-7) ; `questions`,
+  les questions affichées et sans réponse, dans l'ordre, avec leur valeur par
+  défaut (FR-017). Exclusive de `--out`. Un `--pending` qui n'écrit aucune
+  réponse, sur un fichier qui en porte déjà, imprime
+  `resumed: <fichier>: N answer(s) ...` sur la sortie d'erreur : le skill
+  montre `answered` au tech lead avant toute question, le fichier pouvant
+  venir d'un dépôt cloné ;
 - `--github-account` : le compte que le skill lit par
   `gh api user --jq .login`. La CLI ne lance pas `gh` (verdict [SECU] du
   2026-12-05, E31-1) ; sans compte, dépôt et propriétaires n'ont pas de
-  défaut ;
+  défaut. La valeur entière doit avoir la forme d'un identifiant GitHub :
+  lettres ASCII, chiffres et tirets, 39 caractères au plus, ni tiret en bord
+  ni deux tirets de suite (S37-10, RS-15 de la spec 002) ;
 - `--questions` : un autre fichier de questions que `plugin/data/questions.yaml`.
 
 Option ajoutée après la relecture [SECU] du 2026-12-07 (S37-1) :
@@ -36,10 +47,28 @@ Option ajoutée après la relecture [SECU] du 2026-12-07 (S37-1) :
 - `--set-stdin ID` : écrit la réponse à `ID` lue sur l'entrée standard,
   4096 octets au plus, en UTF-8. Une seule fois par appel, appliquée après
   les `--set` ; refusée avec un `--set` sur la même question. Le skill y passe
-  toute réponse de texte ou de liste, par un here-document au délimiteur cité
-  (`<<'CELIAN_ANSWER'`) : aucune réponse libre n'entre dans la ligne de
-  commande. `--set` ne garde que les choix, dont la valeur est fermée ; une
-  valeur hors de la liste est refusée avant toute écriture et toute sortie.
+  toute réponse de texte ou de liste, par un here-document au délimiteur cité :
+  aucune réponse libre n'entre dans la ligne de commande. `--set` ne garde que
+  les choix, dont la valeur est fermée ; une valeur hors de la liste est
+  refusée avant toute écriture et toute sortie.
+
+Option ajoutée après le complément [SECU] du 2026-12-07 (S37-9) :
+
+- `--delimiter D` : le mot du here-document qui porte l'entrée standard,
+  exigé avec `--set-stdin` et refusé sans lui. Chaque `--pending` tire
+  `CELIAN_ANSWER_` suivi de 32 chiffres hexadécimaux (`secrets.token_hex(16)`)
+  et le garde dans le fichier de réponses ; `--set-stdin` n'accepte que le
+  dernier tiré, une seule fois. Un refus de la réponse le laisse valable. Une
+  réponse qui contient le délimiteur est refusée. Personne ne connaît le mot
+  avant que la CLI le tire : une réponse collée ne peut pas fermer le
+  here-document avant sa fin, et un agent qui oublie la règle reçoit un refus.
+
+Une entrée standard sans aucun octet est refusée (S37-11) : la réponse vide
+s'écrit par une ligne vide. Le fichier de réponses et la spec s'écrivent dans
+un fichier temporaire tiré par `mkstemp` dans leur dossier, puis renommé par
+`os.replace` ; un fichier de réponses ou une cible de `--out` qui est un lien,
+mort compris, est refusé (S37-4). Une réponse trouvée dans le fichier suit les
+règles d'une réponse tapée, une seule ligne comprise (S37-7).
 
 Une réponse tient sur une ligne, par l'une ou l'autre option : un saut de
 ligne dans la valeur, blancs de bord retirés, rend le code 2. Aucun champ de
@@ -51,7 +80,7 @@ la spec que remplit une question n'en accepte (`line200` et les motifs de
 | --- | --- |
 | 0 | spec écrite et valide, ou réponse écrite, ou questions affichées |
 | 1 | réponses qui donnent une spec refusée ; erreurs de `validate` ; une ligne `missing: <id>` par réponse manquante |
-| 2 | fichier illisible, question inconnue ou non affichée, choix hors liste, réponse sur plusieurs lignes, entrée standard trop longue ou hors UTF-8, `--set-stdin` répété ou doublé d'un `--set` sur la même question, environnement |
+| 2 | fichier illisible, question inconnue ou non affichée, choix hors liste, réponse sur plusieurs lignes, entrée standard vide, trop longue ou hors UTF-8, `--set-stdin` répété ou doublé d'un `--set` sur la même question, `--delimiter` absent, faux, déjà servi ou sans `--set-stdin`, réponse qui contient le délimiteur, compte GitHub hors de la règle, fichier de réponses ou cible de `--out` qui est un lien, environnement |
 
 ## `celian check <dossier> [--json]`
 
