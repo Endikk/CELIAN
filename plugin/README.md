@@ -64,12 +64,21 @@ Le dépôt de CELIAN sert lui-même de place de marché. Le fichier
 racine, déclare la place de marché `celian`, qui porte un seul plugin,
 `celian`, tiré du dossier `./plugin`.
 
-Les commandes de Claude Code qui ajoutent une place de marché et installent un
-plugin n'ont pas encore été relues à leur source (E35-11). Elles seront écrites
-ici une fois vérifiées. Les pages lues le 2026-12-07 pour RS-01 sont celles qui
-décrivent la place de marché, et ces commandes n'y ont pas été relevées :
-<https://code.claude.com/docs/en/plugin-marketplaces.md> et
-<https://code.claude.com/docs/en/plugins/marketplace-reference.md>.
+Dans une session de Claude Code, on ajoute la place de marché par le dépôt
+GitHub, puis on installe le plugin sous le nom `<plugin>@<place de marché>` :
+
+```text
+/plugin marketplace add Endikk/CELIAN
+/plugin install celian@celian
+```
+
+Depuis le shell, `claude plugin marketplace add Endikk/CELIAN` puis
+`claude plugin install celian@celian` font la même chose. En session,
+`/plugin install` ouvre la fiche du plugin et demande la portée avant
+d'installer. Forme des commandes lue le 2026-12-07 sur
+<https://code.claude.com/docs/en/discover-plugins.md> ; le nom `celian` est
+celui que déclare `marketplace.json`. Tant que `celian.pin` vaut `unreleased`,
+`bin/celian` refuse de démarrer : aucun skill ne va au bout.
 
 Un fait relevé sur la seconde page compte pour la suite. Sans `ref`, une place
 de marché suit la branche par défaut du dépôt ; un `ref` peut aussi nommer le
