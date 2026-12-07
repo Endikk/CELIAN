@@ -13,13 +13,18 @@ Les identifiants cités plus bas (RS-01, E35-1...) renvoient aux décisions de
 
 ## État
 
-Version 0.1.0, la première qui démarre. [`celian.pin`](celian.pin) nomme le
-commit `79ef8cd31893437676f959024810f54dbd41df48` de `main`, celui du lot 4 de
-la phase 5 : le lanceur `scripts/celian` clone CELIAN à ce commit et en lance
-la CLI (E35-1). `claude plugin validate --strict` passe sur le poste avec Claude
+Version 0.1.1. [`celian.pin`](celian.pin) nomme le commit
+`1f669375413c9715288ff3bff19477f888515335` de `main`, celui du lot 5 de la
+phase 5 : le lanceur `scripts/celian` clone CELIAN à ce commit et en lance la
+CLI (E35-1). `claude plugin validate --strict` passe sur le poste avec Claude
 Code 2.1.337 (seul reste l'avis sur l'icône manquante, qui ne change pas le
-résultat), mais pas en CI, où `claude` manque (E35-6). Aucune installation
-réelle n'a encore eu lieu : le premier essai de bout en bout est T022.
+résultat), mais pas en CI, où `claude` manque (E35-6).
+
+La version 0.1.0 (pin `79ef8cd3`) a servi au premier passage de l'essai T022,
+le 2026-12-07. La 0.1.1 corrige les défauts qu'il a trouvés (étapes 43 et 44 de
+`specs/004-claude-code-plugin/tasks.md`) : une seule commande installe les
+outils à leur version figée, un outil de mauvaise version rend le code 2, et
+la règle de chaque champ libre est dite en clair.
 
 Avant la version 0.1.0, `celian.pin` valait `unreleased` et chaque skill
 s'arrêtait au premier appel de la CLI, sur ce message, que le lanceur garde
