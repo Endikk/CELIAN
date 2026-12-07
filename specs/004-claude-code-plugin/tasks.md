@@ -335,3 +335,15 @@ Corrections du lot 4 (branche `fix/p5-secu-s40`). Rouge prouvé en local par `PY
 - E40-8 : le premier commit vert de S40-4 a buté sur commitlint (titre de 109 caractères) ; repris avec un titre court, `cli-tests` complet joué deux fois.
 - E40-9 : `plugin-shape-test.sh` tourne sans `claude` sur le `PATH` pour S40 ; la validation stricte passe à l'étape 41. `blueprint-tests` et `golden-render` ne sont pas lancés : la CI s'en charge.
 - E40-10 : non vérifiable sans Claude Code en vrai, renvoyé à l'essai T022 : l'invite de Write en mode `default` dans le dossier de travail, et un dossier courant atteint par un lien (`/tmp` vers `/private/tmp` sur macOS) : la CLI garde le chemin tel qu'il est donné, sans résoudre le lien.
+
+### Étape 41, validation stricte du plugin
+
+Demande du DSI du 2026-12-07, dans le lot 4 : `claude plugin validate --strict ./plugin` échoue avec Claude Code 2.1.337, sur `main` comme sur la branche, par un seul avertissement : « bin: claude.ai refuses a plugin with files in its bin/ folder, though Claude Code loads it. To publish there, move the files to another folder and run them by path ». Le lanceur passe de `plugin/bin/celian` à `plugin/scripts/celian`, et les quatre skills le lancent par `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/celian" <commande> ...` ; Claude Code remplace les deux variables dans le texte d'un skill (`research.md`, RS-01, ligne 45). Lancé par `bash`, le script ne dépend plus du bit exécutable de sa copie dans le cache, fait jamais vérifié (E35-12). L'exception `!/plugin/bin/` du `.gitignore` tombe.
+
+- Rouge avant tout changement : `bash tests/ci/plugin-shape-test.sh`, `claude` 2.1.337 sur le `PATH`, 1 échec, `claude plugin validate plugin --strict failed`, avec l'avertissement `bin:` ci-dessus et « ✘ Validation failed (--strict treats warnings as errors) ». L'avis `ICON_MISSING` s'affiche aussi, et la sortie précise que ces contrôles du répertoire des plugins « do not change the result ».
+- Rouge des tests `698c9d54` : `plugin-shape-test.sh` exige `plugin/scripts/celian` suivi par Git, aucun `plugin/bin/`, le préfixe d'appel dans chaque skill et aucun `celian` nu, 8 échecs ; `plugin-bin-test.sh` lance une copie sans bit exécutable par `bash <plugin>/scripts/celian`, 1 échec (lanceur absent).
+- Vert `ac4d46c1` : `git mv` du lanceur, en-tête réécrit, skills, `.gitignore`, commentaire du workflow `golden-saas-b2b.yml`. `bash tests/ci/plugin-shape-test.sh` passe avec `claude` 2.1.337 sur le `PATH` (validation stricte de `.` et de `plugin`) ; `plugin-bin-test.sh` et `plugin-trial-test.sh` passent.
+
+- E41-1 : le nom `plugin-bin-test.sh` reste, pour ne pas toucher aux workflows ; il teste `plugin/scripts/celian`.
+- E41-2 : `plan.md`, `research.md`, `research/r1-format-plugin.md`, `research/r2-cli-verifications.md` et `plugin-trial-2026-12-07.md` gardent `bin/celian` : ce sont des relevés datés de leur étape. `ROADMAP.md` aussi, que tient le DSI.
+- E41-3 : la CI n'a pas `claude`, la validation stricte n'y tourne pas (E35-6) ; seul le poste la prouve.

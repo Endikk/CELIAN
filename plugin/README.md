@@ -14,8 +14,8 @@ Les identifiants cités plus bas (RS-01, E35-1...) renvoient aux décisions de
 ## État
 
 Le plugin ne démarre pas encore. [`celian.pin`](celian.pin) vaut `unreleased`,
-et le lanceur `bin/celian` refuse de lancer la CLI tant que ce fichier ne nomme
-pas un commit de CELIAN (E35-1). Chaque skill s'arrête donc au premier appel de
+et le lanceur `scripts/celian` refuse de lancer la CLI tant que ce fichier ne
+nomme pas un commit de CELIAN (E35-1). Chaque skill s'arrête donc au premier appel de
 la CLI, sur ce message :
 
 ```text
@@ -24,9 +24,11 @@ celian: this version of the plugin is unreleased: celian.pin names no commit of 
 
 Une PR de suite écrira dans `celian.pin` le SHA complet d'un commit de `main`,
 et montera la `version` de `.claude-plugin/plugin.json`, qui vaut `0.0.0`
-jusque-là. Aucune installation réelle n'a encore eu lieu :
-`claude plugin validate --strict` n'a tourné nulle part (E35-6), et le premier
-essai de bout en bout reste à faire (T022).
+jusque-là. Aucune installation réelle n'a encore eu lieu.
+`claude plugin validate --strict` passe sur le poste avec Claude Code 2.1.337
+depuis l'étape 41 (seul reste l'avis sur l'icône manquante, qui ne change pas
+le résultat), mais pas en CI, où `claude` manque (E35-6). Le premier essai de
+bout en bout reste à faire (T022).
 
 ## Prérequis
 
@@ -78,7 +80,7 @@ Depuis le shell, `claude plugin marketplace add Endikk/CELIAN` puis
 d'installer. Forme des commandes lue le 2026-12-07 sur
 <https://code.claude.com/docs/en/discover-plugins.md> ; le nom `celian` est
 celui que déclare `marketplace.json`. Tant que `celian.pin` vaut `unreleased`,
-`bin/celian` refuse de démarrer : aucun skill ne va au bout.
+`scripts/celian` refuse de démarrer : aucun skill ne va au bout.
 
 Un fait relevé sur la seconde page compte pour la suite. Sans `ref`, une place
 de marché suit la branche par défaut du dépôt ; un `ref` peut aussi nommer le
@@ -94,10 +96,11 @@ charger `start` et `check` de lui-même quand la demande s'y prête. `deliver` e
 lance.
 
 Chaque appel de la CLI s'écrit
-`CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian <commande> ...`. Claude Code
-ne transmet pas cette variable aux commandes de l'outil Bash, mais il la
-remplace par sa valeur dans le texte du skill, et le lanceur en a besoin pour
-trouver sa copie de CELIAN (E35-2). Après chaque appel, le lanceur imprime la
+`CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/celian" <commande> ...`.
+Claude Code ne transmet pas `CLAUDE_PLUGIN_DATA` aux commandes de l'outil
+Bash, mais il remplace les deux variables par leur valeur dans le texte du
+skill (RS-01), et le lanceur a besoin de la première pour trouver sa copie de
+CELIAN (E35-2). Après chaque appel, le lanceur imprime la
 durée sur la sortie d'erreur, sous la forme `celian: <commande>: N s`. Pour les
 étapes sans CLI (entretien, écriture des ADR, envoi), le skill mesure par
 `date +%s`. Chaque étape annonce ainsi sa durée.
@@ -386,11 +389,16 @@ propriétaire, donc par l'agent (RS-07, point 5). Hors du projet, `task up`
 écrit `~/.kube/kind-<cluster>`, et pre-commit garde l'environnement des hooks
 dans son cache.
 
-## Le lanceur `bin/celian`
+## Le lanceur `scripts/celian`
 
-Claude Code met le dossier `bin/` d'un plugin activé sur le `PATH` de l'outil
-Bash (RS-01). `bin/celian` prépare la CLI au premier appel et la lance à
-chaque appel, dans cet ordre :
+Les skills lancent `scripts/celian` par son chemin, avec `bash` (étape 41).
+Il vivait d'abord dans `bin/`, que Claude Code met sur le `PATH` de l'outil
+Bash (RS-01), mais `claude plugin validate --strict` refuse ce dossier :
+« claude.ai refuses a plugin with files in its bin/ folder, though Claude
+Code loads it. To publish there, move the files to another folder and run
+them by path » (Claude Code 2.1.337, le 2026-12-07). Lancé par `bash`, il ne
+dépend plus du bit exécutable de sa copie dans le cache des plugins. Il
+prépare la CLI au premier appel et la lance à chaque appel, dans cet ordre :
 
 1. il lit `celian.pin`, qui doit contenir un SHA complet de 40 caractères
    hexadécimaux en minuscules ; une branche, une étiquette, un SHA court ou
@@ -438,9 +446,10 @@ mais qu'une personne peut taper dans un terminal, arrive entière (S37-11). La
 sortie standard appartient aussi à la CLI. Les messages du lanceur vont sur la
 sortie d'erreur, préfixés par `celian:`.
 
-Non vérifié : que le cache d'installation de Claude Code garde le bit
-exécutable de `bin/celian`. Les pages lues n'en disent rien, et si le bit se
-perd, aucun skill ne marche (E35-12).
+Le bit exécutable du lanceur dans le cache d'installation de Claude Code n'a
+jamais pu être vérifié (E35-12) ; depuis l'étape 41, `bash` lit le script et
+ce bit ne compte plus. `tests/ci/plugin-bin-test.sh` lance une copie sans ce
+bit.
 
 ## Codes de sortie
 
