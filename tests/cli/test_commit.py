@@ -24,6 +24,7 @@ from check_testing import (
     Bench,
     bench,  # noqa: F401 (fixture)
     git,
+    plant_common_dir,
     write_identity,
 )
 
@@ -310,6 +311,18 @@ def test_a_change_in_git_is_code_3_before_any_run(passed: Bench, path: str, text
     assert outcome.code == 3, outcome
     assert any(path in line for line in outcome.err)
     assert _runs(passed) == []
+    assert _commit_count(passed) == 0
+
+
+def test_a_common_dir_named_in_git_is_code_3_and_commits_nothing(passed: Bench) -> None:
+    marker = plant_common_dir(passed)
+
+    outcome = _commit(passed.project)
+
+    assert outcome.code == 3, outcome
+    assert any(".git/commondir" in line for line in outcome.err)
+    assert _runs(passed) == []
+    assert not marker.exists()
     assert _commit_count(passed) == 0
 
 
