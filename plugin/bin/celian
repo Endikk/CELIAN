@@ -15,6 +15,8 @@
 #   venv/<commit>/   a venv with the packages of cli/requirements.lock of that
 #                    commit, every hash required, wheels only, no dependency
 #                    resolution, and a .pth file that adds cli/src of the clone;
+#   answers/         at mode 0700, the files of the free answers that the
+#                    skill start writes and the CLI reads, then removes (S39-2);
 # then runs `python -I -B -m celian "$@"` and prints the duration of the call
 # on stderr (FR-018). Stdout belongs to the CLI: everything else goes to stderr.
 #
@@ -56,15 +58,28 @@ die() {
 # GIT_CONFIG_KEY_<n>, GIT_CONFIG_VALUE_<n> [...] override values in
 # configuration files" (<https://git-scm.com/docs/git-config>, read on
 # 2026-12-07), and core.fsmonitor or core.hookspath given that way run a
-# command. GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM and GIT_CONFIG_NOSYSTEM stay:
-# they only choose the configuration files of the user, where a mirror by
+# command. GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM and GIT_CONFIG_NOSYSTEM stay,
+# because they choose the configuration files of the user, where a mirror by
 # url.<base>.insteadOf, a proxy or a certificate authority live (same page).
+# They have the power of GIT_CONFIG_COUNT: a file they name can set
+# core.fsmonitor as well. They stay because Git does not set them for its
+# hooks: githooks names GIT_DIR and GIT_WORK_TREE among the variables
+# "exported so that Git commands run by the hook can correctly locate the
+# repository" (<https://git-scm.com/docs/githooks>, Git 2.54.0 to 2.56.1, read
+# on 2026-12-07) and never these three, and `git rev-parse --local-env-vars`,
+# "the GIT_* environment variables that are local to the repository"
+# (<https://git-scm.com/docs/git-rev-parse>, read on 2026-12-07), does not
+# list them (Git 2.54.0 of macOS, on 2026-12-07). Whoever sets them already
+# holds the environment of the user.
 # "GIT_TERMINAL_PROMPT: If this Boolean environment variable is set to false,
 # git will not prompt on the terminal" (<https://git-scm.com/docs/git>, read
 # on 2026-12-07): a clone that asks for a password fails instead of waiting.
 # compgen -e lists the names of the exported variables (Bash manual,
-# "Programmable Completion Builtins").
-for name in $(compgen -e); do
+# "Programmable Completion Builtins"). Its failure stops the launcher: in the
+# word list of a for, it would run no round, and every GIT_* would pass
+# (S39-4). A Bash built without programmable completion has no compgen.
+names="$(compgen -e)" || die "compgen cannot list the exported variables: the Git variables cannot be removed."
+for name in $names; do
   case "$name" in
     GIT_CONFIG_GLOBAL | GIT_CONFIG_SYSTEM | GIT_CONFIG_NOSYSTEM) ;;
     GIT_*) unset "$name" ;;
@@ -126,6 +141,23 @@ data_dir() {
   [ -z "$(find "$data" -maxdepth 0 \( -perm -020 -o -perm -002 \))" ] ||
     die "$data is writable by other users: run chmod go-w on it."
   printf '%s\n' "$data"
+}
+
+# answers_dir: makes $data/answers, the folder where the skill start writes
+# each free answer with the Write tool of Claude Code, one file named after
+# the delimiter of `celian answers --pending`; `celian answers --set-file`
+# reads the file and removes it (S39-2). The folder is made here, at mode
+# 0700, and closed again on each call, never left to the Write tool: the
+# pages of Claude Code read on 2026-12-07 do not say whether Write makes a
+# missing folder, nor with which mode. A link in its place is refused.
+answers_dir() {
+  local folder="$data/answers"
+  [ -e "$folder" ] || [ -L "$folder" ] || mkdir -m 700 -- "$folder" || die "cannot create $folder."
+  { [ -d "$folder" ] && [ ! -L "$folder" ]; } || die "$folder is not a folder."
+  [ -O "$folder" ] || die "$folder does not belong to you."
+  # The path is absolute (data_dir), so it cannot pass for an option; BSD
+  # chmod would read a "--" after the mode as a file name.
+  chmod 700 "$folder" || die "cannot set $folder to mode 0700."
 }
 
 commit_present() {
@@ -226,7 +258,8 @@ prepare_venv() {
 }
 
 # Standard input belongs to the CLI alone (S37-11): `celian answers
-# --set-stdin` reads the answer there. Every command before it, Git, Python,
+# --set-stdin`, typed at a terminal, reads the answer there; the skills write
+# it in a file of answers/ instead (S39-2). Every command before it, Git, Python,
 # venv and pip included, reads /dev/null, on the call that sets up as on the
 # next ones, so that none of them eats the answer or waits for one. The braces
 # keep the variables in this shell; a redirection on them opens no subshell.
@@ -234,6 +267,7 @@ prepare_venv() {
   pin="$(read_pin)"
   check_options "$@"
   data="$(data_dir)"
+  answers_dir
   repo="$data/repo"
   venv="$data/venv/$pin"
   lock="$data/setup.lock"

@@ -94,11 +94,12 @@ def _inside(path: Path, root: Path) -> bool:
     return path == root or root in path.parents
 
 
-def clean_path(project: Path | None = None) -> str:
+def clean_path(project: Path | None) -> str:
     """The PATH of the process, kept to absolute folders that exist, outside the project.
 
     Without a project, as for `celian doctor` (S37-6), the last criterion
-    does not apply.
+    does not apply. No default (S39-5): each caller names its project, or
+    passes None, so that none drops the last criterion by forgetting it.
     """
     root = project.resolve() if project is not None else None
     kept: list[str] = []

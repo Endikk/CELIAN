@@ -37,8 +37,12 @@ def _with_stdin(monkeypatch: pytest.MonkeyPatch, data: bytes) -> None:
 
 
 def _trap(marker: Path) -> str:
-    """A description that would create `marker` if a shell ever expanded it."""
-    return f"Suivi $(touch {marker}) `touch {marker}` \"l'atelier\" ${{HOME}} \\ et 50 % ; fin"
+    """A description that would create `marker` if a shell, run in its folder, expanded it.
+
+    The name alone, not the path: a temporary path would carry the description
+    past the 200 characters of its field (S39-1).
+    """
+    return f"Suivi $(touch {marker.name}) `touch {marker.name}` \"l'atelier\" ${{HOME}} \\ et 50 % ; fin"
 
 
 def _set_stdin(capsys: pytest.CaptureFixture[str], answers: Path, *args: str) -> Run:

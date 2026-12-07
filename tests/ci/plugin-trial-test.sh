@@ -11,10 +11,14 @@
 #   one per step that generate prints, one per check of the report;
 # - answer each question with the default of the CLI, but for the targets and
 #   the profile of the combination, a list default joined by commas;
-# - write a choice by --set, and a text or a list by --set-stdin with the
-#   delimiter of the last --pending, on standard input, as the skill does
-#   (S37-12); the stand-in refuses --set for a text or a list, a wrong
-#   delimiter and an empty input, and logs what it read;
+# - write a choice by --set, and a text or a list as the skill does since
+#   S39-2: in a file of a folder at mode 0700, as the launcher makes it, named
+#   after the delimiter of the last --pending, as the Write tool writes it,
+#   then passed by --set-file <id>=<file> --delimiter <delimiter>; never by
+#   --set-stdin or a here-document. The stand-in refuses --set for a text or
+#   a list, --set-stdin, a wrong delimiter, a file not named after it or out
+#   of a folder at mode 0700, removes the file once read, and logs what it
+#   read;
 # - write the fixed text between the marked lines of the ADR, and nothing else;
 # - fail, naming the step, and keep durations.md, when a step fails: doctor,
 #   generate, check; when more than twelve questions are asked (SC-001), when
@@ -125,18 +129,24 @@ else
   fail "gcp-only: no ADR in the project"
 fi
 [ "$(git -C "$work/project" rev-list --count HEAD 2>/dev/null)" = 1 ] || fail "gcp-only: the project has no first commit"
-# S37-12: the path of the skill, a choice by --set, a text or a list on standard input.
+# S37-12, S39-2: the path of the skill, a choice by --set, a text or a list in
+# a file of the folder of the answers.
 log="$scratch/case-$case_number.log"
 grep -q -E -e '^python -B -m celian answers [^ ]+ --set=targets=gcp --pending --github-account celian-trial$' "$log" ||
   fail "gcp-only: the choice targets is not written by --set"
 for id in project-name owners region; do
-  grep -q -E -e "^python -B -m celian answers [^ ]+ --set-stdin $id --delimiter CELIAN_ANSWER_[0-9a-f]{32} --pending --github-account celian-trial\$" "$log" ||
-    fail "gcp-only: $id is not written by --set-stdin with the delimiter of --pending (S37-12)"
+  grep -q -E -e "^python -B -m celian answers [^ ]+ --set-file $id=[^ ]+/answers/CELIAN_ANSWER_[0-9a-f]{32} --delimiter CELIAN_ANSWER_[0-9a-f]{32} --pending --github-account celian-trial\$" "$log" ||
+    fail "gcp-only: $id is not written by --set-file with the delimiter of --pending (S39-2)"
   ! grep -q -F -e "--set=$id=" "$log" || fail "gcp-only: $id is written by --set, on the command line (S37-12)"
 done
-for line in "stdin project-name=gcp-only" "stdin owners=@celian-trial" "stdin region=europe-west9"; do
-  grep -q -x -F -e "$line" "$log" || fail "gcp-only: the stand-in did not read \"${line#stdin }\" on standard input"
+! grep -q -F -e "--set-stdin" "$log" || fail "gcp-only: an answer goes by --set-stdin, through the shell (S39-2)"
+for line in "file project-name=gcp-only" "file owners=@celian-trial" "file region=europe-west9"; do
+  grep -q -x -F -e "$line" "$log" || fail "gcp-only: the stand-in did not read \"${line#file }\" in the file of the answer"
 done
+folder="$work/plugin-data/answers"
+[ "$(find "$folder" -maxdepth 0 -perm 700 2>/dev/null)" = "$folder" ] ||
+  fail "gcp-only: no folder $folder at mode 0700, as the launcher makes it (S39-2)"
+[ -z "$(find "$folder" -type f 2>/dev/null)" ] || fail "gcp-only: a file of an answer stayed in $folder (S39-2)"
 
 # --- a render with the local target ---------------------------------------------------
 

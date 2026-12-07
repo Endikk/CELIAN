@@ -40,7 +40,12 @@
 #   GIT_CONFIG_SYSTEM and GIT_CONFIG_NOSYSTEM, which choose the configuration
 #   files of the user, and GIT_TERMINAL_PROMPT set to 0 (S37-5): the stand-ins
 #   log the names they get, and GIT_CONFIG_COUNT with core.fsmonitor or
-#   GIT_TRACE would leave a file behind.
+#   GIT_TRACE would leave a file behind; and stop, with exit 2 and without
+#   running Git or the CLI, when compgen cannot list them (S39-4);
+# - make CLAUDE_PLUGIN_DATA/answers, the folder where the skill start writes
+#   each free answer with the Write tool, at mode 0700 on every call, close
+#   it again when it was opened to others, and refuse a link there, with exit
+#   2 and without running the CLI (S39-2).
 #
 # Usage: bash tests/ci/plugin-bin-test.sh
 set -euo pipefail
@@ -179,6 +184,12 @@ $calls"
 [ -f "$venv/.celian-ready" ] || fail "first call: the venv is not marked ready"
 printf '%s\n' "$err" | grep -q -E -e '^celian: doctor: [0-9]+ s$' ||
   fail "first call: no line \"celian: doctor: N s\" on stderr (FR-018): $err"
+# S39-2: the folder of the files of the answers, made by the launcher at mode
+# 0700 before the CLI runs, never by the Write tool.
+{ [ -d "$data/answers" ] && [ ! -L "$data/answers" ]; } ||
+  fail "first call: no folder $data/answers for the files of the answers (S39-2)"
+[ "$(find "$data/answers" -maxdepth 0 -perm 700 2>/dev/null)" = "$data/answers" ] ||
+  fail "first call: $data/answers is not at mode 0700 (S39-2)"
 
 # --- the next call: nothing to set up, arguments passed as given --------------------------
 
@@ -208,6 +219,23 @@ for label in "call that sets up" "next call"; do
   [ -z "$eaten" ] || fail "standard input, $label: a command before the CLI read standard input:
 $eaten"
 done
+
+# --- the folder of the answers (S39-2) -----------------------------------------------------
+
+mkdir -p "$data/answers"
+chmod 0755 "$data/answers"
+run "$plugin" "$data" -- doctor
+expect_code "answers folder open to others" 0
+[ "$(find "$data/answers" -maxdepth 0 -perm 700 2>/dev/null)" = "$data/answers" ] ||
+  fail "answers folder open to others: the launcher does not close it again to 0700 (S39-2)"
+mv "$data/answers" "$work/answers-elsewhere"
+ln -s "$work/answers-elsewhere" "$data/answers"
+before="$(log_lines)"
+run "$plugin" "$data" -- doctor
+expect_code "answers folder that is a link" 2
+[ -z "$(log_since "$before")" ] || fail "answers folder that is a link: the CLI ran (S39-2)"
+rm -f "$data/answers"
+mv "$work/answers-elsewhere" "$data/answers"
 
 for code_of_cli in 1 2 3; do
   run "$plugin" "$data" FAKE_CELIAN_CODE="$code_of_cli" -- check proj --json
@@ -303,6 +331,23 @@ for label in "call that sets up" "next call"; do
 $kept"
   rm -f "$work/fsmonitor-ran" "$work/git-trace"
 done
+
+# --- compgen fails (S39-4) ------------------------------------------------------------------------
+
+# The launcher lists the exported variables by compgen -e. If compgen fails,
+# `for name in $(compgen -e)` runs no round and the script goes on, set -e
+# or not (seen with Bash 3.2 of macOS): every GIT_* variable would pass. A
+# Bash built without programmable completion has no compgen; the test gets
+# the same failure from a BASH_ENV, which a non-interactive Bash reads before
+# the script, that disables the builtin.
+printf 'enable -n compgen\n' >"$work/no-compgen"
+rm -f "$work/git-trace"
+before="$(log_lines)"
+run "$plugin" "$work/data-env" BASH_ENV="$work/no-compgen" "GIT_TRACE=$work/git-trace" -- doctor
+expect_code "compgen fails" 2
+[ ! -e "$work/git-trace" ] || fail "compgen fails: GIT_TRACE reached Git (S39-4)"
+[ -z "$(log_since "$before")" ] || fail "compgen fails: Git or the CLI ran (S39-4)"
+rm -f "$work/git-trace"
 
 # --- pins refused before any clone ----------------------------------------------------------------
 

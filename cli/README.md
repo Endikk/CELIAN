@@ -174,44 +174,68 @@ lue. Elle ne garde du `PATH` que les dossiers absolus qui existent, comme
 ## `celian answers`
 
 ```bash
-celian answers <réponses> [--set ID=VALUE]... [--set-stdin ID --delimiter D] [--pending | --out <spec>]
-               [--github-account <compte>] [--questions FILE] [--catalog DIR] [--schema FILE]
+celian answers <réponses> [--set ID=VALUE]... [--set-file ID=PATH | --set-stdin ID] [--delimiter D]
+               [--pending | --out <spec>] [--github-account <compte>] [--questions FILE]
+               [--catalog DIR] [--schema FILE]
 ```
 
 Écrit les réponses de l'entretien dans le fichier `<réponses>`, puis en tire
 la spec. `--set ID=VALUE` écrit une réponse et peut se répéter ; une liste prend
-des valeurs séparées par des virgules. `--set-stdin ID` écrit la réponse à `ID`
-lue sur l'entrée standard, une fois par appel, après les `--set`. Le skill
-`start` du plugin s'en sert pour tout texte et toute liste, par un
-here-document au délimiteur cité : une réponse libre n'entre jamais dans la
+des valeurs séparées par des virgules. `--set` ne garde que les choix, dont la
+valeur est fermée. Une réponse libre, texte ou liste, s'écrit une fois par
+appel, après les `--set`, par l'une des deux options suivantes, jamais dans la
 ligne de commande, où le shell interpréterait `$(...)` avant toute
-vérification. `--set` ne garde que les choix, dont la valeur est fermée.
-`--set-stdin` exige `--delimiter D`, le mot du here-document, égal au dernier
-que `--pending` a tiré (`CELIAN_ANSWER_` et 32 chiffres hexadécimaux, par le
-module `secrets`) ; il sert une fois, et une réponse qui le contient est
-refusée (S37-9).
+vérification (S37-1) :
 
-Une réponse tient sur une ligne : un saut de ligne est refusé, par l'une ou
-l'autre option, comme une entrée standard vide (la réponse vide s'écrit par une
-ligne vide), de plus de 4096 octets ou qui n'est pas du texte UTF-8. Un choix
-hors de sa liste est refusé avant toute écriture. `--pending` imprime en JSON
-un objet : `delimiter`, `answered` (les réponses déjà dans le fichier, avec le
-texte de leur question) et `questions` (les questions restantes). Sur un
-fichier qui porte déjà des réponses, un `--pending` qui n'en écrit aucune
-imprime `resumed:` sur la sortie d'erreur (S37-7). `--out` écrit la spec une
-fois valide. `--github-account` n'accepte que la forme d'un identifiant
-GitHub (S37-10). Le fichier de réponses et la spec s'écrivent par `mkstemp`
-puis `os.replace`, et aucun des deux ne peut être un lien (S37-4). La commande
-ne lance aucun processus.
+- `--set-file ID=PATH` lit la réponse dans le fichier `PATH`, puis le retire
+  (S39-2). Le skill `start` du plugin s'en sert pour tout texte et toute
+  liste : l'agent écrit la réponse avec l'outil Write de Claude Code, et le
+  texte ne passe jamais par le shell. Le chemin est absolu, son dernier nom est
+  le délimiteur, son dossier appartient à l'utilisateur et reste fermé aux
+  autres (0700, ce que fait le lanceur pour `answers/`). Le fichier est
+  ouvert sans suivre de lien (`O_NOFOLLOW`) et doit être un fichier régulier.
+  Un fichier vide est la réponse vide. Un fichier refusé avant d'être lu reste
+  en place ;
+- `--set-stdin ID` lit la réponse sur l'entrée standard, pour une personne au
+  terminal. Une entrée sans aucun octet est refusée ; la réponse vide s'écrit
+  par une ligne vide.
+
+Les deux exigent `--delimiter D`, égal au dernier que `--pending` a tiré
+(`CELIAN_ANSWER_` et 32 chiffres hexadécimaux, par le module `secrets`) ; il
+sert une fois, et une réponse qui le contient est refusée (S37-9). Ce refus
+retire aussi le délimiteur du fichier de réponses : il est usé, et la réponse
+suivante attend un nouveau `--pending` (S39-3). Tout autre refus le laisse
+valable.
+
+Une réponse tient sur une ligne : un saut de ligne est refusé, par n'importe
+quelle option, comme une réponse de plus de 4096 octets ou qui n'est pas du
+texte UTF-8. Chaque réponse, tapée ou trouvée dans le fichier de réponses, doit
+tenir la forme du champ de la spec qu'elle remplit (motif, longueur, nombre
+d'éléments), et ne porte aucun caractère des catégories Unicode Cc et Cf, ni
+U+2028 ou U+2029 (S39-1). Un choix hors de sa liste est refusé avant toute
+écriture. Un fichier de réponses refusé l'est sans qu'aucune de ses valeurs ne
+soit imprimée. `--pending` imprime en JSON un objet : `delimiter`, `answered`
+(les réponses déjà dans le fichier, avec le texte de leur question) et
+`questions` (les questions restantes). Sur un fichier qui porte déjà des
+réponses, un `--pending` qui n'en écrit aucune imprime `resumed:` sur la
+sortie d'erreur (S37-7). `--out` écrit la spec une fois valide.
+`--github-account` n'accepte que la forme d'un identifiant GitHub (S37-10). Le
+fichier de réponses et la spec s'écrivent par `mkstemp` puis `os.replace`, et
+aucun des deux ne peut être un lien (S37-4). La commande ne lance aucun
+processus.
 
 - code 0 : réponse écrite, questions imprimées, ou spec écrite et valide ;
 - code 1 : réponses qui donnent une spec refusée, une ligne `missing: <id>` par
   réponse manquante ;
-- code 2 : fichier illisible, question inconnue ou non affichée, réponse
-  refusée (choix hors liste, plusieurs lignes, entrée standard vide, trop
-  longue ou hors UTF-8, délimiteur contenu), `--set-stdin` répété ou doublé
-  d'un `--set` sur la même question, `--delimiter` absent ou faux, compte
-  GitHub hors de la règle, fichier de réponses ou spec qui est un lien.
+- code 2 : fichier illisible ou hors de sa forme, question inconnue ou non
+  affichée, réponse refusée (choix hors liste, hors de la forme de son champ,
+  caractère interdit, plusieurs lignes, entrée standard vide, trop longue ou
+  hors UTF-8, délimiteur contenu), fichier de `--set-file` refusé (chemin
+  relatif, mauvais nom, dossier ouvert ou étranger, lien, fichier non
+  régulier), deux réponses libres dans un appel ou une réponse libre doublée
+  d'un `--set` sur la même question, `--delimiter` absent, faux ou sans
+  réponse libre, compte GitHub hors de la règle, fichier de réponses ou spec
+  qui est un lien.
 
 ## `celian adr-write` et `celian adr-check`
 

@@ -73,7 +73,9 @@ def diagnose(path: Path, shown: str) -> Diagnosis:
     tools, findings = load_prerequisites(path, shown)
     if findings:
         return Diagnosis(EXIT_ENVIRONMENT, (), tuple(finding.render() for finding in findings))
-    missing = tuple(tool for tool in tools if shutil.which(tool.name, path=clean_path()) is None)
+    # No project here: doctor runs before there is one (S37-6, S39-5).
+    searched = clean_path(None)
+    missing = tuple(tool for tool in tools if shutil.which(tool.name, path=searched) is None)
     if missing:
         lines = tuple(f"missing: {tool.name}: {tool.install}" for tool in missing)
         return Diagnosis(EXIT_ENVIRONMENT, (), lines)

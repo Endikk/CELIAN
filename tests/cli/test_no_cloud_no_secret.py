@@ -39,9 +39,10 @@ OS_PROCESS_PREFIXES = ("system", "popen", "exec", "spawn", "posix_spawn", "fork"
 # adr_project.py writes the factual part of the ADR of a project (spec 004, T010).
 # project_tree.py writes the tree of the render, toolrun.py the logs of a check, and
 # project_check.py the state of the loop, all under .git/celian/ (spec 004, T013).
+# answer_file.py removes the file of a free answer once read (spec 004, S39-2).
 WRITING_MODULES = frozenset(
     {"generate.py", "copier_run.py", "update.py", "answers.py", "adr_project.py"}
-    | {"project_tree.py", "toolrun.py", "project_check.py"}
+    | {"project_tree.py", "toolrun.py", "project_check.py", "answer_file.py"}
 )
 WRITING_METHODS = frozenset(
     {"write_text", "write_bytes", "mkdir", "rename", "replace", "unlink", "rmdir", "touch"}

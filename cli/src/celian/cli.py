@@ -23,9 +23,10 @@ tool is found, 2 a tool is missing or the list cannot be read.
 0 done, 1 the answers give a refused spec or miss an answer, 2 a file that
 cannot be read, an unknown question, the environment. The GitHub account comes
 in by `--github-account`: the command starts no process. A free answer comes
-in by `--set-stdin`, on standard input, never on the command line (S37-1),
-with `--delimiter`, the word of its here-document that the last `--pending`
-drew (S37-9).
+in by `--set-file`, from a file of a folder at mode 0700 that the agent writes
+with the Write tool, never through the shell (S39-2), or by `--set-stdin`, on
+standard input (S37-1); either with `--delimiter`, the token that the last
+`--pending` drew (S37-9).
 
 `adr-write` writes the factual part of the ADR of a generated project, one per
 field of the spec that changes the architecture; `adr-check` checks that each
@@ -140,22 +141,34 @@ def _add_answers(subcommands: argparse._SubParsersAction[argparse.ArgumentParser
         help="write one answer (a list takes values separated by commas); may repeat",
     )
     answers.add_argument(
+        "--set-file",
+        dest="file_assignments",
+        action="append",
+        default=[],
+        metavar="ID=PATH",
+        help=(
+            "write the answer to ID read from the file PATH, then remove the file: an absolute "
+            "path named after the delimiter, in a folder at mode 0700; the way of the plugin "
+            "for a free text or list, never through the shell; once per call"
+        ),
+    )
+    answers.add_argument(
         "--set-stdin",
         dest="stdin_questions",
         action="append",
         default=[],
         metavar="ID",
         help=(
-            "write the answer to ID read on standard input, one line, after every --set: "
-            "the way for a free text or list, never on the command line; once per call"
+            "write the answer to ID read on standard input, one line, after every --set; "
+            "once per call, never with --set-file"
         ),
     )
     answers.add_argument(
         "--delimiter",
         metavar="DELIMITER",
         help=(
-            "with --set-stdin: the delimiter that the last --pending printed, also the word "
-            "of the here-document; it serves once"
+            "with --set-file or --set-stdin: the delimiter that the last --pending printed; "
+            "it serves once"
         ),
     )
     shown = answers.add_mutually_exclusive_group()
@@ -282,6 +295,7 @@ def _answers(args: argparse.Namespace) -> int:
             assignments=tuple(args.assignments),
             stdin_questions=stdin_questions,
             stdin_data=stdin_data,
+            file_assignments=tuple(args.file_assignments),
             delimiter=args.delimiter,
             pending=args.pending,
             out=args.out,
