@@ -169,6 +169,36 @@ lue. Le [README de CELIAN](../README.md#prérequis) reprend la liste.
   `https://` sans espace ni caractère de contrôle, une date de lecture et au
   moins une étape.
 
+## `celian answers`
+
+```bash
+celian answers <réponses> [--set ID=VALUE]... [--set-stdin ID] [--pending | --out <spec>]
+               [--github-account <compte>] [--questions FILE] [--catalog DIR] [--schema FILE]
+```
+
+Écrit les réponses de l'entretien dans le fichier `<réponses>`, puis en tire
+la spec. `--set ID=VALUE` écrit une réponse et peut se répéter ; une liste prend
+des valeurs séparées par des virgules. `--set-stdin ID` écrit la réponse à `ID`
+lue sur l'entrée standard, une fois par appel, après les `--set`. Le skill
+`start` du plugin s'en sert pour tout texte et toute liste, par un
+here-document au délimiteur cité : une réponse libre n'entre jamais dans la
+ligne de commande, où Bash interpréterait `$(...)` avant toute vérification.
+`--set` ne garde que les choix, dont la valeur est fermée.
+
+Une réponse tient sur une ligne : un saut de ligne est refusé, par l'une ou
+l'autre option, comme une entrée standard de plus de 4096 octets ou qui n'est
+pas du texte UTF-8. Un choix hors de sa liste est refusé avant toute écriture.
+`--pending` imprime en JSON les questions restantes, `--out` écrit la spec une
+fois valide. La commande ne lance aucun processus.
+
+- code 0 : réponse écrite, questions imprimées, ou spec écrite et valide ;
+- code 1 : réponses qui donnent une spec refusée, une ligne `missing: <id>` par
+  réponse manquante ;
+- code 2 : fichier illisible, question inconnue ou non affichée, réponse
+  refusée (choix hors liste, plusieurs lignes, entrée standard trop longue ou
+  hors UTF-8), `--set-stdin` répété ou doublé d'un `--set` sur la même
+  question.
+
 ## `celian adr-write` et `celian adr-check`
 
 ```bash
