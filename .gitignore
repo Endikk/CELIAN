@@ -34,6 +34,9 @@ node_modules/
 bin/
 obj/
 *.user
+# Except the executables of the Claude Code plugin, which Claude Code puts on
+# the PATH of its Bash tool (spec 004, T018).
+!/plugin/bin/
 
 # OpenTofu (the .terraform.lock.hcl file stays versioned)
 .terraform/

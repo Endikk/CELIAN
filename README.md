@@ -89,11 +89,13 @@ ne lit donc pas leur version : c'est le projet rendu qui la vérifie, par `task 
 | `kind` | `up` | <https://kind.sigs.k8s.io/docs/user/quick-start/#installation> |
 | `openssl` | `up` | <https://openssl-library.org/source/> |
 | `awk` | `check`, `up` | <https://www.gnu.org/software/gawk/> |
+| `gh` | `push` | <https://github.com/cli/cli#installation> |
 
 `generate` est la commande de la CLI, `hooks` désigne les hooks pre-commit du projet rendu, `check`, `test` et `up` ses
-commandes `task`. Les liens ont été lus le 2026-12-05. Celui de Betterleaks pointe la version 1.10.1 que le projet
-épingle : le README de Betterleaks installe la version 2, que le hook du projet refuse. Sous macOS, `openssl` et `awk`
-viennent avec le système, et aucun moteur de conteneurs libre n'est encore validé (risque R-26).
+commandes `task`, et `push` la création du dépôt GitHub par `gh`, puis le premier envoi. Les liens ont été lus le
+2026-12-05, celui de `gh` le 2026-12-07. Celui de Betterleaks pointe la version 1.10.1 que le projet épingle : le README
+de Betterleaks installe la version 2, que le hook du projet refuse. Sous macOS, `openssl` et `awk` viennent avec le
+système, et aucun moteur de conteneurs libre n'est encore validé (risque R-26).
 
 La liste fait foi dans [`plugin/data/prerequisites.yaml`](plugin/data/prerequisites.yaml), et un test vérifie que ce
 tableau la reprend ligne pour ligne. Depuis un clone de CELIAN, sept de ces outils s'installent aux versions du projet,

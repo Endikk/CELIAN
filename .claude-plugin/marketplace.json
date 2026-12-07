@@ -1,0 +1,15 @@
+{
+  "name": "celian",
+  "description": "Place de marché de CELIAN : le plugin qui génère un projet SaaS B2B depuis un entretien guidé.",
+  "owner": {
+    "name": "CELIAN",
+    "url": "https://github.com/Endikk/CELIAN"
+  },
+  "plugins": [
+    {
+      "name": "celian",
+      "source": "./plugin",
+      "description": "Entretien guidé, spec validée, dépôt généré, vérifié puis livré sur GitHub après confirmation."
+    }
+  ]
+}
