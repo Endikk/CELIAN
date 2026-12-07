@@ -9,7 +9,7 @@ ferme quand sa mitigation est en place et vérifiée.
 | ID | Risque | Probabilité | Impact | Porteur | État |
 | --- | --- | --- | --- | --- | --- |
 | R-01 | Protection de `main` non appliquée | Faible | Fort dès la phase 2 | OPS | Fermé : ruleset actif |
-| R-02 | Plugins tiers et utilisateur non figés ni relus | Moyenne | Fort | SECU | Ouvert |
+| R-02 | Plugins tiers et utilisateur non figés ni relus | Moyenne | Fort | SECU | Atténué pour les plugins du projet (07/12/2026), ouvert pour les plugins utilisateur |
 | R-03 | Contexte d'agent surchargé, coût en tokens | Forte | Moyen | DSI, FINOPS | Atténué : ECC désactivé |
 | R-04 | Critère des 15 minutes hors d'atteinte | Forte | Fort | OPS | Ouvert |
 | R-05 | Dépense GCP non maîtrisée | Moyenne | Fort | FINOPS | Ouvert |
@@ -113,6 +113,20 @@ Actions : passer Claude Code en 2.1.324 ou plus, puis fixer `ref` sur
 `9c61ab243def98f72da12abd41cfcf5bcd91af9d` et
 `5e30fa5c867ba6777c37e4206babfd08049c396f`. Désactiver dans ce projet les
 plugins utilisateur qui n'y servent pas.
+
+Atténué le 07/12/2026 pour les plugins du projet : Claude Code est en 2.1.337
+(extension VS Code et terminal), et `.claude/settings.json` fixe `ref` sur
+`9c61ab243def98f72da12abd41cfcf5bcd91af9d` et
+`5e30fa5c867ba6777c37e4206babfd08049c396f`. Les huit plugins activés ont une
+source relative et suivent ce `ref`. La relecture [SECU] du 07/12 a trouvé
+dans le commit HashiCorp un second script lancé à la demande,
+`list_resources.sh`, qui lance `terraform init -upgrade` : risque accepté,
+voir `CLAUDE.md` (S40-8). Reste ouvert : les plugins utilisateur non relus, et
+l'enregistrement déjà présent dans `~/.claude/plugins/known_marketplaces.json`,
+créé le 15/11 sans `ref`. Aucune page ne dit si le `ref` du projet le met à
+jour : à relire après la première session sur `main` (S40-7). S'il manque, un
+`/plugin marketplace update` pourrait encore amener la branche `main` de
+wshobson, en avance de 19 commits non relus au 07/12.
 
 ### R-03. Contexte d'agent surchargé
 

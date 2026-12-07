@@ -110,19 +110,28 @@ chargés à chaque session, mesurés le 15/11/2026 (R-03). Ses règles de
 
 Ces marketplaces sont figées depuis le 07/12/2026 : `ref` vaut le SHA complet
 du commit relu le 15/11/2026, `9c61ab243def98f72da12abd41cfcf5bcd91af9d` pour
-wshobson et `5e30fa5c867ba6777c37e4206babfd08049c396f` pour HashiCorp (aucun
-hook, aucun serveur MCP, un seul script lancé à la demande par un skill Helm).
+wshobson et `5e30fa5c867ba6777c37e4206babfd08049c396f` pour HashiCorp. Ces
+commits ne portent ni hook ni serveur MCP, et deux scripts que lance un skill à
+la demande : celui d'un skill Helm, et
+`plugins/terraform/skills/terraform-search-import/scripts/list_resources.sh`,
+que la relecture du 15/11 n'avait pas relevé. Ce second script lance
+`terraform init -upgrade` quand `.terraform` manque, ce qui télécharge les
+providers et peut réécrire le fichier de verrouillage, puis exécute leurs
+binaires par `terraform providers schema`. Il ne crée aucune ressource cloud,
+mais sort du cadre d'OpenTofu du projet : risque accepté par le DSI sur avis de
+[SECU], puisqu'il ne tourne qu'à la demande d'un skill (S40-8).
+
 Un SHA comme `ref` demande Claude Code 2.1.324 au moins
 (<https://code.claude.com/docs/en/plugins/marketplace-reference.md>, relu le
 07/12/2026) : une version plus ancienne ne charge plus ces marketplaces. Le
-poste est en 2.1.337, extension VS Code et terminal. Les sept plugins activés
-ont une source relative dans leur marketplace, donc le `ref` les fige aussi ;
-les deux entrées de wshobson à source distante, `pensyve` et `deja-vu`, ne sont
-pas activées. La mise à jour automatique est désactivée par défaut pour les
-marketplaces tierces (<https://code.claude.com/docs/en/discover-plugins.md>).
-Toute mise à jour volontaire, donc tout changement de `ref`, passe par une
-relecture [SECU], parce qu'un skill reste une instruction suivie par un agent
-qui a le shell.
+poste est en 2.1.337, extension VS Code et terminal. Les huit plugins activés,
+les sept de wshobson et `terraform` de HashiCorp, ont une source relative dans
+leur marketplace, donc le `ref` les fige aussi ; les deux entrées de wshobson à
+source distante, `pensyve` et `deja-vu`, ne sont pas activées. La mise à jour
+automatique est désactivée par défaut pour les marketplaces tierces
+(<https://code.claude.com/docs/en/discover-plugins.md>). Toute mise à jour
+volontaire, donc tout changement de `ref`, passe par une relecture [SECU],
+parce qu'un skill reste une instruction suivie par un agent qui a le shell.
 
 ## Garde-fous
 
