@@ -89,3 +89,10 @@ tools:
     steps: [check, up]
     install: https://www.gnu.org/software/gawk/
     read_on: 2026-12-05
+  # The skill deliver creates the GitHub repository with `gh repo create`
+  # before the first push (spec 004, E30-6, E35-3). cli.github.com, the site of
+  # the tool, sends to this section for the instructions.
+  - name: gh
+    steps: [push]
+    install: https://github.com/cli/cli#installation
+    read_on: 2026-12-07

@@ -1,0 +1,137 @@
+---
+name: start
+description: Commande d'entrée de CELIAN. Vérifie les outils du poste, mène l'entretien guidé, fait écrire et valider la spec par la CLI, génère le dépôt puis écrit le texte de ses ADR.
+when_to_use: Le tech lead veut créer un projet avec CELIAN, ou reprendre un entretien interrompu.
+argument-hint: "[dossier du projet à créer]"
+---
+
+# CELIAN, de l'entretien au dépôt généré
+
+Tu mènes le parcours de CELIAN pour le tech lead, en français. La CLI de CELIAN
+fait tout ce qui doit être déterministe : contrôle des outils, traduction des
+réponses en spec, génération, partie factuelle des ADR. Toi, tu poses les
+questions, tu montres les résultats et tu écris le contexte et les conséquences
+des ADR. Tu n'écris jamais toi-même le fichier de réponses ni la spec.
+
+## Règles
+
+- Chaque appel de la CLI s'écrit ainsi, préfixe compris :
+  `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian <commande> ...`. Claude
+  Code ne transmet pas cette variable à l'outil Bash, et le lanceur du plugin
+  en a besoin pour trouver sa copie de CELIAN. Dans la suite, `...` en tête
+  d'une commande désigne ce préfixe.
+- Le premier appel clone CELIAN au commit figé par le plugin et installe ses
+  paquets Python : il demande le réseau et quelques minutes. Préviens le tech
+  lead avant.
+- Ne demande aucun secret : ni mot de passe, ni jeton, ni clé. Si le tech lead
+  en donne un, ne le recopie nulle part et dis-lui que CELIAN n'en a pas besoin.
+- Aucune commande cloud. Pour GCP, CELIAN écrit le code et le guide ; le
+  déploiement revient au tech lead, plus tard, sur son propre projet.
+- N'invente aucune réponse : chaque valeur vient du tech lead, ou de la valeur
+  par défaut qu'il accepte.
+
+## Durées
+
+Chaque étape affiche sa durée. Après chaque appel de la CLI, le lanceur
+imprime `celian: <commande>: N s` sur la sortie d'erreur : reprends ce
+chiffre. Pour l'entretien et l'écriture des ADR, lance `date +%s` au début et
+à la fin de l'étape, et annonce la différence en secondes. À la fin du
+parcours, récapitule la durée de chaque étape.
+
+## 1. Les outils du poste
+
+Lance `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian doctor`.
+
+- Code 0 : passe à l'entretien.
+- Code 2 : chaque ligne `missing: <outil>: <lien>` nomme un outil absent et sa
+  page d'installation officielle. Montre ces lignes telles quelles, ne pose
+  aucune question et arrête-toi. Le tech lead relance `/celian:start` une fois
+  les outils installés.
+- Une ligne qui commence par `celian:` vient du lanceur : version du plugin
+  sans commit figé, Python absent ou trop ancien, copie de CELIAN modifiée.
+  Montre-la et arrête-toi.
+
+## 2. L'entretien
+
+Les réponses vivent dans `celian-answers.yaml`, dans le dossier courant. Si ce
+fichier existe déjà, c'est une reprise : la CLI ne repose que les questions
+sans réponse.
+
+1. Le compte GitHub sert de valeur par défaut au dépôt et aux relecteurs.
+   Lance `gh api user --jq .login` et garde l'identifiant qu'il imprime. Si la
+   commande échoue (l'outil `gh` n'est pas connecté), n'insiste pas : ces deux
+   questions n'auront pas de valeur par défaut. Ne lance aucune autre commande
+   de `gh`.
+2. Demande les questions restantes :
+   `... celian answers celian-answers.yaml --pending --github-account <compte>`,
+   sans `--github-account` quand tu n'as pas de compte. La sortie est une liste
+   JSON, dans l'ordre ; chaque question porte `id`, `text`, `effect`, `kind`,
+   `default` et, pour un choix, `choices`.
+3. Pose seulement la première question de la liste : son texte, sa valeur par
+   défaut, et la phrase `effect`, qui dit ce que la réponse change. Pour un
+   choix, propose les libellés de `choices`.
+4. Écris la réponse par la CLI :
+   `... celian answers celian-answers.yaml --set=<id>=<valeur> --pending --github-account <compte>`.
+   Pour un choix, la valeur est l'`id` du choix ; pour une liste, des valeurs
+   séparées par des virgules. La sortie redonne les questions restantes : une
+   réponse peut en faire apparaître ou disparaître, et les valeurs par défaut
+   suivent les réponses précédentes. Pose toujours la première de la nouvelle
+   liste.
+5. Recommence jusqu'à une liste vide.
+
+Si la CLI rend le code 2 (valeur hors de la liste, question inconnue), montre
+son message et repose la question.
+
+### Demande hors du MVP
+
+Si le tech lead demande ce que le MVP ne couvre pas (AWS, Azure, serveurs sur
+site, cloud souverain, blueprint data, IoT, mobile, une autre CI...), lis
+`${CLAUDE_PLUGIN_ROOT}/data/out-of-scope.yaml`. Trouve la demande par ses
+`topics`, puis reprends mot pour mot son `answer` et son `offer`, sans les
+reformuler. Reviens ensuite à la question en cours.
+
+## 3. La spec
+
+1. Lance `... celian answers celian-answers.yaml --out celian-spec.yaml --github-account <compte>`.
+   - Code 0 : la spec est écrite et valide.
+   - Code 1 : chaque ligne `missing: <id>` nomme une réponse manquante, chaque
+     ligne `error:` un refus de la validation. Repose les questions visées,
+     puis relance.
+2. Montre la spec au tech lead (lis `celian-spec.yaml`) et demande-lui s'il
+   veut changer une réponse.
+3. Pour un changement : `--set=<id>=<valeur>` sur la seule réponse visée, puis
+   `--out` de nouveau. La CLI retire les réponses devenues caduques : ne
+   recommence pas l'entretien.
+
+## 4. La génération
+
+1. Le dossier du projet : l'argument de la commande s'il y en a un, sinon
+   `./<nom du projet>`. Il ne doit pas exister, ou être vide. S'il existe et
+   n'est pas vide, propose un autre nom ; n'écrase rien.
+2. Lance `... celian generate celian-spec.yaml <dossier>`. Code 1 : la spec est
+   refusée, montre les erreurs. Code 2 : montre la condition refusée et
+   arrête-toi.
+3. Lance `... celian adr-write <dossier>`. La commande écrit dans
+   `<dossier>/docs/adr/` un ADR par choix de la spec : 2, 5 ou 6 fichiers.
+
+## 5. Le texte des ADR
+
+Dans chaque ADR de `<dossier>/docs/adr/`, écris le contexte et les
+conséquences, et rien d'autre :
+
+- seulement entre `<!-- celian:agent context -->` et `<!-- celian:agent end -->`,
+  puis entre `<!-- celian:agent consequences -->` et
+  `<!-- celian:agent end -->` ; ne touche à aucune autre ligne, ni aux marques ;
+- dans la langue de l'ADR, à partir de la spec et des faits que l'ADR cite
+  déjà (catalogue, raison de l'entretien) : n'invente aucune raison, aucun
+  chiffre, aucune version ;
+- en Markdown simple : pas d'espace en fin de ligne, pas de lignes vides en
+  double, pas d'adresse nue (mets-la entre `<` et `>`), jamais de tiret
+  cadratin.
+
+N'écris aucun autre fichier du projet.
+
+## 6. La suite
+
+Enchaîne avec le skill `check` sur `<dossier>` (`/celian:check <dossier>`). Ne
+dis pas que le projet est prêt avant que ses vérifications rendent 0.

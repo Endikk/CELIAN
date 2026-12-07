@@ -1,0 +1,303 @@
+#!/usr/bin/env bash
+# Tests of the shape of the Claude Code plugin of CELIAN (spec 004, T017;
+# FR-001, FR-014, FR-015, FR-018; research RS-01, RS-02), with no network.
+# Facts of Claude Code read on 2026-12-07, quoted in RS-01:
+# <https://code.claude.com/docs/en/plugins-reference.md>,
+# <https://code.claude.com/docs/en/skills.md>,
+# <https://code.claude.com/docs/en/plugins/marketplace-reference.md>,
+# <https://code.claude.com/docs/en/plugins/cli-reference.md>.
+#
+# It checks:
+# - .claude-plugin/marketplace.json at the root of the repository: the name
+#   celian, an owner with a name, one entry "celian" whose source is
+#   ./plugin, and no component field in that entry;
+# - plugin/.claude-plugin/plugin.json: the name celian, a version, a
+#   description, an author, the license of CELIAN, and engines.claude-code a
+#   range ">=X.Y.Z" with X.Y.Z at least 2.1.324, the version that reads the
+#   full SHA of a marketplace ref (RS-01); no hooks, MCP or LSP server,
+#   monitor, channel or userConfig;
+# - no hooks/, .mcp.json, .lsp.json or monitors/ in the plugin;
+# - the skills start, check, deliver and update, nothing else, each with a
+#   frontmatter whose name is its folder, whose description is on one line and
+#   not empty, and with no hooks: field; each says that it shows durations;
+# - no cloud command in the skills (tofu or terraform apply, destroy, import
+#   or plan, gcloud, kubectl), no forced push, no --no-verify, no gh auth,
+#   and no gh call but `gh api user` and `gh repo create`;
+# - deliver runs only when the tech lead invokes it
+#   (disable-model-invocation: true), and a "Confirmation" heading comes before
+#   its first `gh repo create` and its first `git push`;
+# - every `celian <command>` of a skill is a command of cli/src/celian/cli.py,
+#   or one that contracts/cli-plugin.md fixes before its code (step 34);
+# - plugin/celian.pin holds one line: a full lowercase commit SHA, or
+#   "unreleased" before the first release (E35-1). A SHA must be a commit of
+#   the history, an ancestor of HEAD, and the CLI at that commit must declare
+#   every command the skills call;
+# - plugin/bin/celian is tracked by Git as an executable file: the .gitignore
+#   of CELIAN ignores every bin/ folder, for .NET;
+# - claude plugin validate --strict on the marketplace and on the plugin, only
+#   when claude is on the PATH at 2.1.324 or later: an older one strips
+#   engines with a warning, which --strict fails.
+#
+# JSON is read with jq (jq 1.7 on ubuntu-latest, image 20261129.29.1,
+# <https://raw.githubusercontent.com/actions/runner-images/main/images/ubuntu/Ubuntu2404-Readme.md>,
+# read on 2026-12-07).
+#
+# Usage: bash tests/ci/plugin-shape-test.sh
+set -euo pipefail
+
+here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+root="$(CDPATH='' cd -- "$here/../.." && pwd)"
+readonly MARKETPLACE=".claude-plugin/marketplace.json"
+readonly PLUGIN_DIR="plugin"
+readonly MANIFEST="$PLUGIN_DIR/.claude-plugin/plugin.json"
+readonly PIN_FILE="$PLUGIN_DIR/celian.pin"
+readonly LAUNCHER="$PLUGIN_DIR/bin/celian"
+readonly CLI_SOURCE="cli/src/celian/cli.py"
+readonly CONTRACT="specs/004-claude-code-plugin/contracts/cli-plugin.md"
+readonly ENGINES_FLOOR="2.1.324"
+readonly SKILLS="check deliver start update"
+# Regular expressions, kept in variables so that Bash passes them to the regex
+# engine as written.
+readonly RANGE_RE='^>=([0-9]+\.[0-9]+\.[0-9]+)$'
+readonly VERSION_RE='^[0-9]+\.[0-9]+\.[0-9]+$'
+readonly SHA_RE='^[0-9a-f]{40}$'
+
+failures=0
+fail() {
+  failures=$((failures + 1))
+  printf 'FAIL: %s\n' "$1"
+}
+
+finish() {
+  if [ "$failures" -gt 0 ]; then
+    printf '%s failure(s).\n' "$failures"
+    exit 1
+  fi
+  printf 'plugin-shape-test: marketplace, manifest, skills %s and launcher match.\n' "$SKILLS"
+}
+
+command -v jq >/dev/null 2>&1 || {
+  fail "jq is not on the PATH: the JSON files cannot be read"
+  finish
+}
+
+# version_ge A B: version A (X.Y.Z) is B or later.
+version_ge() {
+  local a b i
+  IFS=. read -r -a a <<<"$1"
+  IFS=. read -r -a b <<<"$2"
+  for i in 0 1 2; do
+    [ "${a[i]:-0}" -gt "${b[i]:-0}" ] && return 0
+    [ "${a[i]:-0}" -lt "${b[i]:-0}" ] && return 1
+  done
+  return 0
+}
+
+# json_true FILE FILTER MESSAGE: FILTER of jq is true on FILE.
+json_true() {
+  jq -e "$2" "$1" >/dev/null 2>&1 || fail "$3"
+}
+
+# cli_commands FILE: the names of the tuple COMMANDS of cli.py, one per line.
+cli_commands() {
+  awk '
+    /^COMMANDS = \($/ { inside = 1; next }
+    inside && /^\)$/ { exit }
+    inside { gsub(/[",[:space:]]/, ""); if ($0 != "") print }
+  ' "$1"
+}
+
+# --- the marketplace ------------------------------------------------------------
+
+market="$root/$MARKETPLACE"
+if [ ! -f "$market" ]; then
+  fail "$MARKETPLACE is missing: the repository is not a marketplace"
+else
+  json_true "$market" '.name == "celian"' "$MARKETPLACE: name is not \"celian\" (/plugin install celian@celian)"
+  json_true "$market" '(.owner.name | type == "string") and (.owner.name | length > 0)' \
+    "$MARKETPLACE: owner.name is missing (required)"
+  json_true "$market" '(.description | type == "string") and (.description | length > 0)' \
+    "$MARKETPLACE: description is missing (claude plugin validate warns)"
+  json_true "$market" '(.plugins | length) == 1 and .plugins[0].name == "celian"' \
+    "$MARKETPLACE: plugins does not hold one entry named \"celian\""
+  json_true "$market" '.plugins[0].source == "./plugin"' \
+    "$MARKETPLACE: the entry of celian does not take its source from ./plugin"
+  json_true "$market" '.plugins[0] | [has("hooks", "mcpServers", "lspServers", "monitors", "channels", "experimental", "commands", "agents", "skills", "userConfig")] | any | not' \
+    "$MARKETPLACE: the entry of celian declares a component; plugin.json is the only manifest"
+fi
+
+# --- the manifest -----------------------------------------------------------------
+
+manifest="$root/$MANIFEST"
+if [ ! -f "$manifest" ]; then
+  fail "$MANIFEST is missing"
+else
+  json_true "$manifest" '.name == "celian"' "$MANIFEST: name is not \"celian\""
+  json_true "$manifest" '(.version | type == "string") and (.version | length > 0)' \
+    "$MANIFEST: version is missing (claude plugin validate --strict fails)"
+  json_true "$manifest" '(.description | type == "string") and (.description | length > 0)' \
+    "$MANIFEST: description is missing"
+  json_true "$manifest" '(.author.name | type == "string") and (.author.name | length > 0)' \
+    "$MANIFEST: author.name is missing"
+  json_true "$manifest" '.license == "Apache-2.0"' "$MANIFEST: license is not Apache-2.0, the license of CELIAN"
+  json_true "$manifest" '[has("hooks", "mcpServers", "lspServers", "monitors", "channels", "experimental", "userConfig")] | any | not' \
+    "$MANIFEST: declares hooks, an MCP or LSP server, a monitor, a channel or userConfig"
+  range="$(jq -r '.engines["claude-code"] // ""' "$manifest" 2>/dev/null || true)"
+  if [[ "$range" =~ $RANGE_RE ]]; then
+    version_ge "${BASH_REMATCH[1]}" "$ENGINES_FLOOR" ||
+      fail "$MANIFEST: engines.claude-code is $range, below >=$ENGINES_FLOOR (SHA ref of a marketplace)"
+  else
+    fail "$MANIFEST: engines.claude-code is \"$range\", not a range >=X.Y.Z of at least $ENGINES_FLOOR"
+  fi
+fi
+
+for part in hooks .mcp.json .lsp.json monitors; do
+  [ ! -e "$root/$PLUGIN_DIR/$part" ] || fail "$PLUGIN_DIR/$part exists: the plugin runs no hook and no server"
+done
+
+# --- the skills ---------------------------------------------------------------------
+
+skills_dir="$root/$PLUGIN_DIR/skills"
+found=""
+if [ -d "$skills_dir" ]; then
+  found="$(find "$skills_dir" -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort | tr '\n' ' ')"
+fi
+[ "$found" = "$SKILLS " ] || fail "$PLUGIN_DIR/skills/ holds \"$found\", expected \"$SKILLS \""
+
+# frontmatter FILE: tab-separated lines, "name", "description" and
+# "disable-model-invocation" with their value, "hooks" when the field is there,
+# and "missing" or "unclosed" when the frontmatter is.
+frontmatter() {
+  awk '
+    function value(text) { sub(/^[^:]*:[[:space:]]*/, "", text); sub(/[[:space:]]+$/, "", text); return text }
+    NR == 1 { if ($0 != "---") { print "missing"; done = 1; exit } next }
+    /^---$/ { closed = 1; done = 1; exit }
+    /^name:/ { printf "name\t%s\n", value($0) }
+    /^description:/ { printf "description\t%s\n", value($0) }
+    /^disable-model-invocation:/ { printf "disable-model-invocation\t%s\n", value($0) }
+    /^hooks:/ { print "hooks" }
+    END { if (!done && !closed) print "unclosed" }
+  ' "$1"
+}
+
+for skill in $SKILLS; do
+  file="$skills_dir/$skill/SKILL.md"
+  name="$PLUGIN_DIR/skills/$skill/SKILL.md"
+  if [ ! -f "$file" ]; then
+    fail "$name is missing"
+    continue
+  fi
+  fields="$(frontmatter "$file")"
+  case "$fields" in
+    *missing* | *unclosed*) fail "$name: no frontmatter between two --- lines" ;;
+  esac
+  got_name="$(printf '%s\n' "$fields" | awk -F '\t' '$1 == "name" { print $2 }')"
+  [ "$got_name" = "$skill" ] || fail "$name: name is \"$got_name\", expected \"$skill\""
+  description="$(printf '%s\n' "$fields" | awk -F '\t' '$1 == "description" { print $2 }')"
+  case "$description" in
+    "" | ">" | "|" | ">-" | "|-") fail "$name: no description on the line of its key" ;;
+  esac
+  ! printf '%s\n' "$fields" | grep -q -x -F -e hooks || fail "$name: the frontmatter declares hooks"
+  grep -q -F -e "durée" "$file" || fail "$name: says nothing of the duration of its steps (FR-018)"
+done
+
+deliver="$skills_dir/deliver/SKILL.md"
+if [ -f "$deliver" ]; then
+  invocation="$(frontmatter "$deliver" | awk -F '\t' '$1 == "disable-model-invocation" { print $2 }')"
+  [ "$invocation" = "true" ] ||
+    fail "$PLUGIN_DIR/skills/deliver/SKILL.md: disable-model-invocation is not true, Claude could start a delivery alone"
+  first_line() { grep -n -F -e "$1" "$deliver" | head -n 1 | cut -d: -f1; }
+  heading="$(grep -n -E '^#+ .*Confirmation' "$deliver" | head -n 1 | cut -d: -f1)"
+  for command in "gh repo create" "git push"; do
+    at="$(first_line "$command")"
+    if [ -z "$at" ]; then
+      fail "$PLUGIN_DIR/skills/deliver/SKILL.md: never runs $command"
+    elif [ -z "$heading" ] || [ "$heading" -gt "$at" ]; then
+      fail "$PLUGIN_DIR/skills/deliver/SKILL.md: $command (line $at) comes before any Confirmation heading"
+    fi
+  done
+fi
+
+if [ -d "$skills_dir" ]; then
+  # forbid PATTERN REASON: no line of the skills matches the extended regex.
+  forbid() {
+    local hits
+    hits="$(grep -r -n -E -e "$1" "$skills_dir" || true)"
+    [ -z "$hits" ] || fail "the skills $2:
+$hits"
+  }
+  forbid '(tofu|terraform)[[:space:]]+(apply|destroy|import|plan)' "run a cloud command (principle X)"
+  forbid 'gcloud|kubectl' "name a cloud command (principle X)"
+  forbid '--no-verify' "skip the hooks of the project (FR-012)"
+  forbid 'gh[[:space:]]+auth' "call gh auth"
+  forced="$(grep -r -n -E -e 'git[[:space:]]+push' "$skills_dir" |
+    grep -E -e '--force|[[:space:]]-[a-zA-Z]*f|[[:space:]]\+' || true)"
+  [ -z "$forced" ] || fail "the skills force a push:
+$forced"
+  other_gh="$(grep -r -h -o -E -e '(^|[^a-z.-])gh [a-z]+ [a-z]+' "$skills_dir" |
+    sed -E 's/^[^g]*//' | sort -u | grep -v -x -E -e 'gh api user|gh repo create' || true)"
+  [ -z "$other_gh" ] || fail "the skills call gh beyond \`gh api user\` and \`gh repo create\`: $other_gh"
+
+  used="$(grep -r -h -o -E -e '(^|[^a-zA-Z0-9_./-])celian [a-z][a-z-]*' "$skills_dir" |
+    sed -E 's/^.*celian //' | sort -u)"
+  [ -n "$used" ] || fail "the skills call no celian command"
+  known="$(cli_commands "$root/$CLI_SOURCE"; grep -o -E -e '^## `celian [a-z-]+' "$root/$CONTRACT" | sed -E 's/^## `celian //')"
+  for command in $used; do
+    printf '%s\n' "$known" | grep -q -x -F -e "$command" ||
+      fail "the skills call \`celian $command\`, a command of neither $CLI_SOURCE nor $CONTRACT"
+  done
+fi
+
+# --- the pin of the CLI -----------------------------------------------------------------
+
+pin_path="$root/$PIN_FILE"
+if [ ! -f "$pin_path" ]; then
+  fail "$PIN_FILE is missing"
+else
+  pin="$(cat "$pin_path")"
+  if [ "$pin" = "unreleased" ]; then
+    printf 'note: %s is "unreleased": bin/celian refuses to run until a release pins a commit (E35-1).\n' "$PIN_FILE"
+  elif [[ ! "$pin" =~ $SHA_RE ]]; then
+    fail "$PIN_FILE holds \"$pin\": expected one line, a full lowercase commit SHA or \"unreleased\""
+  elif ! git -C "$root" rev-parse --verify --quiet "$pin^{commit}" >/dev/null; then
+    fail "$PIN_FILE names $pin, a commit absent from this checkout: fetch the whole history (fetch-depth: 0)"
+  elif ! git -C "$root" merge-base --is-ancestor "$pin" HEAD; then
+    fail "$PIN_FILE names $pin, which is not an ancestor of HEAD"
+  else
+    pinned="$(mktemp)"
+    trap 'rm -f "$pinned"' EXIT
+    git -C "$root" show "$pin:$CLI_SOURCE" >"$pinned"
+    pinned_commands="$(cli_commands "$pinned")"
+    for command in ${used:-}; do
+      printf '%s\n' "$pinned_commands" | grep -q -x -F -e "$command" ||
+        fail "the skills call \`celian $command\`, which the CLI at the pinned commit $pin does not declare"
+    done
+  fi
+fi
+
+# --- the launcher -------------------------------------------------------------------------
+
+mode="$(git -C "$root" ls-files -s -- "$LAUNCHER" | awk '{ print $1 }')"
+[ "$mode" = "100755" ] ||
+  fail "$LAUNCHER is not tracked as an executable file (mode \"$mode\"); .gitignore ignores bin/ folders"
+
+# --- claude plugin validate -----------------------------------------------------------------
+
+if command -v claude >/dev/null 2>&1; then
+  claude_version="$(claude --version 2>/dev/null | awk 'NR == 1 { print $1 }')"
+  if [[ "$claude_version" =~ $VERSION_RE ]] && version_ge "$claude_version" "$ENGINES_FLOOR"; then
+    # From the root, validate reads the marketplace, not the skills of the
+    # plugin it lists: the plugin folder is validated on its own (RS-01).
+    for target in . "$PLUGIN_DIR"; do
+      out="$(CDPATH='' cd -- "$root" && claude plugin validate "$target" --strict 2>&1)" ||
+        fail "claude plugin validate $target --strict failed:
+$out"
+    done
+  else
+    printf 'note: claude %s is below %s, claude plugin validate --strict skipped.\n' "${claude_version:-?}" "$ENGINES_FLOOR"
+  fi
+else
+  printf 'note: claude is not on the PATH, claude plugin validate --strict skipped.\n'
+fi
+
+finish

@@ -1,0 +1,226 @@
+#!/usr/bin/env bash
+# celian: the launcher of the CELIAN CLI in the Claude Code plugin (spec 004,
+# RS-02, D30; T018). Bash 3.2 compatible, for macOS.
+#
+# Claude Code puts the bin/ folder of an enabled plugin on the PATH of its Bash
+# tool: "Files here are on the Bash tool's PATH while the plugin is enabled, so
+# Claude runs them as bare commands"
+# (<https://code.claude.com/docs/en/plugins-reference.md>, read on 2026-12-07).
+#
+# The CLI works only from a full Git clone of CELIAN: it reads the schema, the
+# catalog and the blueprint beside it, and the history for `update` (R2, Q1).
+# This script keeps, under CLAUDE_PLUGIN_DATA:
+#   repo/            a full clone of CELIAN at the commit of ../celian.pin,
+#                    never a branch, a tag or a short SHA;
+#   venv/<commit>/   a venv with the packages of cli/requirements.lock of that
+#                    commit, every hash required, wheels only, no dependency
+#                    resolution, and a .pth file that adds cli/src of the clone;
+# then runs `python -I -B -m celian "$@"` and prints the duration of the call
+# on stderr (FR-018). Stdout belongs to the CLI: everything else goes to stderr.
+#
+# CLAUDE_PLUGIN_DATA: "The variables aren't present in the environment of
+# commands Claude runs through the Bash tool" (same page). The skills pass the
+# value that Claude Code substitutes in their text (E35-2).
+#
+# Trust (E35-1). The address of CELIAN and the commit are constants of the
+# plugin, never values of the interview. Git names each object by its content,
+# so the pinned commit fixes the code wherever Git fetched it from, a mirror
+# named by the Git configuration of the user included. The clone must stay
+# equal to that commit: a changed or added file stops the script. The options
+# of the CLI that point to another commit or to other files are refused.
+#
+# Exit codes: those of the CLI, or 2 when this script refuses (D9).
+set -euo pipefail
+
+readonly CELIAN_URL="https://github.com/Endikk/CELIAN.git"
+readonly EXIT_ENVIRONMENT=2
+readonly SHA_RE='^[0-9a-f]{40}$'
+# Python 3.12 first: the lock is compiled for it (cli/requirements.lock, line
+# 2), and 3.12 is the floor of ADR-003.
+readonly PYTHONS="python3.12 python3.13 python3.14 python3.15 python3"
+# argparse takes an unambiguous prefix of a long option, so a prefix of these
+# names is refused too.
+readonly REFUSED_OPTIONS="--blueprint-ref --catalog --schema --questions --prerequisites"
+
+die() {
+  printf 'celian: %s\n' "$1" >&2
+  exit "$EXIT_ENVIRONMENT"
+}
+
+# No Git setting of a running hook reaches the clone.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+
+here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+plugin_root="$(dirname -- "$here")"
+
+# check_options ARGS...: refuse an option that would point the CLI to another
+# commit or to other files. Words after "--" are positional.
+check_options() {
+  local arg name option
+  for arg in "$@"; do
+    case "$arg" in
+      --) return 0 ;;
+      --?*) ;;
+      *) continue ;;
+    esac
+    name="${arg%%=*}"
+    for option in $REFUSED_OPTIONS; do
+      case "$option" in
+        "$name"*) die "$name is refused: the plugin runs the CLI at the commit it pins, with the schema, catalog and questions of that commit." ;;
+      esac
+    done
+  done
+}
+
+# read_pin: prints the commit of celian.pin, one full lowercase SHA.
+read_pin() {
+  local file="$plugin_root/celian.pin" pin
+  [ -f "$file" ] || die "$file is missing: the plugin names no commit of CELIAN."
+  pin="$(cat -- "$file")"
+  [ "$pin" != "unreleased" ] ||
+    die "this version of the plugin is unreleased: celian.pin names no commit of CELIAN yet, so the CLI cannot run. Install a released version of the plugin."
+  [[ "$pin" =~ $SHA_RE ]] ||
+    die "celian.pin must hold one full commit SHA, 40 lowercase hexadecimal characters; a short SHA, a branch or a tag is refused."
+  printf '%s\n' "$pin"
+}
+
+# data_dir: prints CLAUDE_PLUGIN_DATA once it is an absolute folder of the
+# user, writable by no one else, made if missing.
+data_dir() {
+  local data="${CLAUDE_PLUGIN_DATA:-}"
+  [ -n "$data" ] ||
+    die "CLAUDE_PLUGIN_DATA is not set. The skills of the plugin pass it; outside them, run the CLI from a clone of CELIAN (cli/README.md)."
+  case "$data" in
+    /*) ;;
+    *) die "CLAUDE_PLUGIN_DATA must be an absolute path, not $data." ;;
+  esac
+  case "$data" in
+    *$'\n'*) die "CLAUDE_PLUGIN_DATA holds a line break." ;;
+  esac
+  [ -e "$data" ] || { mkdir -p -- "$(dirname -- "$data")" && mkdir -m 700 -- "$data"; } ||
+    die "cannot create $data."
+  { [ -d "$data" ] && [ ! -L "$data" ]; } || die "$data is not a folder."
+  [ -O "$data" ] || die "$data does not belong to you."
+  [ -z "$(find "$data" -maxdepth 0 \( -perm -020 -o -perm -002 \))" ] ||
+    die "$data is writable by other users: run chmod go-w on it."
+  printf '%s\n' "$data"
+}
+
+pin="$(read_pin)"
+check_options "$@"
+data="$(data_dir)"
+repo="$data/repo"
+venv="$data/venv/$pin"
+lock="$data/setup.lock"
+
+commit_present() {
+  [ "$(git -C "$repo" rev-parse --verify --quiet "$pin^{commit}" 2>/dev/null || true)" = "$pin" ]
+}
+
+clean_or_die() {
+  local changes
+  changes="$(git -C "$repo" status --porcelain --untracked-files=all)" || die "git status failed in $repo."
+  [ -z "$changes" ] ||
+    die "the clone $repo holds changes, so it no longer matches a commit of CELIAN. Remove that folder: the next call clones again.
+$changes"
+}
+
+ready() {
+  [ -f "$venv/.celian-ready" ] && [ -d "$repo/.git" ] &&
+    [ "$(git -C "$repo" rev-parse --verify --quiet HEAD 2>/dev/null || true)" = "$pin" ]
+}
+
+# find_python: prints the first interpreter of PYTHONS at 3.12 or later.
+find_python() {
+  local name path
+  for name in $PYTHONS; do
+    path="$(command -v "$name" 2>/dev/null)" || continue
+    if "$path" -I -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)' 2>/dev/null; then
+      printf '%s\n' "$path"
+      return 0
+    fi
+  done
+  die "Python 3.12 or later, with its venv module, is not on the PATH (ADR-003). Install it from python.org or from the packages of the system."
+}
+
+# prepare_clone: a full clone at the pinned commit. "--no-checkout: Do not
+# checkout HEAD after the clone is complete", and no --depth, which makes a
+# shallow clone (<https://git-scm.com/docs/git-clone>, read on 2026-12-07).
+prepare_clone() {
+  if [ ! -d "$repo/.git" ]; then
+    [ ! -e "$repo" ] || die "$repo exists and is not a Git clone: remove it, the next call clones again."
+    rm -rf -- "$repo.partial"
+    printf 'celian: first call, cloning %s into %s\n' "$CELIAN_URL" "$repo" >&2
+    git clone --quiet --no-checkout -- "$CELIAN_URL" "$repo.partial" >&2 || die "git clone of $CELIAN_URL failed."
+    mv -- "$repo.partial" "$repo"
+  else
+    clean_or_die
+  fi
+  if ! commit_present; then
+    git -C "$repo" fetch --quiet origin >&2 || die "git fetch of $CELIAN_URL failed."
+  fi
+  commit_present || die "commit $pin of celian.pin is not in $CELIAN_URL."
+  # --force: right after --no-checkout, the working tree is empty and Git would
+  # keep that as a change; a clone with changes never gets here.
+  git -C "$repo" checkout --quiet --force --detach "$pin" >&2 || die "git checkout of $pin failed."
+}
+
+# prepare_venv: the venv of the pinned commit. A venv cannot be moved
+# (<https://docs.python.org/3/library/venv.html>), so it is made in place and
+# marked ready last. pip: "--require-hashes: Require a hash to check each
+# requirement against", "--only-binary [...] :all: to disable all source
+# packages", "--no-deps: Don't install package dependencies"
+# (<https://pip.pypa.io/en/stable/cli/pip_install/>, read on 2026-12-07).
+prepare_venv() {
+  local python site venv_real
+  [ ! -f "$venv/.celian-ready" ] || return 0
+  python="$(find_python)"
+  rm -rf -- "$venv"
+  mkdir -p -- "$data/venv"
+  printf 'celian: installing %s into %s\n' "$repo/cli/requirements.lock" "$venv" >&2
+  "$python" -I -m venv "$venv" >&2 || die "python -m venv failed: the venv module of Python is missing or broken."
+  "$venv/bin/python" -I -m pip install --require-hashes --only-binary :all: --no-deps \
+    -r "$repo/cli/requirements.lock" >&2 ||
+    die "pip install of cli/requirements.lock failed. Nothing is marked ready: the next call tries again."
+  site="$("$venv/bin/python" -I -c 'import sysconfig; print(sysconfig.get_path("purelib"))')" ||
+    die "the venv does not say where its packages go."
+  venv_real="$(CDPATH='' cd -- "$venv" && pwd -P)"
+  case "$site" in
+    "$venv"/* | "$venv_real"/*) ;;
+    *) die "the venv puts its packages in $site, outside $venv." ;;
+  esac
+  [ -d "$site" ] || die "$site is not a folder."
+  # A .pth line names a folder appended to sys.path
+  # (<https://docs.python.org/3/library/site.html>, read on 2026-12-07).
+  printf '%s\n' "$repo/cli/src" >"$site/celian-src.pth"
+  printf '%s\n' "$pin" >"$venv/.celian-ready"
+}
+
+if ! ready; then
+  started=$SECONDS
+  mkdir -- "$lock" 2>/dev/null ||
+    die "another setup of the CLI is running, or one stopped midway: if no celian call runs, remove $lock."
+  trap 'rmdir -- "$lock" 2>/dev/null || true' EXIT
+  prepare_clone
+  prepare_venv
+  rmdir -- "$lock"
+  trap - EXIT
+  printf 'celian: setup: %s s\n' "$((SECONDS - started))" >&2
+fi
+
+[ "$(git -C "$repo" rev-parse --verify --quiet HEAD || true)" = "$pin" ] || die "the clone $repo is not at commit $pin."
+clean_or_die
+
+# -I: "isolated mode [...] does not prepend the potentially unsafe path
+# sys._path0 to sys.path, and ignores all PYTHON* environment variables", so a
+# celian/ or yaml.py of the current folder is never imported. -B: "Python won't
+# try to write .pyc files on the import of source modules", so the clone stays
+# as checked out (<https://docs.python.org/3/using/cmdline.html>, read on
+# 2026-12-07).
+started=$SECONDS
+set +e
+"$venv/bin/python" -I -B -m celian "$@"
+code=$?
+set -e
+printf 'celian: %s: %s s\n' "${1:-}" "$((SECONDS - started))" >&2
+exit "$code"

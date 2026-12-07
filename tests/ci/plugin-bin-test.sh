@@ -1,0 +1,287 @@
+#!/usr/bin/env bash
+# Tests of plugin/bin/celian, the launcher of the CLI in the Claude Code plugin
+# (spec 004, T017 and T018; research RS-02; E35-1, E35-2), with no network,
+# no Python and no pip. The launcher keeps a full clone of CELIAN at the commit
+# of plugin/celian.pin under CLAUDE_PLUGIN_DATA, a venv installed from
+# cli/requirements.lock with every hash required, and runs `python -m celian`.
+#
+# The test lays out a small repository as CELIAN (two commits, then a third),
+# and redirects the public address of CELIAN to it with Git's own
+# url.<base>.insteadOf, in a Git configuration of the test (GIT_CONFIG_GLOBAL):
+# the launcher has no variable that names its source. tests/ci/fakes/plugin/
+# python stands in for every interpreter the launcher looks for.
+#
+# The launcher must:
+# - clone, check out the pinned commit, make the venv, install the lock with
+#   --require-hashes --only-binary :all: --no-deps, add cli/src of the clone
+#   by a .pth file, then run celian with the arguments as given, and show the
+#   duration of the call on stderr (FR-018), its stdout left to the CLI;
+# - reuse the clone and the venv on the next call, fetch a pinned commit the
+#   clone lacks, and make a venv per pinned commit;
+# - pass the exit code of the CLI through;
+# - refuse, with exit 2 and before any clone: a pin that is not one line of 40
+#   lowercase hexadecimal characters (short SHA, branch, tag), "unreleased", a
+#   missing pin, a CLAUDE_PLUGIN_DATA unset, relative or writable by others,
+#   and a setup already in progress;
+# - refuse, with exit 2, a pinned commit absent from CELIAN, a clone that holds
+#   changes, a Python older than 3.12, and a failed install, which leaves no
+#   ready venv behind;
+# - refuse, with exit 2 and without running the CLI, the options that would
+#   point it to another commit or other files: --blueprint-ref, --catalog,
+#   --schema, --questions, --prerequisites, and their abbreviations.
+#
+# Usage: bash tests/ci/plugin-bin-test.sh
+set -euo pipefail
+
+here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+root="$(CDPATH='' cd -- "$here/../.." && pwd)"
+launcher="$root/plugin/bin/celian"
+fake="$here/fakes/plugin/python"
+readonly PUBLIC_URL="https://github.com/Endikk/CELIAN.git"
+readonly INTERPRETERS="python3.12 python3.13 python3.14 python3.15 python3"
+
+failures=0
+fail() {
+  failures=$((failures + 1))
+  printf 'FAIL: %s\n' "$1"
+}
+
+if [ ! -f "$launcher" ]; then
+  fail "plugin/bin/celian is missing"
+  printf '%s failure(s).\n' "$failures"
+  exit 1
+fi
+
+work="$(mktemp -d)"
+trap 'chmod -R u+w "$work" 2>/dev/null || true; rm -rf "$work"' EXIT
+
+# The interpreters: each name a link to the fake, first on the PATH.
+mkdir -p "$work/fakebin" "$work/home"
+for name in $INTERPRETERS; do
+  ln -s "$fake" "$work/fakebin/$name"
+done
+git_dir="$(dirname -- "$(command -v git)")"
+run_path="$work/fakebin:$git_dir:/usr/bin:/bin"
+
+# The repository laid out as CELIAN, with three commits.
+origin="$work/origin"
+commit_all() {
+  git -C "$origin" add -A
+  git -C "$origin" -c user.name=test -c user.email=test@example.invalid commit -q -m "$1"
+  git -C "$origin" rev-parse HEAD
+}
+mkdir -p "$origin/cli/src/celian"
+git -C "$origin" init -q -b main
+printf 'pinned==1.0 --hash=sha256:%064d\n' 0 >"$origin/cli/requirements.lock"
+printf '"""Stand-in for the package of the CLI."""\n' >"$origin/cli/src/celian/__init__.py"
+first="$(commit_all first)"
+printf 'second\n' >"$origin/README.md"
+second="$(commit_all second)"
+
+cat >"$work/gitconfig" <<EOF
+[url "file://$origin"]
+	insteadOf = $PUBLIC_URL
+EOF
+
+# plugin_copy DIR PIN: a copy of the plugin whose celian.pin holds PIN, or no
+# pin file when PIN is "-".
+plugin_copy() {
+  rm -rf "$1"
+  mkdir -p "$1/bin"
+  cp "$launcher" "$1/bin/celian"
+  chmod +x "$1/bin/celian"
+  if [ "$2" != "-" ]; then
+    printf '%s\n' "$2" >"$1/celian.pin"
+  fi
+}
+
+# run PLUGIN DATA [VAR=VALUE...] -- ARGS...: runs the launcher of PLUGIN with
+# CLAUDE_PLUGIN_DATA=DATA ("-" leaves it unset) in a clean environment.
+# Sets code, out (stdout) and err (stderr).
+run() {
+  local plugin="$1" data="$2" vars=()
+  shift 2
+  while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
+    vars+=("$1")
+    shift
+  done
+  shift
+  [ "$data" = "-" ] || vars+=("CLAUDE_PLUGIN_DATA=$data")
+  set +e
+  out="$(cd "$work" && env -i HOME="$work/home" PATH="$run_path" \
+    GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1 FAKE_LOG="$work/log" \
+    ${vars[@]+"${vars[@]}"} "$plugin/bin/celian" "$@" 2>"$work/stderr")"
+  code=$?
+  set -e
+  err="$(cat "$work/stderr")"
+}
+
+# log_since N: the lines of the log after line N.
+log_lines() { [ -f "$work/log" ] && wc -l <"$work/log" | tr -d ' ' || echo 0; }
+log_since() { [ -f "$work/log" ] && tail -n "+$(($1 + 1))" "$work/log" || true; }
+
+expect_code() {
+  [ "$code" = "$2" ] || fail "$1: expected exit $2, got $code; stderr: $err"
+}
+
+# --- the first call: clone, venv, lock, CLI ----------------------------------------
+
+plugin="$work/plugin"
+data="$work/data"
+plugin_copy "$plugin" "$first"
+before="$(log_lines)"
+run "$plugin" "$data" -- doctor
+expect_code "first call" 0
+[ "$out" = "fake celian" ] || fail "first call: stdout holds more than the output of the CLI: $out"
+repo="$data/repo"
+head="$(git -C "$repo" rev-parse HEAD 2>/dev/null || true)"
+[ "$head" = "$first" ] || fail "first call: the clone is at \"$head\", not at the pinned commit $first"
+[ -z "$(git -C "$repo" status --porcelain --untracked-files=all 2>/dev/null || echo dirty)" ] ||
+  fail "first call: the clone differs from the pinned commit"
+[ "$(git -C "$repo" rev-list --count HEAD 2>/dev/null || true)" = "1" ] ||
+  fail "first call: the clone is not a clone of CELIAN at its first commit"
+git -C "$repo" rev-parse --verify --quiet "$second^{commit}" >/dev/null ||
+  fail "first call: the clone lacks the later commit $second, so it is not a full clone"
+calls="$(log_since "$before")"
+venv="$data/venv/$first"
+expected="version|$work/fakebin/python3.12
+venv|$venv
+pip|install|--require-hashes|--only-binary|:all:|--no-deps|-r|$repo/cli/requirements.lock
+purelib|$venv/bin/python
+celian|doctor
+pth|$repo/cli/src"
+[ "$calls" = "$expected" ] || fail "first call: the calls differ.
+expected:
+$expected
+got:
+$calls"
+[ -f "$venv/.celian-ready" ] || fail "first call: the venv is not marked ready"
+printf '%s\n' "$err" | grep -q -E -e '^celian: doctor: [0-9]+ s$' ||
+  fail "first call: no line \"celian: doctor: N s\" on stderr (FR-018): $err"
+
+# --- the next call: nothing to set up, arguments passed as given --------------------------
+
+before="$(log_lines)"
+run "$plugin" "$data" -- answers celian-answers.yaml "--set=project-description=Une ligne" --pending
+expect_code "next call" 0
+calls="$(log_since "$before")"
+[ "$calls" = "celian|answers|celian-answers.yaml|--set=project-description=Une ligne|--pending
+pth|$repo/cli/src" ] || fail "next call: expected one call of the CLI with the arguments as given, got:
+$calls"
+
+for code_of_cli in 1 2 3; do
+  run "$plugin" "$data" FAKE_CELIAN_CODE="$code_of_cli" -- check proj --json
+  expect_code "exit code $code_of_cli of the CLI" "$code_of_cli"
+done
+
+# --- options that would point the CLI elsewhere ---------------------------------------------
+
+for args in "generate s d --blueprint-ref $second" "generate s d --blueprint-ref=$second" \
+  "update p --blue $second" "validate s --catalog other" "validate s --cat=other" \
+  "validate s --schema other.json" "adr-write p --questions q.yaml" "doctor --prerequisites p.yaml"; do
+  before="$(log_lines)"
+  # shellcheck disable=SC2086 # the words of $args are the arguments
+  run "$plugin" "$data" -- $args
+  expect_code "option refused: $args" 2
+  [ -z "$(log_since "$before")" ] || fail "option refused: $args: the CLI ran"
+done
+
+for args in "answers a.yaml --set=project-name=demo --out spec.yaml" "check p --json" \
+  "answers a.yaml --github-account someone --pending"; do
+  before="$(log_lines)"
+  # shellcheck disable=SC2086 # the words of $args are the arguments
+  run "$plugin" "$data" -- $args
+  expect_code "option allowed: $args" 0
+done
+
+# --- a new pin: fetch, check out, new venv ---------------------------------------------------
+
+printf 'third\n' >"$origin/README.md"
+third="$(commit_all third)"
+plugin_copy "$plugin" "$third"
+before="$(log_lines)"
+run "$plugin" "$data" -- doctor
+expect_code "new pin" 0
+[ "$(git -C "$repo" rev-parse HEAD)" = "$third" ] || fail "new pin: the clone is not at $third"
+log_since "$before" | grep -q -x -F -e "venv|$data/venv/$third" ||
+  fail "new pin: no venv made for the commit $third"
+
+# --- a clone that holds changes ------------------------------------------------------------------
+
+printf 'changed\n' >>"$repo/README.md"
+before="$(log_lines)"
+run "$plugin" "$data" -- doctor
+expect_code "changed clone" 2
+[ -z "$(log_since "$before")" ] || fail "changed clone: the CLI ran"
+git -C "$repo" checkout -q -- README.md
+printf 'planted\n' >"$repo/cli/src/celian/planted.py"
+run "$plugin" "$data" -- doctor
+expect_code "untracked file in the clone" 2
+rm -f "$repo/cli/src/celian/planted.py"
+run "$plugin" "$data" -- doctor
+expect_code "clone restored" 0
+
+# --- pins refused before any clone ----------------------------------------------------------------
+
+refuse_pin() {
+  local label="$1" pin="$2" fresh="$work/data-$3"
+  plugin_copy "$work/plugin-pin" "$pin"
+  run "$work/plugin-pin" "$fresh" -- doctor
+  expect_code "pin $label" 2
+  [ ! -e "$fresh/repo" ] || fail "pin $label: a clone was made"
+}
+refuse_pin "short SHA" "${first:0:12}" short
+refuse_pin "branch" main branch
+refuse_pin "tag" v0.1.0 tag
+refuse_pin "uppercase SHA" "$(printf '%s' "$first" | tr 'a-f' 'A-F')" upper
+refuse_pin "41 characters" "${first}0" long
+refuse_pin "two lines" "$first
+$second" lines
+refuse_pin "empty" "" empty
+refuse_pin "unreleased" unreleased unreleased
+printf '%s\n' "$err" | grep -q -i -e unreleased -e "no release" ||
+  fail "pin unreleased: the message does not say that no release is pinned: $err"
+refuse_pin "missing" - missing
+
+plugin_copy "$work/plugin-absent" "$(printf '%040d' 7)"
+run "$work/plugin-absent" "$work/data-absent" -- doctor
+expect_code "pinned commit absent from CELIAN" 2
+
+# --- the data folder ---------------------------------------------------------------------------------
+
+run "$plugin" - -- doctor
+expect_code "CLAUDE_PLUGIN_DATA unset" 2
+printf '%s\n' "$err" | grep -q -F -e CLAUDE_PLUGIN_DATA ||
+  fail "CLAUDE_PLUGIN_DATA unset: the message does not name the variable: $err"
+run "$plugin" "relative/data" -- doctor
+expect_code "CLAUDE_PLUGIN_DATA relative" 2
+mkdir -p "$work/data-open"
+chmod 0777 "$work/data-open"
+run "$plugin" "$work/data-open" -- doctor
+expect_code "CLAUDE_PLUGIN_DATA writable by others" 2
+[ ! -e "$work/data-open/repo" ] || fail "CLAUDE_PLUGIN_DATA writable by others: a clone was made"
+mkdir -p "$work/data-locked/setup.lock"
+chmod 0700 "$work/data-locked"
+run "$plugin" "$work/data-locked" -- doctor
+expect_code "setup already in progress" 2
+[ ! -e "$work/data-locked/repo" ] || fail "setup already in progress: a clone was made"
+
+# --- Python and the install ------------------------------------------------------------------------------
+
+run "$plugin" "$work/data-old" FAKE_PYTHON_OLD=1 -- doctor
+expect_code "Python older than 3.12" 2
+printf '%s\n' "$err" | grep -q -F -e "3.12" || fail "Python older than 3.12: the message does not name 3.12: $err"
+
+run "$plugin" "$work/data-pip" FAKE_PIP_CODE=1 -- doctor
+expect_code "failed install" 2
+[ ! -f "$work/data-pip/venv/$third/.celian-ready" ] || fail "failed install: the venv is marked ready"
+before="$(log_lines)"
+run "$plugin" "$work/data-pip" -- doctor
+expect_code "install after a failed one" 0
+log_since "$before" | grep -q -e '^pip|install|' || fail "install after a failed one: pip did not run again"
+
+if [ "$failures" -gt 0 ]; then
+  printf '%s failure(s).\n' "$failures"
+  exit 1
+fi
+printf 'plugin-bin-test: clone, venv, pin, options and exit codes of plugin/bin/celian behave.\n'

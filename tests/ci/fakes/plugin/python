@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Stand-in for a Python interpreter, used by tests/ci/plugin-bin-test.sh in
+# place of python3.12, python3.13, python3.14, python3.15, python3 and of the
+# python of a venv. It runs no Python, installs nothing and opens no network
+# connection. It acts out the five calls that plugin/bin/celian makes:
+#   -I -c <code with version_info>   the version check: exit 0, or 1 when
+#                                    FAKE_PYTHON_OLD is set
+#   -I -m venv <dir>                 copies itself to <dir>/bin/python and
+#                                    makes <dir>/lib/site-packages; exit
+#                                    FAKE_VENV_CODE (default 0)
+#   -I -m pip <args>                 prints "fake pip output" on stdout and
+#                                    exits FAKE_PIP_CODE (default 0)
+#   -I -c <code with purelib>        prints <venv>/lib/site-packages
+#   -I -B -m celian <args>           prints "fake celian" on stdout and exits
+#                                    FAKE_CELIAN_CODE (default 0)
+# Each call appends one line to FAKE_LOG: the kind of call, then its arguments
+# joined by "|", so that an argument with a space stays one field. A celian
+# call also logs the .pth file of its venv.
+set -euo pipefail
+
+log="${FAKE_LOG:?FAKE_LOG is not set}"
+self="${BASH_SOURCE[0]}"
+
+record() {
+  local kind="$1"
+  shift
+  (
+    IFS='|'
+    printf '%s|%s\n' "$kind" "$*" >>"$log"
+  )
+}
+
+case "$*" in
+  "-I -c "*version_info*)
+    record version "$self"
+    [ -z "${FAKE_PYTHON_OLD:-}" ]
+    ;;
+  "-I -c "*purelib*)
+    record purelib "$self"
+    venv="$(CDPATH='' cd -- "$(dirname -- "$self")/.." && pwd)"
+    printf '%s\n' "$venv/lib/site-packages"
+    ;;
+  "-I -m venv "*)
+    dir="$4"
+    record venv "$dir"
+    mkdir -p "$dir/bin" "$dir/lib/site-packages"
+    cp "$self" "$dir/bin/python"
+    chmod +x "$dir/bin/python"
+    exit "${FAKE_VENV_CODE:-0}"
+    ;;
+  "-I -m pip "*)
+    shift 3
+    record pip "$@"
+    # pip writes its progress on stdout: the launcher must keep it off the
+    # stdout of the CLI.
+    printf 'fake pip output\n'
+    exit "${FAKE_PIP_CODE:-0}"
+    ;;
+  "-I -B -m celian"*)
+    shift 4
+    record celian "$@"
+    venv="$(CDPATH='' cd -- "$(dirname -- "$self")/.." && pwd)"
+    pth="$venv/lib/site-packages/celian-src.pth"
+    if [ -f "$pth" ]; then
+      record pth "$(cat "$pth")"
+    else
+      record pth "missing"
+    fi
+    printf 'fake celian\n'
+    exit "${FAKE_CELIAN_CODE:-0}"
+    ;;
+  *)
+    record unexpected "$@"
+    exit 99
+    ;;
+esac
