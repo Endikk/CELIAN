@@ -28,15 +28,14 @@
 #   its first `gh repo create` and its first `git push`;
 # - every `celian <command>` of a skill is a command of cli/src/celian/cli.py,
 #   or one that contracts/cli-plugin.md fixes before its code (step 34);
-# - no free answer of the interview on a command line (S37-1): `--set` takes
-#   only a question of kind choice of plugin/data/questions.yaml, or the
-#   placeholder <question-choix>; a text or list answer goes by
-#   `--set-stdin`, whose line holds `--delimiter <délimiteur>` and ends with
-#   the here-document <<'<délimiteur>' (quoted delimiter: "the lines in the
-#   here-document are not expanded",
-#   <https://www.gnu.org/software/bash/manual/html_node/Redirections.html>,
-#   read on 2026-12-07), closed by a line <délimiteur> alone; no other
-#   here-document or here-string; every skill that takes <dossier> states the
+# - no free answer of the interview on a command line (S37-1), nor in the
+#   shell at all (S39-2): `--set` takes only a question of kind choice of
+#   plugin/data/questions.yaml, or the placeholder <question-choix>; a text or
+#   list answer is written by the Write tool in the file
+#   ${CLAUDE_PLUGIN_DATA}/answers/<délimiteur>, then passed by
+#   `--set-file <id>="${CLAUDE_PLUGIN_DATA}/answers/<délimiteur>"
+#   --delimiter <délimiteur>`; no `--set-stdin`, no here-document and no
+#   here-string in a skill; every skill that takes <dossier> states the
 #   characters a folder may hold before it enters a command;
 # - no fixed delimiter in the skills (S37-9): the word comes from the field
 #   `delimiter` that `celian answers --pending` draws at each call, so no
@@ -79,6 +78,13 @@ readonly QUESTIONS="$PLUGIN_DIR/data/questions.yaml"
 readonly DELIMITER_PLACEHOLDER="<délimiteur>"
 readonly FIXED_DELIMITER="CELIAN_ANSWER"
 readonly CHOICE_PLACEHOLDER="<question-choix>"
+# The file of a free answer (S39-2), in the folder at mode 0700 that the
+# launcher makes, named after the delimiter; and the sentence of the skill
+# start that has the agent write it with the Write tool, compared once every
+# run of blanks is one space.
+# shellcheck disable=SC2016 # the text of the skills, substituted by Claude Code
+readonly ANSWER_FILE='${CLAUDE_PLUGIN_DATA}/answers/<délimiteur>'
+readonly WRITE_RULE="avec l'outil Write, dans le fichier \`$ANSWER_FILE\`"
 # The rule on the folder, compared once every run of blanks is one space.
 # shellcheck disable=SC2016 # the text of the skills, matched as written
 readonly FOLDER_RULE='lettres ASCII, des chiffres, `.`, `_`, `-` et `/`'
@@ -293,7 +299,7 @@ $forced"
       fail "the skills call \`celian $command\`, a command of neither $CLI_SOURCE nor $CONTRACT"
   done
 
-  # S37-1: a free answer never enters a command line, only standard input.
+  # S37-1, S39-2: a free answer never enters a command line, nor the shell.
   choices="$(question_kinds "$root/$QUESTIONS" | awk -F '\t' '$2 == "choice" { print $1 }')"
   [ -n "$choices" ] || fail "$QUESTIONS: no question of kind choice found"
   allowed=" $(printf '%s\n' "$choices" | tr '\n' ' ')$CHOICE_PLACEHOLDER "
@@ -303,23 +309,23 @@ $forced"
     question="$(printf '%s\n' "$hit" | sed -E 's/^.*--set[=[:space:]]//; s/=$//')"
     case "$allowed" in
       *" $question "*) ;;
-      *) fail "the skills pass \`$question\` by --set: only a question of kind choice may, a text or a list goes by --set-stdin (S37-1): $hit" ;;
+      *) fail "the skills pass \`$question\` by --set: only a question of kind choice may, a text or a list goes by --set-file (S37-1, S39-2): $hit" ;;
     esac
   done <<<"$set_hits"
-  stdin_calls="$(grep -r -n -E -e 'celian answers .*--set-stdin' "$skills_dir" || true)"
-  [ -n "$(printf '%s\n' "$stdin_calls" | grep -F -e "/start/SKILL.md:" || true)" ] ||
-    fail "the skill start never writes an answer by --set-stdin: a text or a list has no way in but the command line (S37-1)"
-  unquoted="$(printf '%s\n' "$stdin_calls" | grep -v -E -e "<<'$DELIMITER_PLACEHOLDER'\`?\$" | grep -v -x -e '' || true)"
-  [ -z "$unquoted" ] || fail "the skills call --set-stdin without ending the line with <<'$DELIMITER_PLACEHOLDER' (S37-1, S37-9):
-$unquoted"
-  undelimited="$(printf '%s\n' "$stdin_calls" | grep -v -F -e "--delimiter $DELIMITER_PLACEHOLDER " | grep -v -x -e '' || true)"
-  [ -z "$undelimited" ] || fail "the skills call --set-stdin without --delimiter $DELIMITER_PLACEHOLDER, the word that --pending drew (S37-9):
-$undelimited"
-  grep -q -x -F -e "$DELIMITER_PLACEHOLDER" "$skills_dir/start/SKILL.md" 2>/dev/null ||
-    fail "the skill start has no line $DELIMITER_PLACEHOLDER alone, at the start of the line, to close its here-document (S37-1, S37-9)"
-  other_here="$(grep -r -n -E -e '<<' "$skills_dir" | grep -v -F -e "<<'$DELIMITER_PLACEHOLDER'" || true)"
-  [ -z "$other_here" ] || fail "the skills use a here-document or a here-string other than <<'$DELIMITER_PLACEHOLDER' (S37-1, S37-9):
-$other_here"
+  stdin_calls="$(grep -r -n -F -e '--set-stdin' "$skills_dir" || true)"
+  [ -z "$stdin_calls" ] || fail "the skills pass an answer by --set-stdin, through the shell: a text or a list goes by the Write tool and --set-file (S39-2):
+$stdin_calls"
+  here_documents="$(grep -r -n -F -e '<<' "$skills_dir" || true)"
+  [ -z "$here_documents" ] || fail "the skills use a here-document or a here-string: the text of the tech lead never goes through the shell (S39-2):
+$here_documents"
+  file_calls="$(grep -r -n -F -e 'celian answers celian-answers.yaml --set-file' "$skills_dir" || true)"
+  [ -n "$(printf '%s\n' "$file_calls" | grep -F -e "/start/SKILL.md:" || true)" ] ||
+    fail "the skill start never writes an answer by --set-file: a text or a list has no way in (S39-2)"
+  unshaped="$(printf '%s\n' "$file_calls" | grep -v -F -e "--set-file <id>=\"$ANSWER_FILE\" --delimiter $DELIMITER_PLACEHOLDER " | grep -v -x -e '' || true)"
+  [ -z "$unshaped" ] || fail "the skills call --set-file other than as --set-file <id>=\"$ANSWER_FILE\" --delimiter $DELIMITER_PLACEHOLDER (S39-2):
+$unshaped"
+  tr -s '[:space:]' ' ' <"$skills_dir/start/SKILL.md" 2>/dev/null | grep -q -F -e "$WRITE_RULE" ||
+    fail "the skill start does not write the answer with the Write tool in $ANSWER_FILE: no '$WRITE_RULE' (S39-2)"
   fixed="$(grep -r -n -F -e "$FIXED_DELIMITER" "$skills_dir" || true)"
   [ -z "$fixed" ] || fail "the skills write a fixed delimiter: the word is the field delimiter of the last --pending, drawn at each call (S37-9):
 $fixed"
