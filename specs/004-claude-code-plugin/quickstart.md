@@ -31,6 +31,18 @@ Chaque commande se teste par la CLI, avec le seul test visé :
 PYTEST_ADDOPTS="-k 'doctor or answers or check or adr or commit'" pre-commit run cli-tests --all-files
 ```
 
+Le chemin des skills, de `doctor` au premier commit, se joue par la CLI seule
+sur une combinaison, chaque étape chronométrée (T019) :
+
+```text
+CELIAN_PYTHON=<venv du verrou>/bin/python bash scripts/ci/plugin-trial.sh <combinaison> <dossier neuf>
+```
+
+Sur une combinaison avec `local/`, `check` lance `task up`, et le cluster reste
+démarré. Les parties `matrix-trial` de la matrice jouent l'essai sur les cinq
+combinaisons.
+Relevé sur le poste : [plugin-trial-2026-12-07.md](plugin-trial-2026-12-07.md).
+
 ## Essai de bout en bout
 
 Par Lucas, sur son poste : les réglages de CELIAN interdisent aux agents
