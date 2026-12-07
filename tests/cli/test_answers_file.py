@@ -48,6 +48,11 @@ from answers_testing import Run, answers_file, pending_document, read_yaml, run
 
 FOLDER = ".celian-answer-files"
 FOLDER_MODE = 0o700
+# What a refusal says when the CLI did not read the file (S40-4): the answer
+# was not judged, so the skill does not ask the tech lead again.
+UNREAD = "left unread"
+# A name that a delimiter takes, and that --pending removes (S40-4).
+LEFT = "CELIAN_ANSWER_" + "0" * 32
 
 
 def _pending(capsys: pytest.CaptureFixture[str], answers: Path) -> dict[str, Any]:
@@ -272,6 +277,7 @@ def test_a_refused_answer_removes_its_file_and_keeps_the_delimiter(
 
     assert refused.code == 2
     assert "one line" in refused.err
+    assert UNREAD not in refused.err
     assert removed
     assert retried.code == 0, retried.err
     assert read_yaml(answers)["answers"] == {"project-description": "une seule ligne"}
@@ -291,6 +297,7 @@ def test_a_delimiter_serves_once_by_set_file(
 
     assert first.code == 0, first.err
     assert again.code == 2
+    assert UNREAD in again.err
     assert read_yaml(answers)["answers"] == {"project-description": "Suivi des stocks."}
     assert path.exists()
 
@@ -315,8 +322,10 @@ def test_an_answer_that_holds_the_delimiter_spends_it_and_removes_its_file(
     assert refused.code == 2
     assert "--pending" in refused.err
     assert drawn not in refused.err
+    assert UNREAD not in refused.err
     assert removed
     assert again.code == 2
+    assert UNREAD in again.err
     assert retried.code == 0, retried.err
     assert read_yaml(answers)["answers"] == {"project-description": "Suivi des stocks."}
 
@@ -327,6 +336,7 @@ def test_an_answer_that_holds_the_delimiter_spends_it_and_removes_its_file(
 def _refused_unread(result: Run, answers: Path, before: bytes, path: Path, content: bytes) -> None:
     assert result.code == 2
     assert result.out == ""
+    assert UNREAD in result.err
     assert answers.read_bytes() == before
     if not path.is_symlink():
         assert path.read_bytes() == content
@@ -398,6 +408,7 @@ def test_set_file_refuses_a_missing_folder(
     result = _set_file(capsys, answers, "project-description", document["delimiter"])
 
     assert result.code == 2
+    assert UNREAD in result.err
     assert answers.read_bytes() == before
     assert "--pending" in result.err
     assert not (answers.parent / FOLDER).exists()
@@ -432,6 +443,7 @@ def test_a_file_that_is_not_regular_is_refused_without_waiting(
     result = _set_file(capsys, answers, "project-description", document["delimiter"])
 
     assert result.code == 2
+    assert UNREAD in result.err
     assert answers.read_bytes() == before
 
 
@@ -443,6 +455,7 @@ def test_a_missing_file_is_refused(tmp_path: Path, capsys: pytest.CaptureFixture
     result = _set_file(capsys, answers, "project-description", document["delimiter"])
 
     assert result.code == 2
+    assert UNREAD in result.err
     assert answers.read_bytes() == before
 
 
@@ -460,6 +473,7 @@ def test_a_file_too_long_or_not_utf8_is_refused_and_removed(
     result = _set_file(capsys, answers, "project-description", document["delimiter"])
 
     assert result.code == 2
+    assert UNREAD not in result.err
     assert answers.read_bytes() == before
     assert not path.exists()
 
@@ -565,6 +579,155 @@ def test_the_file_is_opened_in_the_folder_checked_when_the_folder_moves(
     assert read_yaml(answers)["answers"] == {"project-description": "Suivi des stocks."}
     assert not (moved / path.name).exists()
     assert path.read_bytes() == b"Texte du leurre.\n"
+
+
+# What --pending removes, and what a refusal says of the file (S40-4).
+
+
+def test_pending_removes_the_file_that_an_earlier_delimiter_named(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A file left unread, by a refusal or a session cut short, goes at the next --pending."""
+    answers = answers_file(tmp_path / "notes")
+    left = _write(_pending(capsys, answers), b"Suivi des stocks.\n")
+
+    following = _pending(capsys, answers)
+
+    assert not os.path.lexists(left)
+    assert list(left.parent.iterdir()) == []
+    assert following["answer_file"] != str(left)
+
+
+def test_pending_removes_only_the_names_that_a_delimiter_takes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    answers = answers_file(tmp_path / "notes")
+    folder = answers.parent / FOLDER
+    folder.mkdir(mode=FOLDER_MODE)
+    left = [LEFT, "CELIAN_ANSWER_" + "0123456789abcdef" * 2]
+    kept = [
+        "notes.txt",
+        "CELIAN_ANSWER_" + "A" * 32,
+        "CELIAN_ANSWER_" + "0" * 31,
+        "CELIAN_ANSWER_" + "0" * 33,
+        "x" + LEFT,
+        LEFT + ".bak",
+    ]
+    for name in (*left, *kept):
+        (folder / name).write_bytes(b"kept\n")
+
+    result = run(capsys, str(answers), "--pending")
+
+    assert result.code == 0, result.err
+    assert sorted(path.name for path in folder.iterdir()) == sorted(kept)
+    assert all((folder / name).read_bytes() == b"kept\n" for name in kept)
+
+
+@pytest.mark.parametrize("target_is_folder", [False, True], ids=["to-a-file", "to-a-folder"])
+def test_pending_removes_a_link_named_like_a_delimiter_and_never_follows_it(
+    target_is_folder: bool, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    answers = answers_file(tmp_path / "notes")
+    folder = answers.parent / FOLDER
+    folder.mkdir(mode=FOLDER_MODE)
+    target = tmp_path / "elsewhere"
+    kept = target / "kept.txt" if target_is_folder else target
+    kept.parent.mkdir(exist_ok=True)
+    kept.write_bytes(b"Texte d'un autre fichier du compte.\n")
+    (folder / LEFT).symlink_to(target, target_is_directory=target_is_folder)
+
+    result = run(capsys, str(answers), "--pending")
+
+    assert result.code == 0, result.err
+    assert not os.path.lexists(folder / LEFT)
+    assert kept.read_bytes() == b"Texte d'un autre fichier du compte.\n"
+
+
+def test_pending_leaves_a_folder_named_like_a_delimiter(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """unlink removes no folder, and the CLI empties none: it stays as found."""
+    answers = answers_file(tmp_path / "notes")
+    inner = answers.parent / FOLDER / LEFT
+    inner.mkdir(parents=True)
+    inner.parent.chmod(FOLDER_MODE)
+    (inner / "kept.txt").write_bytes(b"kept\n")
+
+    result = run(capsys, str(answers), "--pending")
+
+    assert result.code == 0, result.err
+    assert (inner / "kept.txt").read_bytes() == b"kept\n"
+
+
+def test_pending_removes_in_the_folder_it_checked_when_the_folder_moves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The move comes right after the check of the folder: the decoy at its path stays."""
+    answers = answers_file(tmp_path / "notes")
+    folder = answers.parent / FOLDER
+    folder.mkdir(mode=FOLDER_MODE)
+    (folder / LEFT).write_bytes(b"Suivi des stocks.\n")
+    inode = folder.stat().st_ino
+    moved = tmp_path / "moved"
+    move = _moving_folder(folder, moved, LEFT)
+    real_fstat = os.fstat
+
+    def fstat(handle: int) -> os.stat_result:
+        found = real_fstat(handle)
+        if found.st_ino == inode:
+            move()
+        return found
+
+    monkeypatch.setattr(os, "fstat", fstat)
+
+    result = run(capsys, str(answers), "--pending")
+
+    assert result.code == 0, result.err
+    assert not (moved / LEFT).exists()
+    assert (folder / LEFT).read_bytes() == b"Texte du leurre.\n"
+
+
+def test_after_a_refusal_before_reading_the_same_answer_goes_at_the_next_path(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """What the skill does on `left unread`: --pending, then the same answer at the new path."""
+    answers = answers_file(tmp_path / "notes")
+    document = _pending(capsys, answers)
+    left = _write(document, b"Suivi des stocks.\n")
+    left.parent.chmod(0o755)
+    refused = _set_file(capsys, answers, "project-description", document["delimiter"])
+    following = _pending(capsys, answers)
+    gone = not os.path.lexists(left)
+    _write(following, b"Suivi des stocks.\n")
+
+    retried = _set_file(capsys, answers, "project-description", following["delimiter"])
+
+    assert refused.code == 2
+    assert UNREAD in refused.err
+    assert gone
+    assert retried.code == 0, retried.err
+    assert read_yaml(answers)["answers"] == {"project-description": "Suivi des stocks."}
+
+
+@pytest.mark.parametrize(
+    ("question", "content"),
+    [
+        pytest.param("project-name", b"Notes App\n", id="out-of-the-form"),
+        pytest.param("targets", b"aws\n", id="choice-out-of-the-list"),
+    ],
+)
+def test_a_refusal_of_the_answer_read_does_not_say_left_unread(
+    question: str, content: bytes, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    answers = answers_file(tmp_path / "notes")
+    document = _pending(capsys, answers)
+    path = _write(document, content)
+
+    result = _set_file(capsys, answers, question, document["delimiter"])
+
+    assert result.code == 2
+    assert UNREAD not in result.err
+    assert not os.path.lexists(path)
 
 
 # The delimiter and the other options.

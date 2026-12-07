@@ -97,6 +97,13 @@ readonly DATA_ANSWERS_RE='CLAUDE_PLUGIN_DATA[}]?/answers'
 # delimiter (S39-3): the delimiter is spent, so the next answer waits for a
 # new --pending; compared once every run of blanks is one space.
 readonly SPENT_RULE='le délimiteur est usé : relance'
+# What the skill start does when the CLI refuses a free answer before reading
+# its file (S40-4): the answer was not judged, so it is not asked again; and it
+# never says that the CLI removed the file, which such a refusal leaves for the
+# next --pending. Both compared once every run of blanks is one space.
+# shellcheck disable=SC2016 # the text of the skills, matched as written
+readonly UNREAD_RULE='`left unread`'
+readonly REMOVED_CLAIM='a retiré le fichier'
 # The rule on the folder, compared once every run of blanks is one space.
 # shellcheck disable=SC2016 # the text of the skills, matched as written
 readonly FOLDER_RULE='lettres ASCII, des chiffres, `.`, `_`, `-` et `/`'
@@ -341,6 +348,10 @@ $unshaped"
   forbid "$DATA_ANSWERS_RE" "write an answer under the data of the plugin, in ~/.claude/, which Claude Code protects (S40-1)"
   tr -s '[:space:]' ' ' <"$skills_dir/start/SKILL.md" 2>/dev/null | grep -q -F -e "$SPENT_RULE" ||
     fail "the skill start does not ask for a new --pending once an answer spends the delimiter: no '$SPENT_RULE' (S39-3)"
+  tr -s '[:space:]' ' ' <"$skills_dir/start/SKILL.md" 2>/dev/null | grep -q -F -e "$UNREAD_RULE" ||
+    fail "the skill start does not tell a refusal before reading from the others: no '$UNREAD_RULE' (S40-4)"
+  ! tr -s '[:space:]' ' ' <"$skills_dir/start/SKILL.md" 2>/dev/null | grep -q -F -e "$REMOVED_CLAIM" ||
+    fail "the skill start says that the CLI removed the file of the answer, which a refusal before reading leaves: '$REMOVED_CLAIM' (S40-4)"
   fixed="$(grep -r -n -F -e "$FIXED_DELIMITER" "$skills_dir" || true)"
   [ -z "$fixed" ] || fail "the skills write a fixed delimiter: the word is the field delimiter of the last --pending, drawn at each call (S37-9):
 $fixed"
