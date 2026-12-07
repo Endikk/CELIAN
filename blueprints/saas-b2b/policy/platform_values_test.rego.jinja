@@ -195,8 +195,9 @@ test_s21_rejects_a_layer_that_sets_no_postgres_major if {
 	root := {"locals": [reads_platform], "resource": {"a_cluster": {"main": [{"min_master_version": "${local.platform.kubernetes_minor}"}]}}}
 	denied_with(with_tofu(root), "no resource of the OpenTofu layer sets database_version")
 }
-{% endif %}
-{% if 'local' in targets %}# The Postgres image of the local layer (T065).
+{% endif -%}
+{% if 'local' in targets %}
+# The Postgres image of the local layer (T065).
 postgres_statefulset(image) := {
 	"apiVersion": "apps/v1",
 	"kind": "StatefulSet",
@@ -236,8 +237,9 @@ test_s21_reads_the_postgres_image_under_the_golden_repo_of_celian if {
 	]
 	denied_with(files, "platform.yaml says postgres_major 17")
 }
-{% endif %}
-{% if 'local' in targets %}# The cache of the local layer (ADR-015, condition 16): each image of
+{% endif -%}
+{% if 'local' in targets %}
+# The cache of the local layer (ADR-015, condition 16): each image of
 # local/data/cache/ on the cache_engine_line of platform.yaml.
 test_s21_rejects_a_missing_cache_engine_line if {
 	denied_with(combined("platform.yaml", {"kubernetes_minor": "1.36", "postgres_major": "18"}), "has no cache_engine_line key")

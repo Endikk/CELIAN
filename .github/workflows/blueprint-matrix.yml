@@ -651,6 +651,275 @@ jobs:
         working-directory: ${{ runner.temp }}/render
         run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --hook-stage manual renovate-config-validator --all-files
 
+  # The plugin trial parts (spec 004, T019; FR-018, SC-002, SC-007; research
+  # RS-10): the path that the skills of plugin/skills/ drive, played by the
+  # celian CLI alone, without Claude Code and without the model, on each of the
+  # five combinations: scripts/ci/plugin-trial.sh, from celian doctor and the
+  # interview with the default answers to the first commit, through check,
+  # which runs the hooks, task -x check, task -x test, and task -x up where the
+  # render has local/. Claude Code is not on the runner, so claude plugin eval
+  # does not run here (E36-1). The composite action installs the lock, the
+  # tools of the checks with Task, kind and kubectl, and renders nothing: the
+  # trial renders from its answers. pre-commit, which celian check and celian
+  # commit find on the PATH, follows the version of the CI of a render (same
+  # Renovate comment); the link puts that one executable on the PATH, not the
+  # Python of its venv. celian commit gives Git no GIT_* variable (RS-07): the
+  # identity of the first commit is in the global configuration of the runner.
+  # Nothing is pushed, no repository is created, no cloud command runs. The
+  # durations, step by step and check by check, go to the summary of the job,
+  # whatever the trial gives. The 60 minutes stand above what the parts of the
+  # matrix measured for the same checks (static, boot), to replace by the
+  # measures of this part.
+  trial-local-lite:
+    name: matrix-trial (local-lite)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=pypi depName=pre-commit
+      PRE_COMMIT_VERSION: 4.7.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: ""
+          tools: task conftest kubeconform kustomize tofu trivy betterleaks
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Install pre-commit, which celian check and celian commit run
+        env:
+          UV_PYTHON: "3.12"
+        run: |
+          uv venv "$RUNNER_TEMP/pre-commit"
+          uv pip install --python "$RUNNER_TEMP/pre-commit/bin/python" "pre-commit==${PRE_COMMIT_VERSION}"
+          mkdir -p "$RUNNER_TEMP/trial-bin"
+          ln -s "$RUNNER_TEMP/pre-commit/bin/pre-commit" "$RUNNER_TEMP/trial-bin/pre-commit"
+          echo "$RUNNER_TEMP/trial-bin" >> "$GITHUB_PATH"
+
+      - name: Give Git the identity of the first commit
+        run: |
+          git config --global user.name plugin-trial
+          git config --global user.email plugin-trial@example.invalid
+
+      - name: Play the path of the plugin with the CLI
+        env:
+          CELIAN_PYTHON: ${{ runner.temp }}/venv/bin/python
+        run: bash scripts/ci/plugin-trial.sh local-lite "$RUNNER_TEMP/trial"
+
+      - name: Write the durations to the summary of the job
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/trial/durations.md" ]; then
+            cat "$RUNNER_TEMP/trial/durations.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  trial-local-standard:
+    name: matrix-trial (local-standard)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=pypi depName=pre-commit
+      PRE_COMMIT_VERSION: 4.7.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: ""
+          tools: task conftest kubeconform kustomize tofu trivy betterleaks
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Install pre-commit, which celian check and celian commit run
+        env:
+          UV_PYTHON: "3.12"
+        run: |
+          uv venv "$RUNNER_TEMP/pre-commit"
+          uv pip install --python "$RUNNER_TEMP/pre-commit/bin/python" "pre-commit==${PRE_COMMIT_VERSION}"
+          mkdir -p "$RUNNER_TEMP/trial-bin"
+          ln -s "$RUNNER_TEMP/pre-commit/bin/pre-commit" "$RUNNER_TEMP/trial-bin/pre-commit"
+          echo "$RUNNER_TEMP/trial-bin" >> "$GITHUB_PATH"
+
+      - name: Give Git the identity of the first commit
+        run: |
+          git config --global user.name plugin-trial
+          git config --global user.email plugin-trial@example.invalid
+
+      - name: Play the path of the plugin with the CLI
+        env:
+          CELIAN_PYTHON: ${{ runner.temp }}/venv/bin/python
+        run: bash scripts/ci/plugin-trial.sh local-standard "$RUNNER_TEMP/trial"
+
+      - name: Write the durations to the summary of the job
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/trial/durations.md" ]; then
+            cat "$RUNNER_TEMP/trial/durations.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  trial-both-lite:
+    name: matrix-trial (both-lite)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=pypi depName=pre-commit
+      PRE_COMMIT_VERSION: 4.7.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: ""
+          tools: task conftest kubeconform kustomize tofu trivy betterleaks
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Install pre-commit, which celian check and celian commit run
+        env:
+          UV_PYTHON: "3.12"
+        run: |
+          uv venv "$RUNNER_TEMP/pre-commit"
+          uv pip install --python "$RUNNER_TEMP/pre-commit/bin/python" "pre-commit==${PRE_COMMIT_VERSION}"
+          mkdir -p "$RUNNER_TEMP/trial-bin"
+          ln -s "$RUNNER_TEMP/pre-commit/bin/pre-commit" "$RUNNER_TEMP/trial-bin/pre-commit"
+          echo "$RUNNER_TEMP/trial-bin" >> "$GITHUB_PATH"
+
+      - name: Give Git the identity of the first commit
+        run: |
+          git config --global user.name plugin-trial
+          git config --global user.email plugin-trial@example.invalid
+
+      - name: Play the path of the plugin with the CLI
+        env:
+          CELIAN_PYTHON: ${{ runner.temp }}/venv/bin/python
+        run: bash scripts/ci/plugin-trial.sh both-lite "$RUNNER_TEMP/trial"
+
+      - name: Write the durations to the summary of the job
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/trial/durations.md" ]; then
+            cat "$RUNNER_TEMP/trial/durations.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  trial-both-standard:
+    name: matrix-trial (both-standard)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=pypi depName=pre-commit
+      PRE_COMMIT_VERSION: 4.7.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: ""
+          tools: task conftest kubeconform kustomize tofu trivy betterleaks
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Install pre-commit, which celian check and celian commit run
+        env:
+          UV_PYTHON: "3.12"
+        run: |
+          uv venv "$RUNNER_TEMP/pre-commit"
+          uv pip install --python "$RUNNER_TEMP/pre-commit/bin/python" "pre-commit==${PRE_COMMIT_VERSION}"
+          mkdir -p "$RUNNER_TEMP/trial-bin"
+          ln -s "$RUNNER_TEMP/pre-commit/bin/pre-commit" "$RUNNER_TEMP/trial-bin/pre-commit"
+          echo "$RUNNER_TEMP/trial-bin" >> "$GITHUB_PATH"
+
+      - name: Give Git the identity of the first commit
+        run: |
+          git config --global user.name plugin-trial
+          git config --global user.email plugin-trial@example.invalid
+
+      - name: Play the path of the plugin with the CLI
+        env:
+          CELIAN_PYTHON: ${{ runner.temp }}/venv/bin/python
+        run: bash scripts/ci/plugin-trial.sh both-standard "$RUNNER_TEMP/trial"
+
+      - name: Write the durations to the summary of the job
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/trial/durations.md" ]; then
+            cat "$RUNNER_TEMP/trial/durations.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  trial-gcp-only:
+    name: matrix-trial (gcp-only)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=pypi depName=pre-commit
+      PRE_COMMIT_VERSION: 4.7.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/render-combination
+        with:
+          spec: ""
+          tools: task conftest kubeconform kustomize tofu trivy betterleaks
+          kubectl-version: ${{ env.KUBECTL_VERSION }}
+          kubectl-sha256: ${{ env.KUBECTL_SHA256 }}
+
+      - name: Install pre-commit, which celian check and celian commit run
+        env:
+          UV_PYTHON: "3.12"
+        run: |
+          uv venv "$RUNNER_TEMP/pre-commit"
+          uv pip install --python "$RUNNER_TEMP/pre-commit/bin/python" "pre-commit==${PRE_COMMIT_VERSION}"
+          mkdir -p "$RUNNER_TEMP/trial-bin"
+          ln -s "$RUNNER_TEMP/pre-commit/bin/pre-commit" "$RUNNER_TEMP/trial-bin/pre-commit"
+          echo "$RUNNER_TEMP/trial-bin" >> "$GITHUB_PATH"
+
+      - name: Give Git the identity of the first commit
+        run: |
+          git config --global user.name plugin-trial
+          git config --global user.email plugin-trial@example.invalid
+
+      - name: Play the path of the plugin with the CLI
+        env:
+          CELIAN_PYTHON: ${{ runner.temp }}/venv/bin/python
+        run: bash scripts/ci/plugin-trial.sh gcp-only "$RUNNER_TEMP/trial"
+
+      - name: Write the durations to the summary of the job
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/trial/durations.md" ]; then
+            cat "$RUNNER_TEMP/trial/durations.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   # The check that the ruleset of main requires for the matrix (D24,
   # contracts/matrix-verdict.md). It stands for every part, runs whatever
   # happens to them (if: always(): a part that fails or is skipped never leaves
@@ -677,6 +946,11 @@ jobs:
       - ci-both-lite
       - ci-both-standard
       - ci-gcp-only
+      - trial-local-lite
+      - trial-local-standard
+      - trial-both-lite
+      - trial-both-standard
+      - trial-gcp-only
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -705,6 +979,11 @@ jobs:
           CI_BOTH_LITE: ${{ needs.ci-both-lite.result }}
           CI_BOTH_STANDARD: ${{ needs.ci-both-standard.result }}
           CI_GCP_ONLY: ${{ needs.ci-gcp-only.result }}
+          TRIAL_LOCAL_LITE: ${{ needs.trial-local-lite.result }}
+          TRIAL_LOCAL_STANDARD: ${{ needs.trial-local-standard.result }}
+          TRIAL_BOTH_LITE: ${{ needs.trial-both-lite.result }}
+          TRIAL_BOTH_STANDARD: ${{ needs.trial-both-standard.result }}
+          TRIAL_GCP_ONLY: ${{ needs.trial-gcp-only.result }}
         run: |
           bash scripts/ci/matrix-verdict.sh "$CHANGES_RESULT" "$CODE" \
             "matrix-static (local-lite)=$STATIC_LOCAL_LITE" \
@@ -720,4 +999,9 @@ jobs:
             "matrix-ci (local-standard)=$CI_LOCAL_STANDARD" \
             "matrix-ci (both-lite)=$CI_BOTH_LITE" \
             "matrix-ci (both-standard)=$CI_BOTH_STANDARD" \
-            "matrix-ci (gcp-only)=$CI_GCP_ONLY"
+            "matrix-ci (gcp-only)=$CI_GCP_ONLY" \
+            "matrix-trial (local-lite)=$TRIAL_LOCAL_LITE" \
+            "matrix-trial (local-standard)=$TRIAL_LOCAL_STANDARD" \
+            "matrix-trial (both-lite)=$TRIAL_BOTH_LITE" \
+            "matrix-trial (both-standard)=$TRIAL_BOTH_STANDARD" \
+            "matrix-trial (gcp-only)=$TRIAL_GCP_ONLY"

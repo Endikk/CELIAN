@@ -518,7 +518,7 @@ n'entre pas dans cette spec, la GATE 6 juge.
 | --- | --- | --- |
 | Cache d'installation complet du plugin | [DEV] | lu le 2026-12-07 (RS-01) : le dossier du plugin est copié, rien au-dessus ; bit exécutable et fichiers cachés non trouvés |
 | Champs exacts des skills et sous-agents | [DEV] | skills lus le 2026-12-07 (RS-01) ; sous-agents non relus, le plugin n'en a pas |
-| Disponibilité générale de `claude plugin eval` | [QA] | lot 1 |
+| Disponibilité générale de `claude plugin eval` | [QA] | sous-commande présente dans l'aide de Claude Code 2.1.322, lue le 2026-12-07 ; page de documentation non relue ; non jouable avant le pin d'un commit de `main` (E36-1) |
 | Liste fermée des commandes lancées par la CLI | [SECU] | tranché le 2026-12-05 (RS-07, verdict [SECU]) |
 | Option `-x` de Task 3.54.0 | [DEV] | tranché le 2026-12-05 (E33-4) |
 | Clés de `.git/config` posées par `git init`, sous macOS et Linux | [DEV] | tranché le 2026-12-05 (E33-5) |

@@ -32,8 +32,8 @@ paths = ['''^src/Api\.Tests/RespCacheTests\.cs$''']
 description = "Fixture: names of Secret keys read as passwords by a policy of the identity layer"
 targetRules = ["generic-password"]
 paths = ['''^local/policy/identity_layer\.rego$''']
-
-{% endif %}{% if 'gcp' in targets %}[[allowlists]]
+{% if 'gcp' in targets %}
+{% endif %}{% endif %}{% if 'gcp' in targets %}[[allowlists]]
 description = "Fixture: URL of an example repository with a fake credential, input of a policy test"
 targetRules = ["generic-credential-uri"]
 paths = ['''^gcp/policy/rootsync_test\.rego$''']

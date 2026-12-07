@@ -8,7 +8,9 @@
 #   part, and gives the script the result of each part under its name; no part
 #   takes that name, and no other job of any workflow does; the five parts
 #   matrix-ci (<combination>), which replay the CI of a render on each
-#   combination (spec 004, T002; E29-6), are among them;
+#   combination (spec 004, T002; E29-6), are among them, and so are the five
+#   parts matrix-trial (<combination>), which play the path of the plugin
+#   with the CLI (spec 004, T019);
 # - .github/rulesets/main.json requires blueprint-matrix and names no part.
 #
 # Usage: bash tests/ci/matrix-verdict-test.sh
@@ -23,6 +25,8 @@ readonly REQUIRED="blueprint-matrix"
 readonly SKIPPED_LINE="blueprint-matrix: no file checked by the matrix changed"
 readonly CI_PARTS=("matrix-ci (local-lite)" "matrix-ci (local-standard)" "matrix-ci (both-lite)"
   "matrix-ci (both-standard)" "matrix-ci (gcp-only)")
+readonly TRIAL_PARTS=("matrix-trial (local-lite)" "matrix-trial (local-standard)" "matrix-trial (both-lite)"
+  "matrix-trial (both-standard)" "matrix-trial (gcp-only)")
 
 failures=0
 fail() {
@@ -191,6 +195,13 @@ else
   for name in "${CI_PARTS[@]}"; do
     grep -q -x -F -e "    name: $name" "$workflow" ||
       fail "the workflow has no part $name, which the verdict must hold (RS-09)"
+  done
+
+  # The parts that play the path of the plugin (spec 004, T019; FR-018, SC-002,
+  # SC-007): a trial that fails, on any combination, fails blueprint-matrix.
+  for name in "${TRIAL_PARTS[@]}"; do
+    grep -q -x -F -e "    name: $name" "$workflow" ||
+      fail "the workflow has no part $name, which the verdict must hold (T019)"
   done
 fi
 

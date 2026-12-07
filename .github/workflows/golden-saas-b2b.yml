@@ -118,6 +118,12 @@ jobs:
         working-directory: .
         run: bash tests/ci/update-trial-test.sh
 
+      # scripts/ci/plugin-trial.sh, the parts matrix-trial, with a stand-in for
+      # the CLI that acts out contracts/cli-plugin.md of spec 004 (T019).
+      - name: Test the plugin trial of the blueprint matrix
+        working-directory: .
+        run: bash tests/ci/plugin-trial-test.sh
+
       # The Claude Code plugin of CELIAN (spec 004, T017): the marketplace, the
       # manifest, the skills, the pin of the CLI, and plugin/bin/celian with a
       # stand-in for Python and a local repository in place of GitHub. Here

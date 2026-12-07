@@ -20,7 +20,11 @@
 #   the job pre-commit of blueprints/saas-b2b/.github/workflows/ci.yml, the
 #   only job of that file, with its env, its uv and its steps copied as they
 #   are, and with no tool of the composite action on the PATH. A change of that
-#   ci.yml fails this test until the copy follows it.
+#   ci.yml fails this test until the copy follows it;
+# - a part matrix-trial (<combination>) plays the path of the plugin with the
+#   CLI alone on each of the five combinations (spec 004, T019): the script
+#   scripts/ci/plugin-trial.sh, pre-commit at the version of the CI of a
+#   render, a Git identity, and the durations in the summary of the job.
 #
 # Usage: bash tests/ci/matrix-workflow-test.sh
 set -euo pipefail
@@ -410,6 +414,72 @@ for combination in $ci_combinations; do
     block_has "$block" -x -F -e "      $comment" ||
       fail "$name lacks the comment '$comment' of the CI of a render: Renovate would not move its copy"
   done <<<"${renovate_comments:-}"
+done
+
+# --- the plugin trial parts ----------------------------------------------------------
+
+# One part per combination plays the path of the plugin with the CLI alone
+# (spec 004, T019; FR-018, SC-002, SC-007): scripts/ci/plugin-trial.sh, from
+# the interview to the first commit, task up included where the render has
+# local/. The composite action installs the lock, the tools of the checks,
+# Task, kind and kubectl, and renders nothing: the trial renders from its
+# answers. The part installs pre-commit, which celian check and celian commit
+# run, at the version of the CI of a render, under its Renovate comment; it
+# gives Git an identity for the first commit; and it writes the durations to
+# the summary of the job, whatever the trial gives.
+readonly TRIAL_SCRIPT="scripts/ci/plugin-trial.sh"
+readonly TRIAL_TOOLS="task conftest kubeconform kustomize tofu trivy betterleaks"
+[ -f "$root/$TRIAL_SCRIPT" ] || fail "$TRIAL_SCRIPT is missing: no plugin trial to run"
+trial_parts="$(grep -c -E -e '^    name: matrix-trial \(' "$workflow" || true)"
+[ "$trial_parts" -eq "$(wc -l <<<"$table" | tr -d ' ')" ] ||
+  fail "$trial_parts plugin trial parts, expected one per combination: $ci_combinations"
+render_pre_commit=""
+[ ! -f "$render_ci" ] || render_pre_commit="$(sed -n -E 's/^  PRE_COMMIT_VERSION: (.*)$/\1/p' "$render_ci" | head -n 1)"
+for combination in $ci_combinations; do
+  name="matrix-trial ($combination)"
+  check_part "$name"
+  block="$part_block"
+  [ -n "$block" ] || continue
+  block_has "$block" -x -F -e '          spec: ""' ||
+    fail "$name asks the composite action for a render (spec: \"\" expected): the trial renders from its answers"
+  tools="$(sed -n -E 's/^          tools: (.*)$/\1/p' <<<"$block" | head -n 1)"
+  for tool in $TRIAL_TOOLS; do
+    case " $tools " in
+      *" $tool "*) ;;
+      *) fail "$name does not install $tool through the composite action (tools: $TRIAL_TOOLS)" ;;
+    esac
+  done
+  if block_has "$block" -F -e 'kind-kubectl: "false"'; then
+    fail "$name keeps kind and kubectl off the PATH: the static checks and task up need them"
+  fi
+  block_has "$block" -F -e "bash $TRIAL_SCRIPT $combination \"\$RUNNER_TEMP/trial\"" ||
+    fail "$name does not run $TRIAL_SCRIPT on $combination into \$RUNNER_TEMP/trial"
+  # shellcheck disable=SC2016 # the text of the workflow, matched as written
+  block_has "$block" -x -F -e '          CELIAN_PYTHON: ${{ runner.temp }}/venv/bin/python' ||
+    fail "$name does not give the trial the venv of the lock (CELIAN_PYTHON)"
+  if [ -z "$render_pre_commit" ]; then
+    fail "the CI of a render sets no PRE_COMMIT_VERSION: the trial cannot follow it"
+  else
+    block_has "$block" -x -F -e "      PRE_COMMIT_VERSION: $render_pre_commit" ||
+      fail "$name does not install pre-commit $render_pre_commit, the version of the CI of a render"
+  fi
+  block_has "$block" -x -F -e '      # renovate: datasource=pypi depName=pre-commit' ||
+    fail "$name lacks the Renovate comment of PRE_COMMIT_VERSION: Renovate would not move it"
+  # shellcheck disable=SC2016 # the text of the workflow, matched as written
+  block_has "$block" -F -e 'pre-commit==${PRE_COMMIT_VERSION}' ||
+    fail "$name does not install pre-commit at PRE_COMMIT_VERSION"
+  block_has "$block" -F -e 'git config --global user.email' ||
+    fail "$name gives Git no identity: celian commit passes no GIT_* variable to Git (RS-07)"
+  summary="$(awk '/^      - name: Write the durations to the summary of the job$/ { inside = 1; print; next } inside && /^      - / { exit } inside { print }' <<<"$block")"
+  if [ -z "$summary" ]; then
+    fail "$name does not write the durations to the summary of the job"
+  else
+    block_has "$summary" -x -F -e '        if: always()' ||
+      fail "$name writes the durations only when the trial passes (if: always() expected)"
+    # shellcheck disable=SC2016 # the text of the workflow, matched as written
+    block_has "$summary" -F -e '"$RUNNER_TEMP/trial/durations.md" >> "$GITHUB_STEP_SUMMARY"' ||
+      fail "$name does not copy durations.md of the trial to \$GITHUB_STEP_SUMMARY"
+  fi
 done
 
 grep -q -E -e '^  kind-kubectl:$' "$action" ||
