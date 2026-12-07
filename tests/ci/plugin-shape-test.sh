@@ -54,8 +54,14 @@
 #   "unreleased" before the first release (E35-1). A SHA must be a commit of
 #   the history, an ancestor of HEAD, and the CLI at that commit must declare
 #   every command the skills call;
-# - plugin/bin/celian is tracked by Git as an executable file: the .gitignore
-#   of CELIAN ignores every bin/ folder, for .NET;
+# - the launcher is plugin/scripts/celian, tracked by Git, and the plugin has
+#   no bin/ folder: "claude.ai refuses a plugin with files in its bin/ folder,
+#   though Claude Code loads it. To publish there, move the files to another
+#   folder and run them by path" (claude plugin validate --strict, Claude Code
+#   2.1.337, on 2026-12-07; step 41). Every skill runs it by path, with bash,
+#   through CALL_PREFIX, so the executable bit of the copy in the plugin cache
+#   no longer matters, and none calls a bare `celian` that bin/ put on the
+#   PATH;
 # - claude plugin validate --strict on the marketplace and on the plugin, only
 #   when claude is on the PATH at 2.1.324 or later: an older one strips
 #   engines with a warning, which --strict fails.
@@ -73,7 +79,15 @@ readonly MARKETPLACE=".claude-plugin/marketplace.json"
 readonly PLUGIN_DIR="plugin"
 readonly MANIFEST="$PLUGIN_DIR/.claude-plugin/plugin.json"
 readonly PIN_FILE="$PLUGIN_DIR/celian.pin"
-readonly LAUNCHER="$PLUGIN_DIR/bin/celian"
+readonly LAUNCHER="$PLUGIN_DIR/scripts/celian"
+# How a skill runs the launcher (step 41): Claude Code replaces
+# ${CLAUDE_PLUGIN_ROOT} and ${CLAUDE_PLUGIN_DATA} in the text of a skill
+# (research.md, RS-01), and bash reads the script, executable or not.
+# shellcheck disable=SC2016 # the text of the skills, matched as written
+readonly CALL_PREFIX='CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/celian"'
+# The call of step 35, a bare celian that bin/ put on the PATH.
+# shellcheck disable=SC2016 # the text of the skills, matched as written
+readonly BARE_CALL='CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian '
 readonly CLI_SOURCE="cli/src/celian/cli.py"
 readonly CONTRACT="specs/004-claude-code-plugin/contracts/cli-plugin.md"
 readonly QUESTIONS="$PLUGIN_DIR/data/questions.yaml"
@@ -309,8 +323,18 @@ $forced"
     sed -E 's/^[^g]*//' | sort -u | grep -v -x -E -e 'gh api user|gh repo create' || true)"
   [ -z "$other_gh" ] || fail "the skills call gh beyond \`gh api user\` and \`gh repo create\`: $other_gh"
 
-  used="$(grep -r -h -o -E -e '(^|[^a-zA-Z0-9_./-])celian [a-z][a-z-]*' "$skills_dir" |
-    sed -E 's/^.*celian //' | sort -u)"
+  used="$(grep -r -h -o -E -e '(^|[^a-zA-Z0-9_./-])celian [a-z][a-z-]*' -e 'scripts/celian" [a-z][a-z-]*' "$skills_dir" |
+    sed -E 's/^.*celian"? //' | sort -u)"
+  # Step 41: every skill runs the launcher by path, with bash; none calls the
+  # bare celian of bin/.
+  bare="$(grep -r -n -F -e "$BARE_CALL" "$skills_dir" || true)"
+  [ -z "$bare" ] || fail "the skills call a bare celian, which only bin/ puts on the PATH: write $CALL_PREFIX (step 41):
+$bare"
+  for skill in $SKILLS; do
+    file="$skills_dir/$skill/SKILL.md"
+    [ ! -f "$file" ] || grep -q -F -e "$CALL_PREFIX" "$file" ||
+      fail "$PLUGIN_DIR/skills/$skill/SKILL.md: does not run the CLI by $CALL_PREFIX (step 41)"
+  done
   [ -n "$used" ] || fail "the skills call no celian command"
   known="$(cli_commands "$root/$CLI_SOURCE"; grep -o -E -e '^## `celian [a-z-]+' "$root/$CONTRACT" | sed -E 's/^## `celian //')"
   for command in $used; do
@@ -337,7 +361,7 @@ $stdin_calls"
   here_documents="$(grep -r -n -F -e '<<' "$skills_dir" || true)"
   [ -z "$here_documents" ] || fail "the skills use a here-document or a here-string: the text of the tech lead never goes through the shell (S39-2):
 $here_documents"
-  file_calls="$(grep -r -n -F -e 'celian answers celian-answers.yaml --set-file' "$skills_dir" || true)"
+  file_calls="$(grep -r -n -E -e 'celian"? answers celian-answers\.yaml --set-file' "$skills_dir" || true)"
   [ -n "$(printf '%s\n' "$file_calls" | grep -F -e "/start/SKILL.md:" || true)" ] ||
     fail "the skill start never writes an answer by --set-file: a text or a list has no way in (S39-2)"
   unshaped="$(printf '%s\n' "$file_calls" | grep -v -F -e "$SET_FILE_CALL" | grep -v -x -e '' || true)"
@@ -394,7 +418,7 @@ if [ ! -f "$pin_path" ]; then
 else
   pin="$(cat "$pin_path")"
   if [ "$pin" = "unreleased" ]; then
-    printf 'note: %s is "unreleased": bin/celian refuses to run until a release pins a commit (E35-1).\n' "$PIN_FILE"
+    printf 'note: %s is "unreleased": %s refuses to run until a release pins a commit (E35-1).\n' "$PIN_FILE" "$LAUNCHER"
   elif [[ ! "$pin" =~ $SHA_RE ]]; then
     fail "$PIN_FILE holds \"$pin\": expected one line, a full lowercase commit SHA or \"unreleased\""
   elif ! git -C "$root" rev-parse --verify --quiet "$pin^{commit}" >/dev/null; then
@@ -415,9 +439,10 @@ fi
 
 # --- the launcher -------------------------------------------------------------------------
 
-mode="$(git -C "$root" ls-files -s -- "$LAUNCHER" | awk '{ print $1 }')"
-[ "$mode" = "100755" ] ||
-  fail "$LAUNCHER is not tracked as an executable file (mode \"$mode\"); .gitignore ignores bin/ folders"
+git -C "$root" ls-files --error-unmatch -- "$LAUNCHER" >/dev/null 2>&1 ||
+  fail "$LAUNCHER is not tracked by Git"
+[ ! -e "$root/$PLUGIN_DIR/bin" ] ||
+  fail "$PLUGIN_DIR/bin exists: claude.ai refuses a plugin with files in its bin/ folder, and claude plugin validate --strict fails on it (step 41)"
 
 # --- claude plugin validate -----------------------------------------------------------------
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests of plugin/bin/celian, the launcher of the CLI in the Claude Code plugin
+# Tests of plugin/scripts/celian, the launcher of the CLI in the Claude Code plugin
 # (spec 004, T017 and T018; research RS-02; E35-1, E35-2), with no network,
 # no Python and no pip. The launcher keeps a full clone of CELIAN at the commit
 # of plugin/celian.pin under CLAUDE_PLUGIN_DATA, a venv installed from
@@ -12,6 +12,9 @@
 # python stands in for every interpreter the launcher looks for.
 #
 # The launcher must:
+# - run as the skills run it since step 41, `bash <plugin>/scripts/celian`,
+#   from a copy without the executable bit, and find celian.pin one folder
+#   up;
 # - clone, check out the pinned commit, make the venv, install the lock with
 #   --require-hashes --only-binary :all: --no-deps, add cli/src of the clone
 #   by a .pth file, then run celian with the arguments as given, and show the
@@ -51,7 +54,7 @@ set -euo pipefail
 
 here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 root="$(CDPATH='' cd -- "$here/../.." && pwd)"
-launcher="$root/plugin/bin/celian"
+launcher="$root/plugin/scripts/celian"
 fake="$here/fakes/plugin/python"
 readonly PUBLIC_URL="https://github.com/Endikk/CELIAN.git"
 readonly INTERPRETERS="python3.12 python3.13 python3.14 python3.15 python3"
@@ -63,7 +66,7 @@ fail() {
 }
 
 if [ ! -f "$launcher" ]; then
-  fail "plugin/bin/celian is missing"
+  fail "plugin/scripts/celian is missing"
   printf '%s failure(s).\n' "$failures"
   exit 1
 fi
@@ -107,21 +110,23 @@ cat >"$work/gitconfig" <<EOF
 EOF
 
 # plugin_copy DIR PIN: a copy of the plugin whose celian.pin holds PIN, or no
-# pin file when PIN is "-".
+# pin file when PIN is "-". The launcher is copied without the executable bit:
+# the skills run it by path with bash (step 41), and nothing says that the
+# plugin cache of Claude Code keeps that bit (E35-12).
 plugin_copy() {
   rm -rf "$1"
-  mkdir -p "$1/bin"
-  cp "$launcher" "$1/bin/celian"
-  chmod +x "$1/bin/celian"
+  mkdir -p "$1/scripts"
+  cp "$launcher" "$1/scripts/celian"
+  chmod 0644 "$1/scripts/celian"
   if [ "$2" != "-" ]; then
     printf '%s\n' "$2" >"$1/celian.pin"
   fi
 }
 
-# run PLUGIN DATA [VAR=VALUE...] -- ARGS...: runs the launcher of PLUGIN with
-# CLAUDE_PLUGIN_DATA=DATA ("-" leaves it unset) in a clean environment, its
-# standard input read from $stdin_file. Sets code, out (stdout) and err
-# (stderr).
+# run PLUGIN DATA [VAR=VALUE...] -- ARGS...: runs the launcher of PLUGIN as
+# the skills do, `bash <plugin>/scripts/celian`, with CLAUDE_PLUGIN_DATA=DATA
+# ("-" leaves it unset) in a clean environment, its standard input read from
+# $stdin_file. Sets code, out (stdout) and err (stderr).
 run() {
   local plugin="$1" data="$2" vars=()
   shift 2
@@ -134,7 +139,7 @@ run() {
   set +e
   out="$(cd "$work" && env -i HOME="$work/home" PATH="$run_path" \
     GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1 FAKE_LOG="$work/log" \
-    FAKE_REAL_GIT="$real_git" ${vars[@]+"${vars[@]}"} "$plugin/bin/celian" "$@" \
+    FAKE_REAL_GIT="$real_git" ${vars[@]+"${vars[@]}"} bash "$plugin/scripts/celian" "$@" \
     <"$stdin_file" 2>"$work/stderr")"
   code=$?
   set -e
@@ -392,4 +397,4 @@ if [ "$failures" -gt 0 ]; then
   printf '%s failure(s).\n' "$failures"
   exit 1
 fi
-printf 'plugin-bin-test: clone, venv, pin, options and exit codes of plugin/bin/celian behave.\n'
+printf 'plugin-bin-test: clone, venv, pin, options and exit codes of plugin/scripts/celian behave.\n'
