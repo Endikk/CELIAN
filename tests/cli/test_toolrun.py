@@ -154,6 +154,21 @@ def test_a_run_returns_the_code_the_path_and_the_duration(folder: Path) -> None:
     assert "checked" in log.read_text(encoding="utf-8")
 
 
+def test_a_tool_that_dies_at_once_on_sigterm_still_gives_a_timeout(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Once SIGTERM lands, the group may hold a zombie alone before it is
+    # reaped; macOS then answers EPERM to os.killpg (E34-6). Three runs, so
+    # that the window shows on a fast machine too.
+    _fake(folder, "task", "exec /bin/sleep 30")
+    monkeypatch.setitem(toolrun.TIMEOUTS_S, "static", 1)
+    monkeypatch.setattr(toolrun, "KILL_GRACE_S", 1)
+
+    runs = [toolrun.run("static", folder, folder.parent / f"{n}-static.log") for n in range(3)]
+
+    assert [(done.timed_out, done.returncode) for done in runs] == [(True, None)] * 3
+
+
 def test_the_log_is_private_and_the_tail_is_short_masked_and_clean(folder: Path) -> None:
     _fake(
         folder,
