@@ -113,9 +113,10 @@ def test_an_answer_on_several_lines_is_refused_and_nothing_is_written(
 def test_a_line_break_given_to_set_is_refused_too(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """`--set` takes a choice only (S40-6): the line break comes in a choice here."""
     answers = answers_file(tmp_path / "notes")
 
-    result = run(capsys, str(answers), "--set", "project-description=une\ndeux")
+    result = run(capsys, str(answers), "--set", "targets=local\ndeux")
 
     assert result.code == 2
     assert "one line" in result.err
@@ -126,19 +127,12 @@ def test_set_stdin_and_set_on_the_same_question_are_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     answers = answers_file(tmp_path / "notes")
-    _with_stdin(monkeypatch, b"Suivi des stocks.\n")
+    _with_stdin(monkeypatch, b"local\n")
 
-    result = _set_stdin(
-        capsys,
-        answers,
-        "--set",
-        "project-description=Autre chose.",
-        "--set-stdin",
-        "project-description",
-    )
+    result = _set_stdin(capsys, answers, "--set", "targets=gcp", "--set-stdin", "targets")
 
     assert result.code == 2
-    assert "project-description" in result.err
+    assert "targets is answered by --set and by a free answer" in result.err
     assert read_yaml(answers)["answers"] == {}
 
 

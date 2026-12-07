@@ -36,9 +36,11 @@ from answers_testing import (
     answers_file,
     delimiter,
     pending,
+    pending_document,
     read_yaml,
     run,
     set_answer,
+    set_free,
 )
 
 MARK = "marque"
@@ -248,9 +250,10 @@ def test_a_typed_answer_outside_the_form_of_its_field_is_refused_and_not_written
 ) -> None:
     answers = answers_file(tmp_path / "notes")
     assert set_answer(capsys, answers, "targets", "local-and-gcp", ACCOUNT).code == 0
+    document = pending_document(capsys, answers, ACCOUNT)
     before = answers.read_bytes()
 
-    result = set_answer(capsys, answers, question, value, ACCOUNT)
+    result = set_free(capsys, answers, document, question, value, ACCOUNT)
 
     assert result.code == 2
     assert "is not a valid answer" in result.err
