@@ -16,21 +16,20 @@ An answer holds one line. No field of the spec that a question fills accepts a
 line break (`line200` and the patterns of schema/spec.schema.json), so the CLI
 refuses one when the answer comes in, code 2, and the skill asks again at once
 instead of failing at `--out` after the whole interview.
+
+Since S37-9, `--set-stdin` also takes `--delimiter`, the delimiter that the
+last `--pending` drew: test_answers_delimiter.py holds those rules and the
+here-document run by a real shell.
 """
 
 from __future__ import annotations
 
 import io
-import os
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
-from answers_testing import REPO, answers_file, read_yaml, run
-
-HERE_DOCUMENT_TIMEOUT_S = 120
+from answers_testing import Run, answers_file, delimiter, read_yaml, run
 
 
 def _with_stdin(monkeypatch: pytest.MonkeyPatch, data: bytes) -> None:
@@ -42,6 +41,16 @@ def _trap(marker: Path) -> str:
     return f"Suivi $(touch {marker}) `touch {marker}` \"l'atelier\" ${{HOME}} \\ et 50 % ; fin"
 
 
+def _set_stdin(capsys: pytest.CaptureFixture[str], answers: Path, *args: str) -> Run:
+    """`answers <file> ARGS --delimiter D`, D printed by a `--pending` run just before."""
+    drawn = delimiter(capsys, answers)
+    return run(capsys, str(answers), *args, "--delimiter", drawn)
+
+
+def _snapshot(path: Path) -> bytes:
+    return path.read_bytes()
+
+
 def test_a_text_read_on_stdin_is_written_as_typed_and_runs_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -50,7 +59,7 @@ def test_a_text_read_on_stdin_is_written_as_typed_and_runs_nothing(
     value = _trap(marker)
     _with_stdin(monkeypatch, f"{value}\n".encode())
 
-    result = run(capsys, str(answers), "--set-stdin", "project-description")
+    result = _set_stdin(capsys, answers, "--set-stdin", "project-description")
 
     assert result.code == 0, result.err
     assert read_yaml(answers)["answers"] == {"project-description": value}
@@ -63,45 +72,10 @@ def test_a_list_read_on_stdin_takes_values_separated_by_commas(
     answers = answers_file(tmp_path / "notes")
     _with_stdin(monkeypatch, b"@octo, @acme/core\n")
 
-    result = run(capsys, str(answers), "--set-stdin", "owners")
+    result = _set_stdin(capsys, answers, "--set-stdin", "owners")
 
     assert result.code == 0, result.err
     assert read_yaml(answers)["answers"] == {"owners": ["@octo", "@acme/core"]}
-
-
-def test_a_quoted_here_document_reaches_the_cli_unchanged(tmp_path: Path) -> None:
-    """The exact shape the skill writes, run by a real Bash."""
-    bash = shutil.which("bash")
-    assert bash is not None, "bash is not on the PATH"
-    answers = answers_file(tmp_path / "notes")
-    marker = tmp_path / "ran"
-    value = _trap(marker)
-    script = (
-        '"$CELIAN_PYTHON" -m celian answers "$CELIAN_ANSWERS" --set-stdin project-description'
-        " <<'CELIAN_ANSWER'\n"
-        f"{value}\n"
-        "CELIAN_ANSWER\n"
-    )
-    environment = {
-        "PATH": os.environ.get("PATH", ""),
-        "HOME": str(tmp_path),
-        "PYTHONPATH": str(REPO / "cli" / "src"),
-        "CELIAN_PYTHON": sys.executable,
-        "CELIAN_ANSWERS": str(answers),
-    }
-
-    done = subprocess.run(
-        [bash, "-c", script],
-        env=environment,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=HERE_DOCUMENT_TIMEOUT_S,
-    )
-
-    assert done.returncode == 0, done.stderr
-    assert read_yaml(answers)["answers"] == {"project-description": value}
-    assert not marker.exists()
 
 
 @pytest.mark.parametrize("data", [b"premi\xc3\xa8re ligne\nseconde ligne\n", b"une\rdeux\n"])
@@ -112,14 +86,24 @@ def test_an_answer_on_several_lines_is_refused_and_nothing_is_written(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     answers = answers_file(tmp_path / "notes")
+    drawn = delimiter(capsys, answers)
+    before = _snapshot(answers)
     _with_stdin(monkeypatch, data)
 
-    result = run(capsys, str(answers), "--set-stdin", "project-description", "--pending")
+    result = run(
+        capsys,
+        str(answers),
+        "--set-stdin",
+        "project-description",
+        "--delimiter",
+        drawn,
+        "--pending",
+    )
 
     assert result.code == 2
     assert "one line" in result.err
     assert result.out == ""
-    assert not answers.exists()
+    assert _snapshot(answers) == before
 
 
 def test_a_line_break_given_to_set_is_refused_too(
@@ -140,9 +124,9 @@ def test_set_stdin_and_set_on_the_same_question_are_refused(
     answers = answers_file(tmp_path / "notes")
     _with_stdin(monkeypatch, b"Suivi des stocks.\n")
 
-    result = run(
+    result = _set_stdin(
         capsys,
-        str(answers),
+        answers,
         "--set",
         "project-description=Autre chose.",
         "--set-stdin",
@@ -151,7 +135,7 @@ def test_set_stdin_and_set_on_the_same_question_are_refused(
 
     assert result.code == 2
     assert "project-description" in result.err
-    assert not answers.exists()
+    assert read_yaml(answers)["answers"] == {}
 
 
 def test_set_stdin_given_twice_is_refused(
@@ -160,13 +144,13 @@ def test_set_stdin_given_twice_is_refused(
     answers = answers_file(tmp_path / "notes")
     _with_stdin(monkeypatch, b"notes\n")
 
-    result = run(
-        capsys, str(answers), "--set-stdin", "project-name", "--set-stdin", "project-description"
+    result = _set_stdin(
+        capsys, answers, "--set-stdin", "project-name", "--set-stdin", "project-description"
     )
 
     assert result.code == 2
     assert "--set-stdin" in result.err
-    assert not answers.exists()
+    assert read_yaml(answers)["answers"] == {}
 
 
 def test_set_applies_before_set_stdin_on_another_question(
@@ -175,8 +159,8 @@ def test_set_applies_before_set_stdin_on_another_question(
     answers = answers_file(tmp_path / "notes")
     _with_stdin(monkeypatch, b"Suivi des stocks.\n")
 
-    result = run(
-        capsys, str(answers), "--set", "targets=local", "--set-stdin", "project-description"
+    result = _set_stdin(
+        capsys, answers, "--set", "targets=local", "--set-stdin", "project-description"
     )
 
     assert result.code == 0, result.err
@@ -208,10 +192,10 @@ def test_a_choice_read_on_stdin_outside_its_list_is_refused(
     answers = answers_file(tmp_path / "notes")
     _with_stdin(monkeypatch, b"aws\n")
 
-    result = run(capsys, str(answers), "--set-stdin", "targets")
+    result = _set_stdin(capsys, answers, "--set-stdin", "targets")
 
     assert result.code == 2
-    assert not answers.exists()
+    assert read_yaml(answers)["answers"] == {}
 
 
 @pytest.mark.parametrize(
@@ -228,8 +212,8 @@ def test_stdin_too_long_or_not_utf8_is_refused(
     answers = answers_file(tmp_path / "notes")
     _with_stdin(monkeypatch, data)
 
-    result = run(capsys, str(answers), "--set-stdin", "project-description")
+    result = _set_stdin(capsys, answers, "--set-stdin", "project-description")
 
     assert result.code == 2
     assert why in result.err
-    assert not answers.exists()
+    assert read_yaml(answers)["answers"] == {}

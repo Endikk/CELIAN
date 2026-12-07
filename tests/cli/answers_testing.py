@@ -61,13 +61,29 @@ def run(capsys: pytest.CaptureFixture[str], *args: str) -> Run:
     return Run(code, captured.out, captured.err)
 
 
+def pending_document(
+    capsys: pytest.CaptureFixture[str], answers: Path, extra: Sequence[str] = ()
+) -> dict[str, Any]:
+    """The JSON object that `--pending` prints: the delimiter and the questions left (S37-9)."""
+    result = run(capsys, str(answers), "--pending", *extra)
+    assert result.code == 0, result.err
+    loaded: dict[str, Any] = json.loads(result.out)
+    return loaded
+
+
 def pending(
     capsys: pytest.CaptureFixture[str], answers: Path, extra: Sequence[str] = ()
 ) -> list[dict[str, Any]]:
-    result = run(capsys, str(answers), "--pending", *extra)
-    assert result.code == 0, result.err
-    loaded: list[dict[str, Any]] = json.loads(result.out)
-    return loaded
+    questions: list[dict[str, Any]] = pending_document(capsys, answers, extra)["questions"]
+    return questions
+
+
+def delimiter(
+    capsys: pytest.CaptureFixture[str], answers: Path, extra: Sequence[str] = ()
+) -> str:
+    """The delimiter that a new `--pending` prints, for the next `--set-stdin`."""
+    value: str = pending_document(capsys, answers, extra)["delimiter"]
+    return value
 
 
 def as_argument(value: Any) -> str:
