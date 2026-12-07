@@ -67,7 +67,9 @@ Lance `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian doctor`.
 
 Les réponses vivent dans `celian-answers.yaml`, dans le dossier courant. Si ce
 fichier existe déjà, c'est une reprise : la CLI ne repose que les questions
-sans réponse.
+sans réponse. Le fichier peut aussi venir d'un dépôt cloné, écrit par
+quelqu'un d'autre, avec un dépôt et des relecteurs que l'entretien ne
+redemanderait pas : le point 3 le montre au tech lead avant toute question.
 
 1. Le compte GitHub sert de valeur par défaut au dépôt et aux relecteurs.
    Lance `gh api user --jq .login` et garde l'identifiant qu'il imprime, s'il
@@ -79,20 +81,32 @@ sans réponse.
    `... celian answers celian-answers.yaml --pending --github-account <compte>`,
    sans `--github-account` quand tu n'as pas de compte. La sortie est un objet
    JSON : `delimiter`, le délimiteur de la prochaine réponse écrite sur
-   l'entrée standard, et `questions`, la liste des questions restantes, dans
-   l'ordre ; chaque question porte `id`, `text`, `effect`, `kind`, `default`
-   et, pour un choix, `choices`.
-3. Pose seulement la première question de la liste : son texte, sa valeur par
+   l'entrée standard ; `answered`, les réponses déjà dans le fichier, chacune
+   avec `id`, `text` (la question) et `value` ; et `questions`, la liste des
+   questions restantes, dans l'ordre ; chaque question porte `id`, `text`,
+   `effect`, `kind`, `default` et, pour un choix, `choices`.
+3. Si cet appel imprime une ligne `resumed:` sur la sortie d'erreur, le
+   fichier existait déjà. Avant toute question, montre au tech lead chaque
+   entrée de `answered`, la question et la valeur telles quelles, puis
+   demande-lui si ce sont bien ses réponses. S'il ne les reconnaît pas, ne
+   lance plus rien ici : propose-lui de relancer `/celian:start` depuis un
+   dossier vide. Ne modifie ni ne supprime le fichier toi-même. S'il veut
+   seulement en changer une, écris-la comme pendant l'entretien (section
+   « Écrire une réponse »).
+4. Pose seulement la première question de la liste : son texte, sa valeur par
    défaut, et la phrase `effect`, qui dit ce que la réponse change. Pour un
    choix, propose les libellés de `choices`.
-4. Écris la réponse par la CLI, selon le `kind` de la question (section
+5. Écris la réponse par la CLI, selon le `kind` de la question (section
    suivante). La sortie redonne les questions restantes : une réponse peut en
    faire apparaître ou disparaître, et les valeurs par défaut suivent les
    réponses précédentes. Pose toujours la première de la nouvelle liste.
-5. Recommence jusqu'à une liste vide.
+6. Recommence jusqu'à une liste vide.
 
 Si la CLI rend le code 2 (valeur hors de la liste, réponse sur plusieurs
-lignes, question inconnue), montre son message et repose la question.
+lignes, question inconnue), montre son message et repose la question. Au
+premier appel, avant toute réponse, le code 2 vise le fichier trouvé : montre
+le message et propose de relancer depuis un dossier vide, sans toucher au
+fichier.
 
 ### Écrire une réponse
 

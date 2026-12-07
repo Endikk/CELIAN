@@ -22,10 +22,15 @@ data-model.md) and the questions of questions.py, then, in this order:
   here instead of a shell that runs the rest. The word serves once, and an
   answer that holds it is refused;
 - `--pending` prints, as JSON, an object: `delimiter`, drawn by the `secrets`
-  module at each call, and `questions`, the questions shown and not answered
-  yet, in order, each with its default. The skill asks the first, sets it,
-  and asks again, because a default can depend on the answer before it
-  (FR-017);
+  module at each call; `answered`, every answer of the file with the text of
+  its question; and `questions`, the questions shown and not answered yet, in
+  order, each with its default. The skill asks the first, sets it, and asks
+  again, because a default can depend on the answer before it (FR-017);
+- a `--pending` that writes no answer, on a file that already holds answers,
+  prints `resumed:` on stderr (S37-7): the file can come from a cloned
+  folder, written by someone else, so the skill shows `answered` to the tech
+  lead before any question. A stored answer is held to the rules of a typed
+  one, one line included;
 - `--out` writes the spec, then checks it as `celian validate` does. The file
   only replaces the previous one once the check passes.
 
@@ -94,6 +99,7 @@ SPEC_HEADER = "# Spec du projet, écrite par celian answers depuis les réponses
 NO_OPTION = "no option is covered and offered on gcp"
 STALE = "no longer shown with the current answers"
 NO_DEFAULT = "its default no longer holds: ask it again"
+RESUMED = 'answer(s) already in the file, listed in "answered": show them before any question'
 # The longest field a question fills is a list of 10 owners of 100 characters
 # (schema/spec.schema.json): 4096 bytes leave room, and stop a file piped by
 # mistake.
@@ -178,11 +184,13 @@ def run(request: AnswersRequest) -> int:
         if assignments or delimiter != stored.delimiter:
             updated_at = _now() if assignments else stored.updated_at
             write_answers(request.answers, interview, AnswersFile(answers, delimiter, updated_at))
+        if request.pending and not assignments and stored.answers:
+            print(f"resumed: {request.answers}: {len(stored.answers)} {RESUMED}", file=sys.stderr)
         for name, why in dropped:
             print(f"dropped: {name}: {why}", file=sys.stderr)
         state = evaluate(interview, answers, context)
         if request.pending:
-            document = pending_document(state, delimiter)
+            document = pending_document(state, delimiter, answered_view(interview, answers))
             print(json.dumps(document, ensure_ascii=False, indent=2))
         if request.out is not None:
             return _write_spec(request, request.out, interview, catalog, state)
@@ -266,13 +274,18 @@ def _question(interview: Interview, name: Any) -> Question:
 
 def _check_answer(question: Question, value: Any) -> None:
     if question.kind == "list":
-        valid = isinstance(value, list) and all(isinstance(item, str) for item in value)
+        valid = isinstance(value, list) and all(_one_line(item) for item in value)
     elif question.kind == "choice":
         valid = question.choice(value) is not None
     else:
-        valid = isinstance(value, str)
+        valid = _one_line(value)
     if not valid:
         raise AnswersRefused(f"{question.id}: {value!r} is not a valid answer")
+
+
+def _one_line(value: Any) -> bool:
+    """A text without a line break: as typed (parse_value), so as found in the file (S37-7)."""
+    return isinstance(value, str) and not any(mark in value for mark in LINE_BREAKS)
 
 
 def parse_value(question: Question, raw: str) -> Any:
@@ -518,9 +531,24 @@ def pending_view(state: State) -> list[dict[str, Any]]:
     return view
 
 
-def pending_document(state: State, delimiter: str | None) -> dict[str, Any]:
-    """What `--pending` prints: the delimiter of the next `--set-stdin`, then the questions left."""
-    return {"delimiter": delimiter, "questions": pending_view(state)}
+def answered_view(interview: Interview, answers: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Every answer of the file, in the order of the questions, with the text of its question (S37-7).
+
+    An answer that the current answers do not show is listed too: a later
+    answer can show its question again, and the answer with it.
+    """
+    return [
+        {"id": one.id, "text": one.text, "value": answers[one.id]}
+        for one in interview.questions
+        if one.id in answers
+    ]
+
+
+def pending_document(
+    state: State, delimiter: str | None, answered: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """What `--pending` prints: the delimiter of the next `--set-stdin`, the answers, the questions left."""
+    return {"delimiter": delimiter, "answered": answered, "questions": pending_view(state)}
 
 
 # --out
