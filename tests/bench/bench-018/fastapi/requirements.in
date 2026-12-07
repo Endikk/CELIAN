@@ -1,0 +1,11 @@
+# BENCH-018, option B: direct dependencies of the FastAPI prototype. The
+# Dockerfile resolves them into requirements.txt (stage lock-file), every
+# version uploaded to PyPI before EXCLUDE_NEWER (principle VI, 7 days).
+fastapi
+uvicorn
+uvloop
+httptools
+psycopg[binary]
+psycopg-pool
+redis
+pyjwt[crypto]

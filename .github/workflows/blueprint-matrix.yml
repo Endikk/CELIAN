@@ -31,8 +31,8 @@ env:
   # KUBECTL_VERSION, and the sum is written by hand. Given to the composite
   # action as inputs.
   # renovate: datasource=github-releases depName=kubernetes/kubernetes
-  KUBECTL_VERSION: v1.36.6
-  KUBECTL_SHA256: 29818b6729dc9262b692307470d0558d027725e738be5dd47c760261868a2634
+  KUBECTL_VERSION: v1.36.7
+  KUBECTL_SHA256: b08f96b43904747897fe569b3c51056b00ddfc67847f6db1bf9fe0c9583a2d26
 
 concurrency:
   group: blueprint-matrix-${{ github.ref }}

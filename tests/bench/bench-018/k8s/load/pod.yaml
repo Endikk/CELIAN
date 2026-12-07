@@ -1,0 +1,50 @@
+# BENCH-018: one run of fortio, the load generator, inside the cluster. The
+# script sets NAME_PLACEHOLDER and ARGS_PLACEHOLDER (a JSON list of the
+# arguments of "fortio load"). The token comes from the Secret load-token
+# through the environment; Kubernetes puts it in place of $(TOKEN) in the
+# arguments, so it is never written in a file of the host.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: NAME_PLACEHOLDER
+  namespace: bench-load
+  labels:
+    app.kubernetes.io/name: fortio
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: fortio
+      image: docker.io/fortio/fortio:1.77.0@sha256:516a4d9369652532ce85c1a7bb7893478fb8deb8f984df01d0a7cd7bcc3afeec
+      imagePullPolicy: IfNotPresent
+      args: ARGS_PLACEHOLDER
+      env:
+        - name: TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: load-token
+              key: token
+      resources:
+        requests:
+          cpu: 200m
+          memory: 64Mi
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+      volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+  volumes:
+    - name: tmp
+      emptyDir:
+        sizeLimit: 16Mi

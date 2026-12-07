@@ -1,0 +1,8 @@
+# BENCH-018: bench-load holds the fortio pods that send the load, under the
+# restricted profile too.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bench-load
+  labels:
+    pod-security.kubernetes.io/enforce: restricted

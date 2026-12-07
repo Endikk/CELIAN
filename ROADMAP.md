@@ -1,9 +1,17 @@
 # Feuille de route
 
-Mise à jour le 03/12/2026, GATE 3 passée, phase 4 planifiée. Le DSI tient
+Mise à jour le 05/12/2026, GATE 4 passée, phase 5 en cours. Le DSI tient
 ce fichier à jour à la fin de chaque session.
 
-## Phase en cours : 4, pipeline de validation blueprint et cible
+## Phase en cours : 5, plugin Claude Code
+
+GATE 4 passée le 05/12/2026 (voir « GATE 4, passée le 05/12/2026 » plus bas).
+Lucas lance la phase 5 sans présentation du plan court (« pas besoin de
+présentation, vas-y fait »). Spécification à venir : `specs/004-...`, par Spec
+Kit. En parallèle : le BENCH-018 (langage de l'API du blueprint, .NET contre
+Python), que Lucas tranchera.
+
+## Phase 4, terminée le 05/12/2026 (GATE 4)
 
 GATE 3 passée le 03/12/2026 : Lucas a validé le rapport et les propositions
 des seize questions (« je valide ! »). Le même jour, Lucas a lancé
@@ -100,6 +108,26 @@ scripts de scan, forme d'inventaire pour un fichier propre aux rendus
 `gcp-only`, un vrai passage du scan `gcp-only` avant de livrer un tel projet,
 la course `lstat` de `update` avant la phase 5, le faux fournisseur dans les
 projets générés avec `gcp` (E28-3, E28-5, E28-8).
+
+Lot 2 fusionné par #139 (`8dcec15`) ; CI de `main` verte sur ce commit
+(`blueprint-matrix`, run 47249128358).
+
+### GATE 4, passée le 05/12/2026
+
+Rapport présenté le 04/12/2026 : les neuf critères de succès de la spec 003
+sont atteints, chacun avec sa preuve. Réponses de Lucas du 05/12/2026 :
+
+1. GATE 4 validée ; la phase 5 démarre sans présentation du plan court.
+2. Cible de SC-007 : un run de `blueprint-matrix` en 15 minutes au plus.
+3. T041 : la condition de révision de l'ADR-009 n'est pas déclenchée.
+4. Permission Packages de Renovate : Lucas ne sait pas si son compte porte des
+   paquets privés. Le jeton des agents ne lit pas l'API des paquets (403) :
+   Lucas regarde la page des paquets de son compte.
+5. Front npm du blueprint : le DSI évalue l'intérêt de le faire suivre par
+   Renovate.
+6. .NET : Lucas demande un benchmark Python contre .NET pour l'API du
+   blueprint (BENCH-018), et décidera sur son résultat. La mise à jour vers
+   .NET 11 reste non cochée d'ici là.
 
 ## Phase 3, terminée le 03/12/2026 (GATE 3)
 
@@ -833,8 +861,8 @@ choisir ») :
 | 1 | Benchmarks BENCH-001 à 009, ADR, catalogue daté | BENCH, ARCHI | ADR validés | Terminée le 20/11/2026 (GATE 1) |
 | 2 | Golden repo SaaS B2B construit à la main | DEV, OPS, SECU | Démo du golden repo | Terminée le 01/12/2026 (GATE 2) |
 | 3 | Template Copier, JSON Schema de la spec v1, schéma C4 | ARCHI, DEV | Génération depuis un exemple de spec | Terminée le 03/12/2026 (GATE 3) |
-| 4 | Pipeline de validation blueprint et cible | QA, OPS | Matrice verte | En cours, spec 003 |
-| 5 | Plugin Claude Code : entretien, génération, validation | ARCHI, DEV, PO | Projet généré de bout en bout | À venir |
+| 4 | Pipeline de validation blueprint et cible | QA, OPS | Matrice verte | Terminée le 05/12/2026 (GATE 4) |
+| 5 | Plugin Claude Code : entretien, génération, validation | ARCHI, DEV, PO | Projet généré de bout en bout | En cours |
 | 6 | Acceptation avec une personne extérieure, démo | QA, DOC, DSI | MVP livré | À venir |
 
 ## Après le MVP, ordre proposé

@@ -1,0 +1,14 @@
+# BENCH-018: one database per option, created by the entrypoint of the Postgres
+# image at the first start (scripts of /docker-entrypoint-initdb.d), owned by
+# the user of db-auth. Each prototype gets its own notes table: Django tracks
+# its migrations, and must not find a table that another option created.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  namespace: bench-fixtures
+data:
+  01-databases.sql: |
+    CREATE DATABASE app_dotnet;
+    CREATE DATABASE app_fastapi;
+    CREATE DATABASE app_django;

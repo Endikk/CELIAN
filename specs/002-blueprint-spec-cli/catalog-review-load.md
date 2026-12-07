@@ -52,7 +52,7 @@ Extrapolation linéaire, à titre d'ordre de grandeur et non de mesure : 68 sour
 
 Condition : « la charge de relecture mesurée en phase 3 dépasse ce que l'équipe tient ».
 
-Constat du DSI, le 2026-12-03, à confirmer par Lucas à la GATE 4 : la condition n'est pas déclenchée. Le volume (68 sources, deux vagues par an) et le temps mesuré d'une relecture d'agent restent faibles. Ce qui reste coûteux, c'est la relecture humaine des diffs et le cas d'une source qui change. Les deux points ouverts restent :
+Constat du DSI, le 2026-12-03, confirmé par Lucas à la GATE 4 le 2026-12-05 : la condition n'est pas déclenchée. Le volume (68 sources, deux vagues par an) et le temps mesuré d'une relecture d'agent restent faibles. Ce qui reste coûteux, c'est la relecture humaine des diffs et le cas d'une source qui change. Les deux points ouverts restent :
 
 1. Les échéances se concentrent en deux fenêtres de deux semaines. Proposition maintenue : relire chaque entrée à son propre rythme dès la première échéance, ce qui désynchronise les dates sans changer la règle. La relecture de `gateway` du 2026-12-03 commence ce décalage.
 2. Le catalogue va grandir avec le blueprint. Le chiffre se remesure avec la même commande quand une brique entre, et le temps se mesure de nouveau sur la première relecture d'une entrée dont une source a changé.

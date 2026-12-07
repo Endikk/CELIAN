@@ -28,7 +28,7 @@
 # by name, which only that job does; its own sums come from cosign_checksums.txt of
 # its release, whose bundle cosign verified (signer
 # keyless@projectsigstore.iam.gserviceaccount.com, issuer https://accounts.google.com,
-# read in its certificate on 2026-12-01). A new Betterleaks version needs its
+# read in its certificate on 2026-12-05 for 3.1.6). A new Betterleaks version needs its
 # checksums.txt and bundle kept, verified, and the lines of its archives in SHA256SUMS.
 # Then put <directory> on PATH. Linux and macOS, amd64 and arm64.
 #
@@ -36,10 +36,12 @@
 # the one that task up compares with the kind of the machine. kubectl: the
 # constant below, on the Kubernetes minor of platform.yaml (S32). Both sums are
 # in SHA256SUMS, from the files that the releases publish (kind-linux-amd64.sha256sum
-# of the kind release, kubectl.sha256 of dl.k8s.io), read on 2026-11-26.
+# of the kind release, kubectl.sha256 of dl.k8s.io), read on 2026-11-26 for kind
+# and on 2026-12-05 for kubectl.
 #
 # Versions and sums: research RS-09 (Task) and RS-18 (conftest), read on
-# 2026-11-23, RS-16 (OpenTofu) and RS-22 (Trivy), read on 2026-11-25, and RS-18
+# 2026-11-23, RS-22 (Trivy), read on 2026-11-25, OpenTofu 1.13.10, from
+# tofu_1.13.10_SHA256SUMS of its release, read on 2026-12-05, and RS-18
 # (kubeconform), read on 2026-11-26, from
 # the checksum files that each release publishes. A new version changes the
 # constant below and its lines in SHA256SUMS together. For Trivy, the security reviewer
@@ -63,19 +65,21 @@ CONFTEST_VERSION="0.71.1"
 # renovate: datasource=github-releases depName=yannh/kubeconform
 KUBECONFORM_VERSION="0.8.0"
 # renovate: datasource=github-releases depName=opentofu/opentofu
-TOFU_VERSION="1.13.9"
+TOFU_VERSION="1.13.10"
 # renovate: datasource=github-releases depName=aquasecurity/trivy
 TRIVY_VERSION="0.76.2"
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
-KUBECTL_VERSION="1.36.6"
+KUBECTL_VERSION="1.36.7"
 # Branch v1 of Betterleaks, 1.10.0 at least (GHSA-93cv-92xc-php5; ADR-017,
 # conditions 2 and 9). 2.0.0 changes the command line: it comes after a new benchmark.
 # renovate: datasource=github-releases depName=betterleaks/betterleaks
 BETTERLEAKS_VERSION="1.10.1"
-# Verifies the signature of the checksums of Betterleaks. 3.1.4 was published on
-# 2026-10-20, more than the 7 days of principle VI before it was pinned.
+# Verifies the signature of the checksums of Betterleaks. 3.1.6 was published on
+# 2026-11-25, more than the 7 days of principle VI before it was pinned on
+# 2026-12-05, and fixes four advisories (GHSA-2x42-5f92-cm4x, GHSA-vv3j-mww7-7h5p,
+# GHSA-m887-h3mp-ww97, GHSA-8984-84r5-8mvx; release notes read on 2026-12-05).
 # renovate: datasource=github-releases depName=sigstore/cosign
-COSIGN_VERSION="3.1.4"
+COSIGN_VERSION="3.1.6"
 # The Kustomize that stands for the one of Config Sync 1.25.2 in S09: the
 # upstream release under the build that Config Sync runs, v5.4.2-gke.11, which
 # Google publishes in a bucket and not on GitHub (research RS-14, read on

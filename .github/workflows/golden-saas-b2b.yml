@@ -19,16 +19,16 @@ permissions:
 # Kustomize (S06, research RS-01), e2e-lite drives the cluster.
 env:
   # renovate: datasource=github-releases depName=kubernetes/kubernetes
-  KUBECTL_VERSION: v1.36.6
+  KUBECTL_VERSION: v1.36.7
   # SHA-256 of kubectl linux/amd64, from kubectl.sha256 of the release
   # (research RS-18). No manager updates it: a PR of Renovate on
   # KUBECTL_VERSION fails here until the new sum is written by hand.
-  KUBECTL_SHA256: 29818b6729dc9262b692307470d0558d027725e738be5dd47c760261868a2634
+  KUBECTL_SHA256: b08f96b43904747897fe569b3c51056b00ddfc67847f6db1bf9fe0c9583a2d26
   # The same for linux/arm64, the runner of the job that scans the arm64
   # variant of the images: kubectl.sha256 of the release at
-  # https://dl.k8s.io/release/v1.36.6/bin/linux/arm64/kubectl.sha256 (read on
-  # 2026-11-26). Same rule: changed by hand with KUBECTL_VERSION.
-  KUBECTL_SHA256_ARM64: 35507ef408c3d38849e5d3203e18f8e861db822aa664101a9ced0869edd06046
+  # https://dl.k8s.io/release/v1.36.7/bin/linux/arm64/kubectl.sha256 (read on
+  # 2026-12-05). Same rule: changed by hand with KUBECTL_VERSION.
+  KUBECTL_SHA256_ARM64: 4e83edb4cc75beae9dc7cfb42be71899d5397a7b6a2384fbe1ae163d4f544aaf
   # The Helm of the envoy-render job: the version that rendered
   # local/vendor/envoy-gateway/ (research RS-02, relevé du 2026-11-25), and the
   # SHA-256 of helm-v4.3.2-linux-amd64.tar.gz from get.helm.sh, equal to the
@@ -291,7 +291,7 @@ jobs:
       # reads this input itself, its github-actions manager knows setup-uv,
       # so it needs no renovate marker comment. One version in every call:
       # tests/ci/setup-uv-version-test.sh.
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.10"
 

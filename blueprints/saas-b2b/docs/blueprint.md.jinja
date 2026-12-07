@@ -37,7 +37,7 @@ Le dépôt demande un moteur de conteneurs local et quatre autres outils. `task 
 | Task | 3.54.0 | MIT | 2026-11-26 | <https://github.com/go-task/task> |
 | Git | aucune version exigée | GPL-2.0 | 2026-11-26 | <https://git-scm.com/about> |
 
-Docker Engine passe en premier parce que c'est le moteur libre. Les versions viennent des fichiers du dépôt : `local/scripts/lib/preflight-checks.sh` pour kind et Docker Engine, `platform.yaml` pour la mineure de kubectl (celle du cluster, 1.36, à une mineure près), `tests/tools/install.sh` pour Task. La CI de CELIAN installe kubectl v1.36.6. Le poste de mesure fait tourner Docker 29.8.2 et kubectl v1.37.1 (relevé du 2026-11-24).
+Docker Engine passe en premier parce que c'est le moteur libre. Les versions viennent des fichiers du dépôt : `local/scripts/lib/preflight-checks.sh` pour kind et Docker Engine, `platform.yaml` pour la mineure de kubectl (celle du cluster, 1.36, à une mineure près), `tests/tools/install.sh` pour Task. La CI de CELIAN installe kubectl v1.36.7. Le poste de mesure fait tourner Docker 29.8.2 et kubectl v1.37.1 (relevé du 2026-11-24).
 
 Sous macOS, le moteur tourne dans une machine virtuelle, et aucun moteur libre n'est validé sous macOS pour l'instant : le risque R-26 reste ouvert, et un benchmark de Colima et de Podman est prévu avant la phase 6. Le poste de mesure utilise OrbStack, qui n'est pas libre. Docker Desktop est payant pour une entreprise de plus de 250 salariés ou de plus de 10 millions de dollars de chiffre d'affaires annuel (page de Docker lue le 2026-11-26). Podman est documenté par kind, mais personne ne l'a évalué ici, et sous Linux la règle des 28.0.0 le refuserait : il répond derrière `docker` avec sa propre version.
 
@@ -64,7 +64,7 @@ kubectl s'installe par la page officielle (<https://kubernetes.io/docs/tasks/too
 | Outil | Version | Licence | Lu le | Source |
 | --- | --- | --- | --- | --- |
 | conftest | 0.71.1 | Apache-2.0 | 2026-11-23 | <https://github.com/open-policy-agent/conftest/blob/v0.71.1/LICENSE> |
-| OpenTofu | 1.13.9 | MPL-2.0 | 2026-11-26 | <https://github.com/opentofu/opentofu> |
+| OpenTofu | 1.13.10 | MPL-2.0 | 2026-12-05 | <https://github.com/opentofu/opentofu> |
 | Trivy | 0.76.2 | Apache-2.0 | 2026-11-23 | <https://github.com/aquasecurity/trivy> |
 
 {% if 'local' in targets %}### Installer kind

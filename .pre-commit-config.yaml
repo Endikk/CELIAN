@@ -96,7 +96,7 @@ repos:
         pass_filenames: true
         # Explicit language lets Renovate update additional_dependencies.
         language: node
-        additional_dependencies: ["@commitlint/config-conventional@21.2.4"]
+        additional_dependencies: ["@commitlint/config-conventional@21.3.0"]
 
   # Catalog check (ADR-009): scripts/catalog/check_catalog.py and its tests.
   # Versions are exact, transitive dependencies included, so that pip builds
@@ -138,7 +138,7 @@ repos:
           - typing-extensions==4.16.0
           - pytest==9.2.0
           - iniconfig==2.3.1
-          - packaging==26.3
+          - packaging==26.4
           - pluggy==1.7.0
           - pygments==2.21.0
 
@@ -167,7 +167,7 @@ repos:
           - markupsafe==3.0.4
           - packaging==26.4
           - pathspec==1.1.1
-          - platformdirs==4.14.8
+          - platformdirs==4.14.9
           - pluggy==1.7.0
           - plumbum==2.0.2
           - prompt-toolkit==3.0.53
@@ -208,7 +208,7 @@ repos:
           - markupsafe==3.0.4
           - packaging==26.4
           - pathspec==1.1.1
-          - platformdirs==4.14.8
+          - platformdirs==4.14.9
           - pluggy==1.7.0
           - plumbum==2.0.2
           - prompt-toolkit==3.0.53
@@ -254,7 +254,7 @@ repos:
           - markupsafe==3.0.4
           - packaging==26.4
           - pathspec==1.1.1
-          - platformdirs==4.14.8
+          - platformdirs==4.14.9
           - pluggy==1.7.0
           - plumbum==2.0.2
           - prompt-toolkit==3.0.53
@@ -297,7 +297,7 @@ repos:
           - markupsafe==3.0.4
           - packaging==26.4
           - pathspec==1.1.1
-          - platformdirs==4.14.8
+          - platformdirs==4.14.9
           - pluggy==1.7.0
           - plumbum==2.0.2
           - prompt-toolkit==3.0.53

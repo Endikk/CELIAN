@@ -1,0 +1,99 @@
+# BENCH-018: the API under test, as k8s/base/api.yaml of the golden repo writes
+# it (restricted profile, non-root user, read-only root file system, emptyDir
+# on /tmp, same requests and limits, same probes), with these differences:
+# - the image is the prototype under test, set by the script in place of
+#   IMAGE_PLACEHOLDER; it is loaded into the node, never pulled;
+# - the user is the one of the image, set in place of UID_PLACEHOLDER: 1654
+#   for ASP.NET Core, 65532 (nonroot) for the distroless Python images;
+# - the readiness probe runs every second instead of every 5, so that the
+#   start-up time is not quantized by the probe period;
+# - the test public key is mounted from the ConfigMap auth-key, which the
+#   script creates; the private key never leaves the trial directory.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: bench-api
+  labels:
+    app.kubernetes.io/name: api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: api
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: UID_PLACEHOLDER
+        runAsGroup: UID_PLACEHOLDER
+        fsGroup: UID_PLACEHOLDER
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: IMAGE_PLACEHOLDER
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: app-config
+          readinessProbe:
+            httpGet:
+              path: /api/readyz
+              port: http
+            periodSeconds: 1
+            timeoutSeconds: 4
+          livenessProbe:
+            httpGet:
+              path: /api/healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: auth-key
+              mountPath: /run/config/auth
+              readOnly: true
+            - name: db-auth
+              mountPath: /run/secrets/db-auth
+              readOnly: true
+            - name: cache-auth
+              mountPath: /run/secrets/cache-auth
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: auth-key
+          configMap:
+            name: auth-key
+        - name: db-auth
+          secret:
+            secretName: db-auth
+            defaultMode: 0440
+        - name: cache-auth
+          secret:
+            secretName: cache-auth
+            defaultMode: 0440
