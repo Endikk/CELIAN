@@ -212,6 +212,14 @@ def test_the_log_is_private_and_the_tail_is_short_masked_and_clean(folder: Path)
     assert "red" in tail and "bell" in tail and "end" in tail
 
 
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029"], ids=["u2028", "u2029"])
+def test_a_unicode_line_separator_never_starts_a_line_of_the_tail(separator: str) -> None:
+    # S47-7: a reader that cuts on U+2028 would see `install: X` alone on its line.
+    tail = toolrun.clean_tail(f"a{separator}install: X\n")
+    assert separator not in tail
+    assert tail == "ainstall: X"
+
+
 def test_a_line_cut_by_the_window_never_reaches_the_tail(tmp_path: Path) -> None:
     # The window of the log starts inside the credential, three letters before
     # its end; the control bytes after it vanish once cleaned, so the cut line
