@@ -143,14 +143,14 @@ repos:
           - pygments==2.21.0
 
   # CLI of CELIAN (spec 002, T006). Same rule as the catalog hook: exact
-  # versions, transitive ones included, taken from cli/requirements.lock.
+  # versions, transitive ones included, taken from apps/cli/requirements.lock.
   - repo: local
     hooks:
       - id: cli-tests
         name: test the celian CLI and the project spec
         language: python
         entry: pytest -p no:cacheprovider -q tests/cli tests/spec
-        files: ^(cli/|schema/|catalog/|scripts/catalog/|blueprints/|plugin/data/|docs/prd-mvp\.md$|copier\.yml$|README\.md$|tests/(cli|spec|catalog)/|tests/conftest\.py$|\.pre-commit-config\.yaml$)
+        files: ^(apps/cli/|schema/|catalog/|scripts/catalog/|blueprints/|apps/plugin/data/|docs/prd-mvp\.md$|copier\.yml$|README\.md$|tests/(cli|spec|catalog)/|tests/conftest\.py$|\.pre-commit-config\.yaml$)
         pass_filenames: false
         additional_dependencies:
           - annotated-types==0.8.0
@@ -191,7 +191,7 @@ repos:
         name: test the blueprint and the generation matrix
         language: python
         entry: pytest -p no:cacheprovider -q tests/blueprint tests/matrix
-        files: ^(copier\.yml$|blueprints/|golden/|scripts/golden/|cli/|schema/|catalog/|tests/)
+        files: ^(copier\.yml$|blueprints/|golden/|scripts/golden/|apps/cli/|schema/|catalog/|tests/)
         pass_filenames: false
         additional_dependencies:
           - annotated-types==0.8.0
@@ -280,7 +280,7 @@ repos:
         name: run the spec examples through celian validate
         language: python
         entry: pytest -p no:cacheprovider -q tests/cli/test_validate.py -k example
-        files: ^(cli/|schema/|catalog/|tests/cli/(test_validate|celian_catalog_testing)\.py$|tests/conftest\.py$|\.pre-commit-config\.yaml$)
+        files: ^(apps/cli/|schema/|catalog/|tests/cli/(test_validate|celian_catalog_testing)\.py$|tests/conftest\.py$|\.pre-commit-config\.yaml$)
         pass_filenames: false
         additional_dependencies:
           - annotated-types==0.8.0

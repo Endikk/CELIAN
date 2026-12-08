@@ -398,3 +398,16 @@ Vérification de la fermeture par [SECU], 2026-12-07, en lecture seule sur `7f9d
 ### Étape 45, PR du pin 0.1.1
 
 `plugin/celian.pin` passe à `1f669375413c9715288ff3bff19477f888515335`, le squash du lot 5 sur `main`, et `plugin.json` à la version 0.1.1. `claude plugin validate --strict` passe sur `./plugin` et sur `.` avec Claude Code 2.1.337. Mise à jour chez l'utilisateur, hors session : `claude plugin marketplace update celian` puis `claude plugin update celian@celian`, la nouvelle version se chargeant au lancement suivant (<https://code.claude.com/docs/en/discover-plugins.md>, lu le 2026-12-07). Les SHA de l'étape 43 et de l'étape 44 sont ceux de la branche `fix/p5-t022`, lisibles dans la PR #166.
+
+### Étape 47, lot 7, OpenTofu rangé
+
+`gcp/tofu/` du blueprint devient `gcp/envs/prod/` et sept modules sous `gcp/modules/` (network, gke, database, cache, secrets, registry, config-sync). Les règles de nommage et de labels sont écrites dans le `gcp/README.md` du projet et tenues par la politique `tofu_conventions.rego`. Les rouges ont été constatés par `conftest verify` avant le code.
+
+- E47-1. Décidé. Le réseau, le cluster, Cloud SQL et les autres objets passent de `<nom>` à `<nom>-prod-<brique>`. `moved.tf` (27 blocs) garde les adresses, pas les noms : sur un état déjà appliqué, le plan remplace chaque objet que Google ne renomme pas. La protection contre la suppression arrête le cluster, Cloud SQL et Memorystore, et `prevent_destroy` arrête le bucket d'état, l'anneau et la clé. Rien n'arrête les secrets ni le dépôt d'images. Décision du DSI du 2026-12-08 : les nouveaux noms sont gardés. Aucun projet généré n'a encore été appliqué sur un GCP réel, et le `gcp/README.md` du projet interdit d'appliquer ce plan sur un état existant.
+- E47-2. Fermé. `var.env` sort de `envs/prod` : le dossier fixe l'environnement (`local.env = "prod"`, 2 à 4 caractères, à cause des 30 caractères d'un compte de service). La politique FinOps suit.
+- E47-3. Fermé. Les secrets Kubernetes deviennent `<nom>-prod-db-auth-*` et `<nom>-prod-cache-auth-password` ; `gcp/k8s/values` et les politiques suivent.
+- E47-4. À relire par [SECU]. `tofu_untrusted_code` accepte `default_labels` dans le bloc provider (guide du provider google v8.12.0, lu le 2026-12-08). `tofu_secret_sync` accepte `${var.kubernetes_minor}` dans le module gke quand la racine le lit dans `platform.yaml`.
+- E47-5. Accepté. Les adaptations des tests existants (finops, teardown, existing, platform_values, tftest, chemins pytest) sont dans les commits du code, pas dans des commits à part. La fusion en squash ne garde que le résultat.
+- E47-6. Accepté. Les modules dépendent de `google_project_service.apis` : la lecture des sources `existing_*` attend le premier plan où les API changent.
+- E47-7. Noté. L'agent [OPS] a lancé une fois `python3 -c 1`, sans effet, contre la consigne qui écarte les interpréteurs.
+- E47-8. Fermé. Hors du blueprint, seule la description d'un champ de `schema/spec.schema.json` change, pour le chemin qu'elle cite.

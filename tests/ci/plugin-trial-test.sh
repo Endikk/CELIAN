@@ -49,7 +49,7 @@ fail() {
 
 scratch="$(mktemp -d)"
 # S37-5: an ignored file that a case writes in the checkout, removed on exit.
-probe="$root/cli/src/celian/__pycache__/plugin-trial-test-$$.pyc"
+probe="$root/apps/cli/src/celian/__pycache__/plugin-trial-test-$$.pyc"
 cleanup() {
   rm -rf "$scratch"
   rm -f "$probe"

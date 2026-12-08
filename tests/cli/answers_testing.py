@@ -22,7 +22,7 @@ import yaml
 from celian import cli
 
 REPO = Path(__file__).resolve().parents[2]
-QUESTIONS = REPO / "plugin" / "data" / "questions.yaml"
+QUESTIONS = REPO / "apps" / "plugin" / "data" / "questions.yaml"
 
 # RS-04 of specs/004-claude-code-plugin/research.md, in this order.
 DEFAULT_ORDER = (

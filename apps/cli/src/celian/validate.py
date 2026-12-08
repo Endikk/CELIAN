@@ -21,7 +21,7 @@ from celian.findings import Finding, error, pointer
 from celian.rules import reason_of
 from celian.strict_yaml import load_spec
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
+REPO_ROOT = Path(__file__).resolve().parents[4]
 DEFAULT_SCHEMA = REPO_ROOT / "schema" / "spec.schema.json"
 
 

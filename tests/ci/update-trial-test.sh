@@ -49,13 +49,13 @@ fi
 make_repo() {
   local dir="$1" line="${2:-# Public tasks of the blueprint.}"
   mkdir -p "$dir/scripts/ci" "$dir/blueprints/saas-b2b" "$dir/schema/examples/valid" \
-    "$dir/catalog" "$dir/cli/src"
+    "$dir/catalog" "$dir/apps/cli/src"
   cp "$script" "$dir/scripts/ci/update-trial.sh"
   printf '%s\nversion: 3\n' "$line" >"$dir/$TEMPLATE"
   printf '{}\n' >"$dir/schema/spec.schema.json"
   printf 'schema_version: 1\n' >"$dir/schema/examples/valid/golden.yaml"
   printf 'brick: x\n' >"$dir/catalog/x.yaml"
-  printf '\n' >"$dir/cli/src/.keep"
+  printf '\n' >"$dir/apps/cli/src/.keep"
   git -C "$dir" init -q -b main
   git -C "$dir" add -A
   git -C "$dir" -c user.name=test -c user.email=test@example.invalid commit -q -m "chore: first"

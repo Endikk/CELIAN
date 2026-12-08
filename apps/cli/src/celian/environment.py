@@ -1,6 +1,6 @@
 """The floors of the tools the CLI relies on (spec 002, T027; FR-017; ADR-002, condition 1).
 
-The floors are those of cli/pyproject.toml, checked there by a test. Versions
+The floors are those of apps/cli/pyproject.toml, checked there by a test. Versions
 are read with importlib.metadata, never by importing the tool.
 """
 

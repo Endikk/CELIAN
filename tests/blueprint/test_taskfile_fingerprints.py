@@ -1,7 +1,7 @@
 """No Taskfile of the blueprint keeps a fingerprint in `.task/` (spec 004, S37-8).
 
 `celian check` leaves `.task/` out of the zone it compares
-(cli/src/celian/project_tree.py, CHECK_OUTPUTS): Task may write there while a
+(apps/cli/src/celian/project_tree.py, CHECK_OUTPUTS): Task may write there while a
 check runs. Task "stores its file fingerprints in `.task/` under the project
 directory" and skips the commands of a task whose sources did not change. The
 keys behind that are `sources` and `generates`, `status`, commands that say

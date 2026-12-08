@@ -1,4 +1,4 @@
-"""The questions of the interview, read from plugin/data/questions.yaml (spec 004, T008; RS-04; data-model.md, "Question").
+"""The questions of the interview, read from apps/plugin/data/questions.yaml (spec 004, T008; RS-04; data-model.md, "Question").
 
 The file is read with the strict loader of the spec, then checked here. A file
 that breaks a rule is an environment problem (exit code 2): the CLI never
@@ -18,7 +18,7 @@ from typing import Any
 from celian.strict_yaml import load_spec
 from celian.validate import REPO_ROOT
 
-DEFAULT_QUESTIONS = REPO_ROOT / "plugin" / "data" / "questions.yaml"
+DEFAULT_QUESTIONS = REPO_ROOT / "apps" / "plugin" / "data" / "questions.yaml"
 KINDS = frozenset({"text", "choice", "list"})
 QUESTION_ID = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 PLACEHOLDER = re.compile(r"\{([a-z][a-z0-9-]*)\}")

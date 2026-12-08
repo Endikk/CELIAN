@@ -99,7 +99,7 @@ commandes `task`, et `push` la création du dépôt GitHub par `gh`, puis le pre
 de Betterleaks installe la version 2, que le hook du projet refuse. Sous macOS, `openssl` et `awk` viennent avec le
 système, et aucun moteur de conteneurs libre n'est encore validé (risque R-26).
 
-La liste fait foi dans [`plugin/data/prerequisites.yaml`](plugin/data/prerequisites.yaml), et un test vérifie que ce
+La liste fait foi dans [`apps/plugin/data/prerequisites.yaml`](apps/plugin/data/prerequisites.yaml), et un test vérifie que ce
 tableau la reprend ligne pour ligne. Depuis un clone de CELIAN, sept de ces outils s'installent aux versions du projet,
 avec la somme SHA-256 de chaque archive vérifiée :
 
@@ -107,7 +107,7 @@ avec la somme SHA-256 de chaque archive vérifiée :
 bash golden/saas-b2b/tests/tools/install.sh ~/.local/bin task conftest kubeconform kustomize tofu trivy betterleaks
 ```
 
-La CLI demande en plus Python 3.12 au moins, voir son [README](cli/README.md).
+La CLI demande en plus Python 3.12 au moins, voir son [README](apps/cli/README.md).
 
 ## Essayer le golden repo
 
@@ -186,15 +186,19 @@ gate que valide une personne.
 ## Dépôt
 
 ```text
-docs/          vision, PRD, risques, ADR et benchmarks
-catalog/       une fiche par brique : services par cible, licence, gouvernance, date de vérification
-schema/        JSON Schema du catalogue ; celui de la spec arrive en phase 3
-golden/        projets de référence construits à la main (saas-b2b)
-blueprints/    templates Copier, vides jusqu'à la phase 3
-plugin/        plugin Claude Code, à venir ; ses données, dont la liste des prérequis
-specs/         spécifications Spec Kit
-tests/         benchmarks, contrôles du catalogue et de la CI, matrice à venir
-.claude/       sous-agents de l'équipe, un par rôle
+apps/cli/        CLI Python celian : valide la spec, génère le projet et le vérifie
+apps/plugin/     plugin Claude Code : skills, lanceur de la CLI, questions et prérequis
+.claude-plugin/  place de marché qui publie apps/plugin
+blueprints/      modèle Copier du SaaS B2B, avec local/ et gcp/ en dossiers conditionnels
+golden/          rendu de référence du blueprint, comparé au rendu en CI
+catalog/         une fiche par brique : services par cible, licence, gouvernance, date de vérification
+schema/          JSON Schema de la spec projet et du catalogue, avec des exemples
+docs/            vision, PRD, risques, ADR et benchmarks
+specs/           spécifications Spec Kit
+scripts/         scripts de la CI, du golden repo, du catalogue et des réglages GitHub
+tests/           tests de la CLI, du blueprint, de la matrice et de la CI, benchmarks
+.github/         workflows, action de rendu d'une combinaison, ruleset de main
+.claude/         sous-agents de l'équipe, un par rôle
 ```
 
 ## Pour aller plus loin

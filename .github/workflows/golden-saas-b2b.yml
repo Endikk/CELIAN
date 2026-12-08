@@ -9,8 +9,12 @@ name: golden-saas-b2b
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-  push:
-    branches: [main]
+  # No run on a push of main, where the pull request already ran these jobs.
+  # The branches are not forced up to date before a merge, so every job runs
+  # on main each night, at the time of blueprint-matrix.yml, and on demand.
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -53,7 +57,7 @@ jobs:
         working-directory: golden/saas-b2b
     steps:
       # The whole history: tests/ci/plugin-shape-test.sh checks that the commit
-      # of plugin/celian.pin is an ancestor of HEAD, and reads the CLI at that
+      # of apps/plugin/celian.pin is an ancestor of HEAD, and reads the CLI at that
       # commit (E35-1).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -125,7 +129,7 @@ jobs:
         run: bash tests/ci/plugin-trial-test.sh
 
       # The Claude Code plugin of CELIAN (spec 004, T017): the marketplace, the
-      # manifest, the skills, the pin of the CLI, and plugin/scripts/celian with a
+      # manifest, the skills, the pin of the CLI, and apps/plugin/scripts/celian with a
       # stand-in for Python and a local repository in place of GitHub. Here
       # because static is a required check. claude is not on the runner, so
       # `claude plugin validate --strict` is skipped (E35-6).
@@ -324,8 +328,8 @@ jobs:
   # Whether the pull request changes more than documentation (tasks.md,
   # ECI-3). A pull request is checked out as a merge commit: its first parent
   # is the base, so the diff of the two is what the pull request changes, and
-  # two commits of history are enough. Without that merge commit, or on a push,
-  # the answer is code=true. scripts/ci/changed-code.sh holds the rule; no
+  # two commits of history are enough. Without that merge commit, or on a night
+  # or manual run, the answer is code=true. scripts/ci/changed-code.sh holds the rule; no
   # third-party action reads the diff.
   changes:
     name: changes
@@ -528,13 +532,24 @@ jobs:
   # anonymously over HTTPS (the repository is public), so it never reaches a
   # cloud: no credential, and test S17 refuses one. A runner of x64: the images
   # of Config Sync are published for linux/amd64 only. A required check of the
-  # ruleset of main since spec 003 (T014, decision of the DSI of 2026-12-03): it
-  # has no needs and no if, so it runs on every pull request and never stays
-  # pending. The workflows of
+  # ruleset of main since spec 003 (T014, decision of the DSI of 2026-12-03).
+  # Skipped when documentation alone changed (job changes), since lot 6: "A job
+  # that is skipped will report its status as "Success". It will not prevent a
+  # pull request from merging, even if it is a required check"
+  # (https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions,
+  # read on 2026-12-08), so it never stays pending. Only the answer code=false
+  # skips it: a failed job changes gives no answer, and the job then runs
+  # (S45-2), since !cancelled() replaces the default success() of the
+  # condition: "A default status check of success() is applied unless you
+  # include one of these functions"
+  # (https://docs.github.com/en/actions/reference/workflows-and-actions/expressions,
+  # read on 2026-12-08). The workflows of
   # the generated project (golden/saas-b2b/.github/workflows/) have no job on
   # kind yet, e2e-lite included, so none is added there (tasks.md, gap 221).
   gcp-on-kind:
     name: gcp-on-kind
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -559,9 +574,12 @@ jobs:
   # public registries in a copy of the golden repo, as BENCH-010 did, and
   # restart without them: the machine's network is never touched. Same tools
   # as e2e-lite. Outside the required checks of the ruleset of main until the
-  # DSI decides (tasks.md, notes).
+  # DSI decides (tasks.md, notes). Skipped when documentation alone changed
+  # (job changes), like offline-standard, since lot 6.
   offline-lite:
     name: offline-lite
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

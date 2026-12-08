@@ -1,6 +1,6 @@
 """The code of the CLI runs no cloud tool, opens no connection and reads no secret (spec 002, T057; FR-018; principles IX and X; SC-010).
 
-The checks walk the syntax tree of every module of `cli/src/celian`. They look
+The checks walk the syntax tree of every module of `apps/cli/src/celian`. They look
 at code, not at comments or docstrings. What the walk cannot see (a write
 through a library) is caught by a run: the files around the destination do not
 change.
@@ -19,7 +19,7 @@ import pytest
 from celian import generate as generate_module
 from generate_testing import make_blueprint, request
 
-SOURCES = Path(__file__).resolve().parents[2] / "cli" / "src" / "celian"
+SOURCES = Path(__file__).resolve().parents[2] / "apps" / "cli" / "src" / "celian"
 MODULES = sorted(SOURCES.glob("*.py"))
 
 # gh joins the list (verdict of [SECU] of 2026-12-05, RS-07, point 4): the CLI never runs it.

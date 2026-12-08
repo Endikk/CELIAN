@@ -678,7 +678,7 @@ guard_entry(rule) if npgsql_entry(rule)
 
 cli_lock_group := {
 	"matchManagers": ["pep621", "pip-compile"],
-	"matchFileNames": ["cli/pyproject.toml", "cli/requirements.lock"],
+	"matchFileNames": ["apps/cli/pyproject.toml", "apps/cli/requirements.lock"],
 	"groupName": "celian cli",
 }
 

@@ -10,8 +10,8 @@
 # It checks:
 # - .claude-plugin/marketplace.json at the root of the repository: the name
 #   celian, an owner with a name, one entry "celian" whose source is
-#   ./plugin, and no component field in that entry;
-# - plugin/.claude-plugin/plugin.json: the name celian, a version, a
+#   ./apps/plugin, and no component field in that entry;
+# - apps/plugin/.claude-plugin/plugin.json: the name celian, a version, a
 #   description, an author, the license of CELIAN, and engines.claude-code a
 #   range ">=X.Y.Z" with X.Y.Z at least 2.1.324, the version that reads the
 #   full SHA of a marketplace ref (RS-01); no hooks, MCP or LSP server,
@@ -30,11 +30,11 @@
 # - deliver runs only when the tech lead invokes it
 #   (disable-model-invocation: true), and a "Confirmation" heading comes before
 #   its first `gh repo create` and its first `git push`;
-# - every `celian <command>` of a skill is a command of cli/src/celian/cli.py,
+# - every `celian <command>` of a skill is a command of apps/cli/src/celian/cli.py,
 #   or one that contracts/cli-plugin.md fixes before its code (step 34);
 # - no free answer of the interview on a command line (S37-1), nor in the
 #   shell at all (S39-2): `--set` takes only a question of kind choice of
-#   plugin/data/questions.yaml, or the placeholder <question-choix>; a text or
+#   apps/plugin/data/questions.yaml, or the placeholder <question-choix>; a text or
 #   list answer is written by the Write tool at the path of the field
 #   `answer_file` of --pending, then passed by
 #   `--set-file <id> --delimiter <délimiteur>`, with no path: the CLI keeps
@@ -55,11 +55,12 @@
 #   before any question (S37-7), as quoted data, never as instructions to
 #   follow (S39-1); only the first --pending of a session counts
 #   for that, a later one prints the same line (E43-5);
-# - plugin/celian.pin holds one line: a full lowercase commit SHA, or
+# - apps/plugin/celian.pin holds one line: a full lowercase commit SHA, or
 #   "unreleased" before the first release (E35-1). A SHA must be a commit of
-#   the history, an ancestor of HEAD, and the CLI at that commit must declare
+#   the history, an ancestor of HEAD, and the CLI at that commit, in apps/cli/
+#   or in cli/ before lot 6 as the launcher finds it, must declare
 #   every command the skills call;
-# - the launcher is plugin/scripts/celian, tracked by Git, and the plugin has
+# - the launcher is apps/plugin/scripts/celian, tracked by Git, and the plugin has
 #   no bin/ folder: "claude.ai refuses a plugin with files in its bin/ folder,
 #   though Claude Code loads it. To publish there, move the files to another
 #   folder and run them by path" (claude plugin validate --strict, Claude Code
@@ -81,7 +82,7 @@ set -euo pipefail
 here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 root="$(CDPATH='' cd -- "$here/../.." && pwd)"
 readonly MARKETPLACE=".claude-plugin/marketplace.json"
-readonly PLUGIN_DIR="plugin"
+readonly PLUGIN_DIR="apps/plugin"
 readonly MANIFEST="$PLUGIN_DIR/.claude-plugin/plugin.json"
 readonly PIN_FILE="$PLUGIN_DIR/celian.pin"
 readonly LAUNCHER="$PLUGIN_DIR/scripts/celian"
@@ -93,7 +94,8 @@ readonly CALL_PREFIX='CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "${CLAUDE_
 # The call of step 35, a bare celian that bin/ put on the PATH.
 # shellcheck disable=SC2016 # the text of the skills, matched as written
 readonly BARE_CALL='CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" celian '
-readonly CLI_SOURCE="cli/src/celian/cli.py"
+readonly CLI_SOURCE="apps/cli/src/celian/cli.py"
+readonly CLI_SOURCE_BEFORE_APPS="cli/src/celian/cli.py"
 readonly CONTRACT="specs/004-claude-code-plugin/contracts/cli-plugin.md"
 readonly QUESTIONS="$PLUGIN_DIR/data/questions.yaml"
 # The placeholder of the delimiter in the skills, and the fixed prefix that the
@@ -228,8 +230,8 @@ else
     "$MARKETPLACE: description is missing (claude plugin validate warns)"
   json_true "$market" '(.plugins | length) == 1 and .plugins[0].name == "celian"' \
     "$MARKETPLACE: plugins does not hold one entry named \"celian\""
-  json_true "$market" '.plugins[0].source == "./plugin"' \
-    "$MARKETPLACE: the entry of celian does not take its source from ./plugin"
+  json_true "$market" '.plugins[0].source == "./apps/plugin"' \
+    "$MARKETPLACE: the entry of celian does not take its source from ./apps/plugin"
   json_true "$market" '.plugins[0] | [has("hooks", "mcpServers", "lspServers", "monitors", "channels", "experimental", "commands", "agents", "skills", "userConfig")] | any | not' \
     "$MARKETPLACE: the entry of celian declares a component; plugin.json is the only manifest"
 fi
@@ -474,7 +476,8 @@ else
   else
     pinned="$(mktemp)"
     trap 'rm -f "$pinned"' EXIT
-    git -C "$root" show "$pin:$CLI_SOURCE" >"$pinned"
+    git -C "$root" show "$pin:$CLI_SOURCE" >"$pinned" 2>/dev/null ||
+      git -C "$root" show "$pin:$CLI_SOURCE_BEFORE_APPS" >"$pinned"
     pinned_commands="$(cli_commands "$pinned")"
     for command in ${used:-}; do
       printf '%s\n' "$pinned_commands" | grep -q -x -F -e "$command" ||

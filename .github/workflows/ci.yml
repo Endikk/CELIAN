@@ -4,8 +4,12 @@ on:
   pull_request:
     # "edited" re-checks the title when it changes.
     types: [opened, edited, synchronize, reopened]
-  push:
-    branches: [main]
+  # No run on a push of main, where the pull request already ran these jobs.
+  # The branches are not forced up to date before a merge, so every job runs
+  # on main each night, at the time of blueprint-matrix.yml, and on demand.
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -76,7 +80,7 @@ jobs:
           printf '%s\n' "$PR_TITLE" > "$RUNNER_TEMP/pr-title.txt"
           uvx "pre-commit@${PRE_COMMIT_VERSION}" run commitlint --hook-stage commit-msg --commit-msg-filename "$RUNNER_TEMP/pr-title.txt"
 
-  # The celian CLI (spec 002, T007). Installs cli/requirements.lock with every
+  # The celian CLI (spec 002, T007). Installs apps/cli/requirements.lock with every
   # hash required, nothing else, then runs the tests of the CLI, the spec, the
   # blueprint and the generation matrix. The pre-commit job already runs the
   # cli-tests and blueprint-tests hooks on pinned copies of the same packages.
@@ -103,7 +107,7 @@ jobs:
       - name: Install the lock
         run: |
           uv venv "$RUNNER_TEMP/venv"
-          uv pip install --python "$RUNNER_TEMP/venv/bin/python" --require-hashes --only-binary :all: --no-deps -r cli/requirements.lock
+          uv pip install --python "$RUNNER_TEMP/venv/bin/python" --require-hashes --only-binary :all: --no-deps -r apps/cli/requirements.lock
 
       - name: Test the CLI, the spec, the blueprint and the matrix
         run: |
@@ -124,7 +128,7 @@ jobs:
       # next to --schema (E1-15).
       - name: Install the package and call the entry point
         run: |
-          uv pip install --python "$RUNNER_TEMP/venv/bin/python" --no-deps ./cli
+          uv pip install --python "$RUNNER_TEMP/venv/bin/python" --no-deps ./apps/cli
           celian="$RUNNER_TEMP/venv/bin/celian"
           "$celian" validate --schema schema/spec.schema.json --catalog catalog \
             schema/examples/valid/golden.yaml
@@ -165,13 +169,13 @@ jobs:
           version: "0.13.10"
 
       # Same install as the cli job: the lock, every hash required, nothing
-      # else. The CLI runs from the clone (python -m celian, cli/src), not
+      # else. The CLI runs from the clone (python -m celian, apps/cli/src), not
       # from an installed package, which would look for the blueprint next to
       # its own files (E12-1).
       - name: Install the lock
         run: |
           uv venv "$RUNNER_TEMP/venv"
-          uv pip install --python "$RUNNER_TEMP/venv/bin/python" --require-hashes --only-binary :all: --no-deps -r cli/requirements.lock
+          uv pip install --python "$RUNNER_TEMP/venv/bin/python" --require-hashes --only-binary :all: --no-deps -r apps/cli/requirements.lock
 
       - name: Compare the render of golden.yaml with golden/saas-b2b
         env:
