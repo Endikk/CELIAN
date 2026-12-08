@@ -245,12 +245,16 @@ Le skill `start` déclare un seul hook `PreToolUse`,
 [`scripts/permit-answers.py`](scripts/permit-answers.py) (E40-10). Il accepte
 sans demande deux appels, écrits exactement comme le skill les écrit :
 `answers celian-answers.yaml` par le lanceur de ce plugin, avec les seules
-options de l'entretien, et l'écriture d'un fichier `CELIAN_ANSWER_<32 hex>`
-dans `.celian-answer-files/` du dossier courant. Pour tout autre appel, il
-n'imprime rien, et Claude Code demande comme d'habitude : `doctor`, qui clone
-CELIAN la première fois, la génération, les ADR, `check` et la livraison
-gardent leur demande. Un hook de skill ne vaut que dans une session où le
-skill a démarré, et il ne passe pas outre une règle `deny`.
+options de l'entretien, une fois CELIAN cloné ; et l'écriture d'un fichier
+`CELIAN_ANSWER_<32 hex>` neuf dans `.celian-answer-files/` du dossier courant,
+un vrai dossier à toi fermé aux autres comptes, comme la CLI le crée. Il ne
+décide qu'en mode `default` ou `acceptEdits`, et seulement pour un appel sans
+autre champ que la commande ou le fichier. Pour tout autre appel, il n'imprime
+rien, et Claude Code demande comme d'habitude : `doctor`, qui clone CELIAN la
+première fois, la génération, les ADR, `check` et la livraison gardent leur
+demande. Un hook de skill vaut dans une session où le skill a démarré, jusqu'à
+`/clear` ou `/resume` (<https://code.claude.com/docs/en/hooks>, lu le
+2026-12-09), et il ne passe pas outre une règle `deny` ou `ask`.
 
 Sans ce hook, en mode `default`, chaque réponse coûtait une ou deux demandes,
 et « don't ask again » ne servait jamais : la règle proposée porte sur la

@@ -9,8 +9,13 @@ writes them, and prints nothing for any other, so Claude Code asks as usual:
   `answers celian-answers.yaml` with the options of the interview alone
   (--pending, --github-account, --set=, --set-file, --delimiter), each value
   in a closed alphabet: no quote, `$`, `/`, space or operator of the shell;
-- Write: a file CELIAN_ANSWER_<32 hex digits> right in .celian-answer-files
-  of the current folder, the answer_file that `--pending` names.
+  once the launcher has cloned CELIAN;
+- Write: a new file CELIAN_ANSWER_<32 hex digits> right in
+  .celian-answer-files of the current folder, the answer_file that
+  `--pending` names, in a real folder of the user closed to others.
+
+Only in the modes that prompt (default, acceptEdits), and only for a call
+with no field beside the command or the file.
 
 The frontmatter of skills/start/SKILL.md runs it, so it holds only in a
 session where the skill started:
@@ -25,6 +30,7 @@ Python 3.12.
 import json
 import os
 import re
+import stat
 import sys
 
 ID = re.compile(r"[a-z0-9][a-z0-9-]*")
@@ -73,7 +79,9 @@ def interview_options(words):
 
 def allowed_command(command, root, data):
     prefix = 'CLAUDE_PLUGIN_DATA="%s" bash "%s/scripts/celian" answers celian-answers.yaml' % (data, root)
-    if not command.startswith(prefix):
+    # S50-5: without its clone, the launcher would clone CELIAN and install
+    # its packages; doctor, which asks, does that first.
+    if not command.startswith(prefix) or not os.path.isdir(os.path.join(data, "repo")):
         return False
     rest = command[len(prefix) :]
     if not rest:
@@ -83,22 +91,46 @@ def allowed_command(command, root, data):
     return words[0] == "" and all(words[1:]) and interview_options(words[1:])
 
 
+def private_folder(folder):
+    """True for a real folder of the user, closed to others, as the CLI makes it."""
+    try:
+        info = os.lstat(folder)
+    except OSError:
+        return False
+    return stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid() and info.st_mode & 0o077 == 0
+
+
 def allowed_write(path, cwd):
     folder = os.path.join(cwd, ".celian-answer-files")
-    return os.path.dirname(path) == folder and DELIMITER.fullmatch(os.path.basename(path)) is not None
+    # S50-1: the folder that the CLI made, never a link nor a folder of the
+    # repository (0755 once checked out), and a new file, never a planted one.
+    return (
+        os.path.dirname(path) == folder
+        and DELIMITER.fullmatch(os.path.basename(path)) is not None
+        and private_folder(folder)
+        and not os.path.lexists(path)
+    )
+
+
+# S50-2: the hook stands for a prompt; in dontAsk, plan, auto or bypass mode it
+# says nothing and the mode decides.
+PROMPTING_MODES = ("default", "acceptEdits")
+# S50-4: any other field, dangerouslyDisableSandbox or run_in_background for
+# one, would change what the call does.
+FIELDS = {"Bash": {"command", "description", "timeout"}, "Write": {"file_path", "content"}}
 
 
 def decide(event, root, data):
-    if not isinstance(event, dict) or not isinstance(event.get("tool_input"), dict):
+    if not isinstance(event, dict) or event.get("permission_mode") not in PROMPTING_MODES:
         return False
-    args = event["tool_input"]
-    if event.get("tool_name") == "Bash":
+    tool, args = event.get("tool_name"), event.get("tool_input")
+    if tool not in FIELDS or not isinstance(args, dict) or not set(args) <= FIELDS[tool]:
+        return False
+    if tool == "Bash":
         command = args.get("command")
         return isinstance(command, str) and allowed_command(command, root, data)
-    if event.get("tool_name") == "Write":
-        path, cwd = args.get("file_path"), event.get("cwd")
-        return isinstance(path, str) and isinstance(cwd, str) and os.path.isabs(cwd) and allowed_write(path, cwd)
-    return False
+    path, cwd = args.get("file_path"), event.get("cwd")
+    return isinstance(path, str) and isinstance(cwd, str) and os.path.isabs(cwd) and allowed_write(path, cwd)
 
 
 def main(argv):
