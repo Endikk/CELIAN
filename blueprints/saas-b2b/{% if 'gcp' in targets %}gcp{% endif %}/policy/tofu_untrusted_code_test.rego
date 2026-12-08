@@ -159,6 +159,12 @@ test_s15_untrusted_accepts_project_region_and_billing_settings if {
 	})))
 }
 
+# default_labels is a map of strings that every resource receives: it sets
+# no host and no token (gcp/README.md, "Règles de gestion", lot 7).
+test_s15_untrusted_accepts_default_labels if {
+	accepted(patched(add("/provider/google/0/default_labels", "${local.labels}")))
+}
+
 test_s15_untrusted_rejects_a_custom_endpoint if {
 	denied_with(
 		patched(add("/provider/google/0/compute_custom_endpoint", "https://example.invalid/compute/v1/")),
