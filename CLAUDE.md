@@ -49,11 +49,14 @@ cibles, un PC sous un cluster Kubernetes local (kind, ADR-004) et GCP.
 Entretien guidé, génération depuis la spec, validation automatique,
 conventions Git complètes dans le projet généré. Le produit prend la forme
 d'un plugin Claude Code (skills et sous-agents) qui pilote une petite CLI
-Python. Les projets générés restent en .NET et React.
+Python, et d'une interface web locale (`celian web`, `apps/web/`) qui pose les
+mêmes questions sans API d'IA : un moteur de règles écrit les ADR (décision de
+Lucas du 2026-12-08, constitution 2.1.0). Les projets générés restent en .NET
+et React.
 
 Hors MVP, à refuser poliment jusqu'à nouvel ordre : AWS, Azure, on-prem
 serveurs, cloud souverain, blueprints data, IoT et mobile, agent comparateur
-intégré, interface web, application autonome, version hébergée.
+intégré, application autonome, version hébergée.
 
 Critère d'acceptation : une personne qui ne connaît pas le projet lance la
 commande, répond à une dizaine de questions, et obtient en moins de 15 minutes
@@ -204,9 +207,12 @@ d'autre méthode de planification en parallèle.
 
 Avant chaque phase : un plan court, puis attente de validation. Un golden repo
 se construit à la main avant toute mise en template, puis devient le rendu du
-blueprint (ADR-020). Chaque choix structurant
-passe par un benchmark (`docs/benchmarks/BENCH-XXX-sujet.md`, grille de la
-section 8 du brief), puis par un ADR (`docs/adr/ADR-XXX-sujet.md`).
+blueprint (ADR-020). Depuis le 2026-12-08 (décision de Lucas), plus de
+benchmark à répétition : le DSI tranche et note la décision ; un fait inconnu
+se cherche vite par des agents Haiku, puis on code. Un benchmark
+(`docs/benchmarks/BENCH-XXX-sujet.md`) ne sert plus qu'à un choix coûteux à
+défaire, et un ADR (`docs/adr/ADR-XXX-sujet.md`) garde la trace des choix
+structurants.
 
 Depuis la phase 3, le golden repo ne s'édite plus à la main. Toute
 modification du blueprint se suit de

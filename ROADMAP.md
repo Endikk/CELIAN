@@ -96,7 +96,12 @@ le parcours du plugin dans une page sur 127.0.0.1, sans API Claude, plugin
 inchangé. Jeton par lancement, contrôle du `Host`, CSP stricte. Le texte des
 ADR vient de règles (`adr_draft.py`), les conseils de
 `apps/web/recommendations.yaml`. Pas de dépôt GitHub créé : commit local, et
-les commandes d'envoi s'affichent. Relecture [SECU] à faire.
+les commandes d'envoi s'affichent. Relecture [SECU] du 08/12 : rien ne bloque ;
+reliquat S46-1 à S46-6 (jeton dans l'argument du navigateur, ouverture du
+navigateur avant le service, check pendant generate, `redirect_stdout`,
+`isdecimal` et `timeout`, test de `OPTIONS`). Page ouverte par le DSI dans un
+navigateur sans tête : aucune erreur de console, 375 px propre. Constitution
+2.1.0 : l'interface web locale entre dans le MVP.
 
 Prochain :
 

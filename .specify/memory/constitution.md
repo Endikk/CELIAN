@@ -1,5 +1,10 @@
 <!--
-Rapport d'impact de synchronisation
+Rapport d'impact de synchronisation, 2026-12-08
+Version : 2.0.0 vers 2.1.0 (mineure : périmètre du MVP élargi à l'interface web
+  locale, décision de Lucas du 2026-12-08). Principes inchangés. Texte à suivre :
+  CLAUDE.md (périmètre du MVP).
+
+Rapport d'impact de synchronisation, 2026-11-26
 Version : 1.2.0 vers 2.0.0 (majeure : principe III redéfini, décision de Lucas du 2026-11-26)
 Principe modifié : III, « Managé sur le cloud, open source ailleurs » devient
   « L'entretien choisit le mode d'hébergement, open source ailleurs »
@@ -139,11 +144,13 @@ cluster local se choisit par benchmark et ADR, comme tout choix structurant :
 kind depuis l'ADR-004. Il couvre l'entretien guidé, la génération
 depuis la spec, la validation automatique et des conventions Git complètes dans
 le projet généré. Le produit prend la forme d'un plugin Claude Code qui pilote
-une CLI Python.
+une CLI Python, et d'une interface web locale (`celian web`, sur 127.0.0.1)
+qui pose les mêmes questions sans API d'IA : un moteur de règles écrit le texte
+des ADR à partir du catalogue (décision de Lucas du 2026-12-08).
 
 Hors MVP jusqu'à décision contraire de Lucas : AWS, Azure, on-prem serveurs,
 cloud souverain, blueprints data, IoT et mobile, agent comparateur intégré,
-interface web, application autonome, version hébergée. Une demande hors
+application autonome, version hébergée. Une demande hors
 périmètre se refuse, se note dans `ROADMAP.md`, et ne se code pas.
 
 Critère d'acceptation : une personne qui ne connaît pas le projet lance la
@@ -183,6 +190,8 @@ sur les règles.
 Chaque revue de PR vérifie la conformité aux principes. Une dérogation se
 justifie dans un ADR, avec sa durée et la condition qui la lèvera.
 
-**Version** : 2.0.0 | **Ratifiée** : 2026-11-15, par Lucas à la GATE 0 |
-**Dernier amendement** : 2026-11-26, principe III réécrit : sur un cloud,
+**Version** : 2.1.0 | **Ratifiée** : 2026-11-15, par Lucas à la GATE 0 |
+**Dernier amendement** : 2026-12-08, l'interface web locale entre dans le
+périmètre du MVP, décidé par Lucas. Amendement précédent : 2026-11-26, principe
+III réécrit : sur un cloud,
 l'entretien choisit le mode d'hébergement de chaque brique, décidé par Lucas
