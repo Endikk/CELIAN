@@ -333,6 +333,8 @@ def test_an_adr_that_is_a_link_is_a_code_1(capsys: pytest.CaptureFixture[str], t
 
     assert result.code == 1
     assert "adr-file" in rules(result.err)
+    # S47-9: the tech lead removes it; the agent that reads the finding does not.
+    assert "remove it yourself" in result.err
 
 
 def test_every_line_names_the_file_the_field_and_the_rule(
