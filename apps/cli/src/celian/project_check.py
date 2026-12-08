@@ -15,8 +15,9 @@ Codes: 0 every check passes; 1 only a file of the agent fails, the agent may
 correct it; 2 the environment (a missing tool, the preflight of `up`, a
 ceiling reached); 3 a person must act (`outside_zone`, `blueprint`, `limit`).
 
-A blueprint entry that fails with a line "wrong tool: <tool>: ..." in its log,
-for a tool of apps/plugin/data/prerequisites.yaml, failed on the machine: a
+A blueprint entry, or `hooks-agent` (S43-7), that fails with a line
+"wrong tool: <tool>: ..." in its log, for a tool of
+apps/plugin/data/prerequisites.yaml, failed on the machine: a
 control of the render found a tool missing, or at another version than the
 project pins (S09, S38 and the hook of Betterleaks). That is code 2, reason
 `wrong_tool`, not `blueprint` (trial T022, E43-2). The output of the project
@@ -265,7 +266,7 @@ def _judge(
         return "timeout"
     if done.returncode == 0 and not strays:
         return "pass"
-    if wrong_tool and not strays and entry in BLUEPRINT_ENTRIES:
+    if wrong_tool and not strays and (entry in BLUEPRINT_ENTRIES or entry == "hooks-agent"):
         state.stop = ("env", WRONG_TOOL_REASON)
         return "fail"
     if entry == "hooks-agent" and not strays:
