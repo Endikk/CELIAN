@@ -100,9 +100,9 @@ applied_ca_map := json.patch(ca_map, [
 ])
 
 secrets_block := concat("\n", [
-	"- resourceName: \"projects/PROJECT_ID/secrets/{{ project_name }}-db-auth-username/versions/1\"",
+	"- resourceName: \"projects/PROJECT_ID/secrets/{{ project_name }}-prod-db-auth-username/versions/1\"",
 	"  path: \"username\"",
-	"- resourceName: \"projects/PROJECT_ID/secrets/{{ project_name }}-db-auth-password/versions/1\"",
+	"- resourceName: \"projects/PROJECT_ID/secrets/{{ project_name }}-prod-db-auth-password/versions/1\"",
 	"  path: \"password\"",
 	"",
 ])
@@ -133,7 +133,7 @@ secret_sync := {
 
 # The producer of cache-auth: the same mechanism, the one key password.
 cache_secrets_block := concat("\n", [
-	"- resourceName: \"projects/PROJECT_ID/secrets/{{ project_name }}-cache-auth-password/versions/1\"",
+	"- resourceName: \"projects/PROJECT_ID/secrets/{{ project_name }}-prod-cache-auth-password/versions/1\"",
 	"  path: \"password\"",
 	"",
 ])
@@ -497,12 +497,12 @@ test_s31_rejects_another_provider if {
 }
 
 test_s31_rejects_a_missing_path if {
-	one := "- resourceName: \"projects/PROJECT_ID/secrets/{{ project_name }}-db-auth-username/versions/1\"\n  path: \"username\"\n"
+	one := "- resourceName: \"projects/PROJECT_ID/secrets/{{ project_name }}-prod-db-auth-username/versions/1\"\n  path: \"username\"\n"
 	denied_with(patched(provider_class, [{"op": "replace", "path": "/spec/parameters/secrets", "value": one}]), "reads the paths")
 }
 
 test_s31_rejects_a_secret_of_another_project_form if {
-	bad := replace(secrets_block, "projects/PROJECT_ID/secrets/{{ project_name }}-db-auth-username", "projects/PROJECT_ID/secrets/{{ project_name }}-db-root-username")
+	bad := replace(secrets_block, "projects/PROJECT_ID/secrets/{{ project_name }}-prod-db-auth-username", "projects/PROJECT_ID/secrets/{{ project_name }}-prod-db-root-username")
 	denied_with(patched(provider_class, [{"op": "replace", "path": "/spec/parameters/secrets", "value": bad}]), "has the resourceName")
 }
 
@@ -513,9 +513,9 @@ test_s31_rejects_latest if {
 
 test_s31_rejects_a_swapped_path if {
 	bad := concat("\n", [
-		"- resourceName: \"projects/PROJECT_ID/secrets/{{ project_name }}-db-auth-username/versions/1\"",
+		"- resourceName: \"projects/PROJECT_ID/secrets/{{ project_name }}-prod-db-auth-username/versions/1\"",
 		"  path: \"password\"",
-		"- resourceName: \"projects/PROJECT_ID/secrets/{{ project_name }}-db-auth-password/versions/1\"",
+		"- resourceName: \"projects/PROJECT_ID/secrets/{{ project_name }}-prod-db-auth-password/versions/1\"",
 		"  path: \"username\"",
 		"",
 	])
@@ -583,7 +583,7 @@ test_s31_rejects_another_cache_provider if {
 }
 
 test_s31_rejects_a_second_path_in_cache_auth if {
-	two := concat("", [cache_secrets_block, "- resourceName: \"projects/PROJECT_ID/secrets/{{ project_name }}-cache-auth-username/versions/1\"\n  path: \"username\"\n"])
+	two := concat("", [cache_secrets_block, "- resourceName: \"projects/PROJECT_ID/secrets/{{ project_name }}-prod-cache-auth-username/versions/1\"\n  path: \"username\"\n"])
 	denied_with(with_cache_secrets(two), "reads the paths")
 }
 
@@ -593,12 +593,12 @@ test_s31_rejects_a_path_other_than_password_in_cache_auth if {
 }
 
 test_s31_rejects_the_database_secret_in_cache_auth if {
-	bad := replace(cache_secrets_block, "{{ project_name }}-cache-auth-password", "{{ project_name }}-db-auth-password")
+	bad := replace(cache_secrets_block, "{{ project_name }}-prod-cache-auth-password", "{{ project_name }}-prod-db-auth-password")
 	denied_with(with_cache_secrets(bad), "has the resourceName")
 }
 
 test_s31_rejects_a_username_secret_in_cache_auth if {
-	bad := replace(cache_secrets_block, "{{ project_name }}-cache-auth-password", "{{ project_name }}-cache-auth-username")
+	bad := replace(cache_secrets_block, "{{ project_name }}-prod-cache-auth-password", "{{ project_name }}-prod-cache-auth-username")
 	denied_with(with_cache_secrets(bad), "has the resourceName")
 }
 

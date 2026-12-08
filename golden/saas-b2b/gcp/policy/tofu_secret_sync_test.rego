@@ -15,7 +15,7 @@ valid := {"resource": {
 }}
 
 files_with(contents, minor) := [
-	{"path": "gcp/tofu/main.tf", "contents": contents},
+	{"path": "gcp/envs/prod/main.tf", "contents": contents},
 	{"path": "platform.yaml", "contents": {"kubernetes_minor": minor, "postgres_major": "18"}},
 ]
 

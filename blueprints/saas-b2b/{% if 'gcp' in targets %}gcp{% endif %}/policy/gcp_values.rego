@@ -289,7 +289,7 @@ warn contains msg if {
 
 # The Secrets that gcp produces, each by a SecretProviderClass and a SecretSync
 # of its own name, and the keys of each (contracts/secrets.md). The two read
-# the secrets of Secret Manager that gcp/tofu/ declares, one secret for each
+# the secrets of Secret Manager that gcp/envs/prod/ declares, one secret for each
 # key, named <name>-<secret>-<key>.
 auth_keys := {
 	"db-auth": {"username", "password"},
@@ -384,7 +384,7 @@ projects contains project if {
 
 deny contains msg if {
 	count(projects) > 1
-	msg := sprintf("%s: the SecretProviderClasses read secrets of %v, one project expected: the variable project_id of gcp/tofu/ holds all of them", [label, sort(projects)])
+	msg := sprintf("%s: the SecretProviderClasses read secrets of %v, one project expected: the variable project_id of gcp/envs/prod/ holds all of them", [label, sort(projects)])
 }
 
 deny contains msg if {

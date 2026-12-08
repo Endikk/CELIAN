@@ -1,5 +1,5 @@
 # OpenTofu settings of the bootstrap root (T162; ADR-008, question 1): the same
-# floor and the same provider pin as gcp/tofu/ and gcp/budget/. Versions and
+# floor and the same provider pin as gcp/envs/prod/ and gcp/budget/. Versions and
 # syntax: research RS-16.
 #
 # Principle X: nothing in this repository plans, applies or destroys this
@@ -36,4 +36,7 @@ terraform {
 provider "google" {
   project = var.project_id
   region  = var.region
+  # The labels of the root on every resource whose labels field is top level
+  # (guide "Provider reference" of google, v8.12.0, read on 2026-12-08).
+  default_labels = local.labels
 }

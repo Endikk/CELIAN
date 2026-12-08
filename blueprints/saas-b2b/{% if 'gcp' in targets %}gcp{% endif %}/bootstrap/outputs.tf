@@ -4,12 +4,12 @@
 # identifiers, no token and no key (S15 refuses an output that carries one).
 
 output "state_bucket" {
-  description = "Name of the state bucket: the value of -backend-config=bucket=... at the init of gcp/tofu/ and of gcp/budget/, and the GitHub variable TOFU_STATE_BUCKET."
+  description = "Name of the state bucket: the value of -backend-config=bucket=... at the init of gcp/envs/prod/ and of gcp/budget/, and the GitHub variable TOFU_STATE_BUCKET."
   value       = google_storage_bucket.state.name
 }
 
 output "state_encryption_key" {
-  description = "Cloud KMS key of the state: the value of state_encryption_key in gcp/tofu/ and in gcp/budget/."
+  description = "Cloud KMS key of the state: the value of state_encryption_key in gcp/envs/prod/ and in gcp/budget/."
   value       = google_kms_crypto_key.state.id
 }
 

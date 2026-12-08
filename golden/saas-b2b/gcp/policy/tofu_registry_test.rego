@@ -10,7 +10,7 @@ valid := {
 	"provider": {"google": [{"project": "${var.project_id}"}]},
 }
 
-files(contents) := [{"path": "gcp/tofu/versions.tf", "contents": contents}]
+files(contents) := [{"path": "gcp/envs/prod/versions.tf", "contents": contents}]
 
 patched(ops) := files(json.patch(valid, ops))
 
@@ -91,6 +91,6 @@ test_s15_registry_rejects_a_provider_block_without_declaration if {
 test_s15_registry_names_the_file if {
 	denied_with(
 		patched(set(concat("/", [google_path, "source"]), "hashicorp/google")),
-		"gcp/tofu/versions.tf",
+		"gcp/envs/prod/versions.tf",
 	)
 }

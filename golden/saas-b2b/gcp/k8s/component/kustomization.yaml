@@ -9,7 +9,7 @@
 #   the capabilities of the GatewayClasses lists it with HTTP and HTTPS
 #   listeners, certificateRefs, allowedRoutes and the path types of the common
 #   routes (research RS-16, read on 2026-11-26). It is the class of BENCH-004
-#   and it needs no subnet of its own, which the network of gcp/tofu/ lacks.
+#   and it needs no subnet of its own, which the network of gcp/modules/network/ lacks.
 #   The load balancer it creates is billed and lives outside the state of
 #   OpenTofu: the Gateway is deleted before `tofu destroy` (ADR-005, reserve 1
 #   of the cost review; R-15).

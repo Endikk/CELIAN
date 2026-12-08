@@ -14,4 +14,4 @@ jobs:
         with:
           persist-credentials: false
       - run: tofu plan -input=false -lock=false
-        working-directory: gcp/tofu
+        working-directory: gcp/envs/prod

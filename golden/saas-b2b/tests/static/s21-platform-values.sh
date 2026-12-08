@@ -20,9 +20,9 @@ inputs="platform.yaml local/kind/cluster.yaml local/data/statefulset.yaml"
 inputs="$inputs local/data/cache/deployment.yaml local/data/cache/probe/job.yaml"
 
 if [ -d gcp ]; then
-  set -- gcp/tofu/*.tf
+  set -- gcp/envs/prod/*.tf gcp/modules/*/*.tf
   if [ ! -f "$1" ]; then
-    echo "gcp/ holds no OpenTofu file in gcp/tofu/: S21 cannot compare the gcp layer with platform.yaml." >&2
+    echo "gcp/ holds no OpenTofu file in gcp/envs/prod/: S21 cannot compare the gcp layer with platform.yaml." >&2
     exit 1
   fi
   inputs="$inputs $*"

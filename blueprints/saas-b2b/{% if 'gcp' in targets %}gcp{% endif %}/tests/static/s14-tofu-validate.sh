@@ -2,12 +2,12 @@
 # control: S14
 # carries: FR-011; ADR-008, condition 7; constitution, principle X
 #
-# The three OpenTofu roots of the gcp layer, gcp/tofu/, the budget root
-# gcp/budget/ (T110) and the bootstrap root gcp/bootstrap/ (T162), are
-# formatted, initialize against their versioned lock
-# without changing it, and validate, without any backend or credential (spec
-# 001, plan, S14). `task gcp:validate` runs this script; `task check` runs it
-# through tests/run-static.sh.
+# The three OpenTofu roots of the gcp layer, gcp/envs/prod/ with the modules
+# of gcp/modules/ that it calls, the budget root gcp/budget/ (T110) and the
+# bootstrap root gcp/bootstrap/ (T162), are formatted, initialize against their
+# versioned lock without changing it, and validate, without any backend or
+# credential (spec 001, plan, S14). `task gcp:validate` runs this script;
+# `task check` runs it through tests/run-static.sh.
 #
 # OpenTofu runs in an emptied environment: PATH and a temporary HOME only.
 # No credential of the workstation can reach it. `tofu validate` never builds
@@ -20,7 +20,8 @@ set -euo pipefail
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CDPATH='' cd -- "$root"
 
-roots="gcp/tofu gcp/budget gcp/bootstrap"
+roots="gcp/envs/prod gcp/budget gcp/bootstrap"
+modules_dir="gcp/modules"
 
 if ! command -v tofu >/dev/null 2>&1; then
   echo "OpenTofu is not installed: run tests/tools/install.sh <dir>, then put <dir> on PATH." >&2
@@ -98,7 +99,7 @@ check_root() {
   set -- "$dir"/*.tf
   first="$1"
   if [ ! -f "$first" ]; then
-    echo "$dir holds no .tf file: an OpenTofu root of the gcp layer is missing (T106 to T108 for gcp/tofu, T110 for gcp/budget)." >&2
+    echo "$dir holds no .tf file: an OpenTofu root of the gcp layer is missing (T106 to T108 and lot 7 for gcp/envs/prod, T110 for gcp/budget)." >&2
     return 1
   fi
   if [ ! -f "$lock" ]; then
@@ -130,6 +131,14 @@ check_root() {
 }
 
 check_lock_cases
+
+# The modules validate through the root that calls them, gcp/envs/prod/;
+# their format is checked here (lot 7).
+mkdir -p "$work/data-modules"
+if ! sandboxed "$work/data-modules" tofu -chdir="$modules_dir" fmt -check -recursive -diff -no-color; then
+  echo "$modules_dir is not formatted: run tofu fmt -recursive in it." >&2
+  problems=$((problems + 1))
+fi
 
 for dir in $roots; do
   check_root "$dir" || problems=$((problems + 1))

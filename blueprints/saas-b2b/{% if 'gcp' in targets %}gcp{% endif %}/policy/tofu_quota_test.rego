@@ -15,7 +15,7 @@ preference := {
 
 valid := {"resource": {"google_cloud_quotas_quota_preference": {"cpus": [preference]}}}
 
-files(contents) := [{"path": "gcp/tofu/main.tf", "contents": contents}]
+files(contents) := [{"path": "gcp/envs/prod/main.tf", "contents": contents}]
 
 # The valid root after the JSON patch operations ops.
 patched(ops) := files(json.patch(valid, ops))

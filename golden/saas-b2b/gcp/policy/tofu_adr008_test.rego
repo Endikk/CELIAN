@@ -38,7 +38,7 @@ valid := {
 }
 
 files(contents) := [
-	{"path": "gcp/tofu/main.tf", "contents": contents},
+	{"path": "gcp/envs/prod/main.tf", "contents": contents},
 	{"path": "platform.yaml", "contents": {"kubernetes_minor": "1.36", "postgres_major": "18"}},
 ]
 
@@ -264,7 +264,7 @@ test_s15_rejects_a_memorystore_for_redis if {
 # Condition 8.
 
 test_s15_rejects_a_module_pulled_by_tag if {
-	denied_with(patched(set("/module/net", [{"source": "git::https://github.com/org/modules.git//net?ref=v60.0.0"}])), "ADR-008, condition 8): gcp/tofu/main.tf: module.net")
+	denied_with(patched(set("/module/net", [{"source": "git::https://github.com/org/modules.git//net?ref=v60.0.0"}])), "ADR-008, condition 8): gcp/envs/prod/main.tf: module.net")
 }
 
 test_s15_rejects_a_registry_module if {

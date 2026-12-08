@@ -41,7 +41,7 @@ valid := {
 	],
 }
 
-files(contents) := [{"path": "gcp/tofu/main.tf", "contents": contents}]
+files(contents) := [{"path": "gcp/envs/prod/main.tf", "contents": contents}]
 
 patched(ops) := files(json.patch(valid, ops))
 

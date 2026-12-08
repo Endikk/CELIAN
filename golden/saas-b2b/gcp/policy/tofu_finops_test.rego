@@ -25,13 +25,12 @@ instance := {"settings": [{
 valid := {
 	"variable": {
 		"owner": [label_var],
-		"env": [label_var],
 		"ttl": [label_var],
 		"database_tier": [tier_var],
 		"disk_limit": [size_var("${var.disk_limit >= 10}")],
 		"retained": [size_var("${var.retained >= 1}")],
 	},
-	"locals": [{"labels": "${merge({app = var.name}, {owner = var.owner, env = var.env, ttl = var.ttl})}"}],
+	"locals": [{"labels": "${merge({app = var.name}, {owner = var.owner, env = local.env, ttl = var.ttl})}"}],
 	"resource": {
 		"google_sql_database_instance": {"main": [instance]},
 		"google_container_cluster": {"main": [{"resource_labels": "${local.labels}"}]},
@@ -47,7 +46,7 @@ valid := {
 	},
 }
 
-files(contents) := [{"path": "gcp/tofu/main.tf", "contents": contents}]
+files(contents) := [{"path": "gcp/envs/prod/main.tf", "contents": contents}]
 
 # The valid root after the JSON patch operations ops.
 patched(ops) := files(json.patch(valid, ops))
@@ -98,12 +97,12 @@ test_s15_rejects_a_missing_owner_variable if {
 	denied_with(patched(drop("/variable/owner")), "variable owner is missing")
 }
 
-test_s15_rejects_a_missing_env_variable if {
-	denied_with(patched(drop("/variable/env")), "variable env is missing")
+test_s15_rejects_labels_without_the_env_of_the_folder if {
+	denied_with(patched(swap("/locals/0/labels", "${merge({app = var.name}, {owner = var.owner, ttl = var.ttl})}")), "no locals block builds labels with local.env")
 }
 
 test_s15_rejects_a_label_with_a_default if {
-	denied_with(patched(set("/variable/env/0/default", "demo")), "variable env has a default")
+	denied_with(patched(set("/variable/owner/0/default", "demo")), "variable owner has a default")
 }
 
 test_s15_rejects_a_label_without_validation if {
@@ -119,7 +118,7 @@ test_s15_rejects_a_label_validation_that_takes_capitals if {
 }
 
 test_s15_rejects_a_label_validation_without_length_limit if {
-	denied_with(patched(with_pattern("env", "^[a-z0-9_-]+$")), "its validation accepts 'aaaaaaaa")
+	denied_with(patched(with_pattern("owner", "^[a-z0-9_-]+$")), "its validation accepts 'aaaaaaaa")
 }
 
 test_s15_rejects_a_label_validation_that_refuses_a_date if {
@@ -131,7 +130,7 @@ test_s15_rejects_a_label_validation_that_takes_dots if {
 }
 
 test_s15_rejects_labels_that_miss_a_variable if {
-	denied_with(patched(swap("/locals/0/labels", "${merge({app = var.name}, {owner = var.owner, env = var.env})}")), "no locals block builds labels with var.ttl")
+	denied_with(patched(swap("/locals/0/labels", "${merge({app = var.name}, {owner = var.owner, env = local.env})}")), "no locals block builds labels with var.ttl")
 }
 
 test_s15_rejects_a_cluster_without_the_labels if {

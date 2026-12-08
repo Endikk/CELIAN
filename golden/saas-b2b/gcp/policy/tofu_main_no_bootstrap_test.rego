@@ -8,7 +8,7 @@ valid := {"resource": {
 	"google_project_service": {"apis": [{"service": "iam.googleapis.com"}]},
 }}
 
-files(contents) := [{"path": "gcp/tofu/main.tf", "contents": contents}]
+files(contents) := [{"path": "gcp/envs/prod/main.tf", "contents": contents}]
 
 with_type(type) := files(json.patch(valid, [{"op": "add", "path": concat("/", ["/resource", type]), "value": {"x": [{}]}}]))
 

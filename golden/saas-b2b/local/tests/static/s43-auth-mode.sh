@@ -50,7 +50,7 @@ check_files() {
   while IFS= read -r file; do
     [ -n "$file" ] || continue
     echo "AU31: $file names AUTH_MODE Disabled or AUTH_KEYS_ALLOW_HTTP: only the local layer may (ADR-019, condition 7)."
-  done < <(grep -r -l -E -e '^[^#]*(AUTH_MODE:[[:space:]]*"?Disabled|AUTH_KEYS_ALLOW_HTTP)' k8s gcp/k8s gcp/tofu 2>/dev/null || true)
+  done < <(grep -r -l -E -e '^[^#]*(AUTH_MODE:[[:space:]]*"?Disabled|AUTH_KEYS_ALLOW_HTTP)' k8s gcp/k8s gcp/envs gcp/modules 2>/dev/null || true)
   while IFS= read -r file; do
     [ -n "$file" ] || continue
     [ "$file" = "local/k8s/component/app-config.yaml" ] ||
