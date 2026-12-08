@@ -201,6 +201,12 @@ def _import_problems(path: Path, tree: ast.Module) -> list[str]:
         names: list[str] = []
         if isinstance(node, ast.Import):
             names = [alias.name.split(".")[0] for alias in node.names]
+            # _quoting_problems follows the module by its own name (S43-6).
+            problems.extend(
+                f"{path.name}:{node.lineno}: imports {alias.name} as {alias.asname}"
+                for alias in node.names
+                if alias.asname and (path.name, alias.name.split(".")[0]) in QUOTING_ONLY
+            )
         elif isinstance(node, ast.ImportFrom) and node.module:
             names = [node.module.split(".")[0]]
             if names[0] == "subprocess":
