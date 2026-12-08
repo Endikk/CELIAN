@@ -123,7 +123,7 @@ projet interdit d'appliquer ce plan sur un état existant (E47-1).
 
 Prochain :
 
-1. PR du pin : plugin 0.1.1 sur 1f669375.
+1. PR du pin : plugin 0.1.3 sur 84bdf8ac (lots 6 à 9).
 2. Second passage de T022 par Lucas, en cible PC et GCP (`task up` sur le
    poste) et en `claude --permission-mode default`, pour mesurer les invites
    de Write dans `.celian-answer-files/` (E40-10).
