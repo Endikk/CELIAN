@@ -9,9 +9,9 @@ lance les vérifications d'un projet généré et `commit` y fait le premier com
 une fois ces vérifications passées. Le nom de l'exécutable et des commandes est
 provisoire, les noms définitifs se fixent en phase 5 (ADR-003).
 
-Contrats complets : [contracts/cli.md](../specs/002-blueprint-spec-cli/contracts/cli.md),
-[contracts/cli-update.md](../specs/003-validation-pipeline/contracts/cli-update.md)
-pour `update`, et [contracts/cli-plugin.md](../specs/004-claude-code-plugin/contracts/cli-plugin.md)
+Contrats complets : [contracts/cli.md](../../specs/002-blueprint-spec-cli/contracts/cli.md),
+[contracts/cli-update.md](../../specs/003-validation-pipeline/contracts/cli-update.md)
+pour `update`, et [contracts/cli-plugin.md](../../specs/004-claude-code-plugin/contracts/cli-plugin.md)
 pour `doctor`, `answers`, `adr-write`, `adr-check`, `check` et `commit`.
 
 ## Prérequis
@@ -158,11 +158,11 @@ celian doctor [--prerequisites FILE]
 ```
 
 Cherche sur le `PATH` chaque outil de la liste, par défaut
-`plugin/data/prerequisites.yaml` du dépôt, avant l'entretien. La recherche se
+`apps/plugin/data/prerequisites.yaml` du dépôt, avant l'entretien. La recherche se
 fait par `shutil.which` : aucun outil n'est lancé, donc aucune version n'est
 lue. Elle ne garde du `PATH` que les dossiers absolus qui existent, comme
 `check` : une entrée vide, `.` ou relative ne compte pas (S37-6). Le
-[README de CELIAN](../README.md#prérequis) reprend la liste.
+[README de CELIAN](../../README.md#prérequis) reprend la liste.
 
 - code 0 : `ok: <liste>: N tools found on the PATH` ;
 - code 2 : une ligne `missing: <outil>: <lien officiel>` par outil absent, dans

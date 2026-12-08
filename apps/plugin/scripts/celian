@@ -18,9 +18,10 @@
 # This script keeps, under CLAUDE_PLUGIN_DATA:
 #   repo/            a full clone of CELIAN at the commit of ../celian.pin,
 #                    never a branch, a tag or a short SHA;
-#   venv/<commit>/   a venv with the packages of cli/requirements.lock of that
-#                    commit, every hash required, wheels only, no dependency
-#                    resolution, and a .pth file that adds cli/src of the clone;
+#   venv/<commit>/   a venv with the packages of apps/cli/requirements.lock of
+#                    that commit (cli/ before lot 6), every hash required,
+#                    wheels only, no dependency resolution, and a .pth file
+#                    that adds the src/ of that CLI;
 #   tools/           the tools of the project at their pinned versions, put
 #                    there by the command that `celian doctor` prints; first on
 #                    the PATH of the CLI, named by CELIAN_TOOLS_DIR (E43-1);
@@ -47,7 +48,7 @@ set -euo pipefail
 readonly CELIAN_URL="https://github.com/Endikk/CELIAN.git"
 readonly EXIT_ENVIRONMENT=2
 readonly SHA_RE='^[0-9a-f]{40}$'
-# Python 3.12 first: the lock is compiled for it (cli/requirements.lock, line
+# Python 3.12 first: the lock is compiled for it (apps/cli/requirements.lock, line
 # 2), and 3.12 is the floor of ADR-003.
 readonly PYTHONS="python3.12 python3.13 python3.14 python3.15 python3"
 # argparse takes an unambiguous prefix of a long option, so a prefix of these
@@ -159,7 +160,7 @@ printable_path() (
 data_dir() {
   local data="${CLAUDE_PLUGIN_DATA:-}"
   [ -n "$data" ] ||
-    die "CLAUDE_PLUGIN_DATA is not set. The skills of the plugin pass it; outside them, run the CLI from a clone of CELIAN (cli/README.md)."
+    die "CLAUDE_PLUGIN_DATA is not set. The skills of the plugin pass it; outside them, run the CLI from a clone of CELIAN (apps/cli/README.md)."
   case "$data" in
     /*) ;;
     *) die "CLAUDE_PLUGIN_DATA must be an absolute path, not $data." ;;
@@ -265,16 +266,20 @@ prepare_clone() {
 # the command as in "python -m pip <command> [options]"
 # (<https://pip.pypa.io/en/stable/cli/pip/>, pip 26.3, read on 2026-12-07).
 prepare_venv() {
-  local python site venv_real
+  local python site venv_real cli
   [ ! -f "$venv/.celian-ready" ] || return 0
+  # The CLI sits in apps/cli/ since lot 6 of phase 5, in cli/ at an older
+  # pinned commit, 1f669375 included.
+  cli="$repo/apps/cli"
+  [ -d "$cli" ] || cli="$repo/cli"
   python="$(find_python)"
   rm -rf -- "$venv"
   mkdir -p -- "$data/venv"
-  printf 'celian: installing %s into %s\n' "$repo/cli/requirements.lock" "$venv" >&2
+  printf 'celian: installing %s into %s\n' "$cli/requirements.lock" "$venv" >&2
   "$python" -I -m venv "$venv" >&2 || die "python -m venv failed: the venv module of Python is missing or broken."
   "$venv/bin/python" -I -m pip install --no-input --require-hashes --only-binary :all: --no-deps \
-    -r "$repo/cli/requirements.lock" >&2 ||
-    die "pip install of cli/requirements.lock failed. Nothing is marked ready: the next call tries again."
+    -r "$cli/requirements.lock" >&2 ||
+    die "pip install of $cli/requirements.lock failed. Nothing is marked ready: the next call tries again."
   site="$("$venv/bin/python" -I -c 'import sysconfig; print(sysconfig.get_path("purelib"))')" ||
     die "the venv does not say where its packages go."
   venv_real="$(CDPATH='' cd -- "$venv" && pwd -P)"
@@ -285,7 +290,7 @@ prepare_venv() {
   [ -d "$site" ] || die "$site is not a folder."
   # A .pth line names a folder appended to sys.path
   # (<https://docs.python.org/3/library/site.html>, read on 2026-12-07).
-  printf '%s\n' "$repo/cli/src" >"$site/celian-src.pth"
+  printf '%s\n' "$cli/src" >"$site/celian-src.pth"
   printf '%s\n' "$pin" >"$venv/.celian-ready"
 }
 

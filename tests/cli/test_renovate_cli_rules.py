@@ -1,4 +1,4 @@
-"""Update rules of renovate.json for the dependencies of cli/ (spec 002, T008).
+"""Update rules of renovate.json for the dependencies of apps/cli/ (spec 002, T008).
 
 Principle VI (7 days). The syntax of each key was read in the documentation of
 Renovate on 2026-12-01 (research RS-09).
@@ -6,7 +6,7 @@ Renovate on 2026-12-01 (research RS-09).
 The ceiling of Copier and the floor of Jinja2 (ADR-002, condition 2) are
 `allowedVersions` entries of renovate.json, as the S23 policy accepts them in
 CELIAN (renovate_rules, shared with the golden repo, spec 002, T008). The
-bounds of cli/pyproject.toml are tested in test_packaging.py ; here, the
+bounds of apps/cli/pyproject.toml are tested in test_packaging.py ; here, the
 rules of renovate.json must say the same thing as the bounds, and no rule may
 let Renovate move a bound.
 """
@@ -37,7 +37,7 @@ def test_delay_of_7_days_is_kept() -> None:
 
 def test_pip_compile_manager_reads_the_lock() -> None:
     patterns = CONFIG["pip-compile"]["managerFilePatterns"]
-    assert any(re.search(_regex_of(item), "cli/requirements.lock") for item in patterns)
+    assert any(re.search(_regex_of(item), "apps/cli/requirements.lock") for item in patterns)
     assert not any(re.search(_regex_of(item), "golden/saas-b2b/x.lock") for item in patterns)
 
 
@@ -68,7 +68,7 @@ def test_replace_rule_does_not_claim_that_the_lock_never_moves() -> None:
 
 # The rules of T008 (E1-4; policy S23, golden/saas-b2b/policy/renovate_rules.rego).
 
-PYPROJECT = REPO / "cli" / "pyproject.toml"
+PYPROJECT = REPO / "apps" / "cli" / "pyproject.toml"
 CLI_GROUP = "celian cli"
 
 
@@ -105,8 +105,8 @@ def test_the_lock_the_pyproject_and_the_hook_pins_move_in_one_group() -> None:
     by_manager = {tuple(rule["matchManagers"]): rule for rule in grouped}
     assert set(by_manager) == {("pep621", "pip-compile"), ("pre-commit",)}
     assert by_manager[("pep621", "pip-compile")]["matchFileNames"] == [
-        "cli/pyproject.toml",
-        "cli/requirements.lock",
+        "apps/cli/pyproject.toml",
+        "apps/cli/requirements.lock",
     ]
     assert by_manager[("pre-commit",)]["matchDepTypes"] == ["pre-commit-python"]
 

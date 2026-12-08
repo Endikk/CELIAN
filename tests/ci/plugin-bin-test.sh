@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Tests of plugin/scripts/celian, the launcher of the CLI in the Claude Code plugin
+# Tests of apps/plugin/scripts/celian, the launcher of the CLI in the Claude Code plugin
 # (spec 004, T017 and T018; research RS-02; E35-1, E35-2), with no network,
 # no Python and no pip. The launcher keeps a full clone of CELIAN at the commit
-# of plugin/celian.pin under CLAUDE_PLUGIN_DATA, a venv installed from
-# cli/requirements.lock with every hash required, and runs `python -m celian`.
+# of apps/plugin/celian.pin under CLAUDE_PLUGIN_DATA, a venv installed from
+# apps/cli/requirements.lock with every hash required, and runs `python -m celian`.
 #
 # The test lays out a small repository as CELIAN (two commits, then a third),
 # and redirects the public address of CELIAN to it with Git's own
@@ -16,11 +16,13 @@
 #   from a copy without the executable bit, and find celian.pin one folder
 #   up;
 # - clone, check out the pinned commit, make the venv, install the lock with
-#   --require-hashes --only-binary :all: --no-deps, add cli/src of the clone
+#   --require-hashes --only-binary :all: --no-deps, add the src/ of the CLI of the clone
 #   by a .pth file, then run celian with the arguments as given, and show the
 #   duration of the call on stderr (FR-018), its stdout left to the CLI;
 # - reuse the clone and the venv on the next call, fetch a pinned commit the
 #   clone lacks, and make a venv per pinned commit;
+# - take the CLI in apps/cli/ of the clone, and in cli/ at a commit before
+#   lot 6, such as 1f669375 that celian.pin names;
 # - pass the exit code of the CLI through;
 # - refuse, with exit 2 and before any clone: a pin that is not one line of 40
 #   lowercase hexadecimal characters (short SHA, branch, tag), "unreleased", a
@@ -59,7 +61,7 @@ set -euo pipefail
 
 here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 root="$(CDPATH='' cd -- "$here/../.." && pwd)"
-launcher="$root/plugin/scripts/celian"
+launcher="$root/apps/plugin/scripts/celian"
 fake="$here/fakes/plugin/python"
 readonly PUBLIC_URL="https://github.com/Endikk/CELIAN.git"
 readonly INTERPRETERS="python3.12 python3.13 python3.14 python3.15 python3"
@@ -71,7 +73,7 @@ fail() {
 }
 
 if [ ! -f "$launcher" ]; then
-  fail "plugin/scripts/celian is missing"
+  fail "apps/plugin/scripts/celian is missing"
   printf '%s failure(s).\n' "$failures"
   exit 1
 fi
@@ -443,8 +445,25 @@ run "$plugin" "$work/data-pip" -- doctor
 expect_code "install after a failed one" 0
 log_since "$before" | grep -q -e '^pip|install|' || fail "install after a failed one: pip did not run again"
 
+# --- the CLI in apps/cli/ (lot 6) --------------------------------------------------------------------
+
+# The commits above keep the CLI in cli/, as the pinned commit 1f669375 does.
+# From lot 6 on, CELIAN keeps it in apps/cli/: the launcher takes that one
+# when the pinned commit has it.
+mkdir -p "$origin/apps"
+git -C "$origin" mv cli apps/cli
+apps="$(commit_all apps)"
+plugin_copy "$work/plugin-apps" "$apps"
+before="$(log_lines)"
+run "$work/plugin-apps" "$work/data-apps" -- doctor
+expect_code "CLI in apps/cli" 0
+calls="$(log_since "$before" | grep -e '^pip|' -e '^pth|' || true)"
+[ "$calls" = "pip|install|--no-input|--require-hashes|--only-binary|:all:|--no-deps|-r|$work/data-apps/repo/apps/cli/requirements.lock
+pth|$work/data-apps/repo/apps/cli/src" ] || fail "CLI in apps/cli: expected the lock and the src/ of apps/cli, got:
+$calls"
+
 if [ "$failures" -gt 0 ]; then
   printf '%s failure(s).\n' "$failures"
   exit 1
 fi
-printf 'plugin-bin-test: clone, venv, pin, options and exit codes of plugin/scripts/celian behave.\n'
+printf 'plugin-bin-test: clone, venv, pin, options and exit codes of apps/plugin/scripts/celian behave.\n'

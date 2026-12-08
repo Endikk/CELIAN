@@ -31,7 +31,7 @@ def installed_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType
     """Import a copy of the package from a venv-like folder with no `schema/` above it."""
     site = tmp_path / "venv" / "lib"
     shutil.copytree(
-        REPO / "cli" / "src" / "celian",
+        REPO / "apps" / "cli" / "src" / "celian",
         site / "celian",
         ignore=shutil.ignore_patterns("__pycache__"),
     )

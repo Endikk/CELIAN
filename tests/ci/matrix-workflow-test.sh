@@ -3,13 +3,14 @@
 # FR-001, FR-006; D24, research RS-04), with no network and no container
 # engine. It reads .github/workflows/blueprint-matrix.yml, the composite action
 # .github/actions/render-combination/action.yml and .github/workflows/ci.yml:
-# - the workflow runs on every pull request and on every push of main, with no
-#   paths filter (a required check whose workflow does not start stays pending)
-#   and without the edited event of ci.yml;
+# - the workflow runs on every pull request, every night on main and on demand,
+#   never on a push of main (lot 6), with no paths filter (a required check
+#   whose workflow does not start stays pending) and without the edited event
+#   of ci.yml;
 # - a job changes tells code from documentation with scripts/ci/changed-code.sh;
-# - one explicit job per part, no strategy.matrix, so that the verdict reads the
-#   result of each part: matrix-static (<combination>) for the five combinations
-#   of tests/matrix/test_matrix_combinations.py, each on its own example spec;
+# - one job per kind of part, whose strategy.matrix lists its combinations,
+#   fail-fast off: matrix-static (<combination>) for the five combinations of
+#   tests/matrix/test_matrix_combinations.py, each on its own example spec;
 # - every part waits for changes and skips on documentation alone, renders
 #   through the composite action, reads the repository only and keeps no
 #   credential in the checkout;
@@ -24,7 +25,11 @@
 # - a part matrix-trial (<combination>) plays the path of the plugin with the
 #   CLI alone on each of the five combinations (spec 004, T019): the script
 #   scripts/ci/plugin-trial.sh, pre-commit at the version of the CI of a
-#   render, a Git identity, and the durations in the summary of the job.
+#   render, a Git identity, and the durations in the summary of the job;
+# - every workflow that runs on a pull request and not on a push also runs
+#   every night and on demand (S45-3);
+# - the list of jobs of scripts/ci/matrix-jobs.sh is the entries of the
+#   matrices of the workflow (S45-1).
 #
 # Usage: bash tests/ci/matrix-workflow-test.sh
 set -euo pipefail
@@ -38,6 +43,11 @@ render_ci="$root/blueprints/saas-b2b/.github/workflows/ci.yml"
 combinations="$root/tests/matrix/test_matrix_combinations.py"
 readonly ACTION_USE="uses: ./.github/actions/render-combination"
 readonly GUARD="if: needs.changes.outputs.code == 'true'"
+# The end of the name of a matrix job: each entry gets its combination there.
+# shellcheck disable=SC2016 # the text of the workflow, matched as written
+readonly EACH=' (${{ matrix.combination }})'
+# shellcheck disable=SC2016 # the text of the workflow, matched as written
+readonly COMBINATION_ENV='          COMBINATION: ${{ matrix.combination }}'
 # The job of the CI of a render that the replay parts run (spec 004, T002),
 # and the step that commits the render before, as the first push.
 readonly CI_JOB="pre-commit"
@@ -92,6 +102,23 @@ job_block() {
   ' "$1"
 }
 
+# matrix_combinations BLOCK: the combinations of the matrix of a job, sorted,
+# on one line, from "combination: [a, b]" or from include entries
+# "- combination: a".
+matrix_combinations() {
+  sed -n -E -e 's/^        combination: \[(.*)\]$/\1/p' -e 's/^          - combination: ([a-z-]+)$/\1/p' <<<"$1" |
+    tr ',' '\n' | tr -d ' ' | sed '/^$/d' | sort | tr '\n' ' '
+}
+
+# matrix_spec BLOCK COMBINATION: the spec of the include entry of COMBINATION.
+matrix_spec() {
+  awk -v head="          - combination: $2" '
+    $0 == head { found = 1; next }
+    found && /^            spec: / { sub(/^            spec: /, ""); print; exit }
+    found && /^          - / { exit }
+  ' <<<"$1"
+}
+
 # job_of_name FILE NAME: the id of the job whose name: is NAME, empty if none.
 job_of_name() {
   local id
@@ -116,10 +143,13 @@ fi
 triggers="$(awk '/^on:/ { inside = 1; next } inside && /^[^ #]/ { exit } inside { print }' "$workflow")"
 block_has "$triggers" -x -e '  pull_request:' ||
   fail "the workflow does not run on pull_request"
-block_has "$triggers" -x -e '  push:' ||
-  fail "the workflow does not run on push"
-block_has "$triggers" -x -e '    branches: \[main\]' ||
-  fail "the push trigger is not limited to main (branches: [main])"
+block_has "$triggers" -x -e '  schedule:' ||
+  fail "the workflow does not run every night on main (schedule): the branches are not forced up to date"
+block_has "$triggers" -x -e '  workflow_dispatch:' ||
+  fail "the workflow cannot run on demand (workflow_dispatch)"
+if block_has "$triggers" -x -e '  push:'; then
+  fail "the workflow runs on a push of main, where its pull request already ran it (lot 6)"
+fi
 if grep -q -E '^[[:space:]]+(paths|paths-ignore):' "$workflow"; then
   fail "the workflow has a paths filter: a required check whose workflow does not start stays pending (RS-04)"
 fi
@@ -128,6 +158,21 @@ if block_has "$triggers" -F -e 'edited'; then
 fi
 grep -q -x -e 'permissions:' "$workflow" ||
   fail "the workflow has no top-level permissions"
+
+# Every workflow that runs on a pull request and not on a push runs on main
+# every night, at the time of this one, and on demand (lot 6, S45-3): no push
+# of main runs it any more, and the branches are not forced up to date.
+for file in "$root"/.github/workflows/*.yml; do
+  on="$(awk '/^on:/ { inside = 1; next } inside && /^[^ #]/ { exit } inside { print }' "$file")"
+  block_has "$on" -x -e '  pull_request:' || continue
+  if block_has "$on" -x -e '  push:'; then
+    continue
+  fi
+  block_has "$on" -x -F -e '    - cron: "41 2 * * *"' ||
+    fail "$(basename "$file") runs on pull requests, not on a push, and not every night at 02:41 UTC (S45-3)"
+  block_has "$on" -x -e '  workflow_dispatch:' ||
+    fail "$(basename "$file") runs on pull requests, not on a push, and cannot run on demand (S45-3)"
+done
 
 # --- changes ---------------------------------------------------------------------
 
@@ -161,8 +206,8 @@ while IFS= read -r id; do
   credentials="$(grep -c -x -e '          persist-credentials: false' <<<"$block" || true)"
   [ "$checkouts" -eq "$credentials" ] ||
     fail "the job $id has $checkouts checkout(s) and $credentials persist-credentials: false"
-  if block_has "$block" -E -e '^    strategy:'; then
-    fail "the job $id has a strategy: a matrix job gives the verdict one result for all its entries (RS-04)"
+  if block_has "$block" -E -e '^    strategy:' && ! block_has "$block" -x -e '      fail-fast: false'; then
+    fail "the job $id has a matrix without fail-fast: false: one failed combination would cancel the others and hide their result"
   fi
 done < <(job_ids "$workflow")
 
@@ -188,7 +233,7 @@ runs="$(grep -c -E -e '^      run: ' "$action" || true)"
 shells="$(grep -c -x -e '      shell: bash' "$action" || true)"
 [ "$runs" -gt 0 ] && [ "$runs" -eq "$shells" ] ||
   fail "every run step of the composite action needs shell: bash ($runs run, $shells shell)"
-for needed in 'cli/requirements.lock' 'golden/saas-b2b/tests/tools/install.sh' \
+for needed in 'apps/cli/requirements.lock' 'golden/saas-b2b/tests/tools/install.sh' \
   'scripts/ci/install-kind-kubectl.sh' '-m celian generate'; do
   grep -q -F -e "$needed" "$action" || fail "the composite action does not use $needed"
 done
@@ -223,43 +268,69 @@ check_part() {
     fail "$name does not render through .github/actions/render-combination"
 }
 
-while read -r combination spec; do
-  [ -n "$combination" ] || continue
-  check_part "matrix-static ($combination)"
-  block="$part_block"
-  [ -n "$block" ] || continue
-  block_has "$block" -x -F -e "          spec: $spec" ||
-    fail "matrix-static ($combination) does not render $spec"
+# The five combinations of the table, sorted on one line, as matrix_combinations
+# prints them.
+all_combinations="$(awk '{ print $1 }' <<<"$table" | sort | tr '\n' ' ')"
+
+# check_specs KIND BLOCK: each include entry of the matrix of BLOCK renders the
+# example spec of its combination in the table, and the job renders the spec
+# of its entry.
+check_specs() {
+  local combination spec
+  while read -r combination spec; do
+    [ -n "$combination" ] || continue
+    [ "$(matrix_spec "$2" "$combination")" = "$spec" ] ||
+      fail "$1 ($combination) does not render $spec"
+  done <<<"$table"
+  # shellcheck disable=SC2016 # the text of the workflow, matched as written
+  block_has "$2" -x -F -e '          spec: ${{ matrix.spec }}' ||
+    fail "$1 does not render the spec of its matrix entry (spec: \${{ matrix.spec }})"
+}
+
+check_part "matrix-static$EACH"
+block="$part_block"
+if [ -n "$block" ]; then
+  [ "$(matrix_combinations "$block")" = "$all_combinations" ] ||
+    fail "matrix-static runs '$(matrix_combinations "$block")', expected the five combinations: $all_combinations"
+  check_specs matrix-static "$block"
   block_has "$block" -F -e 'bash tests/run-static.sh' ||
-    fail "matrix-static ($combination) does not run tests/run-static.sh on the render"
-  block_has "$block" -F -e "-k \"$combination and not path_tests\"" ||
-    fail "matrix-static ($combination) does not run the matrix tests of its combination"
-done <<<"$table"
+    fail "matrix-static does not run tests/run-static.sh on the render"
+  block_has "$block" -x -F -e "$COMBINATION_ENV" ||
+    fail "matrix-static does not give its combination to a step (COMBINATION)"
+  # shellcheck disable=SC2016 # the text of the workflow, matched as written
+  block_has "$block" -F -e '-k "$COMBINATION and not path_tests"' ||
+    fail "matrix-static does not run the matrix tests of its combination"
+fi
 
 # --- the boot parts --------------------------------------------------------------
 
 # A short start on kind for local-lite, local-standard and both-lite (FR-002,
 # research RS-01), and for no other combination: one cluster per job, since the
-# ports of the gateway are fixed.
-readonly BOOT_COMBINATIONS="local-lite local-standard both-lite"
-for combination in $BOOT_COMBINATIONS; do
-  spec="$(awk -v name="$combination" '$1 == name { print $2 }' <<<"$table")"
-  check_part "matrix-boot ($combination)"
-  block="$part_block"
-  [ -n "$block" ] || continue
-  block_has "$block" -x -F -e "          spec: $spec" ||
-    fail "matrix-boot ($combination) does not render $spec"
+# ports of the gateway are fixed. The example spec of each is <combination>.yaml.
+readonly BOOT_COMBINATIONS="both-lite local-lite local-standard "
+check_part "matrix-boot$EACH"
+block="$part_block"
+if [ -n "$block" ]; then
+  [ "$(matrix_combinations "$block")" = "$BOOT_COMBINATIONS" ] ||
+    fail "matrix-boot runs '$(matrix_combinations "$block")', expected $BOOT_COMBINATIONS(FR-002)"
+  for combination in $BOOT_COMBINATIONS; do
+    [ "$(awk -v name="$combination" '$1 == name { print $2 }' <<<"$table")" = "$combination.yaml" ] ||
+      fail "matrix-boot ($combination) renders $combination.yaml, which is not its spec in the table"
+  done
+  # shellcheck disable=SC2016 # the text of the workflow, matched as written
+  block_has "$block" -x -F -e '          spec: ${{ matrix.combination }}.yaml' ||
+    fail "matrix-boot does not render the spec of its combination"
   block_has "$block" -x -F -e "          tools: task" ||
-    fail "matrix-boot ($combination) does not install Task through the composite action (tools: task)"
-  block_has "$block" -F -e "bash scripts/ci/boot-render.sh \"\$RUNNER_TEMP/render\" $combination" ||
-    fail "matrix-boot ($combination) does not start its render with scripts/ci/boot-render.sh"
+    fail "matrix-boot does not install Task through the composite action (tools: task)"
+  block_has "$block" -x -F -e "$COMBINATION_ENV" ||
+    fail "matrix-boot does not give its combination to a step (COMBINATION)"
+  # shellcheck disable=SC2016 # the text of the workflow, matched as written
+  block_has "$block" -F -e 'bash scripts/ci/boot-render.sh "$RUNNER_TEMP/render" "$COMBINATION"' ||
+    fail "matrix-boot does not start its render with scripts/ci/boot-render.sh"
   if block_has "$block" -F -e 'PROFILE'; then
-    fail "matrix-boot ($combination) sets PROFILE: the render chooses its own profile (D23)"
+    fail "matrix-boot sets PROFILE: the render chooses its own profile (D23)"
   fi
-done
-boots="$(grep -c -E -e '^    name: matrix-boot \(' "$workflow" || true)"
-[ "$boots" -eq 3 ] ||
-  fail "$boots boot parts, expected three: $BOOT_COMBINATIONS (FR-002)"
+fi
 
 # --- the update trial --------------------------------------------------------------
 
@@ -366,18 +437,13 @@ fi
 # One replay part per combination of the table, the five of them (decision of
 # the DSI of 2026-12-05, E29-6): the criterion of the MVP holds for every
 # generated project.
-ci_combinations="$(awk '{ print $1 }' <<<"$table" | tr '\n' ' ')"
-ci_parts="$(grep -c -E -e '^    name: matrix-ci \(' "$workflow" || true)"
-[ "$ci_parts" -eq "$(wc -l <<<"$table" | tr -d ' ')" ] ||
-  fail "$ci_parts CI replay parts, expected one per combination: $ci_combinations"
-for combination in $ci_combinations; do
-  spec="$(awk -v name="$combination" '$1 == name { print $2 }' <<<"$table")"
-  name="matrix-ci ($combination)"
-  check_part "$name"
-  block="$part_block"
-  [ -n "$block" ] || continue
-  block_has "$block" -x -F -e "          spec: $spec" ||
-    fail "$name does not render $spec"
+name="matrix-ci"
+check_part "$name$EACH"
+block="$part_block"
+if [ -n "$block" ]; then
+  [ "$(matrix_combinations "$block")" = "$all_combinations" ] ||
+    fail "$name runs '$(matrix_combinations "$block")', expected one replay per combination: $all_combinations"
+  check_specs "$name" "$block"
   block_has "$block" -x -F -e '          tools: ""' ||
     fail "$name lets the composite action install tools (tools: \"\" expected): the replay has those of the CI of the render alone"
   block_has "$block" -x -F -e '          kind-kubectl: "false"' ||
@@ -392,7 +458,8 @@ for combination in $ci_combinations; do
       fail "$name does not add and commit every file of the render"
     fi
   fi
-  [ -n "${expected_steps:-}" ] || continue
+fi
+if [ -n "$block" ] && [ -n "${expected_steps:-}" ]; then
   copied="$(copied_steps "$block")"
   if [ "$copied" != "$expected_steps" ]; then
     fail "$name does not replay the steps of the job $CI_JOB of the CI of a render, as they are: $(diff <(printf '%s\n' "$expected_steps") <(printf '%s\n' "$copied") | tr '\n' ' ')"
@@ -414,7 +481,7 @@ for combination in $ci_combinations; do
     block_has "$block" -x -F -e "      $comment" ||
       fail "$name lacks the comment '$comment' of the CI of a render: Renovate would not move its copy"
   done <<<"${renovate_comments:-}"
-done
+fi
 
 # --- the plugin trial parts ----------------------------------------------------------
 
@@ -430,16 +497,14 @@ done
 readonly TRIAL_SCRIPT="scripts/ci/plugin-trial.sh"
 readonly TRIAL_TOOLS="task conftest kubeconform kustomize tofu trivy betterleaks"
 [ -f "$root/$TRIAL_SCRIPT" ] || fail "$TRIAL_SCRIPT is missing: no plugin trial to run"
-trial_parts="$(grep -c -E -e '^    name: matrix-trial \(' "$workflow" || true)"
-[ "$trial_parts" -eq "$(wc -l <<<"$table" | tr -d ' ')" ] ||
-  fail "$trial_parts plugin trial parts, expected one per combination: $ci_combinations"
 render_pre_commit=""
 [ ! -f "$render_ci" ] || render_pre_commit="$(sed -n -E 's/^  PRE_COMMIT_VERSION: (.*)$/\1/p' "$render_ci" | head -n 1)"
-for combination in $ci_combinations; do
-  name="matrix-trial ($combination)"
-  check_part "$name"
-  block="$part_block"
-  [ -n "$block" ] || continue
+name="matrix-trial"
+check_part "$name$EACH"
+block="$part_block"
+if [ -n "$block" ]; then
+  [ "$(matrix_combinations "$block")" = "$all_combinations" ] ||
+    fail "$name runs '$(matrix_combinations "$block")', expected one trial per combination: $all_combinations"
   block_has "$block" -x -F -e '          spec: ""' ||
     fail "$name asks the composite action for a render (spec: \"\" expected): the trial renders from its answers"
   tools="$(sed -n -E 's/^          tools: (.*)$/\1/p' <<<"$block" | head -n 1)"
@@ -452,8 +517,10 @@ for combination in $ci_combinations; do
   if block_has "$block" -F -e 'kind-kubectl: "false"'; then
     fail "$name keeps kind and kubectl off the PATH: the static checks and task up need them"
   fi
-  block_has "$block" -F -e "bash $TRIAL_SCRIPT $combination \"\$RUNNER_TEMP/trial\"" ||
-    fail "$name does not run $TRIAL_SCRIPT on $combination into \$RUNNER_TEMP/trial"
+  block_has "$block" -x -F -e "$COMBINATION_ENV" ||
+    fail "$name does not give its combination to a step (COMBINATION)"
+  block_has "$block" -F -e "bash $TRIAL_SCRIPT \"\$COMBINATION\" \"\$RUNNER_TEMP/trial\"" ||
+    fail "$name does not run $TRIAL_SCRIPT on its combination into \$RUNNER_TEMP/trial"
   # shellcheck disable=SC2016 # the text of the workflow, matched as written
   block_has "$block" -x -F -e '          CELIAN_PYTHON: ${{ runner.temp }}/venv/bin/python' ||
     fail "$name does not give the trial the venv of the lock (CELIAN_PYTHON)"
@@ -480,12 +547,41 @@ for combination in $ci_combinations; do
     block_has "$summary" -F -e '"$RUNNER_TEMP/trial/durations.md" >> "$GITHUB_STEP_SUMMARY"' ||
       fail "$name does not copy durations.md of the trial to \$GITHUB_STEP_SUMMARY"
   fi
-done
+fi
 
 grep -q -E -e '^  kind-kubectl:$' "$action" ||
   fail "the composite action has no input kind-kubectl: a replay part could not keep kind and kubectl off the PATH"
 grep -q -x -F -e "      if: inputs.kind-kubectl == 'true'" "$action" ||
   fail "the composite action installs kind and kubectl whatever kind-kubectl says"
+
+# --- the jobs that the verdict counts ------------------------------------------------
+
+# scripts/ci/matrix-jobs.sh holds the jobs of the matrix in a list of its own
+# (S45-1): one name per entry of the matrices of this workflow, as the name:
+# of the job gives it with the combination of the entry, and the jobs named
+# matrix-... without a matrix as they are.
+jobs_script="$root/scripts/ci/matrix-jobs.sh"
+if [ ! -f "$jobs_script" ]; then
+  fail "scripts/ci/matrix-jobs.sh is missing: no job of the matrix is counted one by one (S45-1)"
+else
+  from_workflow=""
+  while IFS= read -r id; do
+    block="$(job_block "$workflow" "$id")"
+    name="$(sed -n -E 's/^    name: (.*)$/\1/p' <<<"$block" | head -n 1)"
+    case "$name" in
+      matrix-*"$EACH")
+        for combination in $(matrix_combinations "$block"); do
+          from_workflow+="${name%"$EACH"} ($combination)"$'\n'
+        done
+        ;;
+      matrix-*) from_workflow+="$name"$'\n' ;;
+    esac
+  done < <(job_ids "$workflow")
+  from_workflow="$(printf '%s' "$from_workflow" | sort)"
+  from_script="$(bash "$jobs_script" --expected 2>&1 | sort || true)"
+  [ "$from_script" = "$from_workflow" ] ||
+    fail "matrix-jobs.sh does not list the entries of the matrices of the workflow: $(diff <(printf '%s\n' "$from_workflow") <(printf '%s\n' "$from_script") | tr '\n' ' ')"
+fi
 
 # --- ci.yml ----------------------------------------------------------------------
 

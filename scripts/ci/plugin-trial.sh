@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # The plugin trial (spec 004, T019; FR-018, SC-001, SC-002, SC-005 to SC-007;
 # research RS-10): the path that the skills start, check and deliver of
-# plugin/skills/ drive, played by the celian CLI alone, without Claude Code and
+# apps/plugin/skills/ drive, played by the celian CLI alone, without Claude Code and
 # without the model, on one combination of targets and profile, each step
 # timed. The job matrix-trial (<combination>) of
 # .github/workflows/blueprint-matrix.yml runs it on each combination.
 #
 # The steps, in the order of the skills:
-# - doctor: every tool of plugin/data/prerequisites.yaml is on the PATH;
+# - doctor: every tool of apps/plugin/data/prerequisites.yaml is on the PATH;
 # - interview: `answers --pending`, then an answer to the first question of
 #   the list, until the list is empty, as the skill start asks them. A choice
 #   goes by `answers --set=<id>=<value> --pending`. A text or a list is
@@ -57,8 +57,8 @@
 # durations.tsv and durations.md, a table for the summary of a job; the last
 # two hold the steps done so far when a step fails.
 # Environment: CELIAN_PYTHON, the interpreter that holds the lock of
-# cli/requirements.lock (python by default); on the PATH, the tools of
-# plugin/data/prerequisites.yaml; a Git identity for the first commit, in the
+# apps/cli/requirements.lock (python by default); on the PATH, the tools of
+# apps/plugin/data/prerequisites.yaml; a Git identity for the first commit, in the
 # global Git configuration: celian commit gives Git no GIT_* variable (RS-07).
 # A render with local/ keeps its cluster after the trial, as the tech lead
 # gets it; `task down` in the project stops it.
@@ -157,7 +157,7 @@ fail() {
 
 # celian ARG...: the CLI of this checkout, from the folder of the session.
 celian() {
-  (CDPATH='' cd -- "$session" && PYTHONPATH="$root/cli/src" "$python" -B -m celian "$@")
+  (CDPATH='' cd -- "$session" && PYTHONPATH="$root/apps/cli/src" "$python" -B -m celian "$@")
 }
 
 # timed STEP ARG...: run the CLI, its output in logs/STEP.out and .err; sets

@@ -2,7 +2,7 @@
 # Stand-in for a Python interpreter, used by tests/ci/plugin-bin-test.sh in
 # place of python3.12, python3.13, python3.14, python3.15, python3 and of the
 # python of a venv. It runs no Python, installs nothing and opens no network
-# connection. It acts out the five calls that plugin/bin/celian makes:
+# connection. It acts out the five calls that apps/plugin/scripts/celian makes:
 #   -I -c <code with version_info>   the version check: exit 0, or 1 when
 #                                    FAKE_PYTHON_OLD is set
 #   -I -m venv <dir>                 copies itself to <dir>/bin/python and

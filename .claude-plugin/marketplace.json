@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "celian",
-      "source": "./plugin",
+      "source": "./apps/plugin",
       "description": "Entretien guidé, spec validée, dépôt généré, vérifié puis livré sur GitHub après confirmation."
     }
   ]

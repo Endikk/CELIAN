@@ -22,7 +22,7 @@ from celian_catalog_testing import REAL_CATALOG
 REPO = Path(__file__).resolve().parents[2]
 EXAMPLES = REPO / "schema" / "examples" / "valid"
 SCHEMA = REPO / "schema" / "spec.schema.json"
-QUESTIONS = REPO / "plugin" / "data" / "questions.yaml"
+QUESTIONS = REPO / "apps" / "plugin" / "data" / "questions.yaml"
 SPEC_COPY = "celian.spec.yaml"
 LOCK_FILE = "celian.lock.yaml"
 ADR_DIR = Path("docs") / "adr"

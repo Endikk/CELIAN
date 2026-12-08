@@ -2,7 +2,7 @@
 
 `celian doctor` prints it for the missing tools that tests/tools/install.sh of
 a render installs, those marked `pinned: true` in
-plugin/data/prerequisites.yaml: on Linux and macOS, amd64 and arm64, at the
+apps/plugin/data/prerequisites.yaml: on Linux and macOS, amd64 and arm64, at the
 version that script pins, each archive checked against its SHA-256 before it
 is opened. Before there is a project, doctor names the script of the golden
 repo of the clone of CELIAN; `celian check` names the script of the project.

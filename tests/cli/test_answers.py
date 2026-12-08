@@ -1,6 +1,6 @@
 """`celian answers` and the questions of the interview (spec 004, T006; FR-003 to FR-005, FR-007, FR-017; US-002, US-003; RS-04).
 
-The questions live in `plugin/data/questions.yaml`. `celian answers <answers>`
+The questions live in `apps/plugin/data/questions.yaml`. `celian answers <answers>`
 reads the answers file of the session and:
 
 - `--set ID=VALUE` writes the answer to a choice, removes the answers it makes

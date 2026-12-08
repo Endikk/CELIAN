@@ -1,7 +1,7 @@
 """Packaging contract of the celian CLI (spec 002, T004; FR-017, ADR-003).
 
 These tests read files only: nothing is installed and nothing is executed
-beyond importing the package from cli/src.
+beyond importing the package from apps/cli/src.
 """
 
 from __future__ import annotations
@@ -19,9 +19,9 @@ from packaging.requirements import Requirement
 from packaging.version import Version
 
 REPO = Path(__file__).resolve().parents[2]
-PYPROJECT = REPO / "cli" / "pyproject.toml"
-LOCK = REPO / "cli" / "requirements.lock"
-SOURCES = REPO / "cli" / "src"
+PYPROJECT = REPO / "apps" / "cli" / "pyproject.toml"
+LOCK = REPO / "apps" / "cli" / "requirements.lock"
+SOURCES = REPO / "apps" / "cli" / "src"
 PRE_COMMIT = REPO / ".pre-commit-config.yaml"
 HOOKS_WITH_THE_LOCK = ("cli-tests", "blueprint-tests", "spec-check")
 
@@ -72,7 +72,7 @@ def test_package_requires_python_3_12_or_more() -> None:
 
 def test_package_has_no_uv_in_its_sources() -> None:
     files = sorted(SOURCES.rglob("*.py"))
-    assert files, "cli/src holds no Python file"
+    assert files, "apps/cli/src holds no Python file"
     offenders = [
         str(path.relative_to(REPO))
         for path in files
@@ -137,7 +137,7 @@ def test_generate_without_arguments_is_a_usage_error_with_exit_2(
 
 def test_lock_pins_every_package_with_hashes() -> None:
     blocks = _lock_blocks()
-    assert blocks, "cli/requirements.lock holds no pinned package"
+    assert blocks, "apps/cli/requirements.lock holds no pinned package"
     without_hash = [name for name, (_, hashes) in blocks.items() if not hashes]
     assert without_hash == []
     for _, hashes in blocks.values():
@@ -146,7 +146,7 @@ def test_lock_pins_every_package_with_hashes() -> None:
 
 def test_lock_header_keeps_the_command_without_a_frozen_date() -> None:
     header = "\n".join(LOCK.read_text(encoding="utf-8").splitlines()[:6])
-    assert "uv pip compile cli/pyproject.toml" in header
+    assert "uv pip compile apps/cli/pyproject.toml" in header
     assert "--generate-hashes" in header
     assert "exclude-newer" not in header
 
@@ -177,8 +177,8 @@ DISTRIBUTION_OF = {"yaml": "pyyaml"}
 
 
 def test_every_imported_package_is_declared() -> None:
-    """E17-6 (spec 003): a third-party package that cli/src imports is a direct
-    dependency of cli/pyproject.toml, not a dependency of Copier by chance."""
+    """E17-6 (spec 003): a third-party package that apps/cli/src imports is a direct
+    dependency of apps/cli/pyproject.toml, not a dependency of Copier by chance."""
     imported: set[str] = set()
     for path in sorted(SOURCES.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))

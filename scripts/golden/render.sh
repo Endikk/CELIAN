@@ -12,8 +12,8 @@
 # Run it through pre-commit, which provides Python and the pinned packages:
 #   pre-commit run golden-render --hook-stage manual
 # In the CI, CELIAN_PYTHON names the interpreter of the venv that holds the
-# lock of cli/requirements.lock. The CLI is run from the clone with
-# `python -m celian` and PYTHONPATH=cli/src, as the tests do: the installed
+# lock of apps/cli/requirements.lock. The CLI is run from the clone with
+# `python -m celian` and PYTHONPATH=apps/cli/src, as the tests do: the installed
 # package finds the blueprint relative to its own files, so it would not find
 # this clone (E4-8, E12-1).
 #
@@ -51,7 +51,7 @@ python="${CELIAN_PYTHON:-python}"
 command -v "$python" >/dev/null 2>&1 || die "$python is not on PATH: run it with pre-commit, or set CELIAN_PYTHON."
 
 celian() {
-  PYTHONPATH="$root/cli/src" "$python" -m celian "$@"
+  PYTHONPATH="$root/apps/cli/src" "$python" -m celian "$@"
 }
 
 work="$(mktemp -d)"

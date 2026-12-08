@@ -106,7 +106,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--prerequisites",
         type=Path,
         default=DEFAULT_PREREQUISITES,
-        help="the list of tools (default: plugin/data/prerequisites.yaml of the repository)",
+        help="the list of tools (default: apps/plugin/data/prerequisites.yaml of the repository)",
     )
     _add_answers(subcommands)
     _add_adr(subcommands)
@@ -188,7 +188,7 @@ def _add_answers(subcommands: argparse._SubParsersAction[argparse.ArgumentParser
         "--questions",
         type=Path,
         default=DEFAULT_QUESTIONS,
-        help="the questions (default: plugin/data/questions.yaml of the repository)",
+        help="the questions (default: apps/plugin/data/questions.yaml of the repository)",
     )
     _add_shared_options(answers)
 
@@ -205,7 +205,7 @@ def _add_adr(subcommands: argparse._SubParsersAction[argparse.ArgumentParser]) -
             "--questions",
             type=Path,
             default=DEFAULT_QUESTIONS,
-            help="the questions (default: plugin/data/questions.yaml of the repository)",
+            help="the questions (default: apps/plugin/data/questions.yaml of the repository)",
         )
         _add_shared_options(adr)
 
