@@ -71,7 +71,7 @@ macOS, aucun moteur de conteneurs libre n'est encore validé pour `task up`
 Le dépôt de CELIAN sert lui-même de place de marché. Le fichier
 [`.claude-plugin/marketplace.json`](../../.claude-plugin/marketplace.json), à sa
 racine, déclare la place de marché `celian`, qui porte un seul plugin,
-`celian`, tiré du dossier `./plugin`.
+`celian`, tiré du dossier `./apps/plugin`.
 
 Dans une session de Claude Code, on ajoute la place de marché par le dépôt
 GitHub, puis on installe le plugin sous le nom `<plugin>@<place de marché>` :

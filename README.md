@@ -28,7 +28,8 @@ abstraite, qui dit `database: postgres` et jamais le nom d'un service. Le catalo
 brique : sur un cloud, chaque brique est managée ou auto-hébergée, avec une raison écrite.
 
 Le dépôt sort ensuite de blueprints Copier déjà testés, de façon déterministe. Un agent n'écrit que ce qui est propre au
-projet, les ADR et les textes. Avant la livraison, une validation automatique tourne et renvoie l'agent corriger en cas
+projet, les ADR et les textes ; dans la version web, des règles écrites à partir de la spec et du catalogue tiennent ce
+rôle. Avant la livraison, une validation automatique tourne et renvoie l'agent corriger en cas
 d'échec. Plus tard, `copier update` apporte au projet les correctifs du blueprint.
 
 ```mermaid
@@ -49,21 +50,46 @@ son PC, prêt à se déployer sur son GCP, avec une CI verte et le schéma C4 de
 
 ## Où en est le projet
 
-Le générateur lui-même n'existe pas encore. Il prendra la forme d'un plugin Claude Code qui pilote une petite CLI
-Python. Ce qui tourne aujourd'hui, c'est le golden repo : le projet de référence construit à la main, que le premier
-blueprint reprendra.
+Le générateur tourne. Le plugin Claude Code, en version 0.1.1, mène l'entretien, fait écrire et valider la spec, génère
+le dépôt, écrit ses ADR, lance les vérifications et fait le premier commit. Le premier essai complet, cible GCP, a pris
+7 min 17 s de la première question au premier commit (T022, 2026-12-07).
+
+Il reste un second essai, cible PC et GCP, puis l'essai d'une personne qui ne connaît pas le projet.
 
 | Phase | Objet | État |
 | :--- | :--- | :--- |
 | 0 | Cadrage : vision, PRD, constitution | terminée le 2026-11-15 |
 | 1 | Benchmarks, ADR, catalogue daté | terminée le 2026-11-20 |
 | 2 | Golden repo SaaS B2B, construit à la main | terminée le 2026-12-01 |
-| 3 | Template Copier, JSON Schema de la spec, schéma C4 | en cours |
-| 4 | Validation croisée de chaque blueprint sur chaque cible | à venir |
-| 5 | Plugin Claude Code : entretien, génération, validation | à venir |
+| 3 | Template Copier, JSON Schema de la spec, schéma C4 | terminée le 2026-12-03 |
+| 4 | Validation croisée de chaque blueprint sur chaque cible | terminée le 2026-12-05 |
+| 5 | Plugin Claude Code et page web locale : entretien, génération, validation | en cours |
 | 6 | Essai avec une personne extérieure | à venir |
 
 Le détail, phase par phase et décision par décision, est dans la [feuille de route](ROADMAP.md).
+
+## Utiliser CELIAN
+
+Deux portes mènent au même parcours : les mêmes questions, la même CLI, le même dépôt à la fin.
+
+Dans Claude Code, par le plugin :
+
+```text
+/plugin marketplace add Endikk/CELIAN
+/plugin install celian@celian
+/celian:start
+```
+
+Sans Claude Code, par la page web locale. La CLI la sert sur `127.0.0.1` et n'appelle aucune API d'IA. Depuis un clone
+complet de CELIAN, dans le dossier où garder les réponses de l'entretien :
+
+```bash
+git clone https://github.com/Endikk/CELIAN.git
+pipx install --editable ./CELIAN/apps/cli
+celian web
+```
+
+Le [README du plugin](apps/plugin/README.md) et celui de la [page web](apps/web/README.md) disent le reste.
 
 ## Prérequis
 
@@ -167,7 +193,7 @@ Une [constitution](.specify/memory/constitution.md) de dix principes fait foi. R
 version ni aucun fait technique n'est écrit de mémoire : chacun est vérifié à sa source et daté. Aucun secret n'entre
 dans le dépôt, et aucune action cloud payante n'a lieu sans accord explicite.
 
-Chaque choix structurant passe par un benchmark pondéré, puis par un ADR : 16 benchmarks et 18 ADR à ce jour. Chaque
+Chaque choix structurant passe par un benchmark pondéré, puis par un ADR : 18 benchmarks et 24 ADR au 2026-12-08. Chaque
 brique du [catalogue](catalog/) porte sa licence, sa gouvernance, son statut et la date de sa dernière vérification. Les
 fonctionnalités se spécifient avec Spec Kit.
 
@@ -181,13 +207,14 @@ gate que valide une personne.
 | Poste local | kind, Envoy Gateway, miroir de registres zot, Task, redémarrage hors réseau après un premier lancement |
 | GCP | GKE Autopilot, Cloud SQL, Memorystore for Valkey, Secret Manager, Config Sync, OpenTofu |
 | Chaîne d'approvisionnement | SBOM et scan Trivy, vérification de signature cosign, Betterleaks, conftest, Renovate |
-| Générateur, à venir | plugin Claude Code, CLI Python, Copier, JSON Schema |
+| Générateur | plugin Claude Code, page web locale, CLI Python, Copier, JSON Schema |
 
 ## Dépôt
 
 ```text
 apps/cli/        CLI Python celian : valide la spec, génère le projet et le vérifie
 apps/plugin/     plugin Claude Code : skills, lanceur de la CLI, questions et prérequis
+apps/web/        page web locale servie par celian web : les mêmes questions, sans API d'IA
 .claude-plugin/  place de marché qui publie apps/plugin
 blueprints/      modèle Copier du SaaS B2B, avec local/ et gcp/ en dossiers conditionnels
 golden/          rendu de référence du blueprint, comparé au rendu en CI
