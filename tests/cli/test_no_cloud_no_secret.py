@@ -334,6 +334,16 @@ def _table_of(tree: ast.Module) -> object:
     return None
 
 
+@pytest.mark.parametrize("source", ["import shlex as q\n", "import os, shlex as q\n"])
+def test_the_quoting_modules_refuse_an_alias_of_shlex(source: str) -> None:
+    # S43-6: under another name, shlex escaped the check of its `quote` alone.
+    tree = ast.parse(source)
+
+    problems = [*_import_problems(Path("update.py"), tree), *_quoting_problems(Path("update.py"), tree)]
+
+    assert problems
+
+
 def test_only_process_starters_are_git_and_the_closed_table() -> None:
     names = {path.name for path in MODULES}
     assert PROCESS_MODULES <= names
