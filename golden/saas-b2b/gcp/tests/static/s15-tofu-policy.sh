@@ -220,6 +220,14 @@ run_policy() {
   check_cases
   check_protection_cases
   check_protection_inputs
+  # S47-3: OpenTofu also reads *.tf.json, which no conftest run above names.
+  local json_files
+  json_files="$(find gcp -name '*.tf.json' -not -path '*/.terraform/*' -print)"
+  if [ -n "$json_files" ]; then
+    echo "S15: write OpenTofu in .tf, which the policies read, not in .tf.json:" >&2
+    printf '%s\n' "$json_files" >&2
+    problems=$((problems + 1))
+  fi
   main_present=0
   budget_present=0
   if root_present "$dir"; then main_present=1; fi
