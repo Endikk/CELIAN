@@ -39,6 +39,7 @@ from __future__ import annotations
 import io
 import os
 import stat
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -53,6 +54,8 @@ FOLDER_MODE = 0o700
 UNREAD = "left unread"
 # A name that a delimiter takes, and that --pending removes (S40-4).
 LEFT = "CELIAN_ANSWER_" + "0" * 32
+# What the CLI writes in the folder it makes (S41-4): every file of it ignored.
+IGNORE = ".gitignore"
 
 
 def _pending(capsys: pytest.CaptureFixture[str], answers: Path) -> dict[str, Any]:
@@ -95,7 +98,7 @@ def test_pending_makes_the_folder_beside_the_answers_file_and_prints_the_path(
     assert folder.is_dir() and not folder.is_symlink()
     assert _mode(folder) == FOLDER_MODE
     assert document["answer_file"] == str(folder / document["delimiter"])
-    assert list(folder.iterdir()) == []
+    assert [path.name for path in folder.iterdir()] == [IGNORE]
 
 
 def test_the_printed_path_is_absolute_when_the_answers_file_is_relative(
@@ -135,6 +138,26 @@ def test_pending_closes_an_open_folder_again(
 
     assert result.code == 0, result.err
     assert _mode(folder) == FOLDER_MODE
+    assert not (folder / IGNORE).exists()
+
+
+def test_git_sees_no_file_of_the_folder_that_pending_makes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """S41-4: a session cut between the write and --set-file leaves the file; `git add -A` skips it."""
+    answers = answers_file(tmp_path / "notes")
+    subprocess.run(["git", "init", "-q", str(answers.parent)], check=True)
+    _write(_pending(capsys, answers), b"Suivi des stocks.\n")
+
+    seen = subprocess.run(
+        ["git", "-C", str(answers.parent), "status", "--porcelain", "--untracked-files=all"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+
+    assert (answers.parent / FOLDER / IGNORE).read_bytes() == b"*\n"
+    assert FOLDER not in seen
 
 
 def _refused_before_anything(result: Run, answers: Path) -> None:
@@ -406,6 +429,7 @@ def test_set_file_refuses_a_missing_folder(
     answers = answers_file(tmp_path / "notes")
     document = _pending(capsys, answers)
     before = answers.read_bytes()
+    (answers.parent / FOLDER / IGNORE).unlink()
     (answers.parent / FOLDER).rmdir()
 
     result = _set_file(capsys, answers, "project-description", document["delimiter"])
@@ -597,7 +621,7 @@ def test_pending_removes_the_file_that_an_earlier_delimiter_named(
     following = _pending(capsys, answers)
 
     assert not os.path.lexists(left)
-    assert list(left.parent.iterdir()) == []
+    assert [path.name for path in left.parent.iterdir()] == [IGNORE]
     assert following["answer_file"] != str(left)
 
 
