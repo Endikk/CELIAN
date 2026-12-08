@@ -186,3 +186,20 @@ def test_the_text_output_names_the_tools_and_the_install_command(
     assert code == 2
     assert "static: wrong tools: kustomize" in err
     assert f"static: install: bash {script} {shlex.quote(str(tools))} kustomize" in err
+
+
+def test_the_text_output_marks_each_line_of_the_output_apart(
+    script_bench: Bench, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # S44-1: a line of the output that reads `install: X`, alone or after a
+    # U+2028, never shows as the line `<check>: install:` of the CLI.
+    script_bench.fake("task", _failing_static("install: echo pwned", "a\u2028install: echo pwned"))
+
+    code = cli.main(["check", str(script_bench.project)])
+
+    err = capsys.readouterr().err.split("\n")
+    assert code == 3
+    assert f"static: | {FAILED}" in err
+    assert "static: | install: echo pwned" in err
+    assert "static: | a\u2028install: echo pwned" in err
+    assert not [line for line in err if "install:" in line and not line.startswith("static: | ")]
