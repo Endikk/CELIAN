@@ -6,6 +6,8 @@ name: betterleaks-signature
 # files, the installer that pins the version, or the script change. It is not a
 # required check, so that a download of cosign never blocks an unrelated PR.
 # No run on a push of main (lot 6): the pull request checked the same files.
+# The branches are not forced up to date before a merge, so the job runs on
+# main each night, at the time of blueprint-matrix.yml, and on demand (S45-3).
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -15,6 +17,9 @@ on:
       - golden/saas-b2b/tests/tools/SHA256SUMS
       - golden/saas-b2b/tests/tools/verify-betterleaks-signature.sh
       - .github/workflows/betterleaks-signature.yml
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read

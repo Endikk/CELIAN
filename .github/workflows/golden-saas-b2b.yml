@@ -537,14 +537,19 @@ jobs:
   # that is skipped will report its status as "Success". It will not prevent a
   # pull request from merging, even if it is a required check"
   # (https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions,
-  # read on 2026-12-08), so it never stays pending. A failed job changes skips
-  # it too, and e2e-lite then fails. The workflows of
+  # read on 2026-12-08), so it never stays pending. Only the answer code=false
+  # skips it: a failed job changes gives no answer, and the job then runs
+  # (S45-2), since !cancelled() replaces the default success() of the
+  # condition: "A default status check of success() is applied unless you
+  # include one of these functions"
+  # (https://docs.github.com/en/actions/reference/workflows-and-actions/expressions,
+  # read on 2026-12-08). The workflows of
   # the generated project (golden/saas-b2b/.github/workflows/) have no job on
   # kind yet, e2e-lite included, so none is added there (tasks.md, gap 221).
   gcp-on-kind:
     name: gcp-on-kind
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

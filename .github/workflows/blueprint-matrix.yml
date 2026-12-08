@@ -378,11 +378,13 @@ jobs:
   # contracts/matrix-verdict.md). It stands for every part, runs whatever
   # happens to them (if: always(): a part that fails or is skipped never leaves
   # it pending, spec 001, research RS-17), and names each kind of part that did
-  # not pass, with its result: needs gives one result for all the entries of a
-  # matrix job, failure when one of them failed. A pull request of
-  # documentation alone passes in seconds, its parts skipped.
-  # tests/ci/matrix-verdict-test.sh keeps this shape: every job named
-  # matrix-... is in needs and in the call of the script.
+  # not pass, with its result. needs gives one result for all the entries of a
+  # matrix job, merged in a way that GitHub does not document (S45-1): when
+  # code changed, a second step reads the jobs of the run and requires each
+  # entry once, in success. A pull request of documentation alone passes in
+  # seconds, its parts skipped. tests/ci/matrix-verdict-test.sh keeps this
+  # shape: every job named matrix-... is in needs and in the call of the
+  # script. actions: read lets the token list the jobs of the run.
   blueprint-matrix:
     name: blueprint-matrix
     needs:
@@ -397,6 +399,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -418,3 +421,33 @@ jobs:
             "matrix-update=$UPDATE_PART" \
             "matrix-ci=$CI_PARTS" \
             "matrix-trial=$TRIAL_PARTS"
+
+      # Each entry of each matrix, read from the jobs of this run (S45-1), with
+      # filter=latest, the default of the endpoint: "latest returns jobs from
+      # the most recent execution of the workflow run". What a re-run of some
+      # entries lists for the others is not documented: a job missing from
+      # the list fails the check, so a doubt blocks and never passes.
+      # scripts/ci/matrix-jobs.sh requires every job of the matrix once, in
+      # success, and names the one that is missing, doubled or not green. The
+      # endpoint, its filter and the fields name and conclusion:
+      # https://docs.github.com/en/rest/actions/workflow-jobs; the read access
+      # of actions that it asks:
+      # https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens;
+      # gh reads GH_TOKEN: https://cli.github.com/manual/gh_help_environment;
+      # GitHub CLI 2.106.0 on the image 20261129.29.1:
+      # https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md
+      # (all read on 2026-12-08). Every value comes through env:, none as an
+      # expression in the script.
+      - name: Check every job of the matrix in this run
+        if: needs.changes.outputs.code == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          echo "The jobs of run $RUN_ID, attempt $RUN_ATTEMPT:"
+          gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs" \
+            --jq '.jobs[] | "\(.name)\t\(.conclusion // "")"' > "$RUNNER_TEMP/jobs"
+          cat "$RUNNER_TEMP/jobs"
+          bash scripts/ci/matrix-jobs.sh < "$RUNNER_TEMP/jobs"

@@ -9,10 +9,11 @@
 # Usage: matrix-verdict.sh <result of changes> <code output of changes> <part>=<result>...
 # A part is the name of its job, such as "matrix-static"; its
 # result is the one of the needs context (success, failure, cancelled or
-# skipped; failure when one entry of its matrix failed), empty when the job is
-# missing from needs. Each part is judged by
+# skipped), empty when the job is missing from needs. Each part is judged by
 # the rule of scripts/ci/e2e-verdict.sh: with code=true it must have succeeded,
-# with code=false (documentation alone) it must have been skipped.
+# with code=false (documentation alone) it must have been skipped. needs merges
+# the entries of a matrix in one result, in a way GitHub does not document
+# (S45-1): scripts/ci/matrix-jobs.sh then judges each entry, when code=true.
 #
 # Exits 0 when every part passed, or when documentation alone changed and every
 # part was skipped; 1 otherwise, with one line "blueprint-matrix: <part>:
