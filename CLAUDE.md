@@ -292,8 +292,8 @@ golden/            projets de référence construits à la main, puis rendu du
 copier.yml         modèle Copier (_subdirectory: blueprints/saas-b2b, ADR-020)
 blueprints/        racine de rendu du modèle : saas-b2b/, avec local/ et gcp/
                    en dossiers conditionnels
-plugin/            skills et sous-agents Claude Code du produit
-cli/               CLI Python (Copier, validation)
+apps/cli/          CLI Python (Copier, validation)
+apps/plugin/       skills et sous-agents Claude Code du produit
 tests/matrix/      génération croisée avec validation
 tests/bench/       scripts de mesure des benchmarks
 ```
