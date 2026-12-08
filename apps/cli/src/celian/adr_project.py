@@ -209,7 +209,7 @@ def _read(path: Path, shown: str) -> tuple[str | None, Finding | None]:
     """The text of an ADR, or the finding that keeps it from being read."""
     where = ROOT_PATH
     if not stat.S_ISREG(path.lstat().st_mode):
-        return None, error(shown, where, "adr-file", f"{NOT_REGULAR}: remove it")
+        return None, error(shown, where, "adr-file", f"{NOT_REGULAR}: remove it yourself")
     with path.open("rb") as handle:
         raw = handle.read(MAX_ADR_BYTES + 1)
     if len(raw) > MAX_ADR_BYTES:

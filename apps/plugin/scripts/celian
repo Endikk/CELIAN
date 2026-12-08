@@ -239,7 +239,7 @@ find_python() {
 # shallow clone (<https://git-scm.com/docs/git-clone>, read on 2026-12-07).
 prepare_clone() {
   if [ ! -d "$repo/.git" ]; then
-    [ ! -e "$repo" ] || die "$repo exists and is not a Git clone: remove it, the next call clones again."
+    [ ! -e "$repo" ] || die "$repo exists and is not a Git clone: remove it yourself, the next call clones again."
     rm -rf -- "$repo.partial"
     printf 'celian: first call, cloning %s into %s\n' "$CELIAN_URL" "$repo" >&2
     git clone --quiet --no-checkout -- "$CELIAN_URL" "$repo.partial" >&2 || die "git clone of $CELIAN_URL failed."
