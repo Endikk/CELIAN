@@ -116,14 +116,112 @@ def answer_everything(page: Page) -> dict[str, Any]:
     raise AssertionError("the interview does not end")
 
 
-def test_the_server_listens_on_the_loopback_with_the_token_in_the_fragment(page: Page) -> None:
+def test_the_server_listens_on_the_loopback_with_a_one_time_code_in_the_fragment(
+    page: Page,
+) -> None:
     url = page.server.url
 
     assert page.server.server_address[0] == "127.0.0.1"
-    assert url.startswith(f"http://127.0.0.1:{page.port}/#token=")
-    assert url.endswith(page.server.token)
+    assert url.startswith(f"http://127.0.0.1:{page.port}/#code=")
+    assert page.server.token not in url
     assert "?" not in url
     assert len(page.server.token) >= 43
+
+
+def test_the_code_of_the_address_gives_the_token_once(page: Page) -> None:
+    # S46-1: the address reaches the arguments of the browser, so it holds a code
+    # that a first exchange spends, never the token of the session.
+    code = page.server.url.partition("#code=")[2]
+
+    first = call(page, "POST", "/api/session", {"code": code}, token=None)
+    second = call(page, "POST", "/api/session", {"code": code}, token=None)
+
+    assert first.status == 200
+    assert first.data == {"token": page.server.token}
+    assert second.status == 403
+    assert "token" not in second.data
+
+
+@pytest.mark.parametrize("code", ["", "wrong-code", 42])
+def test_a_wrong_code_gives_no_token(page: Page, code: object) -> None:
+    reply = call(page, "POST", "/api/session", {"code": code}, token=None)
+
+    assert reply.status == 403
+    assert "token" not in reply.data
+
+
+def test_an_options_request_carries_no_cors_header(page: Page) -> None:
+    # S46-6: a page of another origin must never get a preflight that lets it in.
+    reply = call(page, "OPTIONS", "/api/answer", token=None)
+
+    assert reply.status >= 400
+    assert not [key for key in reply.headers if key.startswith("access-control-")]
+
+
+def test_a_length_in_digits_that_are_not_decimal_is_refused(page: Page) -> None:
+    # S46-5: str.isdigit accepts a superscript two, which int() refuses.
+    headers = {
+        "Host": f"127.0.0.1:{page.port}",
+        "X-Celian-Token": page.server.token,
+        "Content-Type": "application/json",
+        "Content-Length": "²",
+    }
+    connection = http.client.HTTPConnection("127.0.0.1", page.port, timeout=TIMEOUT)
+    try:
+        connection.putrequest("POST", "/api/answer", skip_host=True)
+        for name, value in headers.items():
+            connection.putheader(name, value.encode("latin-1"))
+        connection.endheaders()
+        status = connection.getresponse().status
+    finally:
+        connection.close()
+
+    assert status == 411
+
+
+def test_a_body_nested_too_deep_is_refused(page: Page) -> None:
+    reply = call(page, "POST", "/api/answer", raw=b"[" * (web_server.MAX_BODY - 1))
+
+    assert reply.status == 400
+
+
+def test_a_silent_client_does_not_hold_a_thread_forever() -> None:
+    assert 0 < web_server.Handler.timeout <= 60
+
+
+def test_generate_waits_for_the_check_that_runs(page: Page, tmp_path: Path) -> None:
+    # S46-3: a new project while a check runs would show its result for the new one.
+    answer_everything(page)
+    assert call(page, "POST", "/api/validate", {}).status == 200
+    page.server.api.check = {"status": "running"}
+
+    reply = call(page, "POST", "/api/generate", {"destination": str(tmp_path / "other")})
+
+    assert reply.status == 409
+    assert "vérifications" in reply.data["error"]
+    assert not (tmp_path / "other").exists()
+
+
+def test_the_browser_opens_beside_the_server_not_before_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # S46-2: a browser in text mode blocks the call that starts it.
+    opened = threading.Event()
+    threads: list[threading.Thread] = []
+
+    def open_page(url: str) -> bool:
+        threads.append(threading.current_thread())
+        opened.set()
+        return True
+
+    def serve_forever(self: web_server.WebServer, poll_interval: float = 0.5) -> None:
+        opened.wait(TIMEOUT)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(web_server.WebServer, "serve_forever", serve_forever)
+
+    assert web_server.serve(tmp_path, open_page=open_page) == 0
+    assert threads and threads[0] is not threading.main_thread()
 
 
 @pytest.mark.parametrize("token", [None, "wrong-token"])
