@@ -163,7 +163,7 @@ data_dir() {
     die "CLAUDE_PLUGIN_DATA is not set. The skills of the plugin pass it; outside them, run the CLI from a clone of CELIAN (apps/cli/README.md)."
   case "$data" in
     /*) ;;
-    *) die "CLAUDE_PLUGIN_DATA must be an absolute path, not $data." ;;
+    *) die "CLAUDE_PLUGIN_DATA must be an absolute path." ;;
   esac
   printable_path "$data" ||
     die "CLAUDE_PLUGIN_DATA holds a control character, U+2028 or U+2029: its folder of the tools would cut the install line of the CLI."
