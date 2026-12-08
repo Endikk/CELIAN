@@ -162,6 +162,20 @@ test_s15_reads_the_minor_from_any_local_name if {
 	accepted(patched(set(version_path, "${local.shared.kubernetes_minor}")))
 }
 
+# The cluster of gcp/modules/gke/ reads the minor from its variable, which the
+# root sets from platform.yaml (lot 7).
+module_call(minor) := set("/module", {"gke": [{"source": "../../modules/gke", "kubernetes_minor": minor}]})
+
+module_version := set(version_path, "${var.kubernetes_minor}")
+
+test_s15_reads_the_minor_through_a_module_variable if {
+	accepted(patched(array.concat(module_version, module_call("${local.platform.kubernetes_minor}"))))
+}
+
+test_s15_rejects_a_module_variable_that_does_not_read_platform if {
+	denied_with(patched(array.concat(module_version, module_call("1.30"))), "neither a version nor the kubernetes_minor")
+}
+
 test_s15_names_the_condition_in_each_message if {
 	msgs := deny with input as patched(drop(sprintf("%s/secret_sync_config", [cluster])))
 	count(msgs) > 0

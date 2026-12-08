@@ -41,8 +41,8 @@ variable "database_tier" {
   type        = string
 
   # Demo profile (R-05, R-17): 2 vCPU at most, in the ENTERPRISE edition of
-  # database.tf, which accepts shared-core and custom tiers. No backslash in
-  # the pattern: S15 reads it and tries tiers against it.
+  # gcp/modules/database/, which accepts shared-core and custom tiers. No
+  # backslash in the pattern: S15 reads it and tries tiers against it.
   validation {
     condition     = can(regex("^(db-f1-micro|db-g1-small|db-custom-[12]-[0-9]+)$", var.database_tier))
     error_message = "database_tier: db-f1-micro, db-g1-small or db-custom-<vcpu>-<memory in MB> with 1 or 2 vCPU (demo profile, R-17)."

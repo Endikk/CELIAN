@@ -10,11 +10,48 @@ Toutes les commandes `tofu apply` de ce guide créent des ressources payantes. F
 | --- | --- | --- | --- |
 | 1 | `bootstrap/` | API de base, bucket de l'état, clé Cloud KMS, identité de la CI | vous, une fois, avec vos droits |
 | 2 | `budget/` | alerte budget du projet | vous, avec un rôle sur le compte de facturation |
-| 3 | `tofu/` | réseau, GKE Autopilot, Cloud SQL, Memorystore, Secret Manager, Config Sync | vous |
+| 3 | `envs/prod/` | réseau, GKE Autopilot, Cloud SQL, Memorystore, Secret Manager, Config Sync, par les modules de `modules/` | vous |
 
 La racine `bootstrap/` passe en premier parce que les deux autres lisent son bucket et sa clé dès leur `tofu init`. Aucune des deux ne peut les créer : un état a besoin de son bucket avant le premier init.
 
 L'état de `bootstrap/` reste en local, dans `terraform.tfstate` à côté de ses fichiers. Git l'ignore. Il ne contient aucun secret : la racine n'a ni valeur éphémère ni attribut en écriture seule, seulement des noms, des identifiants et des droits. Gardez ce fichier. Sans lui, OpenTofu ne sait plus que le bucket, la clé et le compte lui appartiennent, et il faut les réimporter un par un.
+
+## Règles de gestion
+
+Le code OpenTofu de la couche suit quatre règles. S15 les vérifie à chaque `task check` (`gcp/policy/tofu_conventions.rego`, `tofu_finops.rego` et `tofu_teardown.rego`) : un écart fait échouer la CI.
+
+```text
+gcp/
+  bootstrap/     racine d'amorçage : bucket de l'état, clé KMS, identité de la CI
+  budget/        racine de l'alerte budget
+  envs/
+    prod/        racine de l'environnement : appels des modules, état, provider
+                 main.tf, backend.tf, providers.tf, variables.tf, outputs.tf,
+                 moved.tf, apis.tf, quota.tf, imports.tf.example,
+                 terraform.tfvars.example, tests/
+  modules/       une brique par dossier : main.tf, variables.tf, outputs.tf,
+                 versions.tf, README.md
+    network/  gke/  database/  cache/  secrets/  registry/  config-sync/
+  policy/        politiques conftest et leurs cas d'échec
+```
+
+**Nommage.** Chaque ressource s'appelle `<projet>-<env>-<brique>`, par exemple `saas-b2b-prod-database`. La racine calcule le préfixe `<projet>-<env>` une seule fois, dans `local.name_prefix`, et le passe aux modules. L'environnement est celui du dossier (`env = "prod"` dans les `locals` de `envs/prod/main.tf`) et tient en 2 à 4 caractères : un identifiant de compte de service fait 30 caractères au plus, et `<projet>-<env>-gke` doit y entrer avec un nom de projet de 20. Deux sortes de noms restent hors de la règle : ceux que Google impose, comme la fonction de flotte `configmanagement`, et ceux qui vivent dans un parent déjà nommé, comme la base `app` de l'instance.
+
+**Labels.** Toute ressource qui accepte des labels porte `app`, `env`, `managed-by = "opentofu"` et `component`, plus `owner` et `ttl`, que vous donnez (R-05). La racine construit `local.labels` et le passe au provider par `default_labels`, qui l'applique aux ressources dont le champ `labels` est au premier niveau (guide « Provider reference » du provider google v8.12.0, lu le 2026-12-08 : <https://github.com/hashicorp/terraform-provider-google/blob/v8.12.0/website/docs/guides/provider_reference.html.markdown>). Chaque module ajoute `component` et écrit ses labels sur chaque ressource, parce que deux d'entre elles les rangent ailleurs : `resource_labels` pour le cluster, `settings.user_labels` pour Cloud SQL.
+
+**Variables.** Chaque variable est typée et décrite. Celles qui viennent de vous portent une `validation` dans la racine, et les modules `network`, `gke`, `database` et `secrets` valident aussi les leurs.
+
+**Modules.** Un module ne contient aucune valeur propre au projet : ni nom, ni région, ni identifiant de projet. Il reçoit tout de la racine. Les versions des providers sont figées une seule fois, dans `envs/prod/providers.tf` et son `.terraform.lock.hcl` ; un module ne nomme que la source. Un fichier seul et trivial reste dans la racine (`apis.tf`, `quota.tf`).
+
+### Ajouter un environnement
+
+Le dépôt n'en génère qu'un, `envs/prod/`. Pour une préproduction :
+
+1. Copiez le dossier : `cp -R gcp/envs/prod gcp/envs/stg`, puis supprimez de la copie `moved.tf` et `imports.tf.example`, qui ne servent qu'à l'état de `prod`.
+2. Dans `envs/stg/main.tf`, écrivez `env = "stg"` : 2 à 4 caractères, d'où `stg` plutôt que `staging`.
+3. Dans `envs/stg/backend.tf`, donnez à l'état un préfixe à lui, par exemple `prefix = "stg"`, pour que les deux états ne se mêlent jamais.
+4. Prenez un projet GCP par environnement. Copiez aussi `bootstrap/`, dont l'état reste en local dans son dossier, et `budget/`, puis lancez-les sur ce projet avec `TF_VAR_env=stg`.
+5. Les manifestes de `gcp/k8s/` nomment les secrets de `prod` : l'environnement a besoin de ses propres valeurs. Le workflow `gcp-plan.yml` et les contrôles S14, S15 et S40 (`gcp/tests/static/`) ne lisent que `envs/prod/` : ajoutez-y le nouveau dossier.
 
 ## Projet neuf, pas à pas
 
@@ -58,7 +95,7 @@ tofu init -lockfile=readonly
 tofu plan
 ```
 
-`saas-b2b` est le nom court du projet, le même que dans `tofu/`. `europe-west9` est la région de la pile : le bucket et l'anneau de clés y sont créés. Lisez le plan : il doit ajouter les API, le bucket, l'anneau et la clé, le pool, le fournisseur et le compte de plan, leurs droits, et ne rien détruire. Quand il est conforme, vous lancez l'apply vous-même :
+`saas-b2b` est le nom court du projet, le même que dans `envs/prod/`. `europe-west9` est la région de la pile : le bucket et l'anneau de clés y sont créés. Lisez le plan : il doit ajouter les API, le bucket, l'anneau et la clé, le pool, le fournisseur et le compte de plan, leurs droits, et ne rien détruire. Quand il est conforme, vous lancez l'apply vous-même :
 
 ```bash
 tofu apply
@@ -71,9 +108,9 @@ Si l'apply échoue sur une API ou sur un droit juste après leur création, rela
 
 ### 5. L'environnement GitHub et les variables de la CI (manuel)
 
-**Sur un dépôt privé en GitHub Free, les environnements ne se configurent pas : n'activez pas `gcp-plan.yml`.** La page citée plus bas dit que les comptes Free ne configurent d'environnements que pour des dépôts publics. Elle dit aussi qu'un workflow qui nomme un environnement absent le crée, et que cet environnement n'a alors aucune règle de protection. Sans relecteur requis, le job tourne donc sans approbation, et la fédération ne s'y oppose pas : elle vérifie le nom de l'environnement dans le jeton, pas ses règles. À la place : supprimez `.github/workflows/gcp-plan.yml` du dépôt, sautez cette étape 5, et lancez le plan depuis votre terminal avec vos droits (`tofu plan -var-file=plan.tfvars`, étape 6) avant chaque fusion d'une PR qui touche `gcp/tofu/`. Ou passez le dépôt en public, ou choisissez une offre GitHub qui permet les environnements sur un dépôt privé : la page lue ne nomme pas les offres, vérifiez la vôtre. Le reste du guide ne change pas.
+**Sur un dépôt privé en GitHub Free, les environnements ne se configurent pas : n'activez pas `gcp-plan.yml`.** La page citée plus bas dit que les comptes Free ne configurent d'environnements que pour des dépôts publics. Elle dit aussi qu'un workflow qui nomme un environnement absent le crée, et que cet environnement n'a alors aucune règle de protection. Sans relecteur requis, le job tourne donc sans approbation, et la fédération ne s'y oppose pas : elle vérifie le nom de l'environnement dans le jeton, pas ses règles. À la place : supprimez `.github/workflows/gcp-plan.yml` du dépôt, sautez cette étape 5, et lancez le plan depuis votre terminal avec vos droits (`tofu plan -var-file=plan.tfvars`, étape 6) avant chaque fusion d'une PR qui touche `gcp/envs/prod/` ou `gcp/modules/`. Ou passez le dépôt en public, ou choisissez une offre GitHub qui permet les environnements sur un dépôt privé : la page lue ne nomme pas les offres, vérifiez la vôtre. Le reste du guide ne change pas.
 
-Le workflow `gcp-plan.yml` lance un `tofu plan` sur chaque PR qui touche `gcp/tofu/`. Un plan lit l'état, qui contient des secrets : un relecteur doit donc approuver chaque exécution après avoir lu le diff de la PR. Le job reste inerte (ignoré, aucun relecteur sollicité) tant que la variable `GCP_PLAN_SERVICE_ACCOUNT` est vide : vous la renseignez en dernier, après la vérification du point 3.
+Le workflow `gcp-plan.yml` lance un `tofu plan` sur chaque PR qui touche `gcp/envs/prod/` ou `gcp/modules/`. Un plan lit l'état, qui contient des secrets : un relecteur doit donc approuver chaque exécution après avoir lu le diff de la PR. Le job reste inerte (ignoré, aucun relecteur sollicité) tant que la variable `GCP_PLAN_SERVICE_ACCOUNT` est vide : vous la renseignez en dernier, après la vérification du point 3.
 
 1. Dans GitHub : Settings, Environments, New environment, puis le nom `gcp-plan` (la valeur de `TF_VAR_github_environment` ci-dessus).
 2. Cochez Required reviewers et nommez au plus 6 personnes ou équipes ; une seule suffit à approuver. Cochez Prevent self-review si l'auteur d'une PR ne doit pas approuver son propre plan.
@@ -91,7 +128,7 @@ gh variable set TOFU_VARS < plan.tfvars
 gh variable set GCP_PLAN_SERVICE_ACCOUNT --body "<plan_service_account>"
 ```
 
-Syntaxe de `gh variable set` : <https://cli.github.com/manual/gh_variable_set>, lue le 2026-12-01. Ce sont des variables, pas des secrets : le workflow n'utilise aucun secret, et GitHub montre leur valeur à qui lit le dépôt. `TOFU_VARS` est le texte du fichier de variables de `tofu/`. Un exemple, sans valeur réelle :
+Syntaxe de `gh variable set` : <https://cli.github.com/manual/gh_variable_set>, lue le 2026-12-01. Ce sont des variables, pas des secrets : le workflow n'utilise aucun secret, et GitHub montre leur valeur à qui lit le dépôt. `TOFU_VARS` est le texte du fichier de variables de `envs/prod/`. Un exemple, sans valeur réelle :
 
 ```hcl
 project_id                        = "<celian-golden-example>"
@@ -102,7 +139,6 @@ database_tier                     = "<tier validé avec l'équipe du projet>"
 database_disk_autoresize_limit_gb = <limite en Go>
 database_retained_backups         = <nombre>
 owner                             = "<propriétaire>"
-env                               = "<environnement>"
 ttl                               = "<date AAAA-MM-JJ>"
 app_namespace                     = "<namespace>"
 app_service_account               = "<compte de service Kubernetes>"
@@ -112,14 +148,14 @@ N'y mettez pas `deletion_protection` : la valeur par défaut, vraie, reste celle
 
 ### 6. Le budget, puis la racine principale
 
-Appliquez la racine `budget/` en suivant [son README](budget/README.md), avant la racine principale. Puis, pour `tofu/` :
+Appliquez la racine `budget/` en suivant [son README](budget/README.md), avant la racine principale. Puis, pour `envs/prod/` :
 
 ```bash
-cd ../tofu
+cd ../envs/prod
 tofu init -lockfile=readonly -backend-config="bucket=<state_bucket>"
 ```
 
-Seul `bucket` passe par `-backend-config`. Ne passez jamais `prefix` : il est écrit dans `versions.tf` (valeur `main`), et une valeur de la ligne de commande l'écraserait sans trace. Après l'init, relisez `.terraform/terraform.tfstate` et vérifiez `prefix = "main"`.
+Seul `bucket` passe par `-backend-config`. Ne passez jamais `prefix` : il est écrit dans `backend.tf` (valeur `main`), et une valeur de la ligne de commande l'écraserait sans trace. Après l'init, relisez `.terraform/terraform.tfstate` et vérifiez `prefix = "main"`.
 
 Écrivez ensuite vos valeurs dans un fichier `plan.tfvars` de votre poste, hors du dépôt (le même contenu que `TOFU_VARS`), puis :
 
@@ -147,7 +183,7 @@ Quatre entrées, vides par défaut. Aucune ne s'écrit dans un fichier `tfvars` 
 | `existing_network` | un réseau VPC du projet, par son nom | le sous-réseau, la plage et la connexion de services privés, la politique Private Service Connect du cache |
 | `existing_cluster` | un cluster GKE régional de `var.region`, par son nom | l'installation de Config Sync sur son appartenance à la flotte ; ni le compte des nœuds ni son rôle |
 | `existing_database_instance` | une instance Cloud SQL, par son nom | la base `app` et l'utilisateur `app` |
-| `existing_secrets` | les trois secrets `<nom>-db-auth-username`, `<nom>-db-auth-password`, `<nom>-cache-auth-password` | l'accès en lecture de l'application, secret par secret, et la version que la racine écrit |
+| `existing_secrets` | les trois secrets `<nom>-prod-db-auth-username`, `<nom>-prod-db-auth-password`, `<nom>-prod-cache-auth-password` | l'accès en lecture de l'application, secret par secret, et la version que la racine écrit |
 
 Exemple, pour un projet qui a déjà un réseau et un cluster (les valeurs obligatoires du guide du golden repo suivent, représentées par `...`) :
 
@@ -157,18 +193,18 @@ tofu plan -out=tfplan -var 'existing_network=mon-reseau' -var 'existing_cluster=
 
 Ce que chaque objet réutilisé doit avoir, et que la racine ne gère pas :
 
-- le cluster : la synchronisation des secrets activée et l'inscription dans une flotte. Le plan s'arrête avec une phrase si l'une manque (postconditions de `data.google_container_cluster.existing`, `cluster.tf`). Le reste de ce que la racine pose sur un cluster qu'elle crée (nœuds privés, endpoint DNS seul, Workload Identity, Gateway API) n'est pas vérifié pour le cluster réutilisé : c'est à son propriétaire de le contrôler, et les politiques de `gcp/policy/` lisent le code, pas l'objet réel ;
+- le cluster : la synchronisation des secrets activée et l'inscription dans une flotte. Le plan s'arrête avec une phrase si l'une manque (postconditions de `data.google_container_cluster.existing`, `modules/gke/main.tf`). Le reste de ce que la racine pose sur un cluster qu'elle crée (nœuds privés, endpoint DNS seul, Workload Identity, Gateway API) n'est pas vérifié pour le cluster réutilisé : c'est à son propriétaire de le contrôler, et les politiques de `gcp/policy/` lisent le code, pas l'objet réel ;
 - l'instance : une adresse privée dans le réseau utilisé, TLS exigé et sa propre autorité de certification, ce que la racine pose sur celle qu'elle crée. Les sorties `database_private_ip` et `database_server_ca_cert` lisent l'instance réutilisée ;
-- le réseau : des plages libres pour le sous-réseau (`10.0.0.0/20`, pods `10.16.0.0/14`, services `10.20.0.0/20`) et pour la connexion de services privés. Un chevauchement se voit à l'apply, par une erreur de Google. Si le réseau a déjà une connexion de services privés vers `servicenetworking.googleapis.com`, la racine veut la sienne : c'est un point non résolu, à traiter par un import de `google_service_networking_connection.private_services` (identifiant `<réseau>:servicenetworking.googleapis.com`, page du provider 8.12.0 lue le 2026-12-01) ou à signaler avant d'appliquer ;
+- le réseau : des plages libres pour le sous-réseau (`10.0.0.0/20`, pods `10.16.0.0/14`, services `10.20.0.0/20`) et pour la connexion de services privés. Un chevauchement se voit à l'apply, par une erreur de Google. Si le réseau a déjà une connexion de services privés vers `servicenetworking.googleapis.com`, la racine veut la sienne : c'est un point non résolu, à traiter par un import de `module.network.google_service_networking_connection.private_services` (identifiant `<réseau>:servicenetworking.googleapis.com`, page du provider 8.12.0 lue le 2026-12-01) ou à signaler avant d'appliquer ;
 - les secrets : la racine ajoute une version dans chaque secret réutilisé, et lit seulement leurs noms, jamais leurs versions (S15 refuse la source `google_secret_manager_secret_version`, qui mettrait une valeur en clair dans le state).
 
 Le cas `existing-secret` du catalogue de CELIAN (brique `secrets`) est un autre sujet : c'est la conduite de la synchronisation de GKE face à un Secret Kubernetes de même nom (`db-auth`, `cache-auth`) déjà présent dans le cluster. La page de Google sur la synchronisation (lue le 2026-12-01 pour cette tâche) ne le dit pas, et le test de la condition 3 de l'ADR-007 ne l'a pas encore tranché. Sur un cluster réutilisé qui a déjà un Secret de ce nom, ne pas déployer avant ce test.
 
 ### Reprendre en gestion
 
-Le fichier `gcp/tofu/imports.tf.example` contient un bloc `import` par objet que la racine sait créer : réseau, cluster, instance et sa base, secrets de `db-auth` et de `cache-auth`, API, fonction de flotte de Config Sync. Les identifiants viennent de la section « Import » de chaque page du provider `google` 8.12.0, lue le 2026-12-01.
+Le fichier `gcp/envs/prod/imports.tf.example` contient un bloc `import` par objet que la racine sait créer : réseau, cluster, instance et sa base, secrets de `db-auth` et de `cache-auth`, API, fonction de flotte de Config Sync. Les identifiants viennent de la section « Import » de chaque page du provider `google` 8.12.0, lue le 2026-12-01.
 
-1. Garder seulement les blocs des objets qui existent, sous les noms que donne la racine (`var.name`) : `cp gcp/tofu/imports.tf.example gcp/tofu/imports.tf`, puis supprimer les autres blocs.
+1. Garder seulement les blocs des objets qui existent, sous les noms que donne la racine (`local.name_prefix`, soit `<nom>-prod`) : `cp gcp/envs/prod/imports.tf.example gcp/envs/prod/imports.tf`, puis supprimer les autres blocs.
 2. `tofu plan -out=tfplan`, puis lire le plan comme ci-dessous.
 3. `tofu apply tfplan` quand le plan ne détruit rien d'inattendu.
 4. Supprimer `imports.tf` : un bloc `import` devient sans effet une fois l'objet dans le state, et S15 refuse un bloc actif dans la racine.
@@ -186,13 +222,21 @@ tofu show -json -plan=tfplan | jq -r '.resource_changes[] | select(.change.actio
 
 La seconde commande liste chaque ressource que le plan détruit ou remplace : `delete` pour une destruction, `delete,create` pour un remplacement. Les actions valides et la clé `resource_changes` sont décrites par le format JSON du plan d'OpenTofu 1.13.9 (lu le 2026-12-01). La liste doit être vide pour un import. Si elle nomme une ressource, ne pas appliquer : lire pourquoi (`action_reason` dans le JSON, ou le texte du plan, `tofu show -plan=tfplan`), corriger le code ou l'adresse, et recommencer.
 
-Deux autres signes se lisent dans le même JSON : `change.importing` est présent pour chaque objet que le plan importe, et `previous_address` pour chaque ressource que le plan déplace d'une adresse à l'autre. Les blocs `moved` de la racine font passer un état écrit avant l'introduction des entrées `existing_*` vers les adresses `[0]` sans rien détruire : un plan qui détruit et recrée l'un des objets concernés au lieu de le déplacer révèle un état qui n'est pas celui que ces blocs attendent.
+Deux autres signes se lisent dans le même JSON : `change.importing` est présent pour chaque objet que le plan importe, et `previous_address` pour chaque ressource que le plan déplace d'une adresse à l'autre. Les blocs `moved` de `envs/prod/moved.tf` font passer un état écrit par l'ancienne racine `gcp/tofu/` vers les adresses des modules, y compris un état d'avant les entrées `existing_*` : un plan qui détruit et recrée l'un des objets concernés au lieu de le déplacer révèle un état qui n'est pas celui que ces blocs attendent, ou un nom qui a changé (voir « Migrer un état de `gcp/tofu` »).
 
 Le plan est chiffré par OpenTofu avec la clé Cloud KMS de `state_encryption_key` (ADR-008, condition 2) : seul qui peut utiliser cette clé peut le relire avec `tofu show`.
 
+### Migrer un état de `gcp/tofu`
+
+Les versions précédentes de ce dépôt rangeaient tout dans une seule racine, `gcp/tofu/`. Un état appliqué depuis cette racine se reprend depuis `envs/prod/`, avec le même préfixe d'état (`main`) : un bloc `moved` par ressource, dans `envs/prod/moved.tf`, déplace chaque adresse vers son module sans rien détruire.
+
+Les noms, eux, changent. Le réseau, le cluster et l'instance Cloud SQL s'appelaient `saas-b2b` ; ils s'appellent `saas-b2b-prod-network`, `saas-b2b-prod-gke` et `saas-b2b-prod-database`, et chaque autre objet reçoit de même `-prod-` et le nom de sa brique. Un bloc `moved` ne couvre pas un nom. Chaque objet que Google ne sait pas renommer apparaît dans le plan comme un remplacement (`delete,create`), et la commande de la section précédente les liste. La protection contre la suppression arrête ceux du cluster, de Cloud SQL et de Memorystore. Rien n'arrête les autres : un secret remplacé perd ses versions, un dépôt d'images ses images. N'appliquez pas ce plan. Décidez objet par objet avec le relecteur du projet.
+
+La racine `bootstrap/` renomme de même son bucket, son anneau et sa clé, que `prevent_destroy` protège : son plan échoue. Sur un projet déjà amorcé, ne la relancez pas, et passez l'ancien bucket à `tofu init` dans `envs/prod/`.
+
 ## Ce que les tests prouvent
 
-`task gcp:test` joue `gcp/tofu/tests/*.tftest.hcl` (S40). Chaque `run` est un plan, et chaque provider est simulé par `mock_provider` : aucun identifiant n'est lu, aucun appel ne part. S40 refuse un `run` qui applique, un `run` sans `command` (le défaut est `apply`) et un bloc `provider` réel, puis vérifie que les assertions de `plan.tftest.hcl` échouent quand la valeur qu'elles gardent est retournée dans une copie de la racine.
+`task gcp:test` joue `gcp/envs/prod/tests/*.tftest.hcl` (S40). Chaque `run` est un plan, et chaque provider est simulé par `mock_provider` : aucun identifiant n'est lu, aucun appel ne part. S40 refuse un `run` qui applique, un `run` sans `command` (le défaut est `apply`) et un bloc `provider` réel, puis vérifie que les assertions de `plan.tftest.hcl` échouent quand la valeur qu'elles gardent est retournée dans une copie de la racine et de ses modules.
 
 Les tests prouvent la forme du code et du plan :
 
@@ -214,7 +258,7 @@ Le test réel de la synchronisation des secrets (ADR-007, condition 3) reste à 
 
 ## La CI : un plan sur PR, jamais d'apply
 
-`gcp-plan.yml` lance `tofu init` puis `tofu plan -lock=false` sur une PR, sous l'identité du compte `saas-b2b-plan` obtenue par la fédération : GitHub remet au job un jeton OIDC de courte durée, le fournisseur de `bootstrap/` l'échange, et aucune clé de compte de service n'existe nulle part. Le fournisseur n'accepte que :
+`gcp-plan.yml` lance `tofu init` puis `tofu plan -lock=false` sur une PR, sous l'identité du compte `saas-b2b-prod-plan` obtenue par la fédération : GitHub remet au job un jeton OIDC de courte durée, le fournisseur de `bootstrap/` l'échange, et aucune clé de compte de service n'existe nulle part. Le fournisseur n'accepte que :
 
 - le dépôt et son propriétaire, par leur identifiant numérique ;
 - l'événement `pull_request` : un push, une exécution planifiée ou manuelle n'obtient rien ;
@@ -234,11 +278,11 @@ Si vous voulez quand même un apply automatisé, la forme la plus sûre est un w
 
 Un plan exécute le code de la PR avec les droits du compte de plan, et ce compte déchiffre l'état. Quelqu'un qui peut pousser une branche du dépôt peut donc tenter d'y lire des données. Les barrières, et leurs trous :
 
-- La politique S15 `tofu_untrusted_code` refuse dans chaque racine : un provider hors de la liste du verrou (`google`, `random`), une source de données ou une ressource éphémère hors de la liste de celles que la couche utilise, tout argument du bloc `provider "google"` autre que `project`, `region`, `billing_project` et `user_project_override` (un `*_custom_endpoint` enverrait le jeton ailleurs), `nonsensitive(`, `terraform_remote_state`, tout bloc `provisioner` ou `local-exec`. Son trou : elle ne tourne que dans `task check`, donc une PR qui modifie aussi la politique, son test ou le workflow la franchit, et rien d'automatique ne l'arrête avant le plan.
+- La politique S15 `tofu_untrusted_code` refuse dans chaque racine : un provider hors de la liste du verrou (`google`, `random`), une source de données ou une ressource éphémère hors de la liste de celles que la couche utilise, tout argument du bloc `provider "google"` autre que `project`, `region`, `billing_project`, `user_project_override` et `default_labels` (un `*_custom_endpoint` enverrait le jeton ailleurs), `nonsensitive(`, `terraform_remote_state`, tout bloc `provisioner` ou `local-exec`. Son trou : elle ne tourne que dans `task check`, donc une PR qui modifie aussi la politique, son test ou le workflow la franchit, et rien d'automatique ne l'arrête avant le plan.
 - L'environnement : un relecteur approuve chaque exécution. Son trou : tout dépend de ce qu'il lit, et de la règle elle-même (voir l'étape 5, point 3). Sans règle, il n'y a pas de barrière.
 - La lecture seule du compte. Son trou : lire est déjà beaucoup. Le compte lit l'état chiffré et le déchiffre, il lit des métadonnées de tout ce que la couche crée, et « viewer » ne veut pas dire « métadonnées seules » : `roles/cloudsql.viewer` contient `cloudsql.backupRuns.export` (page des rôles Cloud SQL, <https://docs.cloud.google.com/iam/docs/roles-permissions/cloudsql>, lue le 2026-12-01). La variable `plan_reader_extra_roles` accepte tout rôle dont le dernier mot finit par `viewer`, `Viewer` ou `reader`, y compris des rôles qui lisent des données : n'y ajoutez rien sans lire la liste des permissions du rôle.
 
-Consigne au relecteur de l'environnement : lisez tout le diff de la PR, pas seulement `gcp/tofu/`. Ouvrez aussi `.github/`, `tests/tools/install.sh`, `tests/tools/SHA256SUMS`, `.terraform.lock.hcl` et `gcp/policy/`, et cherchez les mots `provider`, `nonsensitive`, `data`, `backend` et `encryption`. Un changement de ces fichiers dans une PR qui ne touche pas à la couche est un motif de refus.
+Consigne au relecteur de l'environnement : lisez tout le diff de la PR, pas seulement `gcp/envs/` et `gcp/modules/`. Ouvrez aussi `.github/`, `tests/tools/install.sh`, `tests/tools/SHA256SUMS`, `.terraform.lock.hcl` et `gcp/policy/`, et cherchez les mots `provider`, `nonsensitive`, `data`, `backend` et `encryption`. Un changement de ces fichiers dans une PR qui ne touche pas à la couche est un motif de refus.
 
 N'activez pas ce workflow sur un dépôt dont des collaborateurs en écriture ne sont pas de confiance : ils peuvent pousser une branche, ouvrir la PR et, si le relecteur approuve vite, lire l'état. Le seul garde-fou est alors le relecteur.
 

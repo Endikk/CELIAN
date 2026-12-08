@@ -2,8 +2,8 @@
 
 Under the gcp target `project.repository` is required (Config Sync reads it)
 and `project.name` takes 4 to 20 characters, the bound of `name` in
-gcp/tofu/variables.tf and gcp/bootstrap/variables.tf (`^[a-z][a-z0-9-]{2,18}[a-z0-9]$`,
-because `<name>-plan` and `<name>-nodes` must fit the 30 characters of a service
+gcp/envs/prod/variables.tf and gcp/bootstrap/variables.tf (`^[a-z][a-z0-9-]{2,18}[a-z0-9]$`,
+because `<name>-prod-plan` and `<name>-prod-gke` must fit the 30 characters of a service
 account id). Without gcp the name keeps its 3 to 40 characters and the
 repository stays optional.
 """

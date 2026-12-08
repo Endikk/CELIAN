@@ -116,11 +116,11 @@ deny contains msg if {
 
 # OpenTofu layer. The expression that reads platform.yaml, as conftest parses
 # it, and the form each attribute must take, %s standing for the local.
-# The environment root, gcp/envs/prod/, reads it three folders up.
+# The environment root reads it three folders up.
 platform_expression := `${yamldecode(file("${path.module}/../../../platform.yaml"))}`
 
 # Read from the local, or from the variable of a module that the root sets
-# from that local (gcp/modules/gke/ takes kubernetes_minor, lot 7).
+# from that local (the gke module takes kubernetes_minor, lot 7).
 computed_values := {"min_master_version": "${local.%s.kubernetes_minor}"}
 
 module_arguments contains {"name": argument, "value": value} if {
