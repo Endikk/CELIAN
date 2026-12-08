@@ -91,6 +91,13 @@ sur `main` ne lance plus que release-please et le scan des secrets ; ci, golden
 et matrice tournent sur chaque PR, chaque nuit à 02:41 UTC et à la demande. La
 matrice passe à `strategy.matrix` (1007 à 420 lignes), noms exigés inchangés.
 
+Lot 8, version web locale (08/12/2026, décision de Lucas) : `celian web` sert
+le parcours du plugin dans une page sur 127.0.0.1, sans API Claude, plugin
+inchangé. Jeton par lancement, contrôle du `Host`, CSP stricte. Le texte des
+ADR vient de règles (`adr_draft.py`), les conseils de
+`apps/web/recommendations.yaml`. Pas de dépôt GitHub créé : commit local, et
+les commandes d'envoi s'affichent. Relecture [SECU] à faire.
+
 Prochain :
 
 1. PR du pin : plugin 0.1.1 sur 1f669375.

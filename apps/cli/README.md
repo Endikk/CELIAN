@@ -183,6 +183,17 @@ lue. Elle ne garde du `PATH` que les dossiers absolus qui existent, comme
   `https://` sans espace ni caractère de contrôle, une date de lecture et au
   moins une étape.
 
+## `celian web`
+
+```bash
+celian web
+```
+
+Sert le parcours du plugin dans une page, sur `127.0.0.1` et un port libre,
+pour le dossier courant, jusqu'à `Ctrl+C` (code 0). Chaque appel de l'API
+porte le jeton du lancement ; le texte des ADR vient des règles
+d'`adr_draft.py`. Détail et limites : [apps/web/README.md](../web/README.md).
+
 ## `celian answers`
 
 ```bash
