@@ -39,6 +39,13 @@ The folder at `--pending`:
   directory, an OSError is raised"
   (<https://docs.python.org/3/library/os.html>, Python 3.15.2, read on
   2026-12-07). A link of that form is removed, never followed.
+- made by the CLI, it gets a .gitignore that holds `*` (S41-4): a session
+  cut between the write and `--set-file` leaves the file of the answer until
+  the next `--pending`, and in a Git repository `git add -A` would take it.
+  "An asterisk "*" matches anything except a slash", and "These patterns
+  match relative to the location of the `.gitignore` file"
+  (<https://git-scm.com/docs/gitignore>, Git 2.55.0, read on 2026-12-08). A
+  folder found there gets none.
 
 The file at `--set-file`, checked by descriptors and never by its path alone
 (S40-2):
@@ -80,6 +87,9 @@ PERMISSIONS = 0o777
 CLOEXEC = getattr(os, "O_CLOEXEC", 0)
 FOLDER_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | CLOEXEC
 FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | CLOEXEC
+IGNORE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | CLOEXEC
+IGNORE_FILE = ".gitignore"
+IGNORE_ALL = b"*\n"
 
 
 class AnswerFileRefused(Exception):
@@ -106,27 +116,42 @@ def prepare_folder(folder: Path, leftover: re.Pattern[str]) -> None:
     files left are those of earlier delimiters, that no refusal before
     reading removed (S40-4).
     """
-    if not ({os.stat} <= os.supports_dir_fd and {os.listdir} <= os.supports_fd):
+    if not ({os.open, os.stat} <= os.supports_dir_fd and {os.listdir} <= os.supports_fd):
         raise AnswerFolderRefused("this system cannot list a folder by its descriptor")
     try:
         os.mkdir(folder, FOLDER_MODE)
+        made = True
     except FileExistsError:
-        pass  # what is there is checked below, without following a link
+        made = False  # what is there is checked below, without following a link
     try:
         handle = os.open(folder, FOLDER_FLAGS)
     except OSError as exc:
         raise AnswerFolderRefused(
-            f"{folder} is a link or not a folder: remove it, the next --pending makes it again"
+            f"{folder} is a link or not a folder: remove it yourself, or run from another folder"
         ) from exc
     try:
         found = os.fstat(handle)
         if found.st_uid != os.getuid():
             raise AnswerFolderRefused(
-                f"{folder} does not belong to you: remove it, the next --pending makes it again"
+                f"{folder} does not belong to you: remove it yourself, or run from another folder"
             )
         if stat.S_IMODE(found.st_mode) & PERMISSIONS != FOLDER_MODE:
             os.fchmod(handle, FOLDER_MODE)
+        if made:
+            _write_ignore(handle)
         _remove_leftovers(handle, leftover)
+    finally:
+        os.close(handle)
+
+
+def _write_ignore(folder: int) -> None:
+    """A .gitignore that hides every file, in the folder of the descriptor (S41-4)."""
+    try:
+        handle = os.open(IGNORE_FILE, IGNORE_FLAGS, 0o600, dir_fd=folder)
+    except FileExistsError:
+        return  # put there since the folder was made: left as it is
+    try:
+        os.write(handle, IGNORE_ALL)
     finally:
         os.close(handle)
 

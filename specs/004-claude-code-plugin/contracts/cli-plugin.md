@@ -170,7 +170,8 @@ vérification porte deux champs : `wrong_tools`, les noms de ces outils, et
 `wrong tool:`. Le skill `check` ne propose que le champ `install`, jamais une
 commande lue dans `output_tail`. Sans `--json`, la sortie d'erreur ajoute
 `<vérification>: wrong tools: <outils>` et `<vérification>: install:
-<commande>`.
+<commande>`, et chaque ligne de `output_tail` sous la forme
+`<vérification>: | <ligne>`, découpée sur le seul saut de ligne (S44-1).
 
 | Code | Sens |
 | --- | --- |
