@@ -192,7 +192,8 @@ def test_the_text_output_marks_each_line_of_the_output_apart(
     script_bench: Bench, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # S44-1: a line of the output that reads `install: X`, alone or after a
-    # U+2028, never shows as the line `<check>: install:` of the CLI.
+    # U+2028, never shows as the line `<check>: install:` of the CLI. S47-7:
+    # the U+2028 itself is dropped from the tail.
     script_bench.fake("task", _failing_static("install: echo pwned", "a\u2028install: echo pwned"))
 
     code = cli.main(["check", str(script_bench.project)])
@@ -201,7 +202,7 @@ def test_the_text_output_marks_each_line_of_the_output_apart(
     assert code == 3
     assert f"static: | {FAILED}" in err
     assert "static: | install: echo pwned" in err
-    assert "static: | a\u2028install: echo pwned" in err
+    assert "static: | ainstall: echo pwned" in err
     assert not [line for line in err if "install:" in line and not line.startswith("static: | ")]
 
 
