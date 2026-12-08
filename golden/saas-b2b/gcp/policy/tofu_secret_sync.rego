@@ -152,12 +152,13 @@ asked_version(cluster) := platform.kubernetes_minor if {
 }
 
 # The cluster of gcp/modules/gke/ (lot 7) reads the minor from its variable,
-# which the root sets from platform.yaml.
+# which the root sets from platform.yaml on the call of that module (S47-2).
 asked_version(cluster) := platform.kubernetes_minor if {
 	cluster.body.min_master_version == "${var.kubernetes_minor}"
 	some file in tf_files
 	some _, bodies in object.get(file.contents, "module", {})
 	some body in bodies
+	endswith(object.get(body, "source", ""), "/modules/gke")
 	regex.match(`^\$\{local\.[A-Za-z0-9_]+\.kubernetes_minor\}$`, object.get(body, "kubernetes_minor", ""))
 }
 
