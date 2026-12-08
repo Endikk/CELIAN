@@ -1,0 +1,28 @@
+# Règles de recommandation de la page web de CELIAN (lot 8 de la phase 5).
+#
+# celian.recommend les lit. Pour une question de type choice, la première
+# règle dont toutes les conditions `when` tiennent sur les réponses
+# précédentes donne le choix conseillé et sa raison. Une condition suit la
+# syntaxe de apps/plugin/data/questions.yaml. Une raison ne cite que ce que
+# disent le catalogue ou l'entretien.
+#
+# Chaque règle a son test dans tests/cli/test_recommend.py, qui refuse une
+# règle sans test.
+version: 1
+
+rules:
+  - id: targets-both
+    question: targets
+    choice: local-and-gcp
+    reason: "Le même dépôt sert au développement sur le PC, dans un cluster kind, et au déploiement sur votre projet GCP, par le code OpenTofu du dossier gcp/."
+
+  - id: profile-with-gcp
+    question: profile
+    when: ["targets contains gcp"]
+    choice: standard
+    reason: "Sur GCP, Config Sync synchronise le cluster depuis le dépôt ; le profil standard fait de même sur le PC avec Flux, et ajoute Keycloak et Mailpit."
+
+  - id: profile-local-only
+    question: profile
+    choice: standard
+    reason: "Le PC est la seule cible : le profil standard y fait tourner l'authentification de l'API (Keycloak) et les mails de test (Mailpit). Lite sert à un poste qui ne peut pas donner 3584 Mio au moteur de conteneurs."

@@ -1,7 +1,7 @@
 """Command line of CELIAN (spec 002, FR-017; spec 003, T018; spec 004, T005, T008, T010, T013, T015).
 
-Nine commands and no other: `validate`, `generate`, `update`, `doctor`, `answers`,
-`adr-write`, `adr-check`, `check` and `commit`.
+Ten commands and no other: `validate`, `generate`, `update`, `doctor`, `web`,
+`answers`, `adr-write`, `adr-check`, `check` and `commit`.
 
 `validate` reads the spec, checks it against the schema, then resolves it
 against the catalog (T048). `generate` does the same, then renders the
@@ -17,6 +17,9 @@ the update is written and conflicts are left to resolve.
 interview, and starts none of them
 (specs/004-claude-code-plugin/contracts/cli-plugin.md). Exit codes: 0 every
 tool is found, 2 a tool is missing or the list cannot be read.
+
+`web` serves the path of the plugin as a page on 127.0.0.1, for the folder
+where it starts, until Ctrl+C (web_server.py, lot 8 of phase 5). Code 0.
 
 `answers` turns the answers of the interview into a spec, then checks it as
 `validate` does (specs/004-claude-code-plugin/contracts/cli-plugin.md). Codes:
@@ -66,6 +69,7 @@ COMMANDS = (
     "generate",
     "update",
     "doctor",
+    "web",
     "answers",
     "adr-write",
     "adr-check",
@@ -107,6 +111,10 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=DEFAULT_PREREQUISITES,
         help="the list of tools (default: apps/plugin/data/prerequisites.yaml of the repository)",
+    )
+    subcommands.add_parser(
+        "web",
+        help="serve the interview of the current folder as a page on 127.0.0.1, until Ctrl+C",
     )
     _add_answers(subcommands)
     _add_adr(subcommands)
@@ -236,6 +244,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _update(args)
     if args.command == "doctor":
         return _doctor(args.prerequisites)
+    if args.command == "web":
+        return _web()
     if args.command in ("adr-write", "adr-check"):
         return _adr(args)
     if args.command == "answers":
@@ -245,6 +255,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "commit":
         return _commit(Path(args.project))
     return _generate(args)
+
+
+def _web() -> int:
+    from celian import web_server
+
+    return web_server.serve(Path.cwd())
 
 
 def _commit(project: Path) -> int:
