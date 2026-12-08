@@ -97,12 +97,12 @@ def test_single_entry_point_named_celian() -> None:
     assert _project()["scripts"] == {"celian": "celian.cli:main"}
 
 
-def test_only_the_nine_commands_validate_to_commit() -> None:
+def test_only_the_ten_commands_validate_to_commit() -> None:
     """U28 of research/r2-mise-a-jour.md (spec 003, T017): `update` joins the two commands.
 
     In spec 004, `doctor` (T004) and `answers` (T008) join them, then `adr-write`
     and `adr-check` (T009), then `check` (T013), then `commit` (T014)
-    (contracts/cli-plugin.md).
+    (contracts/cli-plugin.md). Lot 8 of phase 5 adds `web`, the local page.
     """
     from celian import cli
 
@@ -111,6 +111,7 @@ def test_only_the_nine_commands_validate_to_commit() -> None:
         "generate",
         "update",
         "doctor",
+        "web",
         "answers",
         "adr-write",
         "adr-check",

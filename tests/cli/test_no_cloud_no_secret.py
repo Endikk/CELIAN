@@ -28,6 +28,11 @@ NETWORK_MODULES = frozenset(
     {"socket", "ssl", "urllib", "http", "requests", "httpx", "aiohttp", "ftplib", "smtplib"}
     | {"telnetlib", "xmlrpc", "websockets", "asyncio", "socketserver", "imaplib", "poplib"}
 )
+# `celian web` (lot 8 of phase 5, 2026-12-08): web_server.py alone imports
+# http.server, to serve the page on the loopback; it opens no connection
+# (test_the_local_server_binds_the_loopback_alone). Same rule as QUOTING_ONLY:
+# a change of this set changes this test in the same diff.
+LOCAL_SERVER = frozenset({("web_server.py", "http.server")})
 SECRET_NAME = re.compile(
     r"secret|token|passw|credential|api[_-]?key|private|auth|cookie|session", re.IGNORECASE
 )
@@ -115,9 +120,23 @@ def test_no_network_module_is_imported() -> None:
             found.extend(
                 f"{path.name}:{node.lineno}: {name}"
                 for name in names
-                if name.split(".")[0] in NETWORK_MODULES
+                if name.split(".")[0] in NETWORK_MODULES and (path.name, name) not in LOCAL_SERVER
             )
     assert not found, found
+
+
+def test_the_local_server_binds_the_loopback_alone() -> None:
+    """The one exception to the rule above: `celian web` listens, it opens no connection."""
+    tree = _tree(SOURCES / "web_server.py")
+    bound = [
+        node.value.value
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and [getattr(target, "id", None) for target in node.targets] == ["LOOPBACK"]
+        and isinstance(node.value, ast.Constant)
+    ]
+
+    assert bound == ["127.0.0.1"]
 
 
 def _is_subprocess_use(node: ast.AST) -> bool:
