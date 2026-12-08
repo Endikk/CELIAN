@@ -25,6 +25,7 @@
 #   tools/           the tools of the project at their pinned versions, put
 #                    there by the command that `celian doctor` prints; first on
 #                    the PATH of the CLI, named by CELIAN_TOOLS_DIR (E43-1);
+#                    any other file there stops the script (S43-5);
 # then runs `python -I -B -m celian "$@"` and prints the duration of the call
 # on stderr (FR-018). Stdout belongs to the CLI: everything else goes to stderr.
 #
@@ -184,12 +185,27 @@ data_dir() {
 # exists outside the project, and passes it to task and pre-commit, so the
 # pinned versions come before any other one of the machine.
 tools_dir() {
-  local tools="$data/tools"
+  local tools="$data/tools" pinned entry tool known
   [ -e "$tools" ] || [ -L "$tools" ] || mkdir -m 700 -- "$tools" || die "cannot create $tools."
   { [ -d "$tools" ] && [ ! -L "$tools" ]; } || die "$tools is not a folder."
   [ -O "$tools" ] || die "$tools does not belong to you."
   [ -z "$(find "$tools" -maxdepth 0 \( -perm -020 -o -perm -002 \))" ] ||
     die "$tools is writable by other users: run chmod go-w on it."
+  # S43-5: the folder comes first on the PATH of the CLI, and of the Git, task
+  # and pre-commit it runs, for every project. It holds the tools that
+  # ../data/prerequisites.yaml marks `pinned: true`, those that the script
+  # installs, and nothing else; the name of a stray file is never printed.
+  pinned="$(awk '/^  - name: / { name = $3 } /^    pinned: true$/ { print name }' \
+    "$plugin_root/data/prerequisites.yaml" 2>/dev/null || true)"
+  for entry in "$tools"/* "$tools"/.[!.]* "$tools"/..?*; do
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    known=no
+    for tool in $pinned; do
+      [ "$tool" != "${entry##*/}" ] || known=yes
+    done
+    [ "$known" = yes ] ||
+      die "$tools holds a file that is not a tool of the install script: remove it yourself."
+  done
   printf '%s\n' "$tools"
 }
 
