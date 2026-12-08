@@ -176,6 +176,16 @@ test_s15_rejects_a_module_variable_that_does_not_read_platform if {
 	denied_with(patched(array.concat(module_version, module_call("1.30"))), "neither a version nor the kubernetes_minor")
 }
 
+# S47-2: the minor of platform.yaml counts only when it reaches the module of
+# the cluster, not another module of the root.
+test_s15_rejects_the_minor_given_to_another_module if {
+	calls := set("/module", {
+		"gke": [{"source": "../../modules/gke", "kubernetes_minor": "1.30"}],
+		"database": [{"source": "../../modules/database", "kubernetes_minor": "${local.platform.kubernetes_minor}"}],
+	})
+	denied_with(patched(array.concat(module_version, calls)), "neither a version nor the kubernetes_minor")
+}
+
 test_s15_names_the_condition_in_each_message if {
 	msgs := deny with input as patched(drop(sprintf("%s/secret_sync_config", [cluster])))
 	count(msgs) > 0
