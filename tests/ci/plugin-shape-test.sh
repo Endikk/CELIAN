@@ -11,7 +11,8 @@
 # - .claude-plugin/marketplace.json at the root of the repository: the name
 #   celian, an owner with a name, one entry "celian" whose source is
 #   ./apps/plugin, and no component field in that entry;
-# - apps/plugin/.claude-plugin/plugin.json: the name celian, a version, a
+# - apps/plugin/.claude-plugin/plugin.json: the name celian, a version made
+#   of the characters [0-9A-Za-z.+-] alone (S41-3), a
 #   description, an author, the license of CELIAN, and engines.claude-code a
 #   range ">=X.Y.Z" with X.Y.Z at least 2.1.324, the version that reads the
 #   full SHA of a marketplace ref (RS-01); no hooks, MCP or LSP server,
@@ -245,6 +246,14 @@ else
   json_true "$manifest" '.name == "celian"' "$MANIFEST: name is not \"celian\""
   json_true "$manifest" '(.version | type == "string") and (.version | length > 0)' \
     "$MANIFEST: version is missing (claude plugin validate --strict fails)"
+  # The version ends in ${CLAUDE_PLUGIN_ROOT}, which the skills write between
+  # double quotes (S41-3): the characters of SemVer 2.0.0 alone, "ASCII
+  # alphanumerics and hyphens [0-9A-Za-z-]" with the dots and the plus that
+  # separate them (<https://semver.org/>, read on 2026-12-08). gsub, "all the
+  # non-overlapping occurrences of the regex are replaced"
+  # (<https://jqlang.org/manual/v1.7/>, read on 2026-12-08), leaves the rest.
+  json_true "$manifest" '(.version | type == "string") and (.version | gsub("[0-9A-Za-z.+-]"; "") == "")' \
+    "$MANIFEST: version holds a character outside [0-9A-Za-z.+-]; it ends in \${CLAUDE_PLUGIN_ROOT}, between double quotes"
   json_true "$manifest" '(.description | type == "string") and (.description | length > 0)' \
     "$MANIFEST: description is missing"
   json_true "$manifest" '(.author.name | type == "string") and (.author.name | length > 0)' \
