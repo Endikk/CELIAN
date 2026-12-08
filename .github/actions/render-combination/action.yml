@@ -64,7 +64,7 @@ runs:
         UV_PYTHON: "3.12"
       run: |
         uv venv "$RUNNER_TEMP/venv"
-        uv pip install --python "$RUNNER_TEMP/venv/bin/python" --require-hashes --only-binary :all: --no-deps -r cli/requirements.lock
+        uv pip install --python "$RUNNER_TEMP/venv/bin/python" --require-hashes --only-binary :all: --no-deps -r apps/cli/requirements.lock
 
     # From the installer of the golden repo, without any third-party action.
     # The list is split on spaces: tool names hold none.
@@ -100,7 +100,7 @@ runs:
       shell: bash
       env:
         SPEC: ${{ inputs.spec }}
-        PYTHONPATH: cli/src
+        PYTHONPATH: apps/cli/src
         GIT_AUTHOR_NAME: matrix
         GIT_AUTHOR_EMAIL: matrix@example.invalid
         GIT_COMMITTER_NAME: matrix

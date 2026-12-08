@@ -20,7 +20,7 @@ from celian import cli
 from test_doctor_install import PINNED_NOTE, SCRIPT_TOOLS
 
 REPO = Path(__file__).resolve().parents[2]
-PREREQUISITES = REPO / "plugin" / "data" / "prerequisites.yaml"
+PREREQUISITES = REPO / "apps" / "plugin" / "data" / "prerequisites.yaml"
 README = REPO / "README.md"
 README_SECTION = "## Prérequis"
 README_ROW = re.compile(r"^\| `(?P<name>[^`]+)` \| (?P<steps>[^|]+) \| <(?P<install>[^>]+)> \|$")

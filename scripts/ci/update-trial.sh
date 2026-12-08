@@ -25,7 +25,7 @@
 #
 # Usage: scripts/ci/update-trial.sh <example spec of schema/examples/valid/>
 # Environment: CELIAN_PYTHON, the interpreter that holds the lock of
-# cli/requirements.lock (python by default), as for scripts/golden/render.sh.
+# apps/cli/requirements.lock (python by default), as for scripts/golden/render.sh.
 # Exits 0 when both parts pass, 1 when one fails (each failure named), 2 on a
 # wrong call or a checkout that cannot hold the trial.
 set -euo pipefail
@@ -96,7 +96,7 @@ git -C "$clone" checkout --quiet --detach "$n"
 
 # celian ARG...: the CLI of the clone, run from the temporary folder.
 celian() {
-  (CDPATH='' cd -- "$work" && PYTHONPATH="$clone/cli/src" "$python" -m celian "$@")
+  (CDPATH='' cd -- "$work" && PYTHONPATH="$clone/apps/cli/src" "$python" -m celian "$@")
 }
 
 # generate_project REF DESTINATION: the project of the example spec at REF,

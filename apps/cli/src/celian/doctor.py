@@ -1,6 +1,6 @@
 """`celian doctor`: the tools of the full path, looked up before the interview (spec 004, T005; FR-002; RS-03).
 
-The list is plugin/data/prerequisites.yaml: one entry per tool, with the steps
+The list is apps/plugin/data/prerequisites.yaml: one entry per tool, with the steps
 that need it and its official install link, read on a date. Each name is
 looked up with shutil.which, which reads the file system and nothing else,
 on the PATH that `check` uses: absolute folders that exist
@@ -39,7 +39,7 @@ from celian.tool_install import GOLDEN, PINNED_NOTE, install_command
 from celian.toolrun import clean_path
 from celian.validate import REPO_ROOT
 
-DEFAULT_PREREQUISITES = REPO_ROOT / "plugin" / "data" / "prerequisites.yaml"
+DEFAULT_PREREQUISITES = REPO_ROOT / "apps" / "plugin" / "data" / "prerequisites.yaml"
 STEPS = frozenset({"generate", "hooks", "check", "test", "up", "commit", "push"})
 ENTRY_KEYS = frozenset({"name", "steps", "install", "read_on"})
 # true when tests/tools/install.sh of the project installs the tool at the

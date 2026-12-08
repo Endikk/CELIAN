@@ -1,6 +1,6 @@
 """The environment of the blueprint-tests hook holds the tools of the blueprint.
 
-Copier and Jinja2 come from cli/requirements.lock (spec 002, T006; ADR-002,
+Copier and Jinja2 come from apps/cli/requirements.lock (spec 002, T006; ADR-002,
 condition 2). The same test keeps the hook from ending with no test collected,
 which pytest reports as a failure, until the trials of step 2 arrive.
 """

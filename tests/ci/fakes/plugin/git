@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stand-in placed before Git on the PATH of plugin/bin/celian by
+# Stand-in placed before Git on the PATH of apps/plugin/scripts/celian by
 # tests/ci/plugin-bin-test.sh. It reads its standard input to the end through
 # cat, so that the bytes are used up as by a command that waits for an answer,
 # and writes one line to FAKE_LOG when it got any byte:

@@ -1,6 +1,6 @@
 """The CLI loader and the catalog loader refuse the same files (spec 002, T023; FR-004; RS-07; E4-1).
 
-cli/src/celian/strict_yaml.py repeats the logic of scripts/catalog/catalog_yaml.py:
+apps/cli/src/celian/strict_yaml.py repeats the logic of scripts/catalog/catalog_yaml.py:
 the CLI ships as a package, the catalog check runs in a hook without it. This
 test replays the structural refusal cases on both loaders so that the two do
 not drift apart in silence.

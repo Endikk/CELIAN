@@ -4,7 +4,7 @@
 # Copier: `-m celian generate` and `-m celian update` act out the contract of
 # specs/003-validation-pipeline/contracts/cli-update.md on two files only,
 # Taskfile.yml and README.md, read from the blueprint of the repository that
-# PYTHONPATH points into (<repository>/cli/src). Each call goes to FAKE_LOG.
+# PYTHONPATH points into (<repository>/apps/cli/src). Each call goes to FAKE_LOG.
 #
 # generate --blueprint-ref <sha> ... <spec> <destination>: a project whose
 #   Taskfile.yml starts with line 1 of blueprints/saas-b2b/Taskfile.yml.jinja at
@@ -25,7 +25,7 @@ set -euo pipefail
 
 : "${FAKE_LOG:?}"
 : "${PYTHONPATH:?}"
-repository="${PYTHONPATH%/cli/src}"
+repository="${PYTHONPATH%/apps/cli/src}"
 template="blueprints/saas-b2b/Taskfile.yml.jinja"
 printf 'python %s\n' "$*" >>"$FAKE_LOG"
 

@@ -7,7 +7,7 @@ person must act on the blueprint. A control of the render that finds a tool
 missing, or at another version, now writes one line `wrong tool: <tool>:
 expected <version>, found <what>` (S09 and S38, tests/blueprint/
 test_wrong_tool_marker.py). A blueprint entry that fails with such a line,
-for a tool of plugin/data/prerequisites.yaml, is code 2, reason `wrong_tool`.
+for a tool of apps/plugin/data/prerequisites.yaml, is code 2, reason `wrong_tool`.
 
 Decision of the DSI on S43-1 and S43-3: those lines only classify the failure
 and name the tool, since the output of the project can write them. The entry

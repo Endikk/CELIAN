@@ -293,7 +293,7 @@ def _run_shell(
     environment = {
         "PATH": os.environ.get("PATH", ""),
         "HOME": str(tmp_path),
-        "PYTHONPATH": str(REPO / "cli" / "src"),
+        "PYTHONPATH": str(REPO / "apps" / "cli" / "src"),
         "CELIAN_PYTHON": sys.executable,
         "CELIAN_ANSWERS": str(answers),
     }

@@ -8,12 +8,12 @@ les conséquences des ADR. Le dépôt ne part sur GitHub qu'après la confirmati
 du tech lead.
 
 Les identifiants cités plus bas (RS-01, E35-1...) renvoient aux décisions de
-[research.md](../specs/004-claude-code-plugin/research.md) et aux écarts de
-[tasks.md](../specs/004-claude-code-plugin/tasks.md), dans la spec 004.
+[research.md](../../specs/004-claude-code-plugin/research.md) et aux écarts de
+[tasks.md](../../specs/004-claude-code-plugin/tasks.md), dans la spec 004.
 
 ## État
 
-Version 0.1.1. [`celian.pin`](celian.pin) nomme le commit
+Version 0.1.2. [`celian.pin`](celian.pin) nomme le commit
 `1f669375413c9715288ff3bff19477f888515335` de `main`, celui du lot 5 de la
 phase 5 : le lanceur `scripts/celian` clone CELIAN à ce commit et en lance la
 CLI (E35-1). `claude plugin validate --strict` passe sur le poste avec Claude
@@ -24,7 +24,10 @@ La version 0.1.0 (pin `79ef8cd3`) a servi au premier passage de l'essai T022,
 le 2026-12-07. La 0.1.1 corrige les défauts qu'il a trouvés (étapes 43 et 44 de
 `specs/004-claude-code-plugin/tasks.md`) : une seule commande installe les
 outils à leur version figée, un outil de mauvaise version rend le code 2, et
-la règle de chaque champ libre est dite en clair.
+la règle de chaque champ libre est dite en clair. La 0.1.2 suit le
+rangement du lot 6 : le plugin vit dans `apps/plugin/`, et le lanceur prend la
+CLI dans `apps/cli/` du clone, ou dans `cli/` à un commit plus ancien comme
+celui du pin.
 
 Avant la version 0.1.0, `celian.pin` valait `unreleased` et chaque skill
 s'arrêtait au premier appel de la CLI, sur ce message, que le lanceur garde
@@ -46,7 +49,7 @@ documentation lues le 2026-12-07 : non vérifié.
 Les outils du parcours complet sont listés dans
 [`data/prerequisites.yaml`](data/prerequisites.yaml), chacun avec sa page
 d'installation officielle et les étapes qui en ont besoin. Le
-[README de CELIAN](../README.md#prérequis) les reprend en tableau. Le skill
+[README de CELIAN](../../README.md#prérequis) les reprend en tableau. Le skill
 `start` lance `celian doctor` avant la première question : la commande cherche
 chaque outil sur le `PATH` sans en lancer aucun, nomme ceux qui manquent avec
 leur lien, et l'entretien ne commence pas tant qu'il en manque un. Elle ne lit
@@ -66,7 +69,7 @@ macOS, aucun moteur de conteneurs libre n'est encore validé pour `task up`
 ## Installation
 
 Le dépôt de CELIAN sert lui-même de place de marché. Le fichier
-[`.claude-plugin/marketplace.json`](../.claude-plugin/marketplace.json), à sa
+[`.claude-plugin/marketplace.json`](../../.claude-plugin/marketplace.json), à sa
 racine, déclare la place de marché `celian`, qui porte un seul plugin,
 `celian`, tiré du dossier `./plugin`.
 
@@ -238,12 +241,12 @@ table fermée ci-dessous (RS-07, point 5).
 
 `start` ajoute `--github-account <compte>` aux appels de `answers` quand il a
 lu le compte. Les options de chaque commande sont dans le
-[contrat](../specs/004-claude-code-plugin/contracts/cli-plugin.md).
+[contrat](../../specs/004-claude-code-plugin/contracts/cli-plugin.md).
 
 ### La table fermée de `toolrun.py`
 
 En dehors de Git, la CLI ne lance que les sept entrées de
-[`cli/src/celian/toolrun.py`](../cli/src/celian/toolrun.py). L'argv est celui
+[`apps/cli/src/celian/toolrun.py`](../cli/src/celian/toolrun.py). L'argv est celui
 du code ; seule l'entrée `hooks-agent` reçoit en plus une liste de chemins.
 
 | Entrée | argv | Lancée par | Ce qu'elle démarre ou écrit | Délai |
@@ -410,7 +413,8 @@ prépare la CLI au premier appel et la lance à chaque appel, dans cet ordre :
 2. il clone `https://github.com/Endikk/CELIAN.git`, adresse écrite en
    constante, sans `--depth`, puis passe sur ce commit en HEAD détachée ;
 3. il crée le venv par `python -I -m venv` et y installe
-   `cli/requirements.lock` par
+   `apps/cli/requirements.lock` (`cli/requirements.lock` à un commit plus
+   ancien) par
    `pip install --no-input --require-hashes --only-binary :all: --no-deps` :
    chaque paquet est vérifié par son empreinte, rien n'est compilé depuis les
    sources, et aucune dépendance n'est résolue ;
@@ -459,7 +463,7 @@ bit.
 
 Toutes les commandes suivent la même convention. Le détail, commande par
 commande, est dans le
-[contrat](../specs/004-claude-code-plugin/contracts/cli-plugin.md), et dans le
+[contrat](../../specs/004-claude-code-plugin/contracts/cli-plugin.md), et dans le
 [README de la CLI](../cli/README.md) pour `generate` et `update`.
 
 | Code | Sens |

@@ -7,7 +7,7 @@ put Kustomize 5.8.3, and S09 of the project refused it, since it wants the
 script installs, doctor writes no link but one line `install:` at the end: the
 script of the golden repo of the clone of CELIAN, the folder of the tools,
 then the tools. The script pins each version and checks each SHA-256.
-plugin/data/prerequisites.yaml marks those tools `pinned: true`.
+apps/plugin/data/prerequisites.yaml marks those tools `pinned: true`.
 
 The folder is CELIAN_TOOLS_DIR, which the launcher of the plugin sets to
 `${CLAUDE_PLUGIN_DATA}/tools` and puts first on the PATH of the CLI. Without
@@ -31,7 +31,7 @@ import yaml
 from celian import cli, tool_install
 
 REPO = Path(__file__).resolve().parents[2]
-PREREQUISITES = REPO / "plugin" / "data" / "prerequisites.yaml"
+PREREQUISITES = REPO / "apps" / "plugin" / "data" / "prerequisites.yaml"
 GOLDEN_SCRIPT = REPO / "golden" / "saas-b2b" / "tests" / "tools" / "install.sh"
 # What tests/tools/install.sh installs on Linux and macOS, amd64 and arm64.
 # kind and kubectl install on Linux amd64 only, for the CI; cosign is for the

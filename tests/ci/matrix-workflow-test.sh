@@ -188,7 +188,7 @@ runs="$(grep -c -E -e '^      run: ' "$action" || true)"
 shells="$(grep -c -x -e '      shell: bash' "$action" || true)"
 [ "$runs" -gt 0 ] && [ "$runs" -eq "$shells" ] ||
   fail "every run step of the composite action needs shell: bash ($runs run, $shells shell)"
-for needed in 'cli/requirements.lock' 'golden/saas-b2b/tests/tools/install.sh' \
+for needed in 'apps/cli/requirements.lock' 'golden/saas-b2b/tests/tools/install.sh' \
   'scripts/ci/install-kind-kubectl.sh' '-m celian generate'; do
   grep -q -F -e "$needed" "$action" || fail "the composite action does not use $needed"
 done

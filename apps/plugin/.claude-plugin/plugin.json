@@ -1,6 +1,6 @@
 {
   "name": "celian",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "CELIAN dans Claude Code : un entretien d'une dizaine de questions écrit la spec, la CLI génère le dépôt et le vérifie, l'agent écrit les ADR, puis le dépôt part sur GitHub après confirmation.",
   "author": {
     "name": "CELIAN",

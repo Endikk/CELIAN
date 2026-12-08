@@ -1,6 +1,6 @@
 """The answers to the requests outside the MVP (spec 004, T007; FR-008; US-002; R3, section 5).
 
-`plugin/data/out-of-scope.yaml` holds what CELIAN says when a request falls
+`apps/plugin/data/out-of-scope.yaml` holds what CELIAN says when a request falls
 outside the MVP, and what it offers instead. The model spots the request; it
 does not write the answer. Each row of section 6 of the PRD
 (`docs/prd-mvp.md`, "Non-objectifs du MVP") has exactly one answer, named by
@@ -20,7 +20,7 @@ import yaml
 
 REPO = Path(__file__).resolve().parents[2]
 PRD = REPO / "docs" / "prd-mvp.md"
-OUT_OF_SCOPE = REPO / "plugin" / "data" / "out-of-scope.yaml"
+OUT_OF_SCOPE = REPO / "apps" / "plugin" / "data" / "out-of-scope.yaml"
 SECTION = "## 6. Non-objectifs du MVP"
 ID = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 ENTRY_KEYS = {"id", "prd_row", "source", "topics", "answer", "offer"}

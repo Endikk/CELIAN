@@ -397,7 +397,7 @@ def test_the_missing_package_case_is_what_importlib_raises(
 
 
 def test_the_floors_are_the_ones_of_pyproject() -> None:
-    with (REPO / "cli" / "pyproject.toml").open("rb") as handle:
+    with (REPO / "apps" / "cli" / "pyproject.toml").open("rb") as handle:
         project = tomllib.load(handle)["project"]
     declared = {
         match.group(1): match.group(2)
@@ -512,7 +512,7 @@ def test_the_resolution_examples_exist_and_are_marked_as_such() -> None:
 
 def test_no_message_of_the_cli_is_in_french() -> None:
     """E1-10: the messages are in English, like the code and the contract."""
-    sources = sorted((REPO / "cli" / "src" / "celian").glob("*.py"))
+    sources = sorted((REPO / "apps" / "cli" / "src" / "celian").glob("*.py"))
     french = re.compile(r"hors matrice|pas encore|livrée|seules les cibles|sont couvertes")
 
     offenders = [path.name for path in sources if french.search(path.read_text(encoding="utf-8"))]

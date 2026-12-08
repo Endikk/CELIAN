@@ -652,7 +652,7 @@ jobs:
         run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --hook-stage manual renovate-config-validator --all-files
 
   # The plugin trial parts (spec 004, T019; FR-018, SC-002, SC-007; research
-  # RS-10): the path that the skills of plugin/skills/ drive, played by the
+  # RS-10): the path that the skills of apps/plugin/skills/ drive, played by the
   # celian CLI alone, without Claude Code and without the model, on each of the
   # five combinations: scripts/ci/plugin-trial.sh, from celian doctor and the
   # interview with the default answers to the first commit, through check,
