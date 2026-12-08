@@ -429,7 +429,9 @@ def render_text(report: dict[str, Any]) -> tuple[list[str], list[str]]:
         line = f"check {one['name']}: {one['status']}, {one['duration_s']:.3f} s"
         out.append(f"{line}, log {one['log']}" if one["log"] and one["status"] != "pass" else line)
         if one["status"] not in {"pass", "skipped"} and one["output_tail"]:
-            err.extend(f"{one['name']}: {text}" for text in one["output_tail"].splitlines())
+            # "| " marks a line of the output, cut at "\n" alone, never at U+2028:
+            # it cannot pass for a line of the CLI below (S44-1).
+            err.extend(f"{one['name']}: | {text}" for text in one["output_tail"].split("\n"))
         if one["wrong_tools"]:
             err.append(f"{one['name']}: wrong tools: {', '.join(one['wrong_tools'])}")
         if one["install"]:
