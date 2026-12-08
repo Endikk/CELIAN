@@ -13,9 +13,9 @@ Les identifiants cités plus bas (RS-01, E35-1...) renvoient aux décisions de
 
 ## État
 
-Version 0.1.2. [`celian.pin`](celian.pin) nomme le commit
-`1f669375413c9715288ff3bff19477f888515335` de `main`, celui du lot 5 de la
-phase 5 : le lanceur `scripts/celian` clone CELIAN à ce commit et en lance la
+Version 0.1.3. [`celian.pin`](celian.pin) nomme le commit
+`84bdf8ac62034abb345ad14558ed24a31aacd2f7` de `main`, celui des lots 6 à 9 de
+la phase 5 : le lanceur `scripts/celian` clone CELIAN à ce commit et en lance la
 CLI (E35-1). `claude plugin validate --strict` passe sur le poste avec Claude
 Code 2.1.337 (seul reste l'avis sur l'icône manquante, qui ne change pas le
 résultat), mais pas en CI, où `claude` manque (E35-6).
@@ -27,7 +27,16 @@ outils à leur version figée, un outil de mauvaise version rend le code 2, et
 la règle de chaque champ libre est dite en clair. La 0.1.2 suit le
 rangement du lot 6 : le plugin vit dans `apps/plugin/`, et le lanceur prend la
 CLI dans `apps/cli/` du clone, ou dans `cli/` à un commit plus ancien comme
-celui du pin.
+celui du pin. Elle gardait le pin du lot 5.
+
+La 0.1.3 épingle le commit qui porte les lots 6 à 9. Le projet généré range
+son OpenTofu en `gcp/envs/prod/` et `gcp/modules/`, avec une règle de nommage
+`<projet>-<env>-<brique>` et des labels obligatoires. La CLI sert aussi la page
+locale de `celian web`, et le reliquat [SECU] des étapes 41 à 47 est fermé. Un
+projet généré par une version 0.1.x, déjà appliqué sur GCP, ne se met pas à
+jour vers ce commit sur sa partie `gcp/` : les noms changent, et le plan
+remplacerait des objets que rien ne protège, secrets et dépôt d'images
+compris (S47-1, gcp/README.md du projet).
 
 Avant la version 0.1.0, `celian.pin` valait `unreleased` et chaque skill
 s'arrêtait au premier appel de la CLI, sur ce message, que le lanceur garde

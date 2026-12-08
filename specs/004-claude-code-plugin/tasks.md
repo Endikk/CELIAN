@@ -445,3 +445,9 @@ Verdict [SECU] du 2026-12-08 sur les PR #172 (lot 7) et #173 (lot 9) : fusionnab
 - S47-8, très faible. Reliquat. Un dossier `.celian-answer-files` créé par le plugin 0.1.x n'a pas de `.gitignore` tant qu'il n'est pas recréé.
 - S47-9, très faible. Fermé dans cette PR. `adr_project.py` et le lanceur disent « remove it yourself ».
 - S47-10, très faible. Reliquat. `QUOTING_ONLY` laisse passer `q = shlex` suivi de `q.split` ; c'est un lint de test, pas une barrière.
+
+### Étape 49, PR du pin 0.1.3
+
+`apps/plugin/celian.pin` passe à `84bdf8ac62034abb345ad14558ed24a31aacd2f7`, le squash de la PR #172 sur `main`, qui porte aussi les lots 6, 8 et 9 (#169, #171, #173) et le README (#174). `plugin.json` passe à 0.1.3 : la 0.1.2 du lot 6 gardait le pin du lot 5.
+
+- E49-1. S45-4 tenu par équivalence. Le `workflow_dispatch` de ci, golden-saas-b2b et blueprint-matrix sur `main` est refusé au jeton des agents (HTTP 403, « Resource not accessible by personal access token »). Le dernier passage de la PR #172 a testé le commit de fusion de `189866eb` sur `9bef1ca8`. Son arbre, `b4e43079b2d1a591dd7d7b8efbf6ea6ae6b9109c`, est celui de `84bdf8ac` (`git merge-tree --write-tree` contre `git rev-parse 84bdf8ac^{tree}`). Runs `48121848966` (ci, 3 jobs), `48121848657` (blueprint-matrix, 21 jobs) et `48121848928` (golden-saas-b2b, 20 jobs) : tous en `success`, aucun sauté. Lucas peut relancer les trois sur `main` lui-même ; le passage de la nuit le fera aussi.
