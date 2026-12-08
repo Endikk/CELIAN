@@ -273,7 +273,7 @@ else
 fi
 
 for part in hooks .mcp.json .lsp.json monitors; do
-  [ ! -e "$root/$PLUGIN_DIR/$part" ] || fail "$PLUGIN_DIR/$part exists: the plugin runs no hook and no server"
+  [ ! -e "$root/$PLUGIN_DIR/$part" ] || fail "$PLUGIN_DIR/$part exists: the plugin runs no hook of its own and no server"
 done
 
 # --- the skills ---------------------------------------------------------------------

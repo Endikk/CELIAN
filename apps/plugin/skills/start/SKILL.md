@@ -3,6 +3,12 @@ name: start
 description: Commande d'entrée de CELIAN. Vérifie les outils du poste, mène l'entretien guidé, fait écrire et valider la spec par la CLI, génère le dépôt puis écrit le texte de ses ADR.
 when_to_use: Le tech lead veut créer un projet avec CELIAN, ou reprendre un entretien interrompu.
 argument-hint: "[dossier du projet à créer]"
+hooks:
+  PreToolUse:
+    - matcher: "Bash|Write"
+      hooks:
+        - type: command
+          command: python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/permit-answers.py" "${CLAUDE_PLUGIN_ROOT}" "${CLAUDE_PLUGIN_DATA}"
 ---
 
 # CELIAN, de l'entretien au dépôt généré
@@ -173,10 +179,11 @@ de la dernière sortie de `--pending`, recopiée telle quelle.
   dernier, une seule fois ; `answer_file` porte son nom, donc chaque réponse a
   un fichier neuf. N'invente jamais ni délimiteur ni chemin, ne reprends pas
   ceux d'une sortie plus ancienne.
-- Ce fichier est dans le dossier courant, hors de `~/.claude/` : selon le
-  mode d'autorisation, Claude Code demande au tech lead d'accepter
-  l'écriture, ou l'accepte seul. Si l'écriture est refusée, arrête-toi et
-  dis-le.
+- Ce fichier est dans le dossier courant, hors de `~/.claude/`. Le hook du
+  skill (`scripts/permit-answers.py`) accepte sans demande cette écriture et
+  la commande `answers` qui suit, écrites exactement comme ici, et rien
+  d'autre : n'en change ni la forme ni l'ordre des mots. Si l'écriture est
+  refusée, arrête-toi et dis-le.
 - Une réponse tient sur une ligne. Si elle en compte plusieurs, n'écris rien
   et demande au tech lead sa réponse sur une seule ligne.
 - Après un code 2 de cette commande, ne réécris jamais un fichier déjà écrit.
