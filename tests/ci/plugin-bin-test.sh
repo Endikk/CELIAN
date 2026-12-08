@@ -406,6 +406,11 @@ printf '%s\n' "$err" | grep -q -F -e CLAUDE_PLUGIN_DATA ||
   fail "CLAUDE_PLUGIN_DATA unset: the message does not name the variable: $err"
 run "$plugin" "relative/data" -- doctor
 expect_code "CLAUDE_PLUGIN_DATA relative" 2
+# S44-2: the refusal never copies the value, so a value that holds a line
+# `install:` adds none to the output.
+run "$plugin" "relative"$'\n'"install: echo pwned" -- doctor
+expect_code "CLAUDE_PLUGIN_DATA relative with a line install:" 2
+case "$err" in *pwned*) fail "CLAUDE_PLUGIN_DATA relative: the refusal copies the value: $err" ;; esac
 # S43-2, S43-4: the folder of the tools enters the line `install:` of the CLI,
 # which refuses a character of category Cc, U+2028 and U+2029 there
 # (tests/cli/test_doctor_install.py); the launcher refuses the same, before
