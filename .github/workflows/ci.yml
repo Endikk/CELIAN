@@ -4,8 +4,12 @@ on:
   pull_request:
     # "edited" re-checks the title when it changes.
     types: [opened, edited, synchronize, reopened]
-  push:
-    branches: [main]
+  # No run on a push of main, where the pull request already ran these jobs.
+  # The branches are not forced up to date before a merge, so every job runs
+  # on main each night, at the time of blueprint-matrix.yml, and on demand.
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read

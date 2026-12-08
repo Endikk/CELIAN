@@ -5,17 +5,10 @@ name: betterleaks-signature
 # when the version is pinned, not at each run: this job runs only when the kept
 # files, the installer that pins the version, or the script change. It is not a
 # required check, so that a download of cosign never blocks an unrelated PR.
+# No run on a push of main (lot 6): the pull request checked the same files.
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-    paths:
-      - golden/saas-b2b/tests/tools/betterleaks-v*
-      - golden/saas-b2b/tests/tools/install.sh
-      - golden/saas-b2b/tests/tools/SHA256SUMS
-      - golden/saas-b2b/tests/tools/verify-betterleaks-signature.sh
-      - .github/workflows/betterleaks-signature.yml
-  push:
-    branches: [main]
     paths:
       - golden/saas-b2b/tests/tools/betterleaks-v*
       - golden/saas-b2b/tests/tools/install.sh

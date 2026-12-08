@@ -2,13 +2,15 @@
 # The verdict of the job blueprint-matrix, the check that the ruleset of main
 # requires for the blueprint matrix (spec 003, T013; FR-006, FR-015; D24,
 # contracts/matrix-verdict.md). It stands for every part of
-# .github/workflows/blueprint-matrix.yml, each a job of its own, and names each
-# part that did not pass, with its result.
+# .github/workflows/blueprint-matrix.yml, one job per kind of part with a
+# matrix of combinations since lot 6, and names each kind of part
+# that did not pass, with its result.
 #
 # Usage: matrix-verdict.sh <result of changes> <code output of changes> <part>=<result>...
-# A part is the name of its job, such as "matrix-static (local-lite)"; its
+# A part is the name of its job, such as "matrix-static"; its
 # result is the one of the needs context (success, failure, cancelled or
-# skipped), empty when the job is missing from needs. Each part is judged by
+# skipped; failure when one entry of its matrix failed), empty when the job is
+# missing from needs. Each part is judged by
 # the rule of scripts/ci/e2e-verdict.sh: with code=true it must have succeeded,
 # with code=false (documentation alone) it must have been skipped.
 #
