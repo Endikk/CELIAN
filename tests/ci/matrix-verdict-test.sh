@@ -12,7 +12,13 @@
 #   combination (spec 004, T002; E29-6), are among them, and so are the
 #   parts matrix-trial (<combination>), which play the path of the plugin
 #   with the CLI (spec 004, T019);
-# - .github/rulesets/main.json requires blueprint-matrix and names no part.
+# - scripts/ci/matrix-jobs.sh, which judges each job of the run as the API
+#   lists it (S45-1): every job of the matrix once and in success, or the
+#   verdict fails and names the job; and the step of the job blueprint-matrix
+#   that calls it, with a token that reads the jobs of the run and every
+#   expression in env:, none in run:;
+# - .github/rulesets/main.json requires blueprint-matrix and names no part;
+# - gcp-on-kind, a required check, runs when the job changes fails (S45-2).
 #
 # Usage: bash tests/ci/matrix-verdict-test.sh
 set -euo pipefail
@@ -20,7 +26,9 @@ set -euo pipefail
 here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 root="$(CDPATH='' cd -- "$here/../.." && pwd)"
 verdict="$root/scripts/ci/matrix-verdict.sh"
+jobs_check="$root/scripts/ci/matrix-jobs.sh"
 workflow="$root/.github/workflows/blueprint-matrix.yml"
+golden_workflow="$root/.github/workflows/golden-saas-b2b.yml"
 ruleset="$root/.github/rulesets/main.json"
 readonly REQUIRED="blueprint-matrix"
 readonly SKIPPED_LINE="blueprint-matrix: no file checked by the matrix changed"
@@ -123,6 +131,90 @@ else
   expect "too few arguments" refused
 fi
 
+# --- jobs of the run -------------------------------------------------------------
+
+# The nineteen jobs of the matrix, written here apart from the list of the
+# script: tests/ci/matrix-workflow-test.sh checks that list against the
+# matrices of the workflow.
+readonly ALL_COMBINATIONS="local-lite local-standard both-lite both-standard gcp-only"
+readonly BOOT_ONLY="local-lite local-standard both-lite"
+matrix_jobs() {
+  local kind combination
+  for combination in $ALL_COMBINATIONS; do printf 'matrix-static (%s)\n' "$combination"; done
+  for combination in $BOOT_ONLY; do printf 'matrix-boot (%s)\n' "$combination"; done
+  printf 'matrix-update\n'
+  for kind in ci trial; do
+    for combination in $ALL_COMBINATIONS; do printf 'matrix-%s (%s)\n' "$kind" "$combination"; done
+  done
+}
+
+# The jobs of a run where every part passed, as the step gives them to the
+# script while blueprint-matrix runs: changes done, blueprint-matrix with no
+# conclusion yet.
+green="$(
+  printf 'changes\tsuccess\n'
+  matrix_jobs | awk '{ printf "%s\tsuccess\n", $0 }'
+  printf 'blueprint-matrix\t\n'
+)"
+
+# with JOB CONCLUSION: the green run, JOB with another conclusion.
+with() {
+  awk -F '\t' -v job="$1" -v conclusion="$2" '$1 == job { $0 = $1 "\t" conclusion } { print }' <<<"$green"
+}
+
+# run_jobs TEXT: sets out and status, TEXT on the input of the script.
+run_jobs() {
+  status=0
+  out="$(bash "$jobs_check" <<<"$1" 2>&1)" || status=$?
+}
+
+if [ ! -f "$jobs_check" ]; then
+  fail "scripts/ci/matrix-jobs.sh is missing: no job of the run is judged on its own (S45-1)"
+else
+  [ "$(matrix_jobs | wc -l | tr -d ' ')" -eq 19 ] || fail "the test does not list the nineteen jobs of the matrix"
+  listed="$(bash "$jobs_check" --expected 2>&1 | sort || true)"
+  [ "$listed" = "$(matrix_jobs | sort)" ] ||
+    fail "matrix-jobs.sh --expected does not give the nineteen jobs of the matrix: $(tr '\n' ',' <<<"$listed")"
+
+  run_jobs "$green"
+  expect "every job of the matrix succeeded" ok "blueprint-matrix: the 19 jobs of the matrix succeeded in this run."
+
+  run_jobs "$(with "matrix-boot (both-lite)" cancelled)"
+  expect "a combination cancelled before it started" refused "blueprint-matrix: matrix-boot (both-lite): cancelled"
+
+  run_jobs "$(with "matrix-ci (gcp-only)" failure)"
+  expect "a combination still failed after another one passed on a re-run" refused "blueprint-matrix: matrix-ci (gcp-only): failure"
+
+  run_jobs "$(with "matrix-static (local-lite)" skipped)"
+  expect "a combination skipped though code changed" refused "blueprint-matrix: matrix-static (local-lite): skipped"
+
+  run_jobs "$(with "matrix-update" "")"
+  expect "a job with no conclusion yet" refused "blueprint-matrix: matrix-update: no conclusion"
+
+  run_jobs "$(awk -F '\t' '$1 != "matrix-trial (gcp-only)"' <<<"$green")"
+  expect "a combination missing from the run" refused "blueprint-matrix: matrix-trial (gcp-only): missing"
+
+  run_jobs "$green"$'\n'"matrix-ci (local-lite)"$'\t'"success"
+  expect "a combination listed twice" refused "blueprint-matrix: matrix-ci (local-lite): listed 2 times"
+
+  run_jobs "$green"$'\n'"matrix-static (local-huge)"$'\t'"success"
+  expect "a job that the matrix does not have" refused "blueprint-matrix: matrix-static (local-huge): not a job of the matrix"
+
+  run_jobs "$(with "matrix-trial (both-lite)" failure)"$'\n'"lint"$'\t'"success"
+  expect "a failed combination and an unknown job, both named" refused \
+    "blueprint-matrix: matrix-trial (both-lite): failure" "blueprint-matrix: lint: not a job of the matrix"
+
+  run_jobs ""
+  expect "no job at all" refused "blueprint-matrix: matrix-update: missing"
+
+  run_jobs "matrix-update success"
+  expect "a line without a tab" refused
+
+  status=0
+  out="$(bash "$jobs_check" extra </dev/null 2>&1)" || status=$?
+  expect "an argument" refused
+fi
+
 # --- workflow ----------------------------------------------------------------------
 
 job_ids() {
@@ -164,6 +256,32 @@ else
     # shellcheck disable=SC2016 # the text of the workflow, matched as written
     block_has "$aggregate" -x -F -e '          CODE: ${{ needs.changes.outputs.code }}' ||
       fail "the job $REQUIRED does not read the code output of changes"
+
+    # S45-1: the jobs of the run, read by the API with a token that reads the
+    # repository and its runs, nothing more.
+    block_has "$aggregate" -x -e '      actions: read' ||
+      fail "the job $REQUIRED cannot read the jobs of its run (actions: read)"
+    if block_has "$aggregate" -E -e '^      [a-z-]+: write$'; then
+      fail "the job $REQUIRED writes with its token: it reads the repository and its runs only"
+    fi
+    for pair in GH_TOKEN=token REPO=repository RUN_ID=run_id RUN_ATTEMPT=run_attempt; do
+      line="${pair%%=*}: \${{ github.${pair#*=} }}"
+      block_has "$aggregate" -x -F -e "          $line" ||
+        fail "the job $REQUIRED does not set in env: $line"
+    done
+    block_has "$aggregate" -x -F -e "        if: needs.changes.outputs.code == 'true'" ||
+      fail "the job $REQUIRED does not read the jobs of the run when code changed"
+    # shellcheck disable=SC2016 # the text of the workflow, matched as written
+    block_has "$aggregate" -F -e 'gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs"' ||
+      fail "the job $REQUIRED does not list the jobs of its run (gh api --paginate .../actions/runs/\$RUN_ID/jobs)"
+    # shellcheck disable=SC2016 # the text of the workflow, matched as written
+    block_has "$aggregate" -F -e 'bash scripts/ci/matrix-jobs.sh < "$RUNNER_TEMP/jobs"' ||
+      fail "the job $REQUIRED does not give the jobs of its run to scripts/ci/matrix-jobs.sh"
+    # Every expression of the job sits in an env: value, none in a run: script.
+    # shellcheck disable=SC2016 # the text of the workflow, matched as written
+    expressions="$(grep -F -e '${{' <<<"$aggregate" | grep -v -x -E -e '          [A-Z0-9_]+: \$\{\{ [a-z0-9_.]+ \}\}' || true)"
+    [ -z "$expressions" ] ||
+      fail "the job $REQUIRED has an expression outside an env: value: $expressions"
   fi
 
   # Every part: a job whose name starts with matrix-. The verdict needs it and
@@ -222,6 +340,11 @@ fi
 # it skips on documentation alone, and a skipped job reports a success.
 grep -q -F -e '"context": "gcp-on-kind"' "$ruleset" ||
   fail "the ruleset of main does not require gcp-on-kind"
+# S45-2: a failed job changes gives no answer, and must not skip it: only the
+# answer code=false does.
+readonly GCP_GUARD="    if: \${{ !cancelled() && needs.changes.outputs.code != 'false' }}"
+block_has "$(job_block "$golden_workflow" gcp-on-kind)" -x -F -e "$GCP_GUARD" ||
+  fail "gcp-on-kind is skipped, so counted as passed, when the job changes fails (S45-2)"
 # Every required check comes from the GitHub Actions app: integration_id 15368
 # (https://docs.github.com/en/rest/repos/rules, "The optional integration ID
 # that this status check must originate from", read on 2026-12-03; the id read

@@ -25,7 +25,11 @@
 # - a part matrix-trial (<combination>) plays the path of the plugin with the
 #   CLI alone on each of the five combinations (spec 004, T019): the script
 #   scripts/ci/plugin-trial.sh, pre-commit at the version of the CI of a
-#   render, a Git identity, and the durations in the summary of the job.
+#   render, a Git identity, and the durations in the summary of the job;
+# - every workflow that runs on a pull request and not on a push also runs
+#   every night and on demand (S45-3);
+# - the list of jobs of scripts/ci/matrix-jobs.sh is the entries of the
+#   matrices of the workflow (S45-1).
 #
 # Usage: bash tests/ci/matrix-workflow-test.sh
 set -euo pipefail
@@ -154,6 +158,21 @@ if block_has "$triggers" -F -e 'edited'; then
 fi
 grep -q -x -e 'permissions:' "$workflow" ||
   fail "the workflow has no top-level permissions"
+
+# Every workflow that runs on a pull request and not on a push runs on main
+# every night, at the time of this one, and on demand (lot 6, S45-3): no push
+# of main runs it any more, and the branches are not forced up to date.
+for file in "$root"/.github/workflows/*.yml; do
+  on="$(awk '/^on:/ { inside = 1; next } inside && /^[^ #]/ { exit } inside { print }' "$file")"
+  block_has "$on" -x -e '  pull_request:' || continue
+  if block_has "$on" -x -e '  push:'; then
+    continue
+  fi
+  block_has "$on" -x -F -e '    - cron: "41 2 * * *"' ||
+    fail "$(basename "$file") runs on pull requests, not on a push, and not every night at 02:41 UTC (S45-3)"
+  block_has "$on" -x -e '  workflow_dispatch:' ||
+    fail "$(basename "$file") runs on pull requests, not on a push, and cannot run on demand (S45-3)"
+done
 
 # --- changes ---------------------------------------------------------------------
 
@@ -534,6 +553,35 @@ grep -q -E -e '^  kind-kubectl:$' "$action" ||
   fail "the composite action has no input kind-kubectl: a replay part could not keep kind and kubectl off the PATH"
 grep -q -x -F -e "      if: inputs.kind-kubectl == 'true'" "$action" ||
   fail "the composite action installs kind and kubectl whatever kind-kubectl says"
+
+# --- the jobs that the verdict counts ------------------------------------------------
+
+# scripts/ci/matrix-jobs.sh holds the jobs of the matrix in a list of its own
+# (S45-1): one name per entry of the matrices of this workflow, as the name:
+# of the job gives it with the combination of the entry, and the jobs named
+# matrix-... without a matrix as they are.
+jobs_script="$root/scripts/ci/matrix-jobs.sh"
+if [ ! -f "$jobs_script" ]; then
+  fail "scripts/ci/matrix-jobs.sh is missing: no job of the matrix is counted one by one (S45-1)"
+else
+  from_workflow=""
+  while IFS= read -r id; do
+    block="$(job_block "$workflow" "$id")"
+    name="$(sed -n -E 's/^    name: (.*)$/\1/p' <<<"$block" | head -n 1)"
+    case "$name" in
+      matrix-*"$EACH")
+        for combination in $(matrix_combinations "$block"); do
+          from_workflow+="${name%"$EACH"} ($combination)"$'\n'
+        done
+        ;;
+      matrix-*) from_workflow+="$name"$'\n' ;;
+    esac
+  done < <(job_ids "$workflow")
+  from_workflow="$(printf '%s' "$from_workflow" | sort)"
+  from_script="$(bash "$jobs_script" --expected 2>&1 | sort || true)"
+  [ "$from_script" = "$from_workflow" ] ||
+    fail "matrix-jobs.sh does not list the entries of the matrices of the workflow: $(diff <(printf '%s\n' "$from_workflow") <(printf '%s\n' "$from_script") | tr '\n' ' ')"
+fi
 
 # --- ci.yml ----------------------------------------------------------------------
 
