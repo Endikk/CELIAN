@@ -116,13 +116,13 @@ def prepare_folder(folder: Path, leftover: re.Pattern[str]) -> None:
         handle = os.open(folder, FOLDER_FLAGS)
     except OSError as exc:
         raise AnswerFolderRefused(
-            f"{folder} is a link or not a folder: remove it, the next --pending makes it again"
+            f"{folder} is a link or not a folder: remove it yourself, or run from another folder"
         ) from exc
     try:
         found = os.fstat(handle)
         if found.st_uid != os.getuid():
             raise AnswerFolderRefused(
-                f"{folder} does not belong to you: remove it, the next --pending makes it again"
+                f"{folder} does not belong to you: remove it yourself, or run from another folder"
             )
         if stat.S_IMODE(found.st_mode) & PERMISSIONS != FOLDER_MODE:
             os.fchmod(handle, FOLDER_MODE)
