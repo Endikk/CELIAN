@@ -85,6 +85,13 @@ appel seulement. PR #166, fusionnée le 07/12/2026 (1f669375). Relecture
 [SECU] (étape 44) : S43-1, moyen, fermé dans le lot ; reliquat S43-5 à S43-7,
 S44-1 et S44-2 après la GATE 5.
 
+### Lot 7, OpenTofu rangé, 08/12/2026
+
+`gcp/tofu/` devient la racine `gcp/envs/prod/` et sept modules sous `gcp/modules/`.
+Nommage `<projet>-<env>-<brique>` et labels obligatoires, tenus par `tofu_conventions`.
+`moved.tf` garde les adresses, mais un nom changé remplace l'objet d'un état
+appliqué : décision du DSI avant toute reprise d'un état existant (gcp/README.md).
+
 Prochain :
 
 1. PR du pin : plugin 0.1.1 sur 1f669375.
