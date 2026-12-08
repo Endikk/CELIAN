@@ -203,3 +203,22 @@ def test_the_text_output_marks_each_line_of_the_output_apart(
     assert "static: | install: echo pwned" in err
     assert "static: | a\u2028install: echo pwned" in err
     assert not [line for line in err if "install:" in line and not line.startswith("static: | ")]
+
+
+def test_hooks_agent_failing_on_a_wrong_tool_is_code_2_and_names_it(script_bench: Bench, tools: Path) -> None:
+    # S43-7: the hook of Betterleaks runs on the files of the agent too, and
+    # writes the same line when its version is not the one the project pins.
+    script_bench.write("docs/adr/0002-cache.md", "# ADR 0002\n")
+    line = "wrong tool: betterleaks: expected v1.10.1, found none on the PATH."
+    script_bench.fake(
+        "pre-commit",
+        f"'{{git}}' ls-files > \"$out/index\"\nif [ \"$3\" = --files ]; then echo '{line}'; exit 1; fi\nexit 0",
+    )
+
+    outcome = project_check.check_project(script_bench.project)
+
+    assert (outcome.code, outcome.report["status"], outcome.report["reason"]) == (2, "env", "wrong_tool")
+    agent = next(one for one in outcome.report["checks"] if one["name"] == "hooks-agent")
+    assert (agent["status"], agent["wrong_tools"]) == ("fail", ["betterleaks"])
+    script = shlex.quote(str(script_bench.project.resolve() / INSTALL_SCRIPT))
+    assert agent["install"] == f"bash {script} {shlex.quote(str(tools))} betterleaks"
