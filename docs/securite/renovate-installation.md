@@ -93,7 +93,7 @@ pour les versions transitives que régénèrent les fichiers de verrouillage
   `osvVulnerabilityAlerts`), ne se fusionne que si la matrice entière est verte
   sur la PR. Depuis le 2026-12-04 (T036), `blueprint-matrix` est requis dans le
   ruleset ; avant, celui qui fusionnait le vérifiait et l'écrivait dans la PR (C4).
-- A4. Une PR de Renovate qui touche `cli/requirements.lock` ou un
+- A4. Une PR de Renovate qui touche `apps/cli/requirements.lock` ou un
   `packages.lock.json` du blueprint : celui qui fusionne relève la date de
   publication de chaque version nouvelle du fichier que Renovate n'a pas
   proposée lui-même (pypi.org, nuget.org), et l'écrit dans la PR. Moins de

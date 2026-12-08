@@ -85,6 +85,12 @@ appel seulement. PR #166, fusionnée le 07/12/2026 (1f669375). Relecture
 [SECU] (étape 44) : S43-1, moyen, fermé dans le lot ; reliquat S43-5 à S43-7,
 S44-1 et S44-2 après la GATE 5.
 
+Lot 6, rangement et CI (08/12/2026) : CLI dans `apps/cli/`, plugin 0.1.2 dans
+`apps/plugin/`, lanceur qui prend `apps/cli` puis `cli` (pin 1f669375). Un push
+sur `main` ne lance plus que release-please et le scan des secrets ; ci, golden
+et matrice tournent sur chaque PR, chaque nuit à 02:41 UTC et à la demande. La
+matrice passe à `strategy.matrix` (1007 à 420 lignes), noms exigés inchangés.
+
 Prochain :
 
 1. PR du pin : plugin 0.1.1 sur 1f669375.
