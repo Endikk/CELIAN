@@ -99,6 +99,19 @@ ou un tag, pas un SHA
 (<https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event>,
 lu le 08/12/2026) : `main` quand sa tête est ce SHA.
 
+Lot 8, version web locale (08/12/2026, décision de Lucas) : `celian web` sert
+le parcours du plugin dans une page sur 127.0.0.1, sans API Claude, plugin
+inchangé. Jeton par lancement, contrôle du `Host`, CSP stricte. Le texte des
+ADR vient de règles (`adr_draft.py`), les conseils de
+`apps/web/recommendations.yaml`. Pas de dépôt GitHub créé : commit local, et
+les commandes d'envoi s'affichent. Relecture [SECU] du 08/12 : rien ne bloque ;
+S46-1 à S46-6 corrigés dans le lot (code à usage unique dans l'adresse à la
+place du jeton, navigateur ouvert à côté du serveur, generate refusé pendant
+un check, `isdecimal`, `RecursionError` et `timeout`, test de `OPTIONS`).
+Page ouverte par le DSI dans un navigateur sans tête : aucune erreur de
+console, 375 px propre, adresse réutilisée refusée. Constitution 2.1.0 :
+l'interface web locale entre dans le MVP.
+
 ### Lot 7, OpenTofu rangé, 08/12/2026
 
 `gcp/tofu/` devient la racine `gcp/envs/prod/` et sept modules sous `gcp/modules/`.

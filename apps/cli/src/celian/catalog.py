@@ -117,6 +117,8 @@ class Entry:
     abstract_value: str | None
     local: Option | None
     gcp: tuple[Option, ...]
+    # What the brick does, in one French line: the text of the ADR quotes it (lot 8).
+    summary: str | None = None
 
 
 @dataclass(frozen=True)
@@ -232,6 +234,7 @@ def _entry(data: Mapping[str, Any]) -> Entry:
         abstract_value=data.get("abstract_value"),
         local=_option(local) if local is not None else None,
         gcp=tuple(_option(one) for one in options),
+        summary=data.get("summary"),
     )
 
 

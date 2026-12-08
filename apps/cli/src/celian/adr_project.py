@@ -31,12 +31,13 @@ import os
 import re
 import stat
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from celian.adr import (
     ADR_FOLDER,
+    AGENT_SECTIONS,
     QUOTED_QUESTIONS,
     AdrContext,
     AdrModel,
@@ -60,6 +61,8 @@ ADR_MODE = 0o644
 FULL_SHA = re.compile(r"[0-9a-f]{40}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 NOT_REGULAR = "not a regular file (a link, a folder or a special file)"
+# The text of each section of the agent for one ADR (adr_draft.draft).
+Draft = Callable[[AdrModel, AdrContext], Mapping[str, str]]
 
 
 @dataclass(frozen=True)
@@ -83,7 +86,8 @@ class Unusable(Exception):
     """The project, the lock, the catalog or the questions cannot be used: exit code 2."""
 
 
-def write_adrs(request: AdrRequest) -> Outcome:
+def write_adrs(request: AdrRequest, draft: Draft | None = None) -> Outcome:
+    """Write the ADR; with `draft` (adr_draft.draft, lot 8), fill each section left empty."""
     try:
         loaded = _load(request)
         if isinstance(loaded, Outcome):
@@ -97,7 +101,7 @@ def write_adrs(request: AdrRequest) -> Outcome:
         out: list[str] = []
         for model in models:
             text = render(model, loaded)
-            blocks = kept.get(model.name)
+            blocks = _drafted(kept.get(model.name), draft, model, loaded)
             _write(folder / model.name, fill(text, blocks) if blocks is not None else text)
             out.append(f"wrote: {FOLDER_SHOWN}/{model.name}")
         out.append(f"ok: {request.project}: {len(models)} ADR written in {FOLDER_SHOWN}")
@@ -240,6 +244,20 @@ def _kept_texts(
             message = f"{exc}: fix the marked lines, or remove the file to write it again"
             problems.append(error(shown, model.fields[0], "adr-markers", message))
     return kept, problems
+
+
+def _drafted(
+    blocks: Mapping[str, str] | None, draft: Draft | None, model: AdrModel, context: AdrContext
+) -> Mapping[str, str] | None:
+    """The text of each section: the one already written, or else the draft when there is one."""
+    if draft is None:
+        return blocks
+    found = blocks or {}
+    drafted = draft(model, context)
+    return {
+        section: found[section] if found.get(section, "").strip() else drafted[section]
+        for section in AGENT_SECTIONS
+    }
 
 
 def _write(path: Path, text: str) -> None:
