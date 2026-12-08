@@ -54,7 +54,8 @@
 # - make CLAUDE_PLUGIN_DATA/tools, closed to other users, name it to the CLI
 #   by CELIAN_TOOLS_DIR and put it first on its PATH, and refuse, with exit 2
 #   and without running the CLI, that folder writable by others or a link
-#   (E43-1).
+#   (E43-1), or holding a file that is not one of the seven tools
+#   that apps/plugin/data/prerequisites.yaml marks pinned (S43-5).
 #
 # Usage: bash tests/ci/plugin-bin-test.sh
 set -euo pipefail
@@ -125,6 +126,8 @@ plugin_copy() {
   mkdir -p "$1/scripts"
   cp "$launcher" "$1/scripts/celian"
   chmod 0644 "$1/scripts/celian"
+  mkdir -p "$1/data"
+  cp "$root/apps/plugin/data/prerequisites.yaml" "$1/data/prerequisites.yaml"
   if [ "$2" != "-" ]; then
     printf '%s\n' "$2" >"$1/celian.pin"
   fi
@@ -397,6 +400,25 @@ run "$plugin" "$data" -- doctor
 expect_code "folder of the tools that is a link" 2
 [ -z "$(log_since "$before")" ] || fail "folder of the tools that is a link: the CLI ran"
 rm -f "$data/tools"
+# S43-5: the folder of the tools comes first on the PATH of the CLI, and of
+# the Git, task and pre-commit it runs, for every project. It holds the seven
+# tools that apps/plugin/data/prerequisites.yaml marks pinned, and nothing
+# else: a git or a python3 there would run in their place.
+mkdir -m 700 "$data/tools"
+for name in betterleaks task conftest kubeconform kustomize tofu trivy; do
+  printf '#!/bin/sh\n' >"$data/tools/$name"
+done
+run "$plugin" "$data" -- doctor
+expect_code "folder of the seven pinned tools" 0
+for name in git python3 .hidden "task conftest"; do
+  printf '#!/bin/sh\n' >"$data/tools/$name"
+  before="$(log_lines)"
+  run "$plugin" "$data" -- doctor
+  expect_code "folder of the tools with $name" 2
+  [ -z "$(log_since "$before")" ] || fail "folder of the tools with $name: the CLI ran"
+  rm -f "$data/tools/$name"
+done
+rm -rf "$data/tools"
 
 # --- the data folder ---------------------------------------------------------------------------------
 
