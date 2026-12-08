@@ -36,7 +36,7 @@ dir="gcp/tofu"
 budget_dir="gcp/budget"
 bootstrap_dir="gcp/bootstrap"
 policies="gcp/policy"
-packages="tofu_adr008 tofu_secret_sync tofu_config_sync tofu_finops tofu_memorystore tofu_quota tofu_sql_tls tofu_teardown tofu_existing"
+packages="tofu_adr008 tofu_secret_sync tofu_config_sync tofu_finops tofu_memorystore tofu_quota tofu_sql_tls tofu_teardown tofu_existing tofu_conventions"
 # Run on the two roots together, so it is not in the list above.
 budget_package="tofu_budget"
 # Run on each root alone, the budget and bootstrap roots included: the
