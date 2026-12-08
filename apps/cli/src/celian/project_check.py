@@ -15,8 +15,9 @@ Codes: 0 every check passes; 1 only a file of the agent fails, the agent may
 correct it; 2 the environment (a missing tool, the preflight of `up`, a
 ceiling reached); 3 a person must act (`outside_zone`, `blueprint`, `limit`).
 
-A blueprint entry that fails with a line "wrong tool: <tool>: ..." in its log,
-for a tool of apps/plugin/data/prerequisites.yaml, failed on the machine: a
+A blueprint entry, or `hooks-agent` (S43-7), that fails with a line
+"wrong tool: <tool>: ..." in its log, for a tool of
+apps/plugin/data/prerequisites.yaml, failed on the machine: a
 control of the render found a tool missing, or at another version than the
 project pins (S09, S38 and the hook of Betterleaks). That is code 2, reason
 `wrong_tool`, not `blueprint` (trial T022, E43-2). The output of the project
@@ -265,7 +266,7 @@ def _judge(
         return "timeout"
     if done.returncode == 0 and not strays:
         return "pass"
-    if wrong_tool and not strays and entry in BLUEPRINT_ENTRIES:
+    if wrong_tool and not strays and (entry in BLUEPRINT_ENTRIES or entry == "hooks-agent"):
         state.stop = ("env", WRONG_TOOL_REASON)
         return "fail"
     if entry == "hooks-agent" and not strays:
@@ -429,7 +430,9 @@ def render_text(report: dict[str, Any]) -> tuple[list[str], list[str]]:
         line = f"check {one['name']}: {one['status']}, {one['duration_s']:.3f} s"
         out.append(f"{line}, log {one['log']}" if one["log"] and one["status"] != "pass" else line)
         if one["status"] not in {"pass", "skipped"} and one["output_tail"]:
-            err.extend(f"{one['name']}: {text}" for text in one["output_tail"].splitlines())
+            # "| " marks a line of the output, cut at "\n" alone, never at U+2028:
+            # it cannot pass for a line of the CLI below (S44-1).
+            err.extend(f"{one['name']}: | {text}" for text in one["output_tail"].split("\n"))
         if one["wrong_tools"]:
             err.append(f"{one['name']}: wrong tools: {', '.join(one['wrong_tools'])}")
         if one["install"]:

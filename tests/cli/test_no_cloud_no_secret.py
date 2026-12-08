@@ -220,6 +220,12 @@ def _import_problems(path: Path, tree: ast.Module) -> list[str]:
         names: list[str] = []
         if isinstance(node, ast.Import):
             names = [alias.name.split(".")[0] for alias in node.names]
+            # _quoting_problems follows the module by its own name (S43-6).
+            problems.extend(
+                f"{path.name}:{node.lineno}: imports {alias.name} as {alias.asname}"
+                for alias in node.names
+                if alias.asname and (path.name, alias.name.split(".")[0]) in QUOTING_ONLY
+            )
         elif isinstance(node, ast.ImportFrom) and node.module:
             names = [node.module.split(".")[0]]
             if names[0] == "subprocess":
@@ -351,6 +357,16 @@ def _table_of(tree: ast.Module) -> object:
         if isinstance(target, ast.Name) and target.id == "COMMANDS" and node.value is not None:  # type: ignore[union-attr]
             return ast.literal_eval(node.value)  # type: ignore[union-attr]
     return None
+
+
+@pytest.mark.parametrize("source", ["import shlex as q\n", "import os, shlex as q\n"])
+def test_the_quoting_modules_refuse_an_alias_of_shlex(source: str) -> None:
+    # S43-6: under another name, shlex escaped the check of its `quote` alone.
+    tree = ast.parse(source)
+
+    problems = [*_import_problems(Path("update.py"), tree), *_quoting_problems(Path("update.py"), tree)]
+
+    assert problems
 
 
 def test_only_process_starters_are_git_and_the_closed_table() -> None:
