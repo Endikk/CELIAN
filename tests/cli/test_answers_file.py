@@ -141,6 +141,9 @@ def _refused_before_anything(result: Run, answers: Path) -> None:
     assert result.code == 2
     assert result.out == ""
     assert not answers.exists()
+    # S41-1: the agent reads the refusal, and acceptEdits would run its rm
+    # without asking; the message is for the tech lead.
+    assert "remove it yourself, or run from another folder" in result.err
 
 
 def test_pending_refuses_a_folder_that_is_a_link_and_never_follows_it(
