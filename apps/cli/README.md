@@ -1,12 +1,13 @@
 # celian, la CLI
 
-Neuf commandes : `validate` vérifie une spec de projet, `generate` rend un
+Dix commandes : `validate` vérifie une spec de projet, `generate` rend un
 projet depuis le blueprint, `update` met un projet généré à jour vers un commit
 plus récent du blueprint, `doctor` cherche sur le `PATH` les outils du parcours
 complet, `answers` traduit les réponses de l'entretien en spec, `adr-write`
 écrit la partie factuelle des ADR du projet, `adr-check` les vérifie, `check`
-lance les vérifications d'un projet généré et `commit` y fait le premier commit
-une fois ces vérifications passées. Le nom de l'exécutable et des commandes est
+lance les vérifications d'un projet généré, `commit` y fait le premier commit
+une fois ces vérifications passées, et `web` sert tout ce parcours dans une
+page locale. Le nom de l'exécutable et des commandes est
 provisoire, les noms définitifs se fixent en phase 5 (ADR-003).
 
 Contrats complets : [contracts/cli.md](../../specs/002-blueprint-spec-cli/contracts/cli.md),
@@ -22,36 +23,44 @@ pour `doctor`, `answers`, `adr-write`, `adr-check`, `check` et `commit`.
 - Copier à partir de 9.19.1 et Jinja2 à partir de 3.1.6 : le paquet les tire,
   la CLI refuse de démarrer en dessous (ADR-002, condition 1).
 
-Le paquet n'est pas publié. Tant que la phase 5 ne l'a pas fait, l'installation
-part d'un clone du dépôt de CELIAN, et la commande `generate` ne rend que le
-blueprint de ce clone.
+Le paquet n'est pas publié, et ne le sera pas pendant le MVP (option C de
+[r2-cli-verifications.md](../../specs/004-claude-code-plugin/research/r2-cli-verifications.md)) :
+l'installation part d'un clone complet du dépôt de CELIAN, et la commande
+`generate` ne rend que le blueprint de ce clone.
 
 ## Installation
 
-Par pipx. Selon la page d'accueil de pipx, il accepte « any source pip
-supports: local directories, wheels, and git URLs »
-(<https://pipx.pypa.io/stable/>, lue le 2026-12-02) :
+Depuis la racine du clone, et toujours en mode éditable : la CLI lit le schéma,
+le catalogue et le blueprint à côté de ses sources (`REPO_ROOT` de
+`validate.py`). Installée comme un paquet ordinaire, elle les chercherait dans
+son environnement et ne les trouverait pas.
+
+Par pipx, dont l'aide dit « --editable, -e  Install a project in editable
+mode » (`pipx install --help`, pipx 1.17.11, lue le 2026-12-08) :
 
 ```bash
-pipx install ./cli
+pipx install --editable ./apps/cli
 ```
 
-Par uv. L'argument de `uv tool install` est un paquet
-(<https://docs.astral.sh/uv/reference/cli/>, lue le 2026-12-02) ; la forme avec
-un chemin local n'est pas confirmée par cette page, à vérifier avant de la
-mettre en avant :
+Par uv, dont l'aide dit « Install the target package in editable mode »
+(`uv tool install --help`, uv 0.12.23, lue le 2026-12-08) :
 
 ```bash
-uv tool install ./cli
+uv tool install --editable ./apps/cli
 ```
 
 uv sait aussi télécharger son propre Python. Pour qu'il utilise celui du poste,
 l'option `--no-python-downloads` existe : « Disable automatic downloads of
-Python » (même page, section `uv tool install`) :
+Python » (<https://docs.astral.sh/uv/reference/cli/>, section
+`uv tool install`, lue le 2026-12-02) :
 
 ```bash
-uv tool install --no-python-downloads ./cli
+uv tool install --editable --no-python-downloads ./apps/cli
 ```
+
+Ces deux voies résolvent les dépendances elles-mêmes, sans le verrou à
+empreintes `requirements.lock`. Le lanceur du plugin, lui, l'applique avec
+`--require-hashes` ([README du plugin](../plugin/README.md)).
 
 Pour ne pas passer par uv du tout, installer Python 3.12 ou plus depuis
 python.org ou depuis la distribution, puis pipx. La CLI n'importe ni n'appelle
