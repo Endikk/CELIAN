@@ -55,7 +55,7 @@ variables:
     spec_field: gcp.region
     golden_value: europe-west9
     scan: '(?m)(?<=TF_VAR_region=)europe-west9|(?<=`)europe-west9(?=`)|(?<=^region {28}= ")europe-west9'
-    why: 'europe-west9 is the region of the spec of the golden repo. The scan names the three places of gcp/README.md where the blueprint writes the region (the export, the sentence that explains it and the example of variables), because the same word is a test fixture in gcp/policy/testdata/ and gcp/tofu/tests/, where it stays (T094).'
+    why: 'europe-west9 is the region of the spec of the golden repo. The scan names the three places of gcp/README.md where the blueprint writes the region (the export, the sentence that explains it and the example of variables), because the same word is a test fixture in gcp/policy/testdata/ and gcp/envs/prod/tests/, where it stays (T094).'
   repository:
     origin: spec
     spec_field: project.repository
@@ -90,7 +90,7 @@ shared_values:
   postgres_major:
     value: '18'
     needle: 'postgres_major: "18"|postgres:18\.|POSTGRES_18'
-    files: [platform.yaml, local/data/statefulset.yaml, gcp/tofu/database.tf]
+    files: [platform.yaml, local/data/statefulset.yaml, gcp/modules/database/main.tf]
     decision: constant
     why: The local image is pinned by tag and digest, and the gcp layer writes the same major as a literal that Trivy can read (S21).
   cache_engine_line:
@@ -100,9 +100,9 @@ shared_values:
       - platform.yaml
       - local/data/cache/deployment.yaml
       - local/data/cache/probe/job.yaml
-      - gcp/tofu/cache.tf
+      - gcp/modules/cache/main.tf
     decision: constant
-    why: The Valkey image is pinned by tag and digest, and the Memorystore engine version is a literal that cannot go back (cache.tf).
+    why: The Valkey image is pinned by tag and digest, and the Memorystore engine version is a literal that cannot go back (gcp/modules/cache/main.tf).
 
 patterns:
   - paths:
@@ -193,7 +193,7 @@ patterns:
     variables: [project_name]
     why: 'The repository settings as code, run by the user with their own rights, never by a workflow (ADR-023, step 13). Modeled on scripts/github/apply-settings.sh of CELIAN, with no token.'
   - paths:
-      - 'gcp/tofu/terraform.tfvars.example'
+      - 'gcp/envs/prod/terraform.tfvars.example'
     layer: gcp
     owner: blueprint
     template: true
@@ -1183,11 +1183,11 @@ patterns:
     owner: blueprint
     template: false
     why: Rego policies of the gcp layer, their tests and the OpenTofu test data.
-  - paths: ['gcp/tofu/**']
+  - paths: ['gcp/envs/**', 'gcp/modules/**']
     layer: gcp
     owner: blueprint
     template: false
-    why: OpenTofu root of the stack. Every project value is an OpenTofu variable that the user passes, none is written in the files.
+    why: OpenTofu root of the environment and the modules it calls (lot 7). Every project value is an OpenTofu variable that the user passes, none is written in the files.
   - paths: ['gcp/bootstrap/**']
     layer: gcp
     owner: blueprint

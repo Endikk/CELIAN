@@ -21,9 +21,9 @@ inputs="$inputs local/data/cache/deployment.yaml local/data/cache/probe/job.yaml
 {% else %}inputs="platform.yaml"
 {% endif %}
 if [ -d gcp ]; then
-{% if 'gcp' in targets %}  set -- gcp/tofu/*.tf
+{% if 'gcp' in targets %}  set -- gcp/envs/prod/*.tf gcp/modules/*/*.tf
 {% endif %}  if [ ! -f "$1" ]; then
-{% if 'gcp' in targets %}    echo "gcp/ holds no OpenTofu file in gcp/tofu/: S21 cannot compare the gcp layer with platform.yaml." >&2
+{% if 'gcp' in targets %}    echo "gcp/ holds no OpenTofu file in gcp/envs/prod/: S21 cannot compare the gcp layer with platform.yaml." >&2
 {% endif %}    exit 1
   fi
   inputs="$inputs $*"

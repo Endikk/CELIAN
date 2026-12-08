@@ -1,14 +1,14 @@
 # The budget alert of the demo (ENF-05; ADR-008, question 1, decided by the blueprint
 # on 2026-11-25). It sits in its own root because a budget belongs to the
 # billing account: it takes roles/billing.costsManager there, which the
-# identity of gcp/tofu/ must never hold. Attributes: research RS-26.
+# identity of gcp/envs/prod/ must never hold. Attributes: research RS-26.
 #
 # An alert caps nothing: the page of Google says that a budget "doesn't
 # automatically set a hard cap on spending" (R-05). Costs reach Cloud Billing
 # with a delay, and the first alert can take several hours.
 
 # The Billing Budgets API is enabled on the project that makes the calls, and
-# kept at destroy, like the APIs of gcp/tofu/.
+# kept at destroy, like the APIs of gcp/envs/prod/.
 resource "google_project_service" "billingbudgets" {
   project            = var.project_id
   service            = "billingbudgets.googleapis.com"
@@ -17,7 +17,7 @@ resource "google_project_service" "billingbudgets" {
 
 resource "google_billing_budget" "demo" {
   billing_account = var.billing_account_id
-  display_name    = "${var.name}-budget"
+  display_name    = "${local.name_prefix}-budget"
 
   budget_filter {
     # Only this project: a budget without the filter counts the whole billing
@@ -65,4 +65,18 @@ resource "google_billing_budget" "demo" {
   # disable_default_iam_recipients = true.
 
   depends_on = [google_project_service.billingbudgets]
+}
+
+locals {
+  # Naming rule of gcp/README.md: <project>-<env>-<component>.
+  name_prefix = "${var.name}-${var.env}"
+
+  # default_labels of the provider (versions.tf): no resource of this root
+  # takes labels today, a resource added later gets them.
+  labels = merge({
+    app        = var.name
+    env        = var.env
+    managed-by = "opentofu"
+    component  = "budget"
+  })
 }

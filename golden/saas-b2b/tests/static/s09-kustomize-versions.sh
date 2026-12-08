@@ -20,7 +20,7 @@
 #   "-gke.11" patches change is not published: the gap is listed in the
 #   README (tasks.md, gap 303).
 # The versions above are facts of two releases. When the vendored Flux or the
-# version of Config Sync in gcp/tofu/config_sync.tf moves, this control stops
+# version of Config Sync in gcp/modules/config-sync/main.tf moves, this control stops
 # and says which pin to read again, so that nobody bumps an engine and keeps
 # the old comparison.
 #
@@ -41,7 +41,7 @@ readonly CONFIG_SYNC_KUSTOMIZE="v5.4.2-gke.11"
 readonly CONFIG_SYNC_STAND_IN="v5.4.2"
 
 install_file="local/vendor/flux/install.yaml"
-config_sync_file="gcp/tofu/config_sync.tf"
+config_sync_file="gcp/modules/config-sync/main.tf"
 
 if ! command -v kubectl >/dev/null 2>&1; then
   echo "wrong tool: kubectl: expected a kubectl that embeds Kustomize $FLUX_KUSTOMIZE, found none on the PATH: S09 renders with the Kustomize of Flux (kubectl kustomize)." >&2

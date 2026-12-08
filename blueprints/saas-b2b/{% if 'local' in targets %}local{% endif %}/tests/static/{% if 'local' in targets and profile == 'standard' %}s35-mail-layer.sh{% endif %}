@@ -8,7 +8,7 @@
 # image, the pod security, the settings that send nothing out, the Service
 # and the NetworkPolicy, the credential by secretKeyRef, the requests and the
 # limits, the prefix /mail. Then, outside the render:
-# - condition 13: nothing of Mailpit on the gcp target: no file of gcp/tofu/
+# - condition 13: nothing of Mailpit on the gcp target: no file of gcp/envs/, gcp/modules/
 #   or gcp/k8s/ names Mailpit or the relay method CUSTOM_SMTP of Identity
 #   Platform, and the README lists the gap;
 # - condition 15: the lite composition renders no object of Mailpit, and the
@@ -85,7 +85,7 @@ done
 
 # Condition 13: nothing of Mailpit on the gcp target.
 gcp_dirs=""
-for dir in gcp/tofu gcp/k8s; do
+for dir in gcp/envs gcp/modules gcp/k8s; do
   [ -d "$dir" ] && gcp_dirs="$gcp_dirs $dir"
 done
 if [ -n "$gcp_dirs" ]; then

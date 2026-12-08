@@ -5,7 +5,7 @@
 #   validates one), thresholds at 50, 90 and 100 % of the actual spend and 100
 #   % of the forecast, the default recipients kept;
 # - the root itself: state and plans encrypted and enforced, a literal state
-#   prefix of its own that differs from the one of gcp/tofu/, and the quota
+#   prefix of its own that differs from the one of gcp/envs/prod/, and the quota
 #   project that the credentials of a user need;
 # - the identity of the main root: no base role (Owner, Editor, Admin, Writer)
 #   and no billing role that writes budgets, in any IAM resource of either
@@ -13,8 +13,9 @@
 #
 # Input: the files given to `conftest test --combine`, a list of objects with
 # a `path` and the parsed `contents` (research RS-18): the .tf files of both
-# roots. What sits under gcp/tofu/ is the main root; every other .tf file is
-# read as the budget root, which is how a case of testdata/ stands for it.
+# roots. What sits under gcp/envs/prod/ and the modules it calls, gcp/modules/,
+# is the main root; every other .tf file is read as the budget root, which is
+# how a case of testdata/ stands for it.
 # Sources of the facts: research RS-26.
 package tofu_budget
 
@@ -25,7 +26,9 @@ tf_files contains file if {
 	endswith(file.path, ".tf")
 }
 
-main_file(file) if contains(file.path, "gcp/tofu/")
+main_file(file) if contains(file.path, "gcp/envs/prod/")
+
+main_file(file) if contains(file.path, "gcp/modules/")
 
 main_files contains file if {
 	some file in tf_files
@@ -308,7 +311,7 @@ deny contains msg if {
 	msg := sprintf("%s: the unencrypted method is declared; it only serves a migration, never the code of the root", [label("encryption")])
 }
 
-# State prefix: written as a literal, and neither equal to the one of gcp/tofu/
+# State prefix: written as a literal, and neither equal to the one of gcp/envs/prod/
 # nor nested with it. A -backend-config at init overrides the written prefix
 # and no file shows it: the README of the budget root forbids it.
 
@@ -350,7 +353,7 @@ main_prefixes contains prefix if {
 deny contains msg if {
 	count(main_files) > 0
 	count(main_prefixes) == 0
-	msg := sprintf("%s: gcp/tofu/ writes no literal state prefix; it cannot be shown to differ from the one of the budget root", [label("state prefix")])
+	msg := sprintf("%s: gcp/envs/prod/ writes no literal state prefix; it cannot be shown to differ from the one of the budget root", [label("state prefix")])
 }
 
 collides(a, b) if a == b
@@ -363,7 +366,7 @@ deny contains msg if {
 	some budget_prefix in budget_prefixes
 	some main_prefix in main_prefixes
 	collides(budget_prefix, main_prefix)
-	msg := sprintf("%s: the state prefix '%s' of the budget root collides with the one of gcp/tofu/ ('%s'); each root keeps its state in its own object", [label("state prefix"), budget_prefix, main_prefix])
+	msg := sprintf("%s: the state prefix '%s' of the budget root collides with the one of gcp/envs/prod/ ('%s'); each root keeps its state in its own object", [label("state prefix"), budget_prefix, main_prefix])
 }
 
 # Identity of the main root: no base role and no role that writes budgets.

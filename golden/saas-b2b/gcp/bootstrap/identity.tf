@@ -1,5 +1,5 @@
 # Identity of the CI by Workload Identity Federation, without any service
-# account key (ADR-008, condition 1; R-19), moved here from gcp/tofu/ (T162).
+# account key (ADR-008, condition 1; R-19), moved here from gcp/envs/prod/ (T162).
 # Two reasons for the move. The pool and the account must exist before the
 # first plan of the main root, which this CI runs, so the main root cannot
 # create them. And their grants on the state bucket and the key can only be
@@ -16,7 +16,7 @@
 
 resource "google_iam_workload_identity_pool" "ci" {
   project                   = var.project_id
-  workload_identity_pool_id = "${var.name}-ci"
+  workload_identity_pool_id = "${local.name_prefix}-ci"
 
   depends_on = [google_project_service.apis]
 }
@@ -63,8 +63,8 @@ resource "google_iam_workload_identity_pool_provider" "github" {
 # principal set and drop the service_account input of the workflow (not proven).
 resource "google_service_account" "plan" {
   project      = var.project_id
-  account_id   = "${var.name}-plan"
-  display_name = "Plan of the CI of ${var.name}, read-only, federated, without key"
+  account_id   = "${local.name_prefix}-plan"
+  display_name = "Plan of the CI of ${local.name_prefix}, read-only, federated, without key"
 
   depends_on = [google_project_service.apis]
 }

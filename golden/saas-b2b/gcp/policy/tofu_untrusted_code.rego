@@ -91,17 +91,18 @@ deny contains msg if {
 	msg := sprintf("%s: %s: ephemeral %s.%s is outside the list of ephemeral resources that the layer uses (a new one is a reviewed change of this policy)", [label, file.path, type, name])
 }
 
-# The provider block of google takes the project, the region and the two
-# billing settings of the budget root, nothing else: a *_custom_endpoint or a
-# token argument would send the token of the plan account to another host.
-allowed_google_arguments := {"project", "region", "billing_project", "user_project_override"}
+# The provider block of google takes the project, the region, the two
+# billing settings of the budget root and default_labels, a map of strings
+# (lot 7), nothing else: a *_custom_endpoint or a token argument would send
+# the token of the plan account to another host.
+allowed_google_arguments := {"project", "region", "billing_project", "user_project_override", "default_labels"}
 
 deny contains msg if {
 	some file in tf_files
 	some block in object.get(file.contents, ["provider", "google"], [])
 	some argument, _ in block
 	not argument in allowed_google_arguments
-	msg := sprintf("%s: %s: provider \"google\": the argument %s is not allowed (only project, region, billing_project, user_project_override); an endpoint or a token setting could send the token of the plan account elsewhere", [label, file.path, argument])
+	msg := sprintf("%s: %s: provider \"google\": the argument %s is not allowed (only project, region, billing_project, user_project_override, default_labels); an endpoint or a token setting could send the token of the plan account elsewhere", [label, file.path, argument])
 }
 
 # nonsensitive() would print a sensitive value in the plan, which the CI shows.

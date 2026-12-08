@@ -82,7 +82,7 @@ def test_a_single_target_render_has_no_parity_test(target: str) -> None:
 def test_the_reference_expression_sees_a_path_and_a_task() -> None:
     gcp = _reference("gcp")
     assert gcp.search("run: task gcp:plan")
-    assert gcp.search("path: gcp/tofu")
+    assert gcp.search("path: gcp/envs/prod")
     assert gcp.search("/gcp/k8s/values/ @owner")
     assert not gcp.search("a word like wgcp/ or ../gcp/ or x.gcp/")
     assert not gcp.search("the gcp target")

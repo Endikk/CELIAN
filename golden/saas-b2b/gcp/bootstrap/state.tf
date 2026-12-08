@@ -9,9 +9,22 @@
 # source, read on 2026-12-01.
 
 locals {
-  # A project id is unique in the world, which a bucket name has to be, and
-  # it is known before anything is created.
-  state_bucket = "${var.project_id}-${var.name}-tfstate"
+  # Naming rule of gcp/README.md: <project>-<env>-<component>.
+  name_prefix = "${var.name}-${var.env}"
+
+  # Labels of every resource that takes them, and default_labels of the
+  # provider (versions.tf).
+  labels = merge({
+    app        = var.name
+    env        = var.env
+    managed-by = "opentofu"
+    component  = "bootstrap"
+  })
+
+  # A bucket name is unique in the world: the project id, unique too and
+  # known before anything is created, closes it. 63 characters at most:
+  # 25 for the prefix, 7 for -state-, 30 for the project id.
+  state_bucket = "${local.name_prefix}-state-${var.project_id}"
 }
 
 # Trivy AVD-GCP-0066 (LOW), bucket not encrypted with a customer-managed key:
@@ -27,6 +40,7 @@ resource "google_storage_bucket" "state" {
   project  = var.project_id
   name     = local.state_bucket
   location = var.region
+  labels   = local.labels
 
   # IAM alone decides who reads the state, and no object or bucket can be made
   # public (provider page of google_storage_bucket, v8.12.0).
@@ -78,7 +92,7 @@ resource "google_storage_bucket" "state" {
 
 resource "google_kms_key_ring" "state" {
   project  = var.project_id
-  name     = "${var.name}-state"
+  name     = "${local.name_prefix}-state"
   location = var.region
 
   # Key rings cannot be deleted from Google Cloud, and a destroy would only
@@ -95,6 +109,7 @@ resource "google_kms_crypto_key" "state" {
   name     = "state"
   key_ring = google_kms_key_ring.state.id
   purpose  = "ENCRYPT_DECRYPT"
+  labels   = local.labels
 
   # Every 90 days, the period of the example of the provider page. OpenTofu
   # encrypts a data key with this key at each run and stores the result with

@@ -112,6 +112,15 @@ Page ouverte par le DSI dans un navigateur sans tête : aucune erreur de
 console, 375 px propre, adresse réutilisée refusée. Constitution 2.1.0 :
 l'interface web locale entre dans le MVP.
 
+### Lot 7, OpenTofu rangé, 08/12/2026
+
+`gcp/tofu/` devient la racine `gcp/envs/prod/` et sept modules sous `gcp/modules/`.
+Nommage `<projet>-<env>-<brique>` et labels obligatoires, tenus par `tofu_conventions`.
+`moved.tf` garde les adresses, mais un nom changé remplace l'objet d'un état
+appliqué. Décision du DSI du 08/12/2026 : les nouveaux noms sont gardés, aucun
+projet généré n'a encore été appliqué sur un GCP réel ; le gcp/README.md du
+projet interdit d'appliquer ce plan sur un état existant (E47-1).
+
 Prochain :
 
 1. PR du pin : plugin 0.1.1 sur 1f669375.

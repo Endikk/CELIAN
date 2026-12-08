@@ -116,10 +116,25 @@ deny contains msg if {
 
 # OpenTofu layer. The expression that reads platform.yaml, as conftest parses
 # it, and the form each attribute must take, %s standing for the local.
-platform_expression := `${yamldecode(file("${path.module}/../../platform.yaml"))}`
+# The environment root reads it three folders up.
+platform_expression := `${yamldecode(file("${path.module}/../../../platform.yaml"))}`
 
-# Read from the local.
+# Read from the local, or from the variable of a module that the root sets
+# from that local (the gke module takes kubernetes_minor, lot 7).
 computed_values := {"min_master_version": "${local.%s.kubernetes_minor}"}
+
+module_arguments contains {"name": argument, "value": value} if {
+	some file in tf_files
+	some _, bodies in object.get(file.contents, "module", {})
+	some body in bodies
+	some argument, value in body
+}
+
+forwarded(form) := {sprintf("${var.%s}", [argument.name]) |
+	some argument in module_arguments
+	some name in platform_locals
+	argument.value == sprintf(form, [name])
+}
 
 # A literal, %s standing for the postgres_major of platform.yaml.
 literal_values := {"database_version": "POSTGRES_%s"}
@@ -157,7 +172,7 @@ deny contains msg if {
 	some setting in layer_settings
 	some attribute, form in computed_values
 	setting.attribute == attribute
-	allowed := {sprintf(form, [name]) | some name in platform_locals}
+	allowed := {sprintf(form, [name]) | some name in platform_locals} | forwarded(form)
 	not setting.value in allowed
 	msg := sprintf("%s: %s: %s.%s is '%v'; it must read platform.yaml, as %s", [label, setting.path, setting.where, setting.attribute, setting.value, sprintf(form, ["<local>"])])
 }

@@ -1,6 +1,6 @@
 # Tests of S15 for the budget root (tofu_budget.rego), run by `conftest verify`.
 # Each case changes one thing in a valid pair of roots, written as conftest
-# parses HCL: the budget root under gcp/budget/, the main root under gcp/tofu/.
+# parses HCL: the budget root under gcp/budget/, the main root under gcp/envs/prod/.
 package tofu_budget
 
 encryption := {
@@ -49,7 +49,7 @@ valid_main_root := {
 
 files(budget_root, main_root) := [
 	{"path": "gcp/budget/main.tf", "contents": budget_root},
-	{"path": "gcp/tofu/main.tf", "contents": main_root},
+	{"path": "gcp/envs/prod/main.tf", "contents": main_root},
 ]
 
 # The valid roots after the JSON patch operations ops, on the budget root or on
@@ -294,7 +294,7 @@ test_s15_budget_accepts_prefixes_that_only_share_letters if {
 }
 
 test_s15_budget_rejects_a_main_root_without_prefix if {
-	denied_with(in_main(swap("/terraform/0/backend/gcs/0", {})), "gcp/tofu/ writes no literal state prefix")
+	denied_with(in_main(swap("/terraform/0/backend/gcs/0", {})), "gcp/envs/prod/ writes no literal state prefix")
 }
 
 # The identity of the main root holds no base role and no budget role.

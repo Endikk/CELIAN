@@ -2,9 +2,10 @@
 # control: S15
 # carries: FR-011, FR-012; spec 001, T166; ADR-008, conditions 1 to 6, 8 and 10, question 1; ADR-007, condition 2; ADR-010; ADR-015, conditions 7, 13, 15, 16 and 18; R-32; R-05, R-17, R-18; research RS-16 (registry of the providers)
 #
-# Two parts, both on the HCL of the three roots, gcp/tofu/, the budget root
-# gcp/budget/ (T110) and the bootstrap root gcp/bootstrap/ (T162), without any
-# credential:
+# Two parts, both on the HCL of the three roots, gcp/envs/prod/ read together
+# with the modules of gcp/modules/ that it calls, the budget root gcp/budget/
+# (T110) and the bootstrap root gcp/bootstrap/ (T162), without any credential.
+# tofu_conventions (lot 7) checks the names and the labels of all three:
 # - policy: the tests of the conftest packages of gcp/policy/, then each
 #   failing case of gcp/policy/testdata/, which must be refused with the
 #   message its "# expect:" line gives (a "# with:" line names a file of the
@@ -32,11 +33,12 @@ root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CDPATH='' cd -- "$root"
 
 part="${1:-both}"
-dir="gcp/tofu"
+dir="gcp/envs/prod"
+modules_dir="gcp/modules"
 budget_dir="gcp/budget"
 bootstrap_dir="gcp/bootstrap"
 policies="gcp/policy"
-packages="tofu_adr008 tofu_secret_sync tofu_config_sync tofu_finops tofu_memorystore tofu_quota tofu_sql_tls tofu_teardown tofu_existing"
+packages="tofu_adr008 tofu_secret_sync tofu_config_sync tofu_finops tofu_memorystore tofu_quota tofu_sql_tls tofu_teardown tofu_existing tofu_conventions"
 # Run on the two roots together, so it is not in the list above.
 budget_package="tofu_budget"
 # Run on each root alone, the budget and bootstrap roots included: the
@@ -87,7 +89,7 @@ header_value() {
 root_present() {
   set -- "$1"/*.tf
   if [ ! -f "$1" ]; then
-    echo "${1%/*} holds no .tf file: an OpenTofu root of the gcp layer is missing (T106 to T108 for gcp/tofu, T110 for gcp/budget)." >&2
+    echo "${1%/*} holds no .tf file: an OpenTofu root of the gcp layer is missing (T106 to T108 and lot 7 for gcp/envs/prod, T110 for gcp/budget)." >&2
     problems=$((problems + 1))
     return 1
   fi
@@ -218,22 +220,33 @@ run_policy() {
   check_cases
   check_protection_cases
   check_protection_inputs
+  # S47-3: OpenTofu also reads *.tf.json, which no conftest run above names.
+  local json_files
+  json_files="$(find gcp -name '*.tf.json' -not -path '*/.terraform/*' -print)"
+  if [ -n "$json_files" ]; then
+    echo "S15: write OpenTofu in .tf, which the policies read, not in .tf.json:" >&2
+    printf '%s\n' "$json_files" >&2
+    problems=$((problems + 1))
+  fi
   main_present=0
   budget_present=0
   if root_present "$dir"; then main_present=1; fi
   if root_present "$budget_dir"; then budget_present=1; fi
   if [ "$main_present" -eq 1 ]; then
     for package in $packages; do
-      conftest test --no-color --combine --policy "$policies" --namespace "$package" "$dir"/*.tf platform.yaml ||
+      conftest test --no-color --combine --policy "$policies" --namespace "$package" "$dir"/*.tf "$modules_dir"/*/*.tf platform.yaml ||
         problems=$((problems + 1))
     done
   fi
   if [ "$main_present" -eq 1 ]; then
     conftest test --no-color --combine --policy "$policies" --namespace "$registry_package" \
-      "$dir"/*.tf || problems=$((problems + 1))
+      "$dir"/*.tf "$modules_dir"/*/*.tf || problems=$((problems + 1))
   fi
   if [ "$budget_present" -eq 1 ]; then
     conftest test --no-color --combine --policy "$policies" --namespace "$registry_package" \
+      "$budget_dir"/*.tf || problems=$((problems + 1))
+    # lot 7: the names and the labels of the budget root.
+    conftest test --no-color --combine --policy "$policies" --namespace tofu_conventions \
       "$budget_dir"/*.tf || problems=$((problems + 1))
   fi
   bootstrap_present=0
@@ -243,12 +256,15 @@ run_policy() {
       "$bootstrap_dir"/*.tf || problems=$((problems + 1))
     conftest test --no-color --combine --policy "$policies" --namespace "$bootstrap_package" \
       "$bootstrap_dir"/*.tf || problems=$((problems + 1))
+    # lot 7: the names and the labels of the bootstrap root.
+    conftest test --no-color --combine --policy "$policies" --namespace tofu_conventions \
+      "$bootstrap_dir"/*.tf || problems=$((problems + 1))
   fi
   if [ "$main_present" -eq 1 ]; then
     conftest test --no-color --combine --policy "$policies" --namespace "$main_split_package" \
-      "$dir"/*.tf || problems=$((problems + 1))
+      "$dir"/*.tf "$modules_dir"/*/*.tf || problems=$((problems + 1))
     conftest test --no-color --combine --policy "$policies" --namespace "$untrusted_package" \
-      "$dir"/*.tf || problems=$((problems + 1))
+      "$dir"/*.tf "$modules_dir"/*/*.tf || problems=$((problems + 1))
   fi
   if [ "$budget_present" -eq 1 ]; then
     conftest test --no-color --combine --policy "$policies" --namespace "$untrusted_package" \
@@ -262,7 +278,7 @@ run_policy() {
   # main root, which must not hold a role that writes budgets.
   if [ "$main_present" -eq 1 ] && [ "$budget_present" -eq 1 ]; then
     conftest test --no-color --combine --policy "$policies" --namespace "$budget_package" \
-      "$budget_dir"/*.tf "$dir"/*.tf || problems=$((problems + 1))
+      "$budget_dir"/*.tf "$dir"/*.tf "$modules_dir"/*/*.tf || problems=$((problems + 1))
   fi
 }
 
@@ -368,16 +384,19 @@ check_ignore_cases() {
 check_scan_applies_checks() {
   local work="$1" copy out id
   copy="$work/copy"
-  mkdir -p "$copy/gcp/tofu"
-  cp "$dir"/*.tf "$copy/gcp/tofu/"
+  # The root and its modules, at the same relative paths: Trivy follows the
+  # module sources from the root it scans.
+  mkdir -p "$copy/$dir" "$copy/$modules_dir"
+  cp "$dir"/*.tf "$copy/$dir/"
+  cp -R "$modules_dir"/. "$copy/$modules_dir/"
   cp platform.yaml "$copy/platform.yaml"
   awk '
     /^[ \t]*name[ \t]*=[ \t]*"log_(connections|disconnections|checkpoints|lock_waits)"/ { off = "\"off\""; armed = 1 }
     /^[ \t]*name[ \t]*=[ \t]*"log_temp_files"/ { off = "\"-1\""; armed = 1 }
     armed && /^[ \t]*value[ \t]*=/ { sub(/"[^"]*"/, off); armed = 0 }
     { print }
-  ' "$dir/database.tf" >"$copy/gcp/tofu/database.tf"
-  if out="$(trivy_scan "$work" "$copy/gcp/tofu" 2>&1)"; then
+  ' "$modules_dir/database/main.tf" >"$copy/$modules_dir/database/main.tf"
+  if out="$(trivy_scan "$work" "$copy/$dir" 2>&1)"; then
     echo "Trivy accepted a copy of $dir with its Cloud SQL logging flags off: it does not apply those checks." >&2
     problems=$((problems + 1))
     return 0
@@ -392,7 +411,7 @@ check_scan_applies_checks() {
 
 # Trivy in an emptied environment. Its cache is a temporary directory.
 run_scan() {
-  local work out scanned root_dir main_present=0
+  local work out scanned root_dir modules main_present=0
   need trivy
   scanned=()
   if root_present "$dir"; then
@@ -411,11 +430,16 @@ run_scan() {
   work="$(mktemp -d)"
   mkdir -p "$work/home"
   for root_dir in "${scanned[@]}"; do
+    # Trivy scans the modules through the root that calls them.
     if ! trivy_scan "$work" "$root_dir"; then
       echo "Trivy refuses $root_dir: fix each finding, or justify it right above its resource (T109, T110)." >&2
       problems=$((problems + 1))
     fi
-    out="$(ignore_findings "$root_dir"/*.tf "$root_dir"/*.tf.json "$root_dir"/*.tfvars "$root_dir"/*.tfvars.json)"
+    modules=()
+    if [ "$root_dir" = "$dir" ]; then
+      modules=("$modules_dir"/*/*.tf)
+    fi
+    out="$(ignore_findings "$root_dir"/*.tf "$root_dir"/*.tf.json "$root_dir"/*.tfvars "$root_dir"/*.tfvars.json ${modules[@]+"${modules[@]}"})"
     if [ -n "$out" ]; then
       printf '%s\n' "$out" >&2
       problems=$((problems + 1))

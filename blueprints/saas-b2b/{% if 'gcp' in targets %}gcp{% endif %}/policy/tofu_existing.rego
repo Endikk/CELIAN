@@ -44,7 +44,9 @@ data_sources contains {"path": file.path, "type": type, "name": name, "body": bo
 	some body in bodies
 }
 
-variables[name] := body if {
+# Every block of each name: a module of gcp/modules/ repeats the input it
+# receives from the root (lot 7), and each block keeps the same rules.
+variables contains {"name": name, "body": body} if {
 	some file in tf_files
 	some name, bodies in object.get(file.contents, "variable", {})
 	some body in bodies
@@ -55,6 +57,11 @@ moved_blocks contains {"from": from, "to": to} if {
 	some block in object.get(file.contents, "moved", [])
 	from := sprintf("%v", [object.get(block, "from", "")])
 	to := sprintf("%v", [object.get(block, "to", "")])
+}
+
+declared(name) if {
+	some variable in variables
+	variable.name == name
 }
 
 # The inputs, with the default each must have.
@@ -85,27 +92,33 @@ counted := [
 
 deny contains msg if {
 	some input_name in string_inputs | bool_inputs
-	not variables[input_name]
+	not declared(input_name)
 	msg := sprintf("%s: no variable %s: the existing project path needs it, and its default (null or false) keeps the default path creating everything", [label, input_name])
 }
 
 deny contains msg if {
 	some input_name in string_inputs
-	body := variables[input_name]
+	some variable in variables
+	variable.name == input_name
+	body := variable.body
 	object.get(body, "default", null) != null
 	msg := sprintf("%s: variable %s has a default that is not null: the default path must create everything", [label, input_name])
 }
 
 deny contains msg if {
 	some input_name in bool_inputs
-	body := variables[input_name]
+	some variable in variables
+	variable.name == input_name
+	body := variable.body
 	object.get(body, "default", null) != false
 	msg := sprintf("%s: variable %s has a default that is not false: the default path must create everything", [label, input_name])
 }
 
 deny contains msg if {
 	some input_name in string_inputs
-	body := variables[input_name]
+	some variable in variables
+	variable.name == input_name
+	body := variable.body
 	count(object.get(body, "validation", [])) == 0
 	msg := sprintf("%s: variable %s has no validation: any string would reach the data source", [label, input_name])
 }

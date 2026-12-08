@@ -1,6 +1,6 @@
 # Racine du budget
 
-Cette racine OpenTofu déclare l'alerte budget du projet GCP (ENF-05). Elle est séparée de `gcp/tofu/` parce qu'un budget appartient au compte de facturation : il demande `roles/billing.costsManager` sur ce compte, un rôle que l'identité de la racine principale ne doit jamais porter. La politique `tofu_budget` (S15) refuse dans les deux racines tout rôle de base (`roles/owner`, `roles/editor`, `roles/admin`, `roles/writer`) et tout rôle de facturation qui écrit des budgets.
+Cette racine OpenTofu déclare l'alerte budget du projet GCP (ENF-05). Elle est séparée de `gcp/envs/prod/` parce qu'un budget appartient au compte de facturation : il demande `roles/billing.costsManager` sur ce compte, un rôle que l'identité de la racine principale ne doit jamais porter. La politique `tofu_budget` (S15) refuse dans les deux racines tout rôle de base (`roles/owner`, `roles/editor`, `roles/admin`, `roles/writer`) et tout rôle de facturation qui écrit des budgets.
 
 L'alerte ne plafonne rien : elle prévient. Les coûts arrivent en retard à la facturation, et la première alerte peut venir plusieurs heures après la création.
 
@@ -21,10 +21,10 @@ Aucun montant n'est conseillé ici, parce que le dépôt n'a pas d'estimation ex
 ## Comment elle s'applique
 
 - À la main, par la personne qui a l'accord de l'équipe du projet, hors de toute session d'agent. Jamais par la CI : aucun workflow ni aucune tâche ne la planifie, ne l'applique ni ne la détruit (S17).
-- Avant la racine principale `gcp/tofu/`.
+- Avant la racine principale `gcp/envs/prod/`.
 - Avec `roles/billing.costsManager` sur le compte de facturation. Sur le projet, il faut aussi `serviceusage.services.use` (le provider envoie `billing_project`) et `serviceusage.services.enable` pour l'API.
 - Par une identité distincte de celle qui applique la racine principale : un compte de service emprunté, ou une configuration `gcloud` à part. Sans cela, la séparation des rôles reste nominale, puisqu'une seule identité porterait `costsManager` et les droits de la racine principale.
-- À l'init, le seul réglage passé par `-backend-config` est `bucket`, le même seau que la racine principale. Jamais `prefix` : le préfixe `budget` est écrit dans `versions.tf`, différent du préfixe `main` de `gcp/tofu/`, et une valeur de la ligne de commande l'écraserait sans qu'aucun contrôle le voie. Le préfixe sépare deux chemins, pas deux droits : l'IAM d'un seau GCS vaut pour tout le seau (sauf condition IAM sur le nom d'objet), et une identité qui a accès au seau et à la même clé KMS lit et écrit l'état du budget. Chemin distinct, pas isolation des droits.
+- À l'init, le seul réglage passé par `-backend-config` est `bucket`, le même seau que la racine principale. Jamais `prefix` : le préfixe `budget` est écrit dans `versions.tf`, différent du préfixe `main` de `gcp/envs/prod/`, et une valeur de la ligne de commande l'écraserait sans qu'aucun contrôle le voie. Le préfixe sépare deux chemins, pas deux droits : l'IAM d'un seau GCS vaut pour tout le seau (sauf condition IAM sur le nom d'objet), et une identité qui a accès au seau et à la même clé KMS lit et écrit l'état du budget. Chemin distinct, pas isolation des droits.
 - Après `tofu init`, relire `.terraform/terraform.tfstate` et vérifier `prefix = "budget"`. Le premier plan ne doit montrer que deux ajouts (le budget et l'API) et aucune destruction. Un `-backend-config` ou un `TF_CLI_ARGS_init` qui poserait `prefix` écraserait le bloc sans trace : avec la même clé KMS, la racine du budget pourrait alors viser l'état `main` et proposer de détruire l'infrastructure principale. Si le plan montre une destruction, ne pas appliquer.
 - L'état et les plans sont chiffrés par la même clé Cloud KMS que la racine principale (`state_encryption_key`), et refusés en clair. Garder la même clé est une condition de T110. Une clé propre à la racine du budget est une option que l'équipe du projet tranchera avant le premier apply : elle couperait la lecture de l'état `main` depuis la racine du budget, au prix d'une clé de plus à tenir.
 - Détruite en dernier, après la racine principale.

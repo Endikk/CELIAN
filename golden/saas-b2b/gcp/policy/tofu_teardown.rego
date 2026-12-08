@@ -39,6 +39,10 @@ variables contains {"path": file.path, "body": body} if {
 	some body in bodies
 }
 
+# The variable of the root. A module of gcp/modules/ declares its own, with
+# the same type, default and nullable, and the root passes it (lot 7).
+root_variables := {variable | some variable in variables; not contains(variable.path, "/modules/")}
+
 blocks_of(type) := {block | some block in resources; block.type == type}
 
 where(block) := sprintf("%s: %s.%s", [block.path, block.type, block.name])
@@ -57,8 +61,8 @@ reference := "${var.deletion_protection}"
 
 deny contains msg if {
 	count(tf_files) > 0
-	count(variables) != 1
-	msg := sprintf("%s: %d variable blocks named deletion_protection; the root has exactly one, read by every protection", [label("the variable"), count(variables)])
+	count(root_variables) != 1
+	msg := sprintf("%s: %d variable blocks named deletion_protection; the root has exactly one, read by every protection", [label("the variable"), count(root_variables)])
 }
 
 deny contains msg if {
@@ -101,4 +105,15 @@ deny contains msg if {
 	got := protection_value(resource, protection)
 	got != reference
 	msg := sprintf("%s: %s: %s is %s; it must be written %s", [label("the protections"), where(resource), protection.attribute, shown(got), reference])
+}
+
+# A module takes the protection from the variable of the root, never from a
+# value written in the call (lot 7).
+deny contains msg if {
+	some file in tf_files
+	some name, bodies in object.get(file.contents, "module", {})
+	some body in bodies
+	"deletion_protection" in object.keys(body)
+	body.deletion_protection != reference
+	msg := sprintf("%s: %s: module.%s passes deletion_protection as %s; it must pass %s", [label("the protections"), file.path, name, shown(body.deletion_protection), reference])
 }

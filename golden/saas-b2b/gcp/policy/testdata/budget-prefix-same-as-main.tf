@@ -1,7 +1,7 @@
 # Failing case of S15 (T110): the state prefix is the one of the main root.
 # package: tofu_budget
 # expect: collides with
-# with: gcp/tofu/versions.tf
+# with: gcp/envs/prod/backend.tf
 
 terraform {
   backend "gcs" {

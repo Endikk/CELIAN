@@ -1,5 +1,5 @@
 # OpenTofu settings of the budget root (T110; ADR-008, question 1): the same
-# versions as gcp/tofu/, a partial GCS backend with a prefix of its own, and
+# versions as gcp/envs/prod/, a partial GCS backend with a prefix of its own, and
 # the same native encryption of the state and of the plans. Versions and
 # syntax: research RS-16, RS-26.
 #
@@ -8,7 +8,7 @@
 # `tofu validate`, without any credential (gcp/tests/static/s14-tofu-validate.sh).
 
 terraform {
-  # Same floor as gcp/tofu/. The checks use the version of tests/tools/install.sh.
+  # Same floor as gcp/envs/prod/. The checks use the version of tests/tools/install.sh.
   required_version = ">= 1.11.0"
 
   # The source names the registry of OpenTofu: Renovate looks the versions up
@@ -23,7 +23,7 @@ terraform {
   # Partial configuration: the bucket comes at `tofu init`, by
   # -backend-config, from whoever applies this root by hand with the agreement
   # of the project team. The prefix is written here, and differs from the one of
-  # gcp/tofu/ (S15, T110): the state of the budget is its own object. The
+  # gcp/envs/prod/ (S15, T110): the state of the budget is its own object. The
   # prefix separates two paths, not two sets of rights: the IAM of a GCS
   # bucket applies to the whole bucket (unless an IAM condition on the object
   # name narrows it), so an identity that reaches the bucket and the same KMS
@@ -36,7 +36,7 @@ terraform {
 
   # ADR-008, condition 2, applied to this root too (T110, condition of
   # the security reviewer): the state and the plans are encrypted by OpenTofu with a Cloud
-  # KMS key, and refused unencrypted. Same shape as gcp/tofu/versions.tf.
+  # KMS key, and refused unencrypted. Same shape as gcp/envs/prod/versions.tf.
   encryption {
     key_provider "gcp_kms" "state" {
       kms_encryption_key = var.state_encryption_key
@@ -68,4 +68,7 @@ provider "google" {
   project               = var.project_id
   billing_project       = var.project_id
   user_project_override = true
+  # The labels of the root on every resource whose labels field is top level
+  # (guide "Provider reference" of google, v8.12.0, read on 2026-12-08).
+  default_labels = local.labels
 }

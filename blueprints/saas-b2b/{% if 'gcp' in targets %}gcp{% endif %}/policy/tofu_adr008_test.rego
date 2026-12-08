@@ -34,11 +34,11 @@ valid := {
 		"google_sql_user": {"app": [{"password_wo": "${ephemeral.random_password.db.result}", "password_wo_version": 1}]},
 		"google_secret_manager_secret_version": {"password": [{"secret_data_wo": "${ephemeral.random_password.db.result}", "secret_data_wo_version": 1}]},
 	},
-	"module": {"local": [{"source": "./modules/network"}]},
+	"module": {"local": [{"source": "../../modules/network"}]},
 }
 
 files(contents) := [
-	{"path": "gcp/tofu/main.tf", "contents": contents},
+	{"path": "gcp/envs/prod/main.tf", "contents": contents},
 	{"path": "platform.yaml", "contents": {"kubernetes_minor": "1.36", "postgres_major": "18"}},
 ]
 
@@ -264,7 +264,7 @@ test_s15_rejects_a_memorystore_for_redis if {
 # Condition 8.
 
 test_s15_rejects_a_module_pulled_by_tag if {
-	denied_with(patched(set("/module/net", [{"source": "git::https://github.com/org/modules.git//net?ref=v60.0.0"}])), "ADR-008, condition 8): gcp/tofu/main.tf: module.net")
+	denied_with(patched(set("/module/net", [{"source": "git::https://github.com/org/modules.git//net?ref=v60.0.0"}])), "ADR-008, condition 8): gcp/envs/prod/main.tf: module.net")
 }
 
 test_s15_rejects_a_registry_module if {
@@ -277,6 +277,23 @@ test_s15_rejects_a_full_sha_with_depth if {
 
 test_s15_accepts_a_module_at_a_full_sha if {
 	accepted(patched(set("/module/net", [{"source": "git::https://github.com/org/m.git//net?ref=0123456789abcdef0123456789abcdef01234567"}])))
+}
+
+# S47-3: S15 reads gcp/modules/<name>/*.tf and nothing below. A local module
+# is one of those folders, called from an environment; a module never calls
+# another, or its code would escape every policy.
+
+test_s15_rejects_a_local_module_outside_the_modules_folder if {
+	denied_with(patched(set("/module/net", [{"source": "./x"}])), "module.net comes from ./x")
+}
+
+test_s15_rejects_a_module_folder_below_a_module if {
+	denied_with(patched(set("/module/net", [{"source": "../../modules/gke/x"}])), "module.net comes from")
+}
+
+test_s15_rejects_a_module_called_from_a_module if {
+	module_file := {"path": "gcp/modules/gke/main.tf", "contents": {"module": {"inner": [{"source": "../network"}]}}}
+	denied_with(array.concat(files(valid), [module_file]), "gcp/modules/gke/main.tf: module.inner")
 }
 
 test_s15_names_the_condition_in_each_message if {

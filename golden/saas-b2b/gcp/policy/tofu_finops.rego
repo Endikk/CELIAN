@@ -58,7 +58,9 @@ repeat(char, n) := concat("", [c | some _ in numbers.range(1, n); c := char])
 
 # Labels: R-05.
 
-required_labels := ["owner", "env", "ttl"]
+# The env label is not an input: it is the environment of the folder,
+# gcp/envs/<env>/, a local that also enters every name (lot 7, below).
+required_labels := ["owner", "ttl"]
 
 # GCP label values: lower-case letters, digits, hyphens, underscores, 63
 # characters at most. A date such as 2026-12-31 must pass.
@@ -104,6 +106,20 @@ deny contains msg if {
 	some name in required_labels
 	not label_in_locals(name)
 	msg := sprintf("%s: no locals block builds labels with var.%s", [label("labels"), name])
+}
+
+# The env label: local.env, the environment of the folder (lot 7).
+deny contains msg if {
+	count(tf_files) > 0
+	not env_in_locals
+	msg := sprintf("%s: no locals block builds labels with local.env, the environment of the folder", [label("labels")])
+}
+
+env_in_locals if {
+	some file in tf_files
+	some block in object.get(file.contents, "locals", [])
+	is_string(block.labels)
+	regex.match(`local\.env([^A-Za-z0-9_]|$)`, block.labels)
 }
 
 label_in_locals(name) if {

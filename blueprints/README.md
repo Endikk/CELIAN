@@ -124,7 +124,7 @@ Le détail est dans la section « Décisions du DSI du 2026-12-02 » de
 | D6 | Les renvois à des ADR, specs et RS restent tels quels ; `docs/blueprint.md` dit qu'ils désignent les documents de CELIAN |
 | D7 | `x01-standalone-copy.sh` appartient à CELIAN et n'est pas porté |
 | D8 | Un fichier `only_profile` se rend seulement si `local` est visée et que le profil correspond |
-| D12 | `gcp/tofu/terraform.tfvars.example` est un gabarit ; `name` et `app_namespace` valent le nom du projet (étape 10, à confirmer à l'intégration) |
+| D12 | `gcp/envs/prod/terraform.tfvars.example` est un gabarit ; `name` et `app_namespace` valent le nom du projet (étape 10, à confirmer à l'intégration) |
 | D13 | Les titres des diagrammes C4 sont des sections Markdown ; « GitHub » et « Google Cloud » restent des constantes de `c4.py` (étape 11, à confirmer à l'intégration) |
 | D14 | Hôte public et registre des images sur GCP : deux risques pour la GATE 3 |
 | D15 | Renovate suit le blueprint : les gestionnaires personnalisés de `renovate.json` (racine de CELIAN) visent `blueprints/saas-b2b/`, noms conditionnels et suffixe `.jinja` compris, et `ignorePaths` exclut `golden/**` |

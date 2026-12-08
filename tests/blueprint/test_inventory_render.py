@@ -139,7 +139,7 @@ def test_the_expected_render_depends_on_the_targets(files: list[str], inventory:
     only_gcp = expected_render(files, inventory, ["gcp"], None)
     assert "local/kind/cluster.yaml" in full
     assert "local/kind/cluster.yaml" not in only_gcp
-    assert "gcp/tofu/variables.tf" in only_gcp
+    assert "gcp/envs/prod/variables.tf" in only_gcp
     assert full["docs/blueprint.md"] == "docs/blueprint.md"
 
 

@@ -216,8 +216,8 @@ Une tâche qui manipule un secret n'affiche ni ses commandes ni ses valeurs, sau
 | `task test:e2e` | tests sur kind du profil courant ; le cluster est créé, puis supprimé |
 | `task test:offline` | tests sans registre public du profil courant ; le cluster est créé, puis supprimé ; ses premiers démarrages demandent le réseau |
 | `task test:images` | demande un environnement démarré par `task up` ; relève les images en marche (E25), scanne l'inventaire du profil courant avec les images construites telles que le cluster les fait tourner (E27), vérifie le SBOM CycloneDX de chaque image construite (E26) ; demande le réseau pour la base de vulnérabilités |
-| `task gcp:validate` | formate, initialise contre le verrou et valide les trois racines OpenTofu de la couche `gcp` (`gcp/tofu/`, `gcp/budget/`, `gcp/bootstrap/`), sans backend ni identifiant |
-| `task gcp:test` | tests de plan de `gcp/tofu/` contre des providers simulés, sans compte Google Cloud ; vérifie aussi qu'ils échouent quand une valeur gardée est retournée (S40) |
+| `task gcp:validate` | formate, initialise contre le verrou et valide les trois racines OpenTofu de la couche `gcp` (`gcp/envs/prod/`, `gcp/budget/`, `gcp/bootstrap/`) et ses modules, sans backend ni identifiant |
+| `task gcp:test` | tests de plan de `gcp/envs/prod/` contre des providers simulés, sans compte Google Cloud ; vérifie aussi qu'ils échouent quand une valeur gardée est retournée (S40) |
 | `task gcp:policy` | politiques conftest sur le HCL et les manifests de la couche `gcp` |
 | `task gcp:scan` | Trivy sur le HCL |
 
@@ -288,7 +288,7 @@ Le cache ne persiste rien sur les deux cibles : ses données se perdent au redé
 
 ## Couche GCP
 
-`gcp/tofu/` décrit la cible GCP en OpenTofu : réseau privé, GKE Autopilot, Cloud SQL, Memorystore for Valkey, Artifact Registry, Secret Manager et Config Sync. `gcp/bootstrap/` est la racine qu'on lance en premier, une seule fois : les API de base, le bucket de l'état, la clé Cloud KMS qui le chiffre, et l'identité de la CI par fédération, sans clé, sur un compte en lecture seule. Le guide pas à pas, sur un projet neuf, est dans [gcp/README.md](../gcp/README.md). `gcp/budget/` est une racine à part qui porte l'alerte budget du projet. Elle prévient, elle ne plafonne rien, et les coûts arrivent en retard à la facturation. [Son README](../gcp/budget/README.md) dit comment l'appliquer : à la main, avant la racine principale, par une identité distincte, et la détruire en dernier.
+`gcp/envs/prod/` décrit la cible GCP en OpenTofu : réseau privé, GKE Autopilot, Cloud SQL, Memorystore for Valkey, Artifact Registry, Secret Manager et Config Sync, une brique par module de `gcp/modules/`. `gcp/bootstrap/` est la racine qu'on lance en premier, une seule fois : les API de base, le bucket de l'état, la clé Cloud KMS qui le chiffre, et l'identité de la CI par fédération, sans clé, sur un compte en lecture seule. Le guide pas à pas, sur un projet neuf, est dans [gcp/README.md](../gcp/README.md). `gcp/budget/` est une racine à part qui porte l'alerte budget du projet. Elle prévient, elle ne plafonne rien, et les coûts arrivent en retard à la facturation. [Son README](../gcp/budget/README.md) dit comment l'appliquer : à la main, avant la racine principale, par une identité distincte, et la détruire en dernier.
 
 Rien dans ce dépôt ne déploie la cible GCP. Aucune tâche ne lance de plan, d'apply ni de destroy, aucun workflow ne lance d'apply ni de destroy, et un seul, `gcp-plan.yml`, lance un `tofu plan`, sur une PR, en lecture seule : S17 le vérifie. `task gcp:validate`, `task gcp:test`, `task gcp:policy` et `task gcp:scan` tournent sans identifiant cloud, et `task check` les lance aussi. Les tests de plan de `gcp:test` jouent des providers simulés : ce qu'ils prouvent et ce qu'ils laissent ouvert est dans [`gcp/README.md`](../gcp/README.md). Pour déployer dans un projet GCP qui contient déjà un réseau, un cluster, une instance ou des secrets, voir la section « Projet existant » du même fichier. Une action payante, création de ressources comprise, attend l'accord explicite de l'équipe du projet et un budget validé.
 
@@ -353,7 +353,7 @@ Les workflows du projet généré sont dans `.github/workflows/`.
 | `e2e.yml` | les jobs `e2e-lite` (`PROFILE=lite task test:e2e` sur kind, 45 minutes au plus, qui finit par `task test:images`), `e2e-standard` (de même avec `PROFILE=standard`, Flux compris) et `scan-images` (E27 sur les images du profil standard, qui contient celles du lite), sur chaque PR et sur `main` |
 | `ci.yml` | tous les hooks pre-commit sur tous les fichiers, le validateur de configuration de Renovate, commitlint sur le titre de la PR |
 | `secrets.yml` | Betterleaks sur tout l'historique |
-| `gcp-plan.yml` | `tofu plan` de `gcp/tofu/` sur une PR, en lecture seule, après approbation d'un relecteur de l'environnement GitHub `gcp-plan` ; ne tourne qu'une fois la couche GCP amorcée, et jamais d'apply (voir [gcp/README.md](../gcp/README.md)) |
+| `gcp-plan.yml` | `tofu plan` de `gcp/envs/prod/` sur une PR, en lecture seule, après approbation d'un relecteur de l'environnement GitHub `gcp-plan` ; ne tourne qu'une fois la couche GCP amorcée, et jamais d'apply (voir [gcp/README.md](../gcp/README.md)) |
 | `gcp-on-kind.yml` | le job `gcp-on-kind` (E16 : la couche `gcp` sous Config Sync sur un cluster kind, 30 minutes au plus), sur chaque PR et sur `main` ; il fait lire le commit à tester sans identifiant, donc il saute en l'écrivant dans le journal quand le dépôt ne se lit pas sans identifiant, un dépôt privé par exemple ; il n'est pas un contrôle requis du ruleset |
 | `release-please.yml` | versions et `CHANGELOG.md`, sur `main` |
 

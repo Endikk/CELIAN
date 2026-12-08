@@ -353,7 +353,7 @@ deny contains msg if {
 # optional (tasks.md, gap 225). The version, written by secret_data_wo, comes
 # with the resource. Same shape as the secrets of db-auth.
 
-cache_secret_id := "${var.name}-cache-auth-password"
+cache_secret_id := "${var.name_prefix}-cache-auth-password"
 
 cache_secrets := {block | some block in blocks_of("google_secret_manager_secret"); block.name == "cache_auth"}
 

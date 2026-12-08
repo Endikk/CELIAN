@@ -15,7 +15,7 @@ valid := {"resource": {
 }}
 
 files_with(contents, minor) := [
-	{"path": "gcp/tofu/main.tf", "contents": contents},
+	{"path": "gcp/envs/prod/main.tf", "contents": contents},
 	{"path": "platform.yaml", "contents": {"kubernetes_minor": minor, "postgres_major": "18"}},
 ]
 
@@ -160,6 +160,30 @@ test_s15_rejects_a_platform_minor_under_the_minimum if {
 
 test_s15_reads_the_minor_from_any_local_name if {
 	accepted(patched(set(version_path, "${local.shared.kubernetes_minor}")))
+}
+
+# The cluster of gcp/modules/gke/ reads the minor from its variable, which the
+# root sets from platform.yaml (lot 7).
+module_call(minor) := set("/module", {"gke": [{"source": "../../modules/gke", "kubernetes_minor": minor}]})
+
+module_version := set(version_path, "${var.kubernetes_minor}")
+
+test_s15_reads_the_minor_through_a_module_variable if {
+	accepted(patched(array.concat(module_version, module_call("${local.platform.kubernetes_minor}"))))
+}
+
+test_s15_rejects_a_module_variable_that_does_not_read_platform if {
+	denied_with(patched(array.concat(module_version, module_call("1.30"))), "neither a version nor the kubernetes_minor")
+}
+
+# S47-2: the minor of platform.yaml counts only when it reaches the module of
+# the cluster, not another module of the root.
+test_s15_rejects_the_minor_given_to_another_module if {
+	calls := set("/module", {
+		"gke": [{"source": "../../modules/gke", "kubernetes_minor": "1.30"}],
+		"database": [{"source": "../../modules/database", "kubernetes_minor": "${local.platform.kubernetes_minor}"}],
+	})
+	denied_with(patched(array.concat(module_version, calls)), "neither a version nor the kubernetes_minor")
 }
 
 test_s15_names_the_condition_in_each_message if {

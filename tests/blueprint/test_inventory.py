@@ -195,7 +195,7 @@ NAME = {"origin": "spec", "golden_value": "saas-b2b", "scan": "saas-b2b", "why":
 
 def test_glob_forms() -> None:
     assert glob_regex("src/**").match("src/Api/Program.cs")
-    assert glob_regex("**/*.tf").match("gcp/tofu/a.tf")
+    assert glob_regex("**/*.tf").match("gcp/envs/prod/a.tf")
     assert glob_regex("**/*.tf").match("a.tf")
     assert glob_regex("*.md").match("README.md")
     assert not glob_regex("*.md").match("docs/README.md")
@@ -204,7 +204,7 @@ def test_glob_forms() -> None:
 
 def test_layer_of_a_path() -> None:
     assert path_layer("local/kind/cluster.yaml") == "local"
-    assert path_layer("gcp/tofu/a.tf") == "gcp"
+    assert path_layer("gcp/envs/prod/a.tf") == "gcp"
     assert path_layer("k8s/overlays/local/kustomization.yaml") == "common"
     assert path_layer("Taskfile.yml") == "common"
 
@@ -282,7 +282,7 @@ def test_the_common_always_scope_leaves_conditional_files_alone() -> None:
         "scan_scope": "common-always",
         "why": "t",
     }
-    text = {"a.yml": "run gcp/tofu"}
+    text = {"a.yml": "run gcp/envs/prod"}
     always = _inventory(_pattern(), variables={"targets": targets})
     assert len(value_problems(["a.yml"], always, text.__getitem__)) == 1
     conditional = _inventory(_pattern(when_targets=["gcp"]), variables={"targets": targets})

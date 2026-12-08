@@ -19,13 +19,26 @@ variable "project_number" {
 }
 
 variable "name" {
-  description = "Short name of the project, the same as in gcp/tofu/. The budget is named <name>-budget."
+  description = "Short name of the project, the same as in gcp/envs/<env>/. The budget is named <name>-<env>-budget."
   type        = string
 
-  # The display name takes 60 characters at most; <name>-budget stays under it.
+  # The display name takes 60 characters at most; <name>-<env>-budget stays under it.
   validation {
     condition     = can(regex("^[a-z][a-z0-9-]{2,18}[a-z0-9]$", var.name))
     error_message = "name: 4 to 20 characters, lower-case letters, digits and hyphens, starting with a letter."
+  }
+}
+
+# The environment of the project, the folder of gcp/envs/. It enters the name
+# of the budget (gcp/README.md, "Règles de gestion").
+variable "env" {
+  description = "Environment of the project, as in gcp/envs/<env>: 2 to 4 lower-case letters or digits."
+  type        = string
+  default     = "prod"
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9]{1,3}$", var.env))
+    error_message = "env: 2 to 4 lower-case letters or digits, starting with a letter, as the folder of gcp/envs/."
   }
 }
 
@@ -63,7 +76,7 @@ variable "budget_currency" {
 }
 
 variable "state_encryption_key" {
-  description = "Cloud KMS key that encrypts the state and the plans, the same as for gcp/tofu/ (ADR-008, condition 2), as projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>. It exists before the first init."
+  description = "Cloud KMS key that encrypts the state and the plans, the same as for gcp/envs/prod/ (ADR-008, condition 2), as projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>. It exists before the first init."
   type        = string
 
   validation {

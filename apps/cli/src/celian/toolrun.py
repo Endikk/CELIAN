@@ -67,7 +67,8 @@ POLL_S = 0.1
 _OSC = re.compile(r"\x1b\][^\x07\x1b\n]*(?:\x07|\x1b\\)?")
 _CSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 _ESCAPE = re.compile(r"\x1b[@-_]?")
-_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+# U+2028 and U+2029 cut a line for some readers (S47-7).
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]")
 _USERINFO = re.compile(r"://[^/?#\s]*@")
 
 

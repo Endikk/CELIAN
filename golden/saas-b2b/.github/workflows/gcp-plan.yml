@@ -24,7 +24,8 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
-      - "gcp/tofu/**"
+      - "gcp/envs/prod/**"
+      - "gcp/modules/**"
       - ".github/workflows/gcp-plan.yml"
 
 permissions:
@@ -54,7 +55,7 @@ jobs:
       id-token: write
     defaults:
       run:
-        working-directory: gcp/tofu
+        working-directory: gcp/envs/prod
     env:
       STATE_BUCKET: ${{ vars.TOFU_STATE_BUCKET }}
       TOFU_VARS: ${{ vars.TOFU_VARS }}

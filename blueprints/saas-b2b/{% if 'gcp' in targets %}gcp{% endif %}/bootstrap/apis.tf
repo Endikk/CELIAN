@@ -1,6 +1,6 @@
 # APIs that this root needs, enabled on the existing project. Kept at destroy:
 # other resources of the project may use them (disable_on_destroy = false).
-# The main root enables its own list again in gcp/tofu/apis.tf: a root enables
+# The main root enables its own list again in gcp/envs/prod/apis.tf: a root enables
 # what it uses, and an API already enabled is not an error (an apply that finds
 # it on changes nothing).
 #

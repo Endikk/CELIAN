@@ -286,9 +286,9 @@ deny contains msg if {
 # Condition 8: a module is a local path, or a Git source at a full SHA
 # without depth.
 
-allowed_source(source) if startswith(source, "./")
-
-allowed_source(source) if startswith(source, "../")
+# A local module is a folder of gcp/modules/, called from an environment:
+# S15 reads gcp/modules/<name>/*.tf and nothing below (S47-3).
+allowed_source(source) if regex.match(`^\.\./\.\./modules/[a-z0-9-]+$`, source)
 
 allowed_source(source) if {
 	startswith(source, "git::")
@@ -303,4 +303,12 @@ deny contains msg if {
 	source := object.get(body, "source", "")
 	not allowed_source(source)
 	msg := sprintf("%s: %s: module.%s comes from %s; a third-party module is copied under modules/<name>, or pinned by a full Git SHA", [label(8), file.path, name, source])
+}
+
+# A module calls no other module: the code of the callee would escape S15.
+deny contains msg if {
+	some file in tf_files
+	contains(file.path, "/modules/")
+	some name, _ in object.get(file.contents, "module", {})
+	msg := sprintf("%s: %s: module.%s; a module of gcp/modules/ calls no other module (S47-3)", [label(8), file.path, name])
 }

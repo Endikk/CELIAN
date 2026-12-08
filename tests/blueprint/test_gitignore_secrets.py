@@ -23,10 +23,10 @@ GOLDEN = ROOT / "golden" / "saas-b2b" / ".gitignore"
 
 IGNORED = [
     "terraform.tfvars",
-    "gcp/tofu/terraform.tfvars",
+    "gcp/envs/prod/terraform.tfvars",
     "gcp/bootstrap/prod.auto.tfvars",
     "terraform.tfvars.json",
-    "gcp/tofu/prod.auto.tfvars.json",
+    "gcp/envs/prod/prod.auto.tfvars.json",
     "gcp/policy/testdata/protection/terraform.tfvars.json",
     "credentials.json",
     "gcp/application-default-credentials.json",
@@ -36,11 +36,11 @@ IGNORED = [
     "gcp/ci-key.json",
 ]
 KEPT = [
-    "gcp/tofu/terraform.tfvars.example",
+    "gcp/envs/prod/terraform.tfvars.example",
     "terraform.tfvars.example",
     "package.json",
     "tsconfig.json",
-    "gcp/tofu/variables.tf",
+    "gcp/envs/prod/variables.tf",
     "gcp/policy/testdata/protection/lifted.auto.tfvars",
 ]
 

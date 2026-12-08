@@ -418,3 +418,30 @@ Lot 9 de la phase 5, 2026-12-08, branche `fix/secu-reliquat` partie de `chore/re
 - E46-12 : le lanceur lit les outils `pinned` par awk, sur la forme du fichier : `- name:` en retrait de deux espaces, puis `pinned: true` en retrait de quatre. Un fichier réécrit autrement vide la liste, et le lanceur refuse alors tout fichier de `tools/` : l'erreur ferme.
 - E46-13 : un dossier `.celian-answer-files` créé par le plugin 0.1.x n'a pas de `.gitignore` ; il n'en reçoit un qu'une fois retiré puis recréé.
 - E46-14 : `blueprint-tests` et `golden-render` ne tournent pas dans ce lot (`SKIP=blueprint-tests`) : aucun fichier du blueprint ne change, la CI s'en charge.
+
+### Étape 47, lot 7, OpenTofu rangé
+
+`gcp/tofu/` du blueprint devient `gcp/envs/prod/` et sept modules sous `gcp/modules/` (network, gke, database, cache, secrets, registry, config-sync). Les règles de nommage et de labels sont écrites dans le `gcp/README.md` du projet et tenues par la politique `tofu_conventions.rego`. Les rouges ont été constatés par `conftest verify` avant le code.
+
+- E47-1. Décidé. Le réseau, le cluster, Cloud SQL et les autres objets passent de `<nom>` à `<nom>-prod-<brique>`. `moved.tf` (27 blocs) garde les adresses, pas les noms : sur un état déjà appliqué, le plan remplace chaque objet que Google ne renomme pas. La protection contre la suppression arrête le cluster, Cloud SQL et Memorystore, et `prevent_destroy` arrête le bucket d'état, l'anneau et la clé. Rien n'arrête les secrets ni le dépôt d'images. Décision du DSI du 2026-12-08 : les nouveaux noms sont gardés. Aucun projet généré n'a encore été appliqué sur un GCP réel, et le `gcp/README.md` du projet interdit d'appliquer ce plan sur un état existant.
+- E47-2. Fermé. `var.env` sort de `envs/prod` : le dossier fixe l'environnement (`local.env = "prod"`, 2 à 4 caractères, à cause des 30 caractères d'un compte de service). La politique FinOps suit.
+- E47-3. Fermé. Les secrets Kubernetes deviennent `<nom>-prod-db-auth-*` et `<nom>-prod-cache-auth-password` ; `gcp/k8s/values` et les politiques suivent.
+- E47-4. Fermé, relu par [SECU] à l'étape 48. `tofu_untrusted_code` accepte `default_labels` dans le bloc provider (guide du provider google v8.12.0, lu le 2026-12-08). `tofu_secret_sync` accepte `${var.kubernetes_minor}` dans le module gke quand la racine le lit dans `platform.yaml`.
+- E47-5. Accepté. Les adaptations des tests existants (finops, teardown, existing, platform_values, tftest, chemins pytest) sont dans les commits du code, pas dans des commits à part. La fusion en squash ne garde que le résultat.
+- E47-6. Accepté. Les modules dépendent de `google_project_service.apis` : la lecture des sources `existing_*` attend le premier plan où les API changent.
+- E47-7. Noté. L'agent [OPS] a lancé une fois `python3 -c 1`, sans effet, contre la consigne qui écarte les interpréteurs.
+- E47-8. Fermé. Hors du blueprint, seule la description d'un champ de `schema/spec.schema.json` change, pour le chemin qu'elle cite.
+
+### Étape 48, relecture [SECU] des lots 7 et 9
+
+Verdict [SECU] du 2026-12-08 sur les PR #172 (lot 7) et #173 (lot 9) : fusionnables, aucun constat de gravité moyenne ou plus. `conftest verify` sur les 15 paquets du golden de #172 passe. Les assouplissements de E47-4 n'ouvrent pas de porte : `tofu_conventions` impose `default_labels` égal à `${local.labels}`, et la version minimale 1.35.5 reste vérifiée contre `platform.yaml`. Le découpage en modules ne perd aucun contrôle : même jeu de ressources, mêmes protections, mot de passe toujours `ephemeral`. Chaque constat de #173 est fermé.
+
+- S47-1, faible. Décidé. Un projet appliqué avec l'ancienne racine `gcp/tofu/` puis mis à jour garde le préfixe d'état `main` : le plan remplace les objets renommés, et rien n'arrête les secrets ni le dépôt d'images. Aucun projet de ce genre n'existe : seul un projet généré par le plugin 0.1.0 ou 0.1.1 et déjà appliqué sur GCP serait touché. Décision du DSI : pas de changement de préfixe ; les notes de la version 0.1.2 du plugin le disent. À revoir avant de rendre public un changement de nommage une fois des projets appliqués.
+- S47-2, faible. Fermé dans cette PR. `tofu_secret_sync` ne lit la version de `platform.yaml` que sur l'appel dont la source finit par `/modules/gke`.
+- S47-3, faible. Fermé dans cette PR. Une source locale de module doit être `../../modules/<nom>`, un fichier de `gcp/modules/` ne porte aucun bloc `module`, et S15 refuse tout `*.tf.json` sous `gcp/`. Preuve du dernier point : un `planted.tf.json` posé dans `golden/saas-b2b/gcp/envs/prod/` fait sortir S15 avec le code 1 et le nom du fichier, puis S15 repasse une fois le fichier retiré.
+- S47-4, faible. Reliquat. Le `depends_on` des modules sur `google_project_service.apis` reporte à l'apply la lecture des sources `existing_*` et leurs postconditions, au premier plan seulement, tant que les API ne sont pas activées.
+- S47-5, très faible. Rien à faire : `tofu_conventions` fixe `default_labels`.
+- S47-7, très faible. Fermé dans cette PR. `clean_tail` retire aussi U+2028 et U+2029.
+- S47-8, très faible. Reliquat. Un dossier `.celian-answer-files` créé par le plugin 0.1.x n'a pas de `.gitignore` tant qu'il n'est pas recréé.
+- S47-9, très faible. Fermé dans cette PR. `adr_project.py` et le lanceur disent « remove it yourself ».
+- S47-10, très faible. Reliquat. `QUOTING_ONLY` laisse passer `q = shlex` suivi de `q.split` ; c'est un lint de test, pas une barrière.

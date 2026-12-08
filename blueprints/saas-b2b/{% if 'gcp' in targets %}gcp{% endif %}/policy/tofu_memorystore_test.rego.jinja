@@ -38,7 +38,7 @@ cluster := {
 # The secret that will receive the token, and the read access to it.
 cache_secret := {
 	"project": "${var.project_id}",
-	"secret_id": "${var.name}-cache-auth-password",
+	"secret_id": "${var.name_prefix}-cache-auth-password",
 	"labels": "${local.labels}",
 	"replication": [{"user_managed": [{"replicas": [{"location": "${var.region}"}]}]}],
 }
@@ -74,7 +74,7 @@ valid := {
 	},
 }
 
-files(contents) := [{"path": "gcp/tofu/main.tf", "contents": contents}]
+files(contents) := [{"path": "gcp/envs/prod/main.tf", "contents": contents}]
 
 # The valid root after the JSON patch operations ops.
 patched(ops) := files(json.patch(valid, ops))
@@ -434,7 +434,7 @@ test_s15_rejects_a_cache_secret_named_after_another_key if {
 }
 
 test_s15_rejects_a_cache_secret_named_after_the_database if {
-	denied_with(patched(swap(concat("/", [secret_path, "secret_id"]), "${var.name}-db-auth-password")), "cache_auth: secret_id is")
+	denied_with(patched(swap(concat("/", [secret_path, "secret_id"]), "${var.name_prefix}-db-auth-password")), "cache_auth: secret_id is")
 }
 
 test_s15_rejects_a_cache_secret_without_an_id if {

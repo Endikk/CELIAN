@@ -24,6 +24,6 @@ jobs:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_PLAN_SERVICE_ACCOUNT }}
       - run: tofu init -input=false -lockfile=readonly -backend-config="bucket=$STATE_BUCKET"
-        working-directory: gcp/tofu
+        working-directory: gcp/envs/prod
       - run: tofu plan -input=false -lock=false
-        working-directory: gcp/tofu
+        working-directory: gcp/envs/prod

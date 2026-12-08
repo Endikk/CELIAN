@@ -14,7 +14,7 @@ valid := {
 	"resource": {"google_service_account": {"nodes": [{"account_id": "x"}]}},
 }
 
-files(contents) := [{"path": "gcp/tofu/main.tf", "contents": contents}]
+files(contents) := [{"path": "gcp/envs/prod/main.tf", "contents": contents}]
 
 patched(ops) := files(json.patch(valid, ops))
 
@@ -157,6 +157,12 @@ test_s15_untrusted_accepts_project_region_and_billing_settings if {
 		"project": "${var.project_id}", "region": "${var.region}",
 		"billing_project": "${var.project_id}", "user_project_override": true,
 	})))
+}
+
+# default_labels is a map of strings that every resource receives: it sets
+# no host and no token (gcp/README.md, "Règles de gestion", lot 7).
+test_s15_untrusted_accepts_default_labels if {
+	accepted(patched(add("/provider/google/0/default_labels", "${local.labels}")))
 }
 
 test_s15_untrusted_rejects_a_custom_endpoint if {

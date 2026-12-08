@@ -2,7 +2,7 @@
 # control: S40
 # carries: FR-011, FR-012; ADR-008, conditions 2, 3 and 10; ADR-007, condition 2; ADR-015, condition 7; constitution, principles I and X; spec 001, T165
 #
-# The plan tests of the gcp root, gcp/tofu/tests/*.tftest.hcl, run without any
+# The plan tests of the gcp layer, gcp/envs/prod/tests/*.tftest.hcl, run without any
 # Google Cloud account: every provider is mocked and every run is a plan
 # (OpenTofu 1.13, tofu test page, read on 2026-12-01). Three parts:
 # - the files of the tests folder: no run may apply, and none may leave its
@@ -11,7 +11,7 @@
 #   "# expect:" line gives;
 # - `tofu test` on the root, in an emptied environment, as S14 does: PATH and
 #   a temporary HOME only, backend off, lock read-only;
-# - a copy of the root where each value that a key assertion of plan.tftest.hcl
+# - a copy of the root and its modules where each value that a key assertion of plan.tftest.hcl
 #   guards is turned over: `tofu test` must fail, and name every assertion by
 #   its message. A test that cannot fail proves nothing;
 # - the import blocks of imports.tf.example (T166): the root validates with
@@ -24,7 +24,8 @@ set -euo pipefail
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CDPATH='' cd -- "$root"
 
-dir="gcp/tofu"
+dir="gcp/envs/prod"
+modules_dir="gcp/modules"
 tests="$dir/tests"
 cases="gcp/tests/static/s40-cases"
 problems=0
@@ -150,13 +151,13 @@ check_cases() {
 # regular expression), $3 its replacement. A pattern that no longer matches
 # fails the control: a renamed value must not leave its guard untested.
 mutate() {
-  local file="$work/copy/$dir/$1" before
+  local file="$work/copy/gcp/$1" before
   before="$(cat "$file")"
   # "@" delimits the expression: the patterns hold "|" and "#".
   sed -E -i.bak -e "s@$2@$3@" "$file"
   rm -f "$file.bak"
   if [ "$before" = "$(cat "$file")" ]; then
-    echo "S40: the pattern '$2' no longer matches in $dir/$1; update the case, the test it guards is no longer proven." >&2
+    echo "S40: the pattern '$2' no longer matches in gcp/$1; update the case, the test it guards is no longer proven." >&2
     problems=$((problems + 1))
   fi
 }
@@ -180,28 +181,31 @@ expected_failures=(
 
 check_mutations() {
   local out status=0 message
-  mkdir -p "$work/copy/gcp"
-  cp -R "$dir" "$work/copy/gcp/tofu"
+  # The root and its modules, at the same relative paths.
+  mkdir -p "$work/copy/$dir" "$work/copy/$modules_dir"
+  cp -R "$dir"/. "$work/copy/$dir/"
+  cp -R "$modules_dir"/. "$work/copy/$modules_dir/"
   rm -rf "$work/copy/$dir/.terraform"
   cp platform.yaml "$work/copy/platform.yaml"
 
-  mutate database.tf 'ssl_mode( *)= "ENCRYPTED_ONLY"' 'ssl_mode\1= "ALLOW_UNENCRYPTED_AND_ENCRYPTED"'
-  mutate database.tf 'ipv4_enabled( *)= false' 'ipv4_enabled\1= true'
-  mutate database.tf 'disk_autoresize_limit( *)= var\.database_disk_autoresize_limit_gb' 'disk_autoresize_limit\1= 0'
-  mutate cache.tf 'authorization_mode( *)= "TOKEN_AUTH"' 'authorization_mode\1= "AUTH_DISABLED"'
-  mutate cache.tf 'transit_encryption_mode( *)= "SERVER_AUTHENTICATION"' 'transit_encryption_mode\1= "TRANSIT_ENCRYPTION_DISABLED"'
+  # Paths relative to gcp/. A pattern turns over every line it matches in its
+  # file: the secrets module holds db-auth and cache-auth together.
+  mutate modules/database/main.tf 'ssl_mode( *)= "ENCRYPTED_ONLY"' 'ssl_mode\1= "ALLOW_UNENCRYPTED_AND_ENCRYPTED"'
+  mutate modules/database/main.tf 'ipv4_enabled( *)= false' 'ipv4_enabled\1= true'
+  mutate modules/database/main.tf 'disk_autoresize_limit( *)= var\.database_disk_autoresize_limit_gb' 'disk_autoresize_limit\1= 0'
+  mutate modules/cache/main.tf 'authorization_mode( *)= "TOKEN_AUTH"' 'authorization_mode\1= "AUTH_DISABLED"'
+  mutate modules/cache/main.tf 'transit_encryption_mode( *)= "SERVER_AUTHENTICATION"' 'transit_encryption_mode\1= "TRANSIT_ENCRYPTION_DISABLED"'
   # Plain secret_data in place of the write-only attribute: the value would be
   # stored in the state. The provider refuses both together, so the version
   # lines go too.
-  mutate secrets.tf 'secret_data_wo( *)= (google_sql_user\.app\.name|ephemeral\.random_password\.db_auth\.result)' 'secret_data\1= "plain"'
-  mutate secrets.tf 'secret_data_wo_version = 1' '# version removed'
-  mutate cluster.tf 'enable_private_nodes( *)= true' 'enable_private_nodes\1= false'
-  mutate secrets.tf 'location( *)= var\.region' 'location\1= "us-central1"'
-  mutate cache_secret.tf 'roles/secretmanager\.secretAccessor' 'roles/secretmanager.admin'
-  mutate secrets.tf 'roles/secretmanager\.secretAccessor' 'roles/secretmanager.admin'
-  mutate apis.tf 'disable_on_destroy( *)= false' 'disable_on_destroy\1= true'
-  mutate cluster.tf 'deletion_protection( *)= var\.deletion_protection' 'deletion_protection\1= false'
-  mutate quota.tf 'ignore_safety_checks( *)= "QUOTA_DECREASE_PERCENTAGE_TOO_HIGH"' 'ignore_safety_checks\1= "QUOTA_DECREASE_BELOW_USAGE"'
+  mutate modules/secrets/main.tf 'secret_data_wo( *)= (var\.db_username|var\.db_password)' 'secret_data\1= "plain"'
+  mutate modules/secrets/main.tf 'secret_data_wo_version = 1' '# version removed'
+  mutate modules/gke/main.tf 'enable_private_nodes( *)= true' 'enable_private_nodes\1= false'
+  mutate modules/secrets/main.tf 'location( *)= var\.region' 'location\1= "us-central1"'
+  mutate modules/secrets/main.tf 'roles/secretmanager\.secretAccessor' 'roles/secretmanager.admin'
+  mutate envs/prod/apis.tf 'disable_on_destroy( *)= false' 'disable_on_destroy\1= true'
+  mutate modules/gke/main.tf 'deletion_protection( *)= var\.deletion_protection' 'deletion_protection\1= false'
+  mutate envs/prod/quota.tf 'ignore_safety_checks( *)= "QUOTA_DECREASE_PERCENTAGE_TOO_HIGH"' 'ignore_safety_checks\1= "QUOTA_DECREASE_BELOW_USAGE"'
 
   # The copy shares the data directory: same lock, same providers.
   if out="$(sandboxed tofu -chdir="$work/copy/$dir" test -no-color 2>&1)"; then
@@ -221,7 +225,7 @@ check_mutations() {
   fi
 }
 
-# The import blocks of gcp/tofu/imports.tf.example (T166) are not read by the
+# The import blocks of gcp/envs/prod/imports.tf.example (T166) are not read by the
 # root. Two checks, each shown to bite on a copy that breaks it:
 # - `tofu validate` on a copy where the file is renamed imports.tf: the blocks
 #   parse and every reference in an id or a for_each exists. Validate does not
@@ -232,16 +236,26 @@ check_mutations() {
 # context"), so only a plan against the project shows an import at work.
 
 # One line per address after `to =` in file $1 that is not a resource of the
-# root: "<address> is not a resource of gcp/tofu".
+# root or of the module it names: "<address> is not a resource of <folder>".
+# module.<name>.<type>.<name> is read in gcp/modules/<name>/, the underscores
+# of the call name written as hyphens (module.config_sync, config-sync/).
 import_address_findings() {
-  local address type rest name
+  local address type rest name where module
   while IFS= read -r address; do
     [ -n "$address" ] || continue
-    type="${address%%.*}"
-    rest="${address#*.}"
+    where="$dir"
+    rest="$address"
+    if [ "${rest%%.*}" = "module" ]; then
+      rest="${rest#module.}"
+      module="${rest%%.*}"
+      where="$modules_dir/${module//_/-}"
+      rest="${rest#*.}"
+    fi
+    type="${rest%%.*}"
+    rest="${rest#*.}"
     name="${rest%%\[*}"
-    if ! grep -q -E -e "^resource[[:space:]]+\"$type\"[[:space:]]+\"$name\"" "$dir"/*.tf; then
-      printf '%s is not a resource of %s\n' "$address" "$dir"
+    if ! grep -q -E -e "^resource[[:space:]]+\"$type\"[[:space:]]+\"$name\"" "$where"/*.tf 2>/dev/null; then
+      printf '%s is not a resource of %s\n' "$address" "$where"
     fi
   done < <(sed -n -E -e 's/^[[:space:]]*to[[:space:]]*=[[:space:]]*([a-z0-9_]+\.[a-z0-9_]+[^[:space:]]*).*$/\1/p' "$1")
 }
@@ -265,8 +279,9 @@ check_imports_example() {
     problems=$((problems + 1))
   fi
 
-  mkdir -p "$copy/gcp"
-  cp -R "$dir" "$copy/gcp/tofu"
+  mkdir -p "$copy/$dir" "$copy/$modules_dir"
+  cp -R "$dir"/. "$copy/$dir/"
+  cp -R "$modules_dir"/. "$copy/$modules_dir/"
   cp platform.yaml "$copy/platform.yaml"
   mv "$copy/$dir/imports.tf.example" "$copy/$dir/imports.tf"
   if ! out="$(sandboxed tofu -chdir="$copy/$dir" validate -no-color 2>&1)"; then

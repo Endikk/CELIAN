@@ -19,7 +19,7 @@ valid := {
 	},
 }
 
-files(contents) := [{"path": "gcp/tofu/main.tf", "contents": contents}]
+files(contents) := [{"path": "gcp/envs/prod/main.tf", "contents": contents}]
 
 patched(ops) := files(json.patch(valid, ops))
 
@@ -112,4 +112,21 @@ test_s15_rejects_a_cache_protection_written_false if {
 
 test_s15_rejects_a_cache_protection_read_from_another_variable if {
 	denied_with(patched(swap(concat("/", [cache_path, "deletion_protection_enabled"]), "${var.protect}")), "it must be written ${var.deletion_protection}")
+}
+
+# Lot 7: a module of gcp/modules/ declares its own variable, and the root
+# passes its variable to it.
+module_variable := {"variable": {"deletion_protection": [{"type": "${bool}", "default": true, "nullable": false}]}}
+
+with_module(call) := [
+	{"path": "gcp/envs/prod/main.tf", "contents": json.patch(valid, [{"op": "add", "path": "/module", "value": {"gke": [call]}}])},
+	{"path": "gcp/modules/gke/variables.tf", "contents": module_variable},
+]
+
+test_s15_accepts_a_module_that_takes_the_variable_of_the_root if {
+	accepted(with_module({"source": "../../modules/gke", "deletion_protection": "${var.deletion_protection}"}))
+}
+
+test_s15_rejects_a_module_call_that_writes_false if {
+	denied_with(with_module({"source": "../../modules/gke", "deletion_protection": false}), "module.gke passes deletion_protection as 'false'")
 }

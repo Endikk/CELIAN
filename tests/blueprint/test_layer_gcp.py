@@ -9,7 +9,7 @@ the layer. A file that is not a template equals the golden file byte for byte.
 A template equals the golden file once the golden values of its variables are
 replaced by those of the spec (`spec_values.golden_text_for`).
 
-D12 of the DSI (2026-12-02): the blueprint writes `gcp/tofu/terraform.tfvars.example`,
+D12 of the DSI (2026-12-02): the blueprint writes `gcp/envs/prod/terraform.tfvars.example`,
 a template with `name` and `app_namespace` equal to the name of the project, so
 that the access of the application to its secrets does not break without a
 message. The OpenTofu label `owner` stays the user's. The file is not in the
@@ -48,12 +48,14 @@ CASES = {
     "golden": (GOLDEN, ["local", "gcp"], "standard"),
 }
 NOT_GCP = (EXAMPLES / "local-lite.yaml", EXAMPLES / "local-standard.yaml")
-TFVARS_EXAMPLE = "gcp/tofu/terraform.tfvars.example"
+TFVARS_EXAMPLE = "gcp/envs/prod/terraform.tfvars.example"
 TFVARS_KEYS = {"name", "app_namespace"}
 TFVARS_LINE = re.compile(r'^(?P<key>[a-z_]+)\s*=\s*"(?P<value>[^"]*)"\s*$')
 # A file that a root loads without being asked (the policy fixtures under gcp/policy/ are not roots).
-OPENTOFU_ROOT_TFVARS = re.compile(r"gcp/(tofu|bootstrap|budget)/[^/]*\.tfvars(\.json)?")
+OPENTOFU_ROOT_TFVARS = re.compile(r"gcp/(envs/[^/]+|bootstrap|budget)/[^/]*\.tfvars(\.json)?")
 SHOWN = 25
+# The .tf files of the environment root and of the modules it calls (lot 7).
+TOFU_FILE = re.compile(r"gcp/(envs/prod|modules/[^/]+)/[^/]+\.tf")
 # What serves each declared brick in the OpenTofu root of the golden repo.
 RESOURCE_OF = {
     "database": "google_sql_database_instance",
@@ -192,7 +194,7 @@ def test_the_hosting_mode_of_each_brick_picks_the_managed_option_of_the_catalog(
     lock = yaml.safe_load(built["celian.lock.yaml"])
     on_gcp = {item["brick"]: item for item in lock["bricks"] if item["target"] == "gcp"}
     tofu = "\n".join(
-        data.decode("utf-8") for path, data in sorted(built.items()) if re.fullmatch(r"gcp/tofu/[^/]+\.tf", path)
+        data.decode("utf-8") for path, data in sorted(built.items()) if TOFU_FILE.fullmatch(path)
     )
     for brick in sorted(spec["components"]):
         entry = catalog.get(brick)
@@ -202,7 +204,7 @@ def test_the_hosting_mode_of_each_brick_picks_the_managed_option_of_the_catalog(
         assert spec["hosting"][brick]["mode"] == "managed"
         assert on_gcp[brick]["mode"] == "managed"
         assert on_gcp[brick]["service"] == managed[0].service
-        assert RESOURCE_OF[brick] in tofu, f"{brick}: gcp/tofu holds no {RESOURCE_OF[brick]}"
+        assert RESOURCE_OF[brick] in tofu, f"{brick}: gcp/envs/prod and gcp/modules hold no {RESOURCE_OF[brick]}"
 
 
 VAR_FILE_OF_README = re.compile(r"-var-file=(?P<name>[A-Za-z0-9_.-]+)")

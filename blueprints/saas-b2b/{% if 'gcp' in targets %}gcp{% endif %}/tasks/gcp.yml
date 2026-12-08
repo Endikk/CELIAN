@@ -13,12 +13,12 @@ version: '3'
 
 tasks:
   validate:
-    desc: Check the format of the three OpenTofu roots, gcp/tofu/, the budget root gcp/budget/ and the bootstrap root gcp/bootstrap/, init each against its lock and validate it, without backend or credential (S14).
+    desc: Check the format of the three OpenTofu roots, gcp/envs/prod/ with its modules of gcp/modules/, the budget root gcp/budget/ and the bootstrap root gcp/bootstrap/, init each against its lock and validate it, without backend or credential (S14).
     cmds:
       - bash gcp/tests/static/s14-tofu-validate.sh
 
   test:
-    desc: Run the plan tests of gcp/tofu/ against mocked providers, without any Google Cloud account, and check that they fail when a guarded value is turned over (S40).
+    desc: Run the plan tests of gcp/envs/prod/ and of its modules against mocked providers, without any Google Cloud account, and check that they fail when a guarded value is turned over (S40).
     cmds:
       - bash gcp/tests/static/s40-tofu-test.sh
 
