@@ -21,16 +21,19 @@ const REASONS = {
 
 const main = document.getElementById("main");
 const status = document.getElementById("status");
-const token = readToken();
+let token = sessionStorage.getItem(TOKEN_KEY) ?? "";
 const state = { interview: null, editing: null, spec: null, project: null, adr: [], check: null };
 
-function readToken() {
-  const found = /^#token=([A-Za-z0-9_-]+)$/.exec(window.location.hash);
-  if (found) {
-    sessionStorage.setItem(TOKEN_KEY, found[1]);
-    history.replaceState(null, "", window.location.pathname);
+// The address holds a one-time code, traded once for the token of the session.
+async function openSession() {
+  const found = /^#code=([A-Za-z0-9_-]+)$/.exec(window.location.hash);
+  if (!found) return;
+  history.replaceState(null, "", window.location.pathname);
+  const reply = await api("POST", "/api/session", { code: found[1] });
+  if (reply.ok && typeof reply.data.token === "string") {
+    token = reply.data.token;
+    sessionStorage.setItem(TOKEN_KEY, token);
   }
-  return sessionStorage.getItem(TOKEN_KEY) ?? "";
 }
 
 async function api(method, route, body) {
@@ -114,10 +117,11 @@ function shown(value) {
 // The interview.
 
 async function start() {
+  await openSession();
   const { ok, data, status: code } = await api("GET", "/api/interview");
   if (!ok) {
     const text = code === 403
-      ? "Le jeton manque : ouvrez la page par l'adresse que celian web imprime dans le terminal."
+      ? "L'accès est refusé : relancez celian web et ouvrez l'adresse qu'il imprime dans le terminal. Elle ne sert qu'une fois."
       : data.error ?? "L'entretien ne se charge pas.";
     show("interview", el("h1", { text: "CELIAN ne peut pas ouvrir l'entretien" }), alertBox(text));
     return;

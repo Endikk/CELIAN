@@ -221,6 +221,9 @@ class Api:
             return Reply(REFUSED, {"code": EXIT_ENVIRONMENT, "lines": [message]})
         if not self.spec_path.is_file():
             return Reply(CONFLICT, {"error": "écrivez et validez d'abord la spec"})
+        # Its result would be shown for the new project (S46-3).
+        if self.check.get("status") == "running":
+            return Reply(CONFLICT, {"error": "attendez la fin des vérifications en cours"})
         settings = self.settings
         destination = Path(given)
         request = GenerateRequest(
@@ -308,7 +311,12 @@ def _with_choices(
 
 
 def _captured(action: Callable[[], int]) -> tuple[int, list[str]]:
-    """The exit code of a command of the CLI, and the lines it printed, errors first."""
+    """The exit code of a command of the CLI, and the lines it printed, errors first.
+
+    shortcut: redirect_stdout swaps sys.stdout for the whole process, so a line that
+    another thread prints meanwhile lands in this reply (S46-4); nothing leaves the
+    PC. Pass a stream to the commands if that ever matters.
+    """
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         code = action()

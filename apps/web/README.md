@@ -14,9 +14,9 @@ celian web
 
 La commande imprime l'adresse de la page, puis ouvre le navigateur. Le
 serveur écoute sur `127.0.0.1` seulement, sur un port libre ; `Ctrl+C`
-l'arrête. L'adresse porte un jeton tiré à chaque lancement, dans le fragment
-après `#` : gardez-la pour vous, elle donne accès à la page tant que le
-serveur tourne.
+l'arrête. L'adresse porte, après `#`, un code tiré à chaque lancement et qui
+ne sert qu'une fois : la page l'échange contre le jeton de la session. Si
+l'onglet le perd, relancez `celian web`.
 
 ## Ce que fait la page
 

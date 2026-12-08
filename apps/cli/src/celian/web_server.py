@@ -12,8 +12,10 @@ read on 2026-12-08). So this module adds its own, on every request:
 - an `/api` call carries the token of the launch in `X-Celian-Token`, drawn by
   `secrets.token_urlsafe` and compared by `secrets.compare_digest`, "a
   constant-time compare" (<https://docs.python.org/3/library/secrets.html>,
-  same version and date). The page receives it in the fragment of its address,
-  which a browser never sends to a server;
+  same version and date). The address of the page holds, in its fragment, a
+  one-time code that `/api/session` trades once for the token: the address
+  reaches the arguments of the browser, where another account of the PC can
+  read it (S46-1);
 - no CORS header, ever: a page of another origin cannot read an answer, nor
   send the token header without a preflight that the server refuses;
 - a strict CSP (`default-src 'self'`), `nosniff` and `X-Frame-Options: DENY` on
@@ -31,6 +33,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import threading
 import webbrowser
 from collections.abc import Callable, Mapping
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -46,6 +49,9 @@ HOST_NAMES = (LOOPBACK, "localhost")
 WEB_ROOT = REPO_ROOT / "apps" / "web"
 TOKEN_HEADER = "X-Celian-Token"
 TOKEN_BYTES = 32
+SESSION_PATH = "/api/session"
+# A client that sends nothing frees its thread after this many seconds (S46-5).
+REQUEST_TIMEOUT = 30
 MAX_BODY = 16 * 1024
 DRAINED = 4 * MAX_BODY
 JSON_TYPE = "application/json"
@@ -75,14 +81,25 @@ class WebServer(ThreadingHTTPServer):
         self.api = api
         self.web_root = web_root
         self.token = secrets.token_urlsafe(TOKEN_BYTES)
+        self.code: str | None = secrets.token_urlsafe(TOKEN_BYTES)
+        self.url = f"http://{LOOPBACK}:{self.port}/#code={self.code}"
+        self.code_lock = threading.Lock()
 
     @property
     def port(self) -> int:
         return int(self.server_address[1])
 
-    @property
-    def url(self) -> str:
-        return f"http://{LOOPBACK}:{self.port}/#token={self.token}"
+    def spend_code(self, given: object) -> str | None:
+        """The token, for the one-time code of the address; None otherwise.
+
+        Any attempt spends the code, a wrong one included: no second guess. A page
+        that lost it asks for a new launch of `celian web`.
+        """
+        with self.code_lock:
+            code, self.code = self.code, None
+        if code is None or not isinstance(given, str):
+            return None
+        return self.token if secrets.compare_digest(given.encode(), code.encode()) else None
 
     def known_host(self, host: str | None) -> bool:
         return host in {f"{name}:{self.port}" for name in HOST_NAMES}
@@ -92,6 +109,7 @@ class Handler(BaseHTTPRequestHandler):
     server: WebServer
     server_version = "celian"
     sys_version = ""
+    timeout = REQUEST_TIMEOUT
 
     def do_GET(self) -> None:  # noqa: N802 (the name http.server calls)
         self._dispatch("GET")
@@ -115,6 +133,9 @@ class Handler(BaseHTTPRequestHandler):
         if not path.startswith("/api/"):
             self._static(method, self.path)
             return
+        if path == SESSION_PATH and method == "POST":
+            self._session()
+            return
         if not self._has_token():
             self._json(403, {"error": "jeton absent ou faux"})
             return
@@ -128,6 +149,14 @@ class Handler(BaseHTTPRequestHandler):
         reply = self.server.api.handle(method, path, body)
         self._json(reply.status, reply.body)
 
+    def _session(self) -> None:
+        status, found = self._body()
+        token = self.server.spend_code(found.get("code")) if status == 200 else None
+        if token is None:
+            self._json(403, {"error": "code absent, faux ou déjà servi : relancez celian web"})
+            return
+        self._json(200, {"token": token})
+
     def _has_token(self) -> bool:
         given = self.headers.get(TOKEN_HEADER, "")
         return secrets.compare_digest(given.encode("utf-8"), self.server.token.encode("utf-8"))
@@ -137,7 +166,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.headers.get("Content-Type", "").startswith(JSON_TYPE):
             return 415, "le corps est du JSON"
         length = self.headers.get("Content-Length", "")
-        if not length.isdigit():
+        # isdigit would let a superscript two through, which int() refuses (S46-5).
+        if not (length.isascii() and length.isdecimal()):
             return 411, "Content-Length manque"
         if int(length) > MAX_BODY:
             # Read a little of it first: a socket closed on unread bytes may reset the
@@ -146,7 +176,7 @@ class Handler(BaseHTTPRequestHandler):
             return 413, f"le corps dépasse {MAX_BODY} octets"
         try:
             found = json.loads(self.rfile.read(int(length)) or b"{}")
-        except (UnicodeDecodeError, ValueError):
+        except (UnicodeDecodeError, ValueError, RecursionError):
             return 400, "le corps n'est pas du JSON"
         if not isinstance(found, dict):
             return 400, "le corps est un objet JSON"
@@ -177,7 +207,8 @@ def serve(workdir: Path, open_page: Callable[[str], bool] = webbrowser.open) -> 
     server = WebServer(Api(Settings(workdir=workdir)))
     print(f"CELIAN web : {server.url}")
     print("Ouvrez cette adresse si le navigateur ne s'ouvre pas. Ctrl+C arrête le serveur.")
-    open_page(server.url)
+    # Beside the server: a browser in text mode blocks the call that starts it (S46-2).
+    threading.Thread(target=open_page, args=(server.url,), daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
