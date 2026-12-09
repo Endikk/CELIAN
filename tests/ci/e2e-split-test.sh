@@ -8,11 +8,11 @@
 #   calls it (spec 003, T012), never another one;
 # - the shape of the workflow and of the ruleset that the verdict relies on:
 #   the aggregate job keeps its name and runs even when a part fails or is
-#   skipped (research RS-17), at night and on demand only, like its parts
-#   (decision of 2026-12-09, tests/ci/pr-light-test.sh); the matrix lists the
-#   parts of local/tests/e2e/run.sh, no part takes the name of the aggregate,
-#   and the ruleset of main requires neither, since both skip on every pull
-#   request.
+#   skipped (research RS-17), on a full run only (the night, on demand, or a
+#   pull request labelled ci:full), like its parts (decision of 2026-12-09,
+#   tests/ci/pr-light-test.sh); the matrix lists the parts of
+#   local/tests/e2e/run.sh, no part takes the name of the aggregate, and the
+#   ruleset of main requires neither, since both skip on most pull requests.
 #
 # Usage: bash tests/ci/e2e-split-test.sh
 set -euo pipefail
@@ -24,6 +24,10 @@ verdict="$root/scripts/ci/e2e-verdict.sh"
 workflow="$root/.github/workflows/golden-saas-b2b.yml"
 ruleset="$root/.github/rulesets/main.json"
 run_sh="$root/golden/saas-b2b/local/tests/e2e/run.sh"
+# The condition of a full run, as tests/ci/pr-light-test.sh reads it, and the
+# guard of the aggregates.
+readonly FULL_RUN="github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full') || github.event.label.name == 'ci:full'"
+readonly AGGREGATE_GUARD="    if: \${{ always() && ($FULL_RUN) }}"
 
 failures=0
 fail() {
@@ -146,8 +150,8 @@ if [ -z "$aggregate" ]; then
 else
   block_has "$aggregate" -x -e '    name: e2e-lite' ||
     fail "the job e2e-lite does not carry the name e2e-lite"
-  block_has "$aggregate" -x -F -e "    if: \${{ always() && github.event_name != 'pull_request' }}" ||
-    fail "the job e2e-lite has no if: always() at night alone: a failed or skipped part would skip it and leave the check pending (research RS-17), or it would judge parts skipped on a pull request"
+  block_has "$aggregate" -x -F -e "$AGGREGATE_GUARD" ||
+    fail "the job e2e-lite has no if: always() on a full run alone: a failed or skipped part would skip it and leave the check pending (research RS-17), or it would judge parts skipped on a light run"
   block_has "$aggregate" -E '^    needs:.*e2e-lite-part' ||
     fail "the job e2e-lite does not need e2e-lite-part"
   block_has "$aggregate" -E '^    needs:.*changes' ||
@@ -166,8 +170,8 @@ else
   # shellcheck disable=SC2016 # the text of the workflow, matched as written
   block_has "$standard" -F -e 'scripts/ci/e2e-verdict.sh e2e-standard "$CHANGES_RESULT"' ||
     fail "the job e2e-standard does not call scripts/ci/e2e-verdict.sh with its own name"
-  block_has "$standard" -x -F -e "    if: \${{ always() && github.event_name != 'pull_request' }}" ||
-    fail "the job e2e-standard has no if: always() at night alone, as e2e-lite"
+  block_has "$standard" -x -F -e "$AGGREGATE_GUARD" ||
+    fail "the job e2e-standard has no if: always() on a full run alone, as e2e-lite"
 fi
 
 if [ -z "$part" ]; then
@@ -206,11 +210,11 @@ elif [ "$matrix" != "$declared" ]; then
   fail "the matrix of e2e-lite-part ($matrix) is not the list of the parts of run.sh ($declared)"
 fi
 
-# Skipped on every pull request since 2026-12-09: a required e2e-lite would
-# pass there without a test on kind.
+# Skipped on a pull request without ci:full since 2026-12-09: a required
+# e2e-lite would pass there without a test on kind.
 for check in e2e-lite e2e-standard; do
   if grep -q -F -e "\"context\": \"$check\"" "$ruleset"; then
-    fail "the ruleset of main requires $check, which runs at night and on demand only"
+    fail "the ruleset of main requires $check, which runs on a full run only"
   fi
 done
 if grep -q -F -e 'e2e-lite-part' "$ruleset"; then

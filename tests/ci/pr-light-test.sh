@@ -6,19 +6,25 @@
 #   blueprint-matrix.yml is either a job of a pull request or a job of the
 #   night, in the tables below: a new job fails this test until it is placed;
 # - a job of the night keeps the pull_request trigger of its workflow and
-#   carries a job-level if: whose conjunct github.event_name != 'pull_request'
-#   skips it on a pull request, with no ||, and whose other conjuncts hold at
-#   night, where the job changes answers code=true. A skipped job counts as
+#   carries a job-level if: whose conjunct FULL_RUN (below) skips it on a
+#   pull request without the label ci:full (decision of Lucas of 2026-12-09).
+#   This test reads each if: with the terms it knows and plays it on pull
+#   requests without a label, with ci:full, with another label, at night and
+#   on demand: the job runs on a full run alone. A skipped job counts as
 #   passed for a required check that still names it: "A job that is skipped
 #   will report its status as "Success". It will not prevent a pull request
 #   from merging, even if it is a required check"
 #   (https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions,
-#   read on 2026-12-09). Its workflow runs on schedule and on workflow_dispatch;
-# - a job of a pull request never reads github.event_name in its if:, holds
-#   when code changed, and waits for a job of the night only with always();
+#   read on 2026-12-09). Its workflow runs on schedule, on workflow_dispatch,
+#   and on the labeled event of a pull request, so that the label starts a run;
+# - a job of a pull request never reads github.event_name in its if:, runs in
+#   each of those cases when code changed, and waits for a job of the night
+#   only with always();
+# - the verdict of the matrix requires its 21 jobs on the same full runs as
+#   the jobs of the night: its CI_FULL is FULL_RUN;
 # - the ruleset of main requires the checks of a pull request listed below,
-#   exactly, and no job of the night: skipped on every pull request, such a
-#   check would pass without proving anything;
+#   exactly, and no job of the night: skipped on most pull requests, such a
+#   check would pass there without proving anything;
 # - the job pre-commit of ci.yml skips the hooks cli-tests and blueprint-tests,
 #   exactly those two, because the job cli runs their pytest on every pull
 #   request: the folders of their entry are among those of the job cli, which
@@ -33,7 +39,19 @@ workflows="$root/.github/workflows"
 ruleset="$root/.github/rulesets/main.json"
 hooks="$root/.pre-commit-config.yaml"
 
-readonly NIGHT_CONDITION="github.event_name != 'pull_request'"
+# A full run: the night, a run on demand, or a pull request that carries the
+# label ci:full. contains() reads the labels of the pull request; the label
+# of a labeled event is read too, since GitHub does not document whether the
+# labels of that event already hold it (webhook payloads, read on
+# 2026-12-09). "&&" and "||" have no documented precedence, so the term is
+# put in parentheses when it is one conjunct among others.
+readonly FULL_RUN="github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full') || github.event.label.name == 'ci:full'"
+readonly LABEL="ci:full"
+# The pull_request trigger of a workflow with jobs of the night: the default
+# activity types, "opened, synchronize, or reopened"
+# (https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows,
+# read on 2026-12-09), and labeled.
+readonly PULL_REQUEST_TYPES="    types: [opened, synchronize, reopened, labeled]"
 
 # "<workflow> <job id>": the jobs that run on every pull request.
 readonly PULL_REQUEST_JOBS="ci.yml pre-commit
@@ -51,7 +69,7 @@ blueprint-matrix.yml static
 blueprint-matrix.yml ci
 blueprint-matrix.yml blueprint-matrix"
 
-# The jobs that run at night and on demand only.
+# The jobs of a full run alone: the night, on demand, ci:full.
 readonly NIGHT_JOBS="golden-saas-b2b.yml e2e-lite-part
 golden-saas-b2b.yml e2e-lite
 golden-saas-b2b.yml e2e-standard-part
@@ -64,17 +82,21 @@ blueprint-matrix.yml boot
 blueprint-matrix.yml update
 blueprint-matrix.yml trial"
 
-# The conjuncts that hold at night: the job changes answers code=true outside
-# a pull request, and a run that nobody cancels is not cancelled.
-readonly TRUE_AT_NIGHT="always()
-!cancelled()
-needs.changes.outputs.code == 'true'
-needs.changes.outputs.code != 'false'"
-
-# The conjuncts that a job of a pull request may carry: it runs when code
-# changed, and a verdict runs whatever happens to its parts.
-readonly TRUE_ON_A_PULL_REQUEST="always()
-needs.changes.outputs.code == 'true'"
+# The runs on which each if: is played: "<event>|<labels, comma separated>|
+# <full: 1 or 0>". The job changes answers code=true in every one: code
+# changed on the pull requests, and it always answers so outside them.
+# contains() "is not case sensitive"
+# (https://docs.github.com/en/actions/reference/workflows-and-actions/expressions,
+# read on 2026-12-09), hence CI:FULL.
+readonly RUNS="pull_request||0
+pull_request|ci:full|1
+pull_request|CI:FULL|1
+pull_request|dependencies|0
+pull_request|ci:fullish|0
+pull_request|ci|0
+pull_request|dependencies,ci:full|1
+schedule||1
+workflow_dispatch||1"
 
 # The required checks of main, sorted.
 readonly REQUIRED_CHECKS="blueprint-matrix
@@ -181,6 +203,83 @@ is_listed() {
   grep -q -x -F -e "$2 $3" <<<"$1"
 }
 
+# terms_of CONDITION: the conjuncts of an if:, one per line; FULL_RUN alone is
+# the one term "(FULL_RUN)".
+terms_of() {
+  if [ "$1" = "$FULL_RUN" ]; then
+    printf '(%s)\n' "$FULL_RUN"
+  else
+    conjuncts "$1"
+  fi
+}
+
+# term_holds TERM EVENT LABELS: 0 when TERM holds on that run, where code
+# changed and nothing is cancelled; 1 when it does not; 2 when this test does
+# not know TERM, a term with || outside parentheses included.
+term_holds() {
+  local labels
+  case "$1" in
+    "always()" | "!cancelled()" | "needs.changes.outputs.code == 'true'" | "needs.changes.outputs.code != 'false'")
+      return 0
+      ;;
+    "($FULL_RUN)")
+      [ "$2" = pull_request ] || return 0
+      labels=",$(tr '[:upper:]' '[:lower:]' <<<"$3"),"
+      [[ $labels == *",$LABEL,"* ]] || return 1
+      return 0
+      ;;
+    *) return 2 ;;
+  esac
+}
+
+# job_runs CONDITION EVENT LABELS: prints 1 when the if: holds on that run, 0
+# when it does not, or "unknown: <term>". No if: holds everywhere.
+job_runs() {
+  local term status result=1
+  if [ -z "$1" ]; then
+    echo 1
+    return 0
+  fi
+  while IFS= read -r term; do
+    status=0
+    term_holds "$term" "$2" "$3" || status=$?
+    case "$status" in
+      0) ;;
+      1) result=0 ;;
+      *)
+        echo "unknown: $term"
+        return 0
+        ;;
+    esac
+  done < <(terms_of "$1")
+  echo "$result"
+}
+
+# check_runs FILE ID CONDITION NIGHT: plays the if: of a job on each run of
+# RUNS; a job of the night (NIGHT=1) runs on a full run alone, any other job
+# on every run.
+check_runs() {
+  local file="$1" id="$2" condition="$3" night="$4" event labels full got expected
+  while IFS='|' read -r event labels full; do
+    got="$(job_runs "$condition" "$event" "$labels")"
+    case "$got" in
+      unknown:*)
+        fail "$file: the if: of the job $id holds '${got#unknown: }', which this test does not read"
+        return 0
+        ;;
+    esac
+    expected=1
+    [ "$night" -eq 0 ] || expected="$full"
+    if [ "$got" != "$expected" ]; then
+      if [ "$expected" = 1 ]; then
+        fail "$file: the job $id skips on $event with the labels '$labels', where it must run"
+      else
+        fail "$file: the job $id runs on $event with the labels '$labels', a light run that must skip it"
+      fi
+    fi
+  done <<<"$RUNS"
+}
+
 # --- every job is placed ------------------------------------------------------------
 
 files="$(awk '{ print $1 }' <<<"$PULL_REQUEST_JOBS"$'\n'"$NIGHT_JOBS" | sort -u)"
@@ -212,6 +311,9 @@ while IFS= read -r file; do
       fail "$file has jobs of the night but does not run on schedule"
     block_has "$on" -x -e '  workflow_dispatch:' ||
       fail "$file has jobs of the night but cannot run on demand (workflow_dispatch)"
+    types="$(awk '$0 == "  pull_request:" { getline; print; exit }' <<<"$on")"
+    [ "$types" = "$PULL_REQUEST_TYPES" ] ||
+      fail "$file: its pull_request trigger is '$types', expected '$PULL_REQUEST_TYPES': the label $LABEL would start no run"
   fi
 done <<<"$files"
 
@@ -230,24 +332,10 @@ while read -r file id; do
     fail "$file: the job $id of the night has no if: it runs on every pull request"
     continue
   fi
-  if [[ $condition == *"||"* ]]; then
-    fail "$file: the if: of the job $id holds ||: $NIGHT_CONDITION no longer skips it on every pull request"
-    continue
+  check_runs "$file" "$id" "$condition" 1
+  if [[ $condition == *needs.changes.* ]] && ! job_needs "$block" | grep -q -x -e changes; then
+    fail "$file: the job $id reads needs.changes but does not need changes"
   fi
-  terms="$(conjuncts "$condition")"
-  grep -q -x -F -e "$NIGHT_CONDITION" <<<"$terms" ||
-    fail "$file: the job $id is not skipped on a pull request: its if: lacks the conjunct $NIGHT_CONDITION"
-  while IFS= read -r term; do
-    [ "$term" != "$NIGHT_CONDITION" ] || continue
-    grep -q -x -F -e "$term" <<<"$TRUE_AT_NIGHT" ||
-      fail "$file: the job $id may not run at night: its if: holds '$term'"
-    case "$term" in
-      needs.changes.*)
-        job_needs "$block" | grep -q -x -e changes ||
-          fail "$file: the job $id reads needs.changes but does not need changes"
-        ;;
-    esac
-  done <<<"$terms"
 done <<<"$NIGHT_JOBS"
 
 # The job changes answers code=true outside a pull request, which the
@@ -273,25 +361,45 @@ while read -r file id; do
   pull_request_names+="$(job_name "$block")"$'\n'
   condition="$(job_condition "$block")"
   [ -n "$condition" ] || continue
-  if [[ $condition == *github.event_name* ]]; then
-    fail "$file: the job $id of a pull request reads github.event_name in its if: $condition"
+  if [[ $condition == *github.event* ]]; then
+    fail "$file: the job $id of a pull request reads the event in its if: $condition"
   fi
-  if [[ $condition == *"||"* ]]; then
-    fail "$file: the if: of the job $id holds ||, which this test does not read: $condition"
-    continue
-  fi
-  terms="$(conjuncts "$condition")"
-  while IFS= read -r term; do
-    grep -q -x -F -e "$term" <<<"$TRUE_ON_A_PULL_REQUEST" ||
-      fail "$file: the job $id may skip on a pull request of code: its if: holds '$term'"
-  done <<<"$terms"
+  check_runs "$file" "$id" "$condition" 0
+  terms="$(terms_of "$condition")"
   while IFS= read -r needed; do
     [ -n "$needed" ] || continue
     is_listed "$NIGHT_JOBS" "$file" "$needed" || continue
     grep -q -x -F -e 'always()' <<<"$terms" ||
-      fail "$file: the job $id waits for $needed, a job of the night, without always(): it would skip on every pull request"
+      fail "$file: the job $id waits for $needed, a job of the night, without always(): it would skip on a light run"
   done < <(job_needs "$block")
 done <<<"$PULL_REQUEST_JOBS"
+
+# --- the verdict of the matrix ------------------------------------------------------
+
+# The verdict requires the 21 jobs of the matrix exactly on the runs where its
+# jobs of the night run: both of its steps get FULL_RUN as CI_FULL, through
+# env:, and give "$CI_FULL" to the scripts. No expression of the event sits
+# in a run: script, where a label name would be pasted into the shell.
+verdict="$(job_block "$workflows/blueprint-matrix.yml" blueprint-matrix)"
+count="$(grep -c -x -F -e "          CI_FULL: \${{ $FULL_RUN }}" <<<"$verdict" || true)"
+[ "$count" -eq 2 ] ||
+  fail "blueprint-matrix.yml: the verdict sets CI_FULL to the full run of the jobs of the night in $count step(s), expected 2"
+others="$(grep -c -E -e '^ +CI_FULL:' <<<"$verdict" || true)"
+[ "$others" -eq 2 ] || fail "blueprint-matrix.yml: the verdict sets CI_FULL $others times, expected 2"
+# shellcheck disable=SC2016 # the text of the workflow, matched as written
+for call in 'bash scripts/ci/matrix-verdict.sh "$CI_FULL"' 'bash scripts/ci/matrix-jobs.sh "$CI_FULL"'; do
+  block_has "$verdict" -F -e "$call" ||
+    fail "blueprint-matrix.yml: the verdict does not call: $call"
+done
+for file in golden-saas-b2b.yml blueprint-matrix.yml; do
+  # shellcheck disable=SC2016 # the text of the workflow, matched as written
+  pasted="$(awk '
+    /^ +run: / { inside = 1; indent = match($0, /[^ ]/); if ($0 ~ /\$\{\{ *github\.event/) print; next }
+    inside && /^ *$/ { next }
+    inside { if (match($0, /[^ ]/) <= indent) inside = 0; else if ($0 ~ /\$\{\{ *github\.event/) print }
+  ' "$workflows/$file")"
+  [ -z "$pasted" ] || fail "$file pastes a field of the event into a run: script: $pasted"
+done
 
 # --- the ruleset --------------------------------------------------------------------
 
@@ -301,7 +409,7 @@ required="$(sed -n -E 's/^ *"context": "(.*)",?$/\1/p' "$ruleset" | LC_ALL=C sor
 while IFS= read -r context; do
   [ -n "$context" ] || continue
   if grep -q -x -F -e "$context" <<<"$night_names"; then
-    fail "the ruleset of main requires $context, a job of the night: skipped on every pull request, it would pass without proving anything"
+    fail "the ruleset of main requires $context, a job of the night: skipped on a pull request without $LABEL, it would pass without proving anything"
   elif ! grep -q -x -F -e "$context" <<<"$pull_request_names"; then
     fail "the ruleset of main requires $context, which is not the name of a job of a pull request"
   fi

@@ -3,9 +3,11 @@
 # D24, contracts/matrix-verdict.md), with no network and no container engine:
 # - scripts/ci/matrix-verdict.sh on each line of the table of the contract,
 #   with its output: a part that did not pass is named, with its result. Its
-#   first argument is the event of the run (decision of 2026-12-09): on a pull
-#   request, the parts of the night (boot, update, trial) must be skipped, and
-#   the others pass as before; at night and on demand, every part must pass;
+#   first argument is CI_FULL (decision of 2026-12-09): false on a light run,
+#   a pull request with no label or another one than ci:full, where the parts
+#   of the night (boot, update, trial) must be skipped and the others pass as
+#   before; true on a full run, the night, on demand or a pull request
+#   labelled ci:full, where every part must pass;
 # - the shape of the job blueprint-matrix in .github/workflows/blueprint-matrix.yml:
 #   it keeps the required name, runs with if: always(), needs changes and every
 #   kind of part, and gives the script the result of each kind under its name,
@@ -16,13 +18,13 @@
 #   parts matrix-trial (<combination>), which play the path of the plugin
 #   with the CLI (spec 004, T019);
 # - scripts/ci/matrix-jobs.sh, which judges each job of the run as the API
-#   lists it (S45-1): every job of the matrix that runs on the event of the
-#   run, once and in success, or the verdict fails and names the job; on a
-#   pull request, the 12 jobs of matrix-static and matrix-ci, and any other
-#   job listed must be skipped, whatever name the API gives it; at night and
-#   on demand, the 21; and the step of the job blueprint-matrix that calls
-#   it, with a token that reads the jobs of the run and every expression in
-#   env:, none in run:;
+#   lists it (S45-1): every job of the matrix of the run, once and in
+#   success, or the verdict fails and names the job; on a light run, the 12
+#   jobs of matrix-static and matrix-ci, and any other job listed must be
+#   skipped, whatever name the API gives it; on a full run, the 21; and the
+#   step of the job blueprint-matrix that calls it, with a token that reads
+#   the jobs of the run and every expression in env:, none in run:, CI_FULL
+#   included;
 # - .github/rulesets/main.json requires blueprint-matrix and names no part;
 # - gcp-on-kind, a job of the night, runs when the job changes fails (S45-2).
 #
@@ -45,6 +47,10 @@ readonly SKIPPED_LINE="blueprint-matrix: no file checked by the matrix changed"
 readonly EACH=' (${{ matrix.combination }})'
 readonly CI_PART="matrix-ci$EACH"
 readonly TRIAL_PART="matrix-trial$EACH"
+# The condition of a full run, as tests/ci/pr-light-test.sh reads it, and the
+# env: line that gives it to both steps of the verdict.
+readonly FULL_RUN="github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full') || github.event.label.name == 'ci:full'"
+readonly CI_FULL_LINE="          CI_FULL: \${{ $FULL_RUN }}"
 
 failures=0
 fail() {
@@ -91,103 +97,126 @@ expect() {
 if [ ! -f "$verdict" ]; then
   fail "scripts/ci/matrix-verdict.sh is missing"
 else
-  # At night: every part runs and must pass.
-  run_verdict schedule success true "$S1=success" "$S2=success" "$B1=success"
+  # A full run (CI_FULL=true): the night, on demand, or a pull request
+  # labelled ci:full. Every part runs and must pass.
+  run_verdict true success true "$S1=success" "$S2=success" "$B1=success"
   expect "every part passed" ok
 
-  run_verdict schedule success true "$S1=success" "$S2=failure" "$B1=success"
+  run_verdict true success true "$S1=success" "$S2=failure" "$B1=success"
   expect "a static part failed" refused "blueprint-matrix: $S2: failure"
 
-  run_verdict schedule success true "$S1=success" "$S2=success" "$B1=cancelled"
+  run_verdict true success true "$S1=success" "$S2=success" "$B1=cancelled"
   expect "a boot part was cancelled, or ran out of time" refused "blueprint-matrix: $B1: cancelled"
 
-  run_verdict schedule success true "$S1=success" "$S2=" "$B1=success"
+  run_verdict true success true "$S1=success" "$S2=" "$B1=success"
   expect "a part is missing" refused "blueprint-matrix: $S2: missing"
 
-  run_verdict schedule success true "$S1=failure" "$S2=success" "$B1=failure"
+  run_verdict true success true "$S1=failure" "$S2=success" "$B1=failure"
   expect "two parts failed, both named" refused "blueprint-matrix: $S1: failure" "blueprint-matrix: $B1: failure"
 
-  run_verdict schedule success true "$S1=skipped" "$S2=success" "$B1=success"
+  run_verdict true success true "$S1=skipped" "$S2=success" "$B1=success"
   expect "a part skipped though code changed" refused "blueprint-matrix: $S1: skipped"
 
-  run_verdict schedule success true "$S1=success" "$S2=success" "$B1=skipped"
-  expect "a part of the night skipped at night" refused "blueprint-matrix: $B1: skipped"
+  run_verdict true success true "$S1=success" "$S2=success" "$B1=skipped"
+  expect "a part of the night skipped on a full run" refused "blueprint-matrix: $B1: skipped"
 
-  run_verdict workflow_dispatch success true "$S1=success" "$S2=success" "$B1=success"
-  expect "every part passed, on demand" ok
-
-  run_verdict workflow_dispatch success true "$S1=success" "$S2=success" "$B1=skipped"
-  expect "a part of the night skipped on demand" refused "blueprint-matrix: $B1: skipped"
-
-  run_verdict schedule failure "" "$S1=skipped" "$S2=skipped" "$B1=skipped"
+  run_verdict true failure "" "$S1=skipped" "$S2=skipped" "$B1=skipped"
   expect "the change check failed" refused
 
-  run_verdict schedule cancelled "" "$S1=skipped" "$S2=skipped" "$B1=skipped"
+  run_verdict true cancelled "" "$S1=skipped" "$S2=skipped" "$B1=skipped"
   expect "the change check was cancelled" refused
 
-  run_verdict schedule success "" "$S1=skipped" "$S2=skipped" "$B1=skipped"
+  run_verdict true success "" "$S1=skipped" "$S2=skipped" "$B1=skipped"
   expect "no answer of the change check" refused
 
-  # On a pull request: the parts of the night skip, the others pass as before.
   # The kinds of part, as the job blueprint-matrix names them.
   pr_parts() {
     printf '%s\n' "matrix-static=$1" "matrix-ci=$2" "matrix-boot=$3" "matrix-update=$4" "matrix-trial=$5"
   }
+
+  # A pull request labelled ci:full: a full run, so the parts of the night
+  # run there and must pass.
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict pull_request success true $(pr_parts success success skipped skipped skipped)
-  expect "a pull request, its parts passed and those of the night skipped" ok
+  run_verdict true success true $(pr_parts success success success success success)
+  expect "ci:full, every part passed" ok "blueprint-matrix: every part passed (5)."
 
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict pull_request success true $(pr_parts success success success skipped skipped)
-  expect "a part of the night ran on a pull request" refused \
-    "blueprint-matrix: matrix-boot: success on a pull request, where it runs at night and on demand only"
+  run_verdict true success true $(pr_parts success success skipped skipped skipped)
+  expect "ci:full, yet the parts of the night skipped" refused \
+    "blueprint-matrix: matrix-boot: skipped" "blueprint-matrix: matrix-update: skipped" "blueprint-matrix: matrix-trial: skipped"
 
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict pull_request success true $(pr_parts success success skipped skipped failure)
-  expect "a part of the night failed on a pull request" refused \
-    "blueprint-matrix: matrix-trial: failure on a pull request, where it runs at night and on demand only"
+  run_verdict true success true $(pr_parts success success success failure success)
+  expect "ci:full, the update trial failed" refused "blueprint-matrix: matrix-update: failure"
 
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict pull_request success true $(pr_parts success success skipped "" skipped)
-  expect "a part of the night missing on a pull request" refused "blueprint-matrix: matrix-update: missing"
+  run_verdict true success false $(pr_parts skipped skipped skipped skipped skipped)
+  expect "ci:full on documentation alone, every part skipped" ok "$SKIPPED_LINE"
+
+  # A light run (CI_FULL=false): a pull request without ci:full, with no label
+  # or another one. The parts of the night skip, the others pass as before.
+  # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
+  run_verdict false success true $(pr_parts success success skipped skipped skipped)
+  expect "a pull request without a label, its parts passed and those of the night skipped" ok \
+    "blueprint-matrix: every part of a light run passed (2); the 3 part(s) of a full run were skipped."
 
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict pull_request success true $(pr_parts success skipped skipped skipped skipped)
-  expect "a part of a pull request skipped though code changed" refused "blueprint-matrix: matrix-ci: skipped"
+  run_verdict false success true $(pr_parts success success skipped skipped skipped)
+  expect "a pull request with another label, the same as without one" ok
 
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict pull_request success true $(pr_parts failure success skipped skipped skipped)
-  expect "a part of a pull request failed" refused "blueprint-matrix: matrix-static: failure"
+  run_verdict false success true $(pr_parts success success success skipped skipped)
+  expect "a part of the night ran on a light run" refused \
+    "blueprint-matrix: matrix-boot: success in a light run, where it runs on a full run only"
 
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict pull_request success false $(pr_parts skipped skipped skipped skipped skipped)
+  run_verdict false success true $(pr_parts success success skipped skipped failure)
+  expect "a part of the night failed on a light run" refused \
+    "blueprint-matrix: matrix-trial: failure in a light run, where it runs on a full run only"
+
+  # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
+  run_verdict false success true $(pr_parts success success skipped "" skipped)
+  expect "a part of the night missing on a light run" refused "blueprint-matrix: matrix-update: missing"
+
+  # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
+  run_verdict false success true $(pr_parts success skipped skipped skipped skipped)
+  expect "a part of a light run skipped though code changed" refused "blueprint-matrix: matrix-ci: skipped"
+
+  # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
+  run_verdict false success true $(pr_parts failure success skipped skipped skipped)
+  expect "a part of a light run failed" refused "blueprint-matrix: matrix-static: failure"
+
+  # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
+  run_verdict false success false $(pr_parts skipped skipped skipped skipped skipped)
   expect "documentation alone, every part skipped" ok "$SKIPPED_LINE"
 
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict pull_request success false $(pr_parts skipped success skipped skipped skipped)
+  run_verdict false success false $(pr_parts skipped success skipped skipped skipped)
   expect "documentation alone, yet a part ran" refused "blueprint-matrix: matrix-ci: success"
 
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict pull_request failure "" $(pr_parts skipped skipped skipped skipped skipped)
-  expect "the change check failed on a pull request" refused
+  run_verdict false failure "" $(pr_parts skipped skipped skipped skipped skipped)
+  expect "the change check failed on a light run" refused
 
-  # The event: one of the three triggers of the workflow, given first.
-  run_verdict push success true "$S1=success" "$S2=success" "$B1=success"
-  expect "an event that the workflow does not run on" refused
+  # CI_FULL: true or false, given first, nothing else.
+  for value in yes "" True pull_request; do
+    run_verdict "$value" success true "$S1=success" "$S2=success" "$B1=success"
+    expect "CI_FULL='$value'" refused
+  done
 
   run_verdict success true "$S1=success" "$S2=success" "$B1=success"
-  expect "no event" refused
+  expect "no CI_FULL" refused
 
-  run_verdict schedule success true
+  run_verdict true success true
   expect "no part at all" refused
 
-  run_verdict schedule success true "$S1"
+  run_verdict true success true "$S1"
   expect "a part without its result" refused
 
-  run_verdict schedule success true "$S1=success" "$S1=success"
+  run_verdict true success true "$S1=success" "$S1=success"
   expect "the same part twice" refused
 
-  run_verdict schedule success
+  run_verdict true success
   expect "too few arguments" refused
 fi
 
@@ -224,17 +253,18 @@ with() {
   awk -F '\t' -v job="$1" -v conclusion="$2" '$1 == job { $0 = $1 "\t" conclusion } { print }' <<<"$green"
 }
 
-# run_jobs EVENT TEXT: sets out and status, TEXT on the input of the script.
+# run_jobs CI_FULL TEXT: sets out and status, TEXT on the input of the script.
 run_jobs() {
   status=0
   out="$(bash "$jobs_check" "$1" <<<"$2" 2>&1)" || status=$?
 }
 
-# The jobs of a pull request: matrix-static and matrix-ci (2026-12-09).
+# The jobs of a light run, a pull request without ci:full: matrix-static and
+# matrix-ci (2026-12-09).
 pr_jobs() {
   matrix_jobs | grep -E -e '^matrix-(static|ci) '
 }
-# The jobs of a pull request where its parts passed and those of the night
+# The jobs of a light run where its parts passed and those of the night
 # skipped, under the name that the API gives to a matrix job skipped before
 # its entries exist, which GitHub does not document: any name passes, if
 # skipped.
@@ -258,127 +288,126 @@ if [ ! -f "$jobs_check" ]; then
   fail "scripts/ci/matrix-jobs.sh is missing: no job of the run is judged on its own (S45-1)"
 else
   [ "$(matrix_jobs | wc -l | tr -d ' ')" -eq 21 ] || fail "the test does not list the twenty-one jobs of the matrix"
-  [ "$(pr_jobs | wc -l | tr -d ' ')" -eq 12 ] || fail "the test does not list the twelve jobs of a pull request"
-  for event in schedule workflow_dispatch; do
-    listed="$(bash "$jobs_check" --expected "$event" 2>&1 | sort || true)"
-    [ "$listed" = "$(matrix_jobs | sort)" ] ||
-      fail "matrix-jobs.sh --expected $event does not give the twenty-one jobs of the matrix: $(tr '\n' ',' <<<"$listed")"
-  done
-  listed="$(bash "$jobs_check" --expected pull_request 2>&1 | sort || true)"
+  [ "$(pr_jobs | wc -l | tr -d ' ')" -eq 12 ] || fail "the test does not list the twelve jobs of a light run"
+  listed="$(bash "$jobs_check" --expected true 2>&1 | sort || true)"
+  [ "$listed" = "$(matrix_jobs | sort)" ] ||
+    fail "matrix-jobs.sh --expected true does not give the twenty-one jobs of the matrix: $(tr '\n' ',' <<<"$listed")"
+  listed="$(bash "$jobs_check" --expected false 2>&1 | sort || true)"
   [ "$listed" = "$(pr_jobs | sort)" ] ||
-    fail "matrix-jobs.sh --expected pull_request does not give the twelve jobs of a pull request: $(tr '\n' ',' <<<"$listed")"
+    fail "matrix-jobs.sh --expected false does not give the twelve jobs of a light run: $(tr '\n' ',' <<<"$listed")"
 
-  # At night and on demand: the twenty-one jobs.
-  run_jobs schedule "$green"
-  expect "every job of the matrix succeeded" ok "blueprint-matrix: the 21 jobs of the matrix on schedule succeeded in this run."
+  # A full run (CI_FULL=true), the night, on demand or a pull request
+  # labelled ci:full: the twenty-one jobs.
+  run_jobs true "$green"
+  expect "every job of the matrix succeeded" ok "blueprint-matrix: the 21 jobs of the matrix of a full run succeeded in this run."
 
-  run_jobs workflow_dispatch "$green"
-  expect "every job of the matrix succeeded, on demand" ok "blueprint-matrix: the 21 jobs of the matrix on workflow_dispatch succeeded in this run."
-
-  run_jobs schedule "$(with "matrix-boot (both-lite)" cancelled)"
+  run_jobs true "$(with "matrix-boot (both-lite)" cancelled)"
   expect "a combination cancelled before it started" refused "blueprint-matrix: matrix-boot (both-lite): cancelled"
 
-  run_jobs schedule "$(with "matrix-ci (gcp-only)" failure)"
+  run_jobs true "$(with "matrix-ci (gcp-only)" failure)"
   expect "a combination still failed after another one passed on a re-run" refused "blueprint-matrix: matrix-ci (gcp-only): failure"
 
-  run_jobs schedule "$(with "matrix-static (gcp-large)" failure)"
+  run_jobs true "$(with "matrix-static (gcp-large)" failure)"
   expect "the large load of the static part failed" refused "blueprint-matrix: matrix-static (gcp-large): failure"
 
-  run_jobs schedule "$(awk -F '\t' '$1 != "matrix-static (both-medium)"' <<<"$green")"
+  run_jobs true "$(awk -F '\t' '$1 != "matrix-static (both-medium)"' <<<"$green")"
   expect "the medium load of the static part missing from the run" refused "blueprint-matrix: matrix-static (both-medium): missing"
 
-  run_jobs schedule "$(with "matrix-static (local-lite)" skipped)"
+  run_jobs true "$(with "matrix-static (local-lite)" skipped)"
   expect "a combination skipped though code changed" refused "blueprint-matrix: matrix-static (local-lite): skipped"
 
-  run_jobs schedule "$(with "matrix-trial (local-lite)" skipped)"
-  expect "a combination of the night skipped at night" refused "blueprint-matrix: matrix-trial (local-lite): skipped"
+  run_jobs true "$(with "matrix-trial (local-lite)" skipped)"
+  expect "a combination of the night skipped on a full run" refused "blueprint-matrix: matrix-trial (local-lite): skipped"
 
-  run_jobs workflow_dispatch "$(with "matrix-update" skipped)"
-  expect "the update trial skipped on demand" refused "blueprint-matrix: matrix-update: skipped"
+  run_jobs true "$(with "matrix-update" skipped)"
+  expect "the update trial skipped on a pull request labelled ci:full" refused "blueprint-matrix: matrix-update: skipped"
 
-  run_jobs schedule "$(with "matrix-update" "")"
+  run_jobs true "$(with "matrix-update" "")"
   expect "a job with no conclusion yet" refused "blueprint-matrix: matrix-update: no conclusion"
 
-  run_jobs schedule "$(awk -F '\t' '$1 != "matrix-trial (gcp-only)"' <<<"$green")"
+  run_jobs true "$(awk -F '\t' '$1 != "matrix-trial (gcp-only)"' <<<"$green")"
   expect "a combination missing from the run" refused "blueprint-matrix: matrix-trial (gcp-only): missing"
 
-  run_jobs schedule "$green"$'\n'"matrix-ci (local-lite)"$'\t'"success"
+  run_jobs true "$green"$'\n'"matrix-ci (local-lite)"$'\t'"success"
   expect "a combination listed twice" refused "blueprint-matrix: matrix-ci (local-lite): listed 2 times"
 
-  run_jobs schedule "$green"$'\n'"matrix-static (local-huge)"$'\t'"success"
+  run_jobs true "$green"$'\n'"matrix-static (local-huge)"$'\t'"success"
   expect "a job that the matrix does not have" refused "blueprint-matrix: matrix-static (local-huge): not a job of the matrix"
 
-  run_jobs schedule "$green"$'\n'"matrix-boot (\${{ matrix.combination }})"$'\t'"skipped"
-  expect "at night, a skipped job that the matrix does not have" refused \
+  run_jobs true "$green"$'\n'"matrix-boot (\${{ matrix.combination }})"$'\t'"skipped"
+  expect "on a full run, a skipped job that the matrix does not have" refused \
     "blueprint-matrix: matrix-boot (\${{ matrix.combination }}): not a job of the matrix"
 
-  run_jobs schedule "$(with "matrix-trial (both-lite)" failure)"$'\n'"lint"$'\t'"success"
+  run_jobs true "$(with "matrix-trial (both-lite)" failure)"$'\n'"lint"$'\t'"success"
   expect "a failed combination and an unknown job, both named" refused \
     "blueprint-matrix: matrix-trial (both-lite): failure" "blueprint-matrix: lint: not a job of the matrix"
 
-  run_jobs schedule ""
+  run_jobs true ""
   expect "no job at all" refused "blueprint-matrix: matrix-update: missing"
 
-  run_jobs schedule "$pr_green"
-  expect "at night, the jobs of a pull request alone" refused \
+  run_jobs true "$pr_green"
+  expect "ci:full, yet the jobs of the night skipped" refused \
     "blueprint-matrix: matrix-boot (local-lite): missing" "blueprint-matrix: matrix-update: skipped"
 
-  # On a pull request: the twelve jobs, and any other skipped.
-  run_jobs pull_request "$pr_green"
-  expect "a pull request, its jobs passed and those of the night skipped" ok \
-    "blueprint-matrix: the 12 jobs of the matrix on pull_request succeeded in this run."
+  # A light run (CI_FULL=false), a pull request with no label or another one
+  # than ci:full: the twelve jobs, and any other skipped.
+  run_jobs false "$pr_green"
+  expect "a pull request without a label, its jobs passed and those of the night skipped" ok \
+    "blueprint-matrix: the 12 jobs of the matrix of a light run succeeded in this run."
 
-  run_jobs pull_request "$(grep -v -E -e '^matrix-(boot|update|trial)' <<<"$pr_green")"
-  expect "a pull request, the jobs of the night not listed" ok
+  run_jobs false "$(grep -v -E -e '^matrix-(boot|update|trial)' <<<"$pr_green")"
+  expect "a light run, the jobs of the night not listed" ok
 
-  run_jobs pull_request "$(grep -v -E -e '^matrix-(boot|update|trial)' <<<"$pr_green")"$'\n'"$(matrix_jobs | grep -E -e '^matrix-(boot|update|trial)' | awk '{ printf "%s\tskipped\n", $0 }')"
-  expect "a pull request, the jobs of the night listed one by one and skipped" ok
+  run_jobs false "$(grep -v -E -e '^matrix-(boot|update|trial)' <<<"$pr_green")"$'\n'"$(matrix_jobs | grep -E -e '^matrix-(boot|update|trial)' | awk '{ printf "%s\tskipped\n", $0 }')"
+  expect "a light run, the jobs of the night listed one by one and skipped" ok
 
-  run_jobs pull_request "$pr_green"$'\n'"matrix-boot (local-lite)"$'\t'"success"
-  expect "a job of the night ran on a pull request" refused \
-    "blueprint-matrix: matrix-boot (local-lite): ran on a pull request (success): not a job of a pull request"
+  run_jobs false "$green"
+  expect "a light run where the jobs of the night ran" refused \
+    "blueprint-matrix: matrix-boot (local-lite): ran in a light run (success): a job of a full run only"
 
-  run_jobs pull_request "$(pr_with "matrix-update" failure)"
-  expect "a job of the night failed on a pull request" refused \
-    "blueprint-matrix: matrix-update: ran on a pull request (failure): not a job of a pull request"
+  run_jobs false "$(pr_with "matrix-update" failure)"
+  expect "a job of the night failed on a light run" refused \
+    "blueprint-matrix: matrix-update: ran in a light run (failure): a job of a full run only"
 
-  run_jobs pull_request "$(pr_with "matrix-update" "")"
-  expect "a job of the night still running on a pull request" refused \
-    "blueprint-matrix: matrix-update: ran on a pull request (no conclusion): not a job of a pull request"
+  run_jobs false "$(pr_with "matrix-update" "")"
+  expect "a job of the night still running on a light run" refused \
+    "blueprint-matrix: matrix-update: ran in a light run (no conclusion): a job of a full run only"
 
-  run_jobs pull_request "$(pr_with "matrix-ci (gcp-only)" skipped)"
-  expect "a job of a pull request skipped though code changed" refused "blueprint-matrix: matrix-ci (gcp-only): skipped"
+  run_jobs false "$(pr_with "matrix-ci (gcp-only)" skipped)"
+  expect "a job of a light run skipped though code changed" refused "blueprint-matrix: matrix-ci (gcp-only): skipped"
 
-  run_jobs pull_request "$(awk -F '\t' '$1 != "matrix-static (gcp-large)"' <<<"$pr_green")"
-  expect "a job of a pull request missing from the run" refused "blueprint-matrix: matrix-static (gcp-large): missing"
+  run_jobs false "$(awk -F '\t' '$1 != "matrix-static (gcp-large)"' <<<"$pr_green")"
+  expect "a job of a light run missing from the run" refused "blueprint-matrix: matrix-static (gcp-large): missing"
 
-  run_jobs pull_request "$(pr_with "matrix-static (both-lite)" failure)"
-  expect "a job of a pull request failed" refused "blueprint-matrix: matrix-static (both-lite): failure"
+  run_jobs false "$(pr_with "matrix-static (both-lite)" failure)"
+  expect "a job of a light run failed" refused "blueprint-matrix: matrix-static (both-lite): failure"
 
-  run_jobs pull_request "$pr_green"$'\n'"matrix-ci (local-lite)"$'\t'"success"
-  expect "a job of a pull request listed twice" refused "blueprint-matrix: matrix-ci (local-lite): listed 2 times"
+  run_jobs false "$pr_green"$'\n'"matrix-ci (local-lite)"$'\t'"success"
+  expect "a job of a light run listed twice" refused "blueprint-matrix: matrix-ci (local-lite): listed 2 times"
 
-  run_jobs pull_request ""
-  expect "a pull request, no job at all" refused "blueprint-matrix: matrix-ci (local-lite): missing"
+  run_jobs false ""
+  expect "a light run, no job at all" refused "blueprint-matrix: matrix-ci (local-lite): missing"
 
-  run_jobs pull_request "matrix-update success"
+  run_jobs false "matrix-update success"
   expect "a line without a tab" refused
 
-  # The event: one of the three triggers of the workflow, given once.
-  run_jobs push "$green"
-  expect "an event that the workflow does not run on" refused
+  # CI_FULL: true or false, given once, nothing else.
+  for value in yes "" True schedule pull_request; do
+    run_jobs "$value" "$green"
+    expect "CI_FULL='$value'" refused
+  done
 
   status=0
   out="$(bash "$jobs_check" <<<"$green" 2>&1)" || status=$?
-  expect "no event" refused
+  expect "no CI_FULL" refused
 
   status=0
-  out="$(bash "$jobs_check" schedule extra </dev/null 2>&1)" || status=$?
+  out="$(bash "$jobs_check" true extra </dev/null 2>&1)" || status=$?
   expect "an argument too many" refused
 
   status=0
   out="$(bash "$jobs_check" --expected 2>&1)" || status=$?
-  expect "the expected jobs without an event" refused
+  expect "the expected jobs without CI_FULL" refused
 fi
 
 # --- workflow ----------------------------------------------------------------------
@@ -414,14 +443,17 @@ else
     block_has "$aggregate" -x -e '      - changes' ||
       fail "the job $REQUIRED does not need changes"
     # shellcheck disable=SC2016 # the text of the workflow, matched as written
-    block_has "$aggregate" -F -e 'scripts/ci/matrix-verdict.sh "$EVENT" "$CHANGES_RESULT" "$CODE"' ||
-      fail "the job $REQUIRED does not call scripts/ci/matrix-verdict.sh with the event of the run, the result and the output of changes"
-    # The event of the run, in the env: of both steps: the verdict and the
-    # jobs of the run tell a pull request from the night with it.
-    # shellcheck disable=SC2016 # the text of the workflow, matched as written
-    events="$(grep -c -x -F -e '          EVENT: ${{ github.event_name }}' <<<"$aggregate" || true)"
-    [ "$events" -eq 2 ] ||
-      fail "the job $REQUIRED sets EVENT: \${{ github.event_name }} in $events step(s), expected 2: the verdict and the jobs of the run"
+    block_has "$aggregate" -F -e 'scripts/ci/matrix-verdict.sh "$CI_FULL" "$CHANGES_RESULT" "$CODE"' ||
+      fail "the job $REQUIRED does not call scripts/ci/matrix-verdict.sh with CI_FULL, the result and the output of changes"
+    # CI_FULL, in the env: of both steps: the verdict and the jobs of the run
+    # tell a light run from a full one with it. The expression gives true or
+    # false; the label stays in the expression, never in the script.
+    fulls="$(grep -c -x -F -e "$CI_FULL_LINE" <<<"$aggregate" || true)"
+    [ "$fulls" -eq 2 ] ||
+      fail "the job $REQUIRED sets CI_FULL to the condition of a full run in $fulls step(s), expected 2: the verdict and the jobs of the run"
+    if block_has "$aggregate" -E -e '^ *EVENT:'; then
+      fail "the job $REQUIRED still sets EVENT: CI_FULL replaces it"
+    fi
     # shellcheck disable=SC2016 # the text of the workflow, matched as written
     block_has "$aggregate" -x -F -e '          CHANGES_RESULT: ${{ needs.changes.result }}' ||
       fail "the job $REQUIRED does not read the result of changes"
@@ -447,11 +479,12 @@ else
     block_has "$aggregate" -F -e 'gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs"' ||
       fail "the job $REQUIRED does not list the jobs of its run (gh api --paginate .../actions/runs/\$RUN_ID/jobs)"
     # shellcheck disable=SC2016 # the text of the workflow, matched as written
-    block_has "$aggregate" -F -e 'bash scripts/ci/matrix-jobs.sh "$EVENT" < "$RUNNER_TEMP/jobs"' ||
-      fail "the job $REQUIRED does not give the jobs of its run and its event to scripts/ci/matrix-jobs.sh"
-    # Every expression of the job sits in an env: value, none in a run: script.
+    block_has "$aggregate" -F -e 'bash scripts/ci/matrix-jobs.sh "$CI_FULL" < "$RUNNER_TEMP/jobs"' ||
+      fail "the job $REQUIRED does not give the jobs of its run and CI_FULL to scripts/ci/matrix-jobs.sh"
+    # Every expression of the job sits in an env: value, none in a run: script:
+    # a plain context, or the condition of a full run in CI_FULL.
     # shellcheck disable=SC2016 # the text of the workflow, matched as written
-    expressions="$(grep -F -e '${{' <<<"$aggregate" | grep -v -x -E -e '          [A-Z0-9_]+: \$\{\{ [a-z0-9_.]+ \}\}' || true)"
+    expressions="$(grep -F -e '${{' <<<"$aggregate" | grep -v -x -F -e "$CI_FULL_LINE" | grep -v -x -E -e '          [A-Z0-9_]+: \$\{\{ [a-z0-9_.]+ \}\}' || true)"
     [ -z "$expressions" ] ||
       fail "the job $REQUIRED has an expression outside an env: value: $expressions"
   fi
@@ -509,13 +542,13 @@ if grep -q -E -e '"context": "(matrix-|blueprint-matrix \()' "$ruleset"; then
   fail "the ruleset of main requires a part: $REQUIRED stands for all of them"
 fi
 # E16 on the golden repo (decision of the DSI of 2026-12-03, T014). Since
-# 2026-12-09 it runs at night and on demand only, and the ruleset no longer
-# requires it (tests/ci/pr-light-test.sh). S45-2 still holds there: a failed
-# job changes gives no answer, and must not skip it: only the answer
-# code=false does.
-readonly GCP_GUARD="    if: \${{ !cancelled() && github.event_name != 'pull_request' && needs.changes.outputs.code != 'false' }}"
+# 2026-12-09 it runs on a full run only (the night, on demand, or a pull
+# request labelled ci:full), and the ruleset no longer requires it
+# (tests/ci/pr-light-test.sh). S45-2 still holds there: a failed job changes
+# gives no answer, and must not skip it: only the answer code=false does.
+readonly GCP_GUARD="    if: \${{ !cancelled() && ($FULL_RUN) && needs.changes.outputs.code != 'false' }}"
 block_has "$(job_block "$golden_workflow" gcp-on-kind)" -x -F -e "$GCP_GUARD" ||
-  fail "gcp-on-kind is skipped at night when the job changes fails (S45-2), or runs on a pull request"
+  fail "gcp-on-kind is skipped on a full run when the job changes fails (S45-2), or runs on a light run"
 # Every required check comes from the GitHub Actions app: integration_id 15368
 # (https://docs.github.com/en/rest/repos/rules, "The optional integration ID
 # that this status check must originate from", read on 2026-12-03; the id read

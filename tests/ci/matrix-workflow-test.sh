@@ -16,8 +16,9 @@
 # - every part waits for changes and skips on documentation alone, renders
 #   through the composite action, reads the repository only and keeps no
 #   credential in the checkout; matrix-boot, matrix-update and matrix-trial
-#   also skip on every pull request, and run at night and on demand only
-#   (decision of 2026-12-09, tests/ci/pr-light-test.sh);
+#   also skip on a pull request without the label ci:full, and run at night,
+#   on demand and with that label only (decision of 2026-12-09,
+#   tests/ci/pr-light-test.sh);
 # - every third-party action is pinned by a full SHA with its tag in a comment;
 # - ci.yml no longer runs the matrix;
 # - a part matrix-ci (<combination>) replays, on the render of each of the five
@@ -33,8 +34,9 @@
 # - every workflow that runs on a pull request and not on a push also runs
 #   every night and on demand (S45-3);
 # - the list of jobs of scripts/ci/matrix-jobs.sh is the entries of the
-#   matrices of the workflow (S45-1): all of them at night and on demand, and
-#   on a pull request those of the parts that do not skip there.
+#   matrices of the workflow (S45-1): all of them on a full run (the night,
+#   on demand, ci:full), and on a light run those of the parts that do not
+#   skip there.
 #
 # Usage: bash tests/ci/matrix-workflow-test.sh
 set -euo pipefail
@@ -48,8 +50,11 @@ render_ci="$root/blueprints/saas-b2b/.github/workflows/ci.yml"
 combinations="$root/tests/matrix/test_matrix_combinations.py"
 readonly ACTION_USE="uses: ./.github/actions/render-combination"
 readonly GUARD="if: needs.changes.outputs.code == 'true'"
-# The guard of the parts of the night: skipped on every pull request.
-readonly NIGHT_GUARD="$GUARD && github.event_name != 'pull_request'"
+# The guard of the parts of the night: they run on a full run alone (the
+# night, on demand, or a pull request labelled ci:full), the condition that
+# tests/ci/pr-light-test.sh plays.
+readonly FULL_RUN="github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full') || github.event.label.name == 'ci:full'"
+readonly NIGHT_GUARD="$GUARD && ($FULL_RUN)"
 # The end of the name of a matrix job: each entry gets its combination there.
 # shellcheck disable=SC2016 # the text of the workflow, matched as written
 readonly EACH=' (${{ matrix.combination }})'
@@ -579,8 +584,9 @@ grep -q -x -F -e "      if: inputs.kind-kubectl == 'true'" "$action" ||
 # scripts/ci/matrix-jobs.sh holds the jobs of the matrix in a list of its own
 # (S45-1): one name per entry of the matrices of this workflow, as the name:
 # of the job gives it with the combination of the entry, and the jobs named
-# matrix-... without a matrix as they are. At night and on demand, every
-# entry; on a pull request, the entries of the parts without NIGHT_GUARD.
+# matrix-... without a matrix as they are. On a full run, every entry; on a
+# light run, a pull request without ci:full, the entries of the parts without
+# NIGHT_GUARD.
 jobs_script="$root/scripts/ci/matrix-jobs.sh"
 if [ ! -f "$jobs_script" ]; then
   fail "scripts/ci/matrix-jobs.sh is missing: no job of the matrix is counted one by one (S45-1)"
@@ -604,15 +610,17 @@ else
   done < <(job_ids "$workflow")
   from_workflow="$(printf '%s' "$from_workflow" | sort)"
   from_workflow_pr="$(printf '%s' "$from_workflow_pr" | sort)"
-  for event in schedule workflow_dispatch pull_request; do
+  # CI_FULL true: a full run, every entry; false: a light run, the entries of
+  # the parts without NIGHT_GUARD.
+  for full in true false; do
     expected="$from_workflow"
-    [ "$event" != pull_request ] || expected="$from_workflow_pr"
-    from_script="$(bash "$jobs_script" --expected "$event" 2>&1 | sort || true)"
+    [ "$full" = true ] || expected="$from_workflow_pr"
+    from_script="$(bash "$jobs_script" --expected "$full" 2>&1 | sort || true)"
     [ "$from_script" = "$expected" ] ||
-      fail "matrix-jobs.sh --expected $event does not list the entries of the matrices that run on $event: $(diff <(printf '%s\n' "$expected") <(printf '%s\n' "$from_script") | tr '\n' ' ')"
+      fail "matrix-jobs.sh --expected $full does not list the entries of the matrices that run when CI_FULL is $full: $(diff <(printf '%s\n' "$expected") <(printf '%s\n' "$from_script") | tr '\n' ' ')"
   done
   [ "$(wc -l <<<"$from_workflow_pr" | tr -d ' ')" -eq 12 ] ||
-    fail "a pull request runs $(wc -l <<<"$from_workflow_pr" | tr -d ' ') entries of the matrix, expected the 12 of matrix-static and matrix-ci"
+    fail "a light run has $(wc -l <<<"$from_workflow_pr" | tr -d ' ') entries of the matrix, expected the 12 of matrix-static and matrix-ci"
 fi
 
 # --- ci.yml ----------------------------------------------------------------------
