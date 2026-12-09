@@ -24,17 +24,18 @@ from celian import cli
 REPO = Path(__file__).resolve().parents[2]
 QUESTIONS = REPO / "apps" / "plugin" / "data" / "questions.yaml"
 
-# RS-04 of specs/004-claude-code-plugin/research.md, in this order.
+# RS-04 of specs/004-claude-code-plugin/research.md, plus the load, with the
+# description moved after the choices that shape the architecture (phase 5).
 DEFAULT_ORDER = (
     "targets",
     "project-name",
-    "project-description",
     "profile",
     "repository",
     "owners",
     "gcp-project-id",
     "gcp-region",
     "load",
+    "project-description",
 )
 HOSTING_IDS = ("hosting-compliance", "hosting-operations", "hosting-priority")
 ACCOUNT = ("--github-account", "octo")

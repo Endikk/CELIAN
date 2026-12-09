@@ -338,12 +338,12 @@ def test_a_session_resumes_on_the_questions_left(
     left = [question["id"] for question in pending(capsys, answers, ACCOUNT)]
 
     assert left == [
-        "project-description",
         "repository",
         "owners",
         "gcp-project-id",
         "gcp-region",
         "load",
+        "project-description",
     ]
 
 

@@ -35,9 +35,10 @@ l'onglet le perd, relancez `celian web`.
   l'écris », qui ouvre le champ habituel. Le serveur les calcule et les passe
   à la même validation que la saisie ; une proposition refusée n'est pas
   montrée.
-  - Description : des lignes qui décrivent l'architecture (API .NET, front
-    React, Postgres, Redis) et les cibles choisies. Elles ne lisent que les
-    réponses posées avant elle.
+  - Description : posée après les choix qui fixent l'architecture, elle reçoit
+    des lignes qui la décrivent : API .NET, front React, Postgres, Redis, les
+    cibles, le profil local et la charge sur GCP. Les mots de chaque choix
+    vivent dans `phrases` de `proposals.yaml`.
   - Région GCP : une courte liste de régions européennes, chacune avec le lieu
     où les données résident. Les noms et les villes viennent de la page
     officielle des régions de Compute Engine, lue le 2026-12-09, et vivent

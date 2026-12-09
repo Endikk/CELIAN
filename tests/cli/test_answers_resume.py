@@ -96,7 +96,7 @@ def test_the_resume_still_asks_only_the_questions_left(
 
     questions = pending_document(capsys, answers, ACCOUNT)["questions"]
 
-    assert [question["id"] for question in questions][:1] == ["project-description"]
+    assert [question["id"] for question in questions][:1] == ["profile"]
     assert {"targets", "project-name"}.isdisjoint(question["id"] for question in questions)
 
 
