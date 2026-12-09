@@ -9,7 +9,8 @@
   "minimumReleaseAgeBehaviour": "timestamp-required",
   "internalChecksFilter": "strict",
   "vulnerabilityAlerts": {
-    "minimumReleaseAge": null
+    "minimumReleaseAge": null,
+    "labels": ["ci:full"]
   },
   "osvVulnerabilityAlerts": true,
   "pre-commit": {
