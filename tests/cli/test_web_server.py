@@ -21,9 +21,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from adr_testing import adr_check
+from adr_testing import QUESTIONS, adr_check
 from celian import cli, project_check, web_api, web_server
 from celian.project_check import Outcome
+from celian.questions import load_interview
 from celian_catalog_testing import REAL_CATALOG
 from generate_testing import make_blueprint
 
@@ -32,6 +33,14 @@ pytestmark = pytest.mark.usefixtures("isolated_environment")
 WORKDIR = "atelier-web"
 REPOSITORY = "octo/atelier-web"
 TIMEOUT = 120
+# The label of the choice local-and-gcp, whatever its wording in questions.yaml.
+BOTH_LABEL = next(
+    choice.label
+    for question in load_interview(QUESTIONS).questions
+    if question.id == "targets"
+    for choice in question.choices
+    if choice.id == "local-and-gcp"
+)
 
 
 @dataclass(frozen=True)
@@ -459,7 +468,7 @@ def test_a_free_question_comes_with_proposals_the_first_being_the_default_of_cel
         "default": True,
     }
     assert description["proposals"][0]["value"] == "Application SaaS B2B essai2."
-    assert any("PC et GCP" in one["value"] for one in description["proposals"])
+    assert any(BOTH_LABEL in one["value"] for one in description["proposals"])
     assert region["proposals"][0]["value"] == "europe-west9"
     assert all(one["note"] for one in region["proposals"])
     assert _question(page, "owners")["proposals"] != []

@@ -31,6 +31,12 @@ def interview() -> Interview:
     return load_interview(QUESTIONS)
 
 
+def both_label(interview: Interview) -> str:
+    """The label of the choice local-and-gcp, whatever its wording in questions.yaml."""
+    targets = next(one for one in interview.questions if one.id == "targets")
+    return next(choice.label for choice in targets.choices if choice.id == "local-and-gcp")
+
+
 def _context(interview: Interview, account: str | None = ACCOUNT) -> Context:
     forms = load_forms(load_schema(SCHEMA), interview)
     return Context(account, "essai2", False, forms)
@@ -130,7 +136,7 @@ def test_the_description_lines_describe_the_architecture_from_the_answers(
     assert len(lines) >= 2
     assert all(len(one) <= 200 and "\n" not in one for one in lines)
     assert all("essai2" in one for one in lines)
-    assert any("PC et GCP" in one for one in lines)
+    assert any(both_label(interview) in one for one in lines)
     assert not any(one["default"] for one in found[1:])
 
 
@@ -173,7 +179,7 @@ def test_any_answer_before_the_description_can_be_read_without_code(
 
     found = _proposed(interview, "project-description", BOTH, path=data)
 
-    assert found[-1]["value"] == "essai2 : cibles PC et GCP."
+    assert found[-1]["value"] == f"essai2 : cibles {both_label(interview)}."
 
 
 @pytest.mark.parametrize(
