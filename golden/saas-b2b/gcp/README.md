@@ -55,7 +55,7 @@ Le dépôt n'en génère qu'un, `envs/prod/`. Pour une préproduction :
 
 ## La charge attendue : ce que chaque choix change
 
-L'entretien pose une question, « charge attendue », quand la cible GCP est choisie. Sa réponse est le champ `load` de `celian.spec.yaml`, et `load` de `envs/prod/` doit lui être égal (l'exemple de `TOFU_VARS` plus bas l'écrit). Elle ne change rien sur la cible locale : un réplica au PC, quoi que vous répondiez.
+L'entretien pose une question, « charge attendue », quand la cible GCP est choisie. Sa réponse est le champ `load` de `celian.spec.yaml`, et `load` de `envs/prod/` doit lui être égal (l'exemple de `TOFU_VARS` plus bas l'écrit). Elle ne change rien sur la cible locale : un seul réplica en local, quoi que vous répondiez.
 
 | Choix | Cloud SQL | API et front | PodDisruptionBudget | Répartition entre zones |
 | --- | --- | --- | --- | --- |
