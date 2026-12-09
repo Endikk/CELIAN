@@ -13,7 +13,7 @@ Les identifiants cités plus bas (RS-01, E35-1...) renvoient aux décisions de
 
 ## État
 
-Version 0.1.3. [`celian.pin`](celian.pin) nomme le commit
+Version 0.1.4. [`celian.pin`](celian.pin) nomme le commit
 `84bdf8ac62034abb345ad14558ed24a31aacd2f7` de `main`, celui des lots 6 à 9 de
 la phase 5 : le lanceur `scripts/celian` clone CELIAN à ce commit et en lance la
 CLI (E35-1). `claude plugin validate --strict` passe sur le poste avec Claude
@@ -37,6 +37,10 @@ projet généré par une version 0.1.x, déjà appliqué sur GCP, ne se met pas 
 jour vers ce commit sur sa partie `gcp/` : les noms changent, et le plan
 remplacerait des objets que rien ne protège, secrets et dépôt d'images
 compris (S47-1, gcp/README.md du projet).
+
+La 0.1.4 garde le même pin et ajoute le hook de l'entretien (section « Le hook
+de l'entretien ») : en mode `default`, les réponses ne demandent plus
+d'autorisation.
 
 Avant la version 0.1.0, `celian.pin` valait `unreleased` et chaque skill
 s'arrêtait au premier appel de la CLI, sur ce message, que le lanceur garde
@@ -234,6 +238,30 @@ rien et n'envoient rien.
 Les règles de permission de Claude Code voient le texte `celian check`, pas le
 `task up` qu'il déclenche : autoriser `celian` revient à autoriser toute la
 table fermée ci-dessous (RS-07, point 5).
+
+### Le hook de l'entretien
+
+Le skill `start` déclare un seul hook `PreToolUse`,
+[`scripts/permit-answers.py`](scripts/permit-answers.py) (E40-10). Il accepte
+sans demande deux appels, écrits exactement comme le skill les écrit :
+`answers celian-answers.yaml` par le lanceur de ce plugin, avec les seules
+options de l'entretien, une fois CELIAN cloné ; et l'écriture d'un fichier
+`CELIAN_ANSWER_<32 hex>` neuf dans `.celian-answer-files/` du dossier courant,
+un vrai dossier à toi fermé aux autres comptes, comme la CLI le crée. Il ne
+décide qu'en mode `default` ou `acceptEdits`, et seulement pour un appel sans
+autre champ que la commande ou le fichier. Pour tout autre appel, il n'imprime
+rien, et Claude Code demande comme d'habitude : `doctor`, qui clone CELIAN la
+première fois, la génération, les ADR, `check` et la livraison gardent leur
+demande. Un hook de skill vaut dans une session où le skill a démarré, jusqu'à
+`/clear` ou `/resume` (<https://code.claude.com/docs/en/hooks>, lu le
+2026-12-09), et il ne passe pas outre une règle `deny` ou `ask`.
+
+Sans ce hook, en mode `default`, chaque réponse coûtait une ou deux demandes,
+et « don't ask again » ne servait jamais : la règle proposée porte sur la
+commande exacte, dont le délimiteur change à chaque réponse. Le champ
+`allowed-tools` d'un skill ne suffit pas : il ne vaut que pour le tour où le
+skill démarre, et chaque réponse tapée ouvre un nouveau tour (mesuré le
+2026-12-09 avec Claude Code 2.1.337).
 
 ### Les commandes de la CLI
 

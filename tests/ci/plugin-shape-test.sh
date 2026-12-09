@@ -20,7 +20,9 @@
 # - no hooks/, .mcp.json, .lsp.json or monitors/ in the plugin;
 # - the skills start, check, deliver and update, nothing else, each with a
 #   frontmatter whose name is its folder, whose description is on one line and
-#   not empty, and with no hooks: field; each says that it shows durations;
+#   not empty, and with no hooks: field but the one hook of start, word for
+#   word: permit-answers.py, which lets the interview answer without a prompt
+#   (E40-10); each says that it shows durations;
 # - no cloud command in the skills (tofu or terraform apply, destroy, import
 #   or plan, gcloud, kubectl), no forced push, no --no-verify, no gh auth,
 #   and no gh call but `gh api user` and `gh repo create`;
@@ -271,7 +273,7 @@ else
 fi
 
 for part in hooks .mcp.json .lsp.json monitors; do
-  [ ! -e "$root/$PLUGIN_DIR/$part" ] || fail "$PLUGIN_DIR/$part exists: the plugin runs no hook and no server"
+  [ ! -e "$root/$PLUGIN_DIR/$part" ] || fail "$PLUGIN_DIR/$part exists: the plugin runs no hook of its own and no server"
 done
 
 # --- the skills ---------------------------------------------------------------------
@@ -299,6 +301,21 @@ frontmatter() {
   ' "$1"
 }
 
+# hooks_field FILE: the lines of the hooks: field of the frontmatter, as written.
+hooks_field() {
+  awk 'NR == 1 { next } /^---$/ { exit } /^[^ ]/ { inside = /^hooks:/ } inside { print }' "$1"
+}
+
+# The one hook of the plugin (E40-10): it allows the calls of the interview
+# alone, and holds only in a session where the skill start ran.
+# shellcheck disable=SC2016 # the variables are for Claude Code to substitute
+readonly START_HOOKS='hooks:
+  PreToolUse:
+    - matcher: "Bash|Write"
+      hooks:
+        - type: command
+          command: python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/permit-answers.py" "${CLAUDE_PLUGIN_ROOT}" "${CLAUDE_PLUGIN_DATA}"'
+
 for skill in $SKILLS; do
   file="$skills_dir/$skill/SKILL.md"
   name="$PLUGIN_DIR/skills/$skill/SKILL.md"
@@ -316,7 +333,12 @@ for skill in $SKILLS; do
   case "$description" in
     "" | ">" | "|" | ">-" | "|-") fail "$name: no description on the line of its key" ;;
   esac
-  ! printf '%s\n' "$fields" | grep -q -x -F -e hooks || fail "$name: the frontmatter declares hooks"
+  if [ "$skill" = start ]; then
+    [ "$(hooks_field "$file")" = "$START_HOOKS" ] ||
+      fail "$name: the hooks: field is not the one hook of the interview, word for word (E40-10)"
+  else
+    ! printf '%s\n' "$fields" | grep -q -x -F -e hooks || fail "$name: the frontmatter declares hooks"
+  fi
   grep -q -F -e "durée" "$file" || fail "$name: says nothing of the duration of its steps (FR-018)"
 done
 
