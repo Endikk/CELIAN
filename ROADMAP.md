@@ -142,6 +142,14 @@ fusionnables) :
   La description se pose après les choix d'architecture, et ses propositions
   les disent.
 
+CI légère par PR, complète la nuit (étape 56, décision de Lucas du 09/12) : une
+PR de code lance 24 jobs au lieu de 47, les tests sur kind, `offline-*`,
+`gcp-on-kind`, `scan-images-arm64`, `matrix-boot`, `matrix-update` et
+`matrix-trial` sautent sur PR et tournent à 02:41 UTC et à la demande, et
+`pre-commit` laisse à `cli` le pytest des hooks. Le ruleset du dépôt n'exige
+plus `e2e-lite`, `e2e-standard`, `gcp-on-kind` ni `scan-images-arm64` : Lucas
+l'applique avec `scripts/github/apply-settings.sh`.
+
 Prochain :
 
 1. Fusion de #179, #180 et du lot B, puis PR du pin 0.1.5.
