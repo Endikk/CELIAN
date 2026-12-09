@@ -33,6 +33,8 @@ EXPECTED=(
   "matrix-static (both-lite)"
   "matrix-static (both-standard)"
   "matrix-static (gcp-only)"
+  "matrix-static (both-medium)"
+  "matrix-static (gcp-large)"
   "matrix-boot (local-lite)"
   "matrix-boot (local-standard)"
   "matrix-boot (both-lite)"
