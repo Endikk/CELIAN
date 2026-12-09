@@ -6,14 +6,15 @@
 # matrix of combinations since lot 6, and names each kind of part
 # that did not pass, with its result.
 #
-# Usage: matrix-verdict.sh <event> <result of changes> <code output of changes> <part>=<result>...
-# The event is the github.event_name of the run: pull_request, schedule or
-# workflow_dispatch, any other is a wrong call. A part is the name of its job,
-# such as "matrix-static"; its result is the one of the needs context
-# (success, failure, cancelled or skipped), empty when the job is missing from
-# needs. On a pull request, a part of the night, one with no job in
-# `matrix-jobs.sh --expected pull_request` (decision of 2026-12-09), must have
-# been skipped. Every other part is judged by the rule of
+# Usage: matrix-verdict.sh <full> <result of changes> <code output of changes> <part>=<result>...
+# <full> is CI_FULL, true or false, which the workflow computes in env:
+# (decisions of 2026-12-09); any other value is a wrong call. A part is the
+# name of its job, such as "matrix-static"; its result is the one of the needs
+# context (success, failure, cancelled or skipped), empty when the job is
+# missing from needs. On a light run (false), a part of the night, one with no
+# job in `matrix-jobs.sh --expected false`, must have been skipped. Every
+# other part, and every part of a full run (true: the night, on demand or a
+# pull request labelled ci:full), is judged by the rule of
 # scripts/ci/e2e-verdict.sh: with code=true it must have succeeded, with
 # code=false (documentation alone, on a pull request) it must have been
 # skipped. At night and on demand, code is always true, so every part must
@@ -32,31 +33,33 @@ rule="$here/e2e-verdict.sh"
 jobs_list="$here/matrix-jobs.sh"
 
 usage() {
-  echo "usage: matrix-verdict.sh <event> <result of changes> <code output of changes> <part>=<result>..." >&2
+  echo "usage: matrix-verdict.sh <full> <result of changes> <code output of changes> <part>=<result>...; <full>: true or false" >&2
   exit 2
 }
 
 [ "$#" -ge 4 ] || usage
-event="$1"
+full="$1"
 changes="$2"
 code="$3"
 shift 3
+case "$full" in
+  true | false) ;;
+  *) usage ;;
+esac
 
-# The jobs of the matrix on a pull request; matrix-jobs.sh refuses an event
-# that the workflow does not run on.
-bash "$jobs_list" --expected "$event" >/dev/null || usage
-pull_request_jobs="$(bash "$jobs_list" --expected pull_request)"
+# The jobs of the matrix on a light run.
+light_jobs="$(bash "$jobs_list" --expected false)"
 
-# is_night_part NAME: whether NAME is a part that a pull request skips: no job
-# of a pull request is NAME or one of its entries, "NAME (<combination>)".
+# is_night_part NAME: whether NAME is a part that a light run skips: no job of
+# a light run is NAME or one of its entries, "NAME (<combination>)".
 is_night_part() {
   local job
-  [ "$event" = pull_request ] || return 1
+  [ "$full" = false ] || return 1
   while IFS= read -r job; do
     case "$job" in
       "$1" | "$1 ("*) return 1 ;;
     esac
-  done <<<"$pull_request_jobs"
+  done <<<"$light_jobs"
   return 0
 }
 
@@ -103,7 +106,7 @@ for index in "${!names[@]}"; do
   elif is_night_part "$name"; then
     night=$((night + 1))
     if [ "$result" != skipped ]; then
-      echo "$CHECK: $name: $result on a pull request, where it runs at night and on demand only" >&2
+      echo "$CHECK: $name: $result in a light run, where it runs on a full run only" >&2
       failed=$((failed + 1))
     fi
   elif ! bash "$rule" "$CHECK" "$changes" "$code" "$result" >/dev/null 2>&1; then
@@ -123,7 +126,7 @@ fi
 if [ "$code" = false ]; then
   echo "$CHECK: no file checked by the matrix changed"
 elif [ "$night" -gt 0 ]; then
-  echo "$CHECK: every part of a pull request passed ($((${#names[@]} - night))); the $night part(s) of the night were skipped."
+  echo "$CHECK: every part of a light run passed ($((${#names[@]} - night))); the $night part(s) of a full run were skipped."
 else
   echo "$CHECK: every part passed (${#names[@]})."
 fi
