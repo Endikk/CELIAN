@@ -1,0 +1,46 @@
+# Propositions de réponse de la page web de CELIAN (lot C de la phase 5).
+#
+# celian.web_proposals lit ce fichier. Pour une question en texte libre ou en
+# liste, la page propose d'abord la valeur par défaut que calcule la CLI, puis
+# ce que ce fichier en dérive, avec une dernière option « Autre, je l'écris ».
+# Chaque proposition passe par la validation de la saisie (la règle `rule` de
+# la question) ; une proposition invalide n'est pas montrée.
+version: 1
+
+# Régions proposées pour gcp-region : le nom et la ville viennent de la page
+# officielle des régions et zones de Compute Engine, lue le 2026-12-09 :
+# https://docs.cloud.google.com/compute/docs/regions-zones
+# (cloud.google.com/compute/docs/regions-zones y redirige). Cette page ne porte
+# pas de date de mise à jour. La liste est un choix de CELIAN parmi les treize
+# régions europe-* du tableau ; la page ne dit pas quels services (GKE, Cloud
+# SQL, Memorystore) tournent dans chacune : cela se vérifie avant de choisir.
+# `residence` dit où résident les données, d'après la colonne « Location ».
+regions:
+  - id: europe-west9
+    place: Paris, France
+    residence: Les données résident à Paris, en France.
+  - id: europe-west1
+    place: St. Ghislain, Belgique
+    residence: Les données résident à St. Ghislain, en Belgique.
+  - id: europe-west3
+    place: Francfort, Allemagne
+    residence: Les données résident à Francfort, en Allemagne.
+  - id: europe-west4
+    place: Eemshaven, Pays-Bas
+    residence: Les données résident à Eemshaven, aux Pays-Bas.
+  - id: europe-west6
+    place: Zurich, Suisse
+    residence: Les données résident à Zurich, en Suisse.
+
+# Lignes proposées pour project-description. `{id}` lit la réponse (ou la
+# valeur par défaut) d'une question placée avant la description : le libellé du
+# choix pour une question à choix, le texte sinon. Une ligne dont une réponse
+# manque n'est pas proposée. L'ordre de l'entretien borne la lecture : profile se
+# pose après la description, donc aucune ligne ne le nomme. Pour lire une autre
+# réponse, par exemple celle d'une question de charge ajoutée avant la
+# description, il suffit de la nommer ici. Ces lignes décrivent l'architecture
+# du blueprint (.NET, React, Postgres, Redis, comme `constants.components` de
+# questions.yaml) et les cibles choisies.
+descriptions:
+  - "Application SaaS B2B {project-name} : API .NET, front React, Postgres et Redis, cibles {targets}."
+  - "{project-name} : API .NET, front React, Postgres et Redis."

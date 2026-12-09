@@ -16,14 +16,15 @@ import http.client
 import json
 import threading
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 import pytest
-from adr_testing import adr_check
+from adr_testing import QUESTIONS, adr_check
 from celian import cli, project_check, web_api, web_server
 from celian.project_check import Outcome
+from celian.questions import load_interview
 from celian_catalog_testing import REAL_CATALOG
 from generate_testing import make_blueprint
 
@@ -32,6 +33,14 @@ pytestmark = pytest.mark.usefixtures("isolated_environment")
 WORKDIR = "atelier-web"
 REPOSITORY = "octo/atelier-web"
 TIMEOUT = 120
+# The label of the choice local-and-gcp, whatever its wording in questions.yaml.
+BOTH_LABEL = next(
+    choice.label
+    for question in load_interview(QUESTIONS).questions
+    if question.id == "targets"
+    for choice in question.choices
+    if choice.id == "local-and-gcp"
+)
 
 
 @dataclass(frozen=True)
@@ -384,9 +393,111 @@ def test_the_check_runs_in_the_background_and_its_install_line_passes_as_is(
 def test_the_web_command_starts_the_server_of_the_folder(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    seen: list[Path] = []
+    seen: list[tuple[Path, str | None]] = []
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(web_server, "serve", lambda workdir: seen.append(workdir) or 0)
+    monkeypatch.setattr(
+        web_server, "serve", lambda workdir, github_account=None: seen.append((workdir, github_account)) or 0
+    )
 
     assert cli.main(["web"]) == 0
-    assert seen == [tmp_path.resolve()]
+    assert cli.main(["web", "--github-account", "Endikk"]) == 0
+    assert seen == [(tmp_path.resolve(), None), (tmp_path.resolve(), "Endikk")]
+
+
+@pytest.mark.parametrize("account", ["a/b", "-Endikk", "End--ikk", "a" * 40, ""])
+def test_the_web_command_refuses_a_github_account_out_of_its_form(
+    monkeypatch: pytest.MonkeyPatch, account: str
+) -> None:
+    # The account becomes the default of the repository and the owners: the
+    # same rule as answers --github-account (S37-10).
+    monkeypatch.setattr(web_server, "serve", lambda workdir, github_account=None: 0)
+    with pytest.raises(SystemExit) as refused:
+        cli.main(["web", "--github-account", account])
+    assert refused.value.code == 2
+
+
+def test_serve_gives_the_github_account_to_the_api(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    built: list[web_server.Api] = []
+
+    class FakeServer:
+        url = "http://127.0.0.1:1/"
+
+        def __init__(self, api: web_server.Api) -> None:
+            built.append(api)
+
+        def serve_forever(self) -> None:
+            raise KeyboardInterrupt
+
+        def server_close(self) -> None:
+            pass
+
+    monkeypatch.setattr(web_server, "WebServer", FakeServer)
+    assert web_server.serve(tmp_path, open_page=lambda url: True, github_account="Endikk") == 0
+    assert built[0].settings.github_account == "Endikk"
+
+
+def _with_account(page: Page, account: str | None = "Endikk") -> None:
+    api = page.server.api
+    api.settings = replace(api.settings, github_account=account)
+
+
+def _question(page: Page, name: str) -> dict[str, Any]:
+    data = call(page, "GET", "/api/interview").data
+    return next(one for one in data["questions"] if one["id"] == name)
+
+
+def _answer(page: Page, name: str, value: str) -> None:
+    assert call(page, "POST", "/api/answer", {"id": name, "value": value}).status == 200
+
+
+def test_a_free_question_comes_with_proposals_the_first_being_the_default_of_celian(
+    page: Page,
+) -> None:
+    _with_account(page)
+    _answer(page, "targets", "local-and-gcp")
+    _answer(page, "project-name", "essai2")
+
+    repository = _question(page, "repository")
+    description = _question(page, "project-description")
+    region = _question(page, "gcp-region")
+
+    assert repository["proposals"][0] == {
+        "value": "Endikk/essai2",
+        "label": "Endikk/essai2",
+        "note": None,
+        "default": True,
+    }
+    assert description["proposals"][0]["value"] == "Application SaaS B2B essai2."
+    assert any(BOTH_LABEL in one["value"] for one in description["proposals"])
+    assert region["proposals"][0]["value"] == "europe-west9"
+    assert all(one["note"] for one in region["proposals"])
+    assert _question(page, "owners")["proposals"] != []
+
+
+def test_a_choice_question_and_a_question_without_account_carry_no_proposals(page: Page) -> None:
+    assert "proposals" not in _question(page, "targets")
+    assert "proposals" not in _question(page, "repository")
+
+
+def test_every_proposal_is_accepted_by_the_answer_route_as_a_typed_answer(page: Page) -> None:
+    _with_account(page)
+    _answer(page, "targets", "local-and-gcp")
+    _answer(page, "project-name", "essai2")
+    for name in ("project-description", "repository", "owners", "gcp-project-id", "gcp-region"):
+        for proposal in _question(page, name)["proposals"]:
+            reply = call(page, "POST", "/api/answer", {"id": name, "value": proposal["value"]})
+            assert reply.status == 200, (name, proposal, reply.data)
+
+
+def test_a_broken_proposals_file_is_a_server_error_not_a_page_without_reason(
+    page: Page, tmp_path: Path
+) -> None:
+    broken = tmp_path / "proposals.yaml"
+    broken.write_text("version: 2\n", encoding="utf-8")
+    api = page.server.api
+    api.settings = replace(api.settings, proposals=broken)
+
+    reply = call(page, "GET", "/api/interview")
+
+    assert reply.status == 500
+    assert "proposals" in reply.data["error"]
