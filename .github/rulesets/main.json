@@ -52,14 +52,6 @@
             "integration_id": 15368
           },
           {
-            "context": "e2e-lite",
-            "integration_id": 15368
-          },
-          {
-            "context": "e2e-standard",
-            "integration_id": 15368
-          },
-          {
             "context": "unit",
             "integration_id": 15368
           },
@@ -72,10 +64,6 @@
             "integration_id": 15368
           },
           {
-            "context": "scan-images-arm64",
-            "integration_id": 15368
-          },
-          {
             "context": "envoy-render",
             "integration_id": 15368
           },
@@ -85,10 +73,6 @@
           },
           {
             "context": "blueprint-matrix",
-            "integration_id": 15368
-          },
-          {
-            "context": "gcp-on-kind",
             "integration_id": 15368
           }
         ]

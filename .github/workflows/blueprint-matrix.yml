@@ -19,6 +19,13 @@ name: blueprint-matrix
 # whole matrix runs on main every night, and on demand. tests/ci/matrix-workflow-test.sh
 # keeps this shape.
 #
+# A pull request runs the light parts alone, matrix-static and matrix-ci;
+# matrix-boot, matrix-update and matrix-trial run at night and on demand only
+# (decision of Lucas of 2026-12-09: quick tests while working, the whole run
+# at night). Their job-level if: skips them on a pull request, and the
+# workflow keeps its pull_request trigger so that the verdict still reports.
+# tests/ci/pr-light-test.sh keeps this split.
+#
 # Principle X: no cloud credential, no plan, apply or destroy, no repository
 # created; the token of every job reads the repository only.
 on:
@@ -167,10 +174,11 @@ jobs:
   # and nothing retries it blindly (research, open points). The 30 minutes are
   # an order of magnitude (research RS-01), to replace by the measure of SC-007.
   # The example spec of each of these combinations is <combination>.yaml.
+  # At night and on demand only (2026-12-09).
   boot:
     name: matrix-boot (${{ matrix.combination }})
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -204,10 +212,11 @@ jobs:
   # reproduces, and a shallow clone skews the version that refuses a
   # downgrade. The composite action installs the lock and the tools of the
   # static checks and renders nothing (spec ""): the trial renders N and N+1.
+  # At night and on demand only (2026-12-09).
   update:
     name: matrix-update
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -325,11 +334,11 @@ jobs:
   # durations, step by step and check by check, go to the summary of the job,
   # whatever the trial gives. The 60 minutes stand above what the parts of the
   # matrix measured for the same checks (static, boot), to replace by the
-  # measures of this part.
+  # measures of this part. At night and on demand only (2026-12-09).
   trial:
     name: matrix-trial (${{ matrix.combination }})
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -389,7 +398,10 @@ jobs:
   # matrix job, merged in a way that GitHub does not document (S45-1): when
   # code changed, a second step reads the jobs of the run and requires each
   # entry once, in success. A pull request of documentation alone passes in
-  # seconds, its parts skipped. tests/ci/matrix-verdict-test.sh keeps this
+  # seconds, its parts skipped. Both steps read the event of the run: on a
+  # pull request they require the parts and the 12 jobs of matrix-static and
+  # matrix-ci, and the parts of the night skipped; at night and on demand,
+  # every part and the 21 jobs. tests/ci/matrix-verdict-test.sh keeps this
   # shape: every job named matrix-... is in needs and in the call of the
   # script. actions: read lets the token list the jobs of the run.
   blueprint-matrix:
@@ -414,6 +426,7 @@ jobs:
 
       - name: Check every part of the matrix
         env:
+          EVENT: ${{ github.event_name }}
           CHANGES_RESULT: ${{ needs.changes.result }}
           CODE: ${{ needs.changes.outputs.code }}
           STATIC_PARTS: ${{ needs.static.result }}
@@ -422,7 +435,7 @@ jobs:
           CI_PARTS: ${{ needs.ci.result }}
           TRIAL_PARTS: ${{ needs.trial.result }}
         run: |
-          bash scripts/ci/matrix-verdict.sh "$CHANGES_RESULT" "$CODE" \
+          bash scripts/ci/matrix-verdict.sh "$EVENT" "$CHANGES_RESULT" "$CODE" \
             "matrix-static=$STATIC_PARTS" \
             "matrix-boot=$BOOT_PARTS" \
             "matrix-update=$UPDATE_PART" \
@@ -434,8 +447,9 @@ jobs:
       # the most recent execution of the workflow run". What a re-run of some
       # entries lists for the others is not documented: a job missing from
       # the list fails the check, so a doubt blocks and never passes.
-      # scripts/ci/matrix-jobs.sh requires every job of the matrix once, in
-      # success, and names the one that is missing, doubled or not green. The
+      # scripts/ci/matrix-jobs.sh requires every job of the matrix on the event
+      # of the run once, in success, and names the one that is missing, doubled
+      # or not green; on a pull request, any other job must be skipped. The
       # endpoint, its filter and the fields name and conclusion:
       # https://docs.github.com/en/rest/actions/workflow-jobs; the read access
       # of actions that it asks:
@@ -448,13 +462,14 @@ jobs:
       - name: Check every job of the matrix in this run
         if: needs.changes.outputs.code == 'true'
         env:
+          EVENT: ${{ github.event_name }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
-          echo "The jobs of run $RUN_ID, attempt $RUN_ATTEMPT:"
+          echo "The jobs of run $RUN_ID, attempt $RUN_ATTEMPT, on $EVENT:"
           gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs" \
             --jq '.jobs[] | "\(.name)\t\(.conclusion // "")"' > "$RUNNER_TEMP/jobs"
           cat "$RUNNER_TEMP/jobs"
-          bash scripts/ci/matrix-jobs.sh < "$RUNNER_TEMP/jobs"
+          bash scripts/ci/matrix-jobs.sh "$EVENT" < "$RUNNER_TEMP/jobs"

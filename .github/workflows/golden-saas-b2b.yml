@@ -12,6 +12,10 @@ on:
   # No run on a push of main, where the pull request already ran these jobs.
   # The branches are not forced up to date before a merge, so every job runs
   # on main each night, at the time of blueprint-matrix.yml, and on demand.
+  # A pull request runs the quick jobs alone: the tests on kind, offline-*,
+  # gcp-on-kind and scan-images-arm64 skip there by their if:, and run at
+  # night and on demand only (decision of Lucas of 2026-12-09;
+  # tests/ci/pr-light-test.sh).
   schedule:
     - cron: "41 2 * * *"
   workflow_dispatch:
@@ -96,6 +100,14 @@ jobs:
       - name: Test the shape of the blueprint matrix workflow
         working-directory: .
         run: bash tests/ci/matrix-workflow-test.sh
+
+      # The split between a pull request and the night (2026-12-09): each job
+      # of the night skips on a pull request, the ruleset requires none of
+      # them, and the job pre-commit leaves to the job cli the pytest of the
+      # hooks cli-tests and blueprint-tests.
+      - name: Test the split between a pull request and the night
+        working-directory: .
+        run: bash tests/ci/pr-light-test.sh
 
       # Every call of astral-sh/setup-uv, in CELIAN and in the blueprint, fixes
       # one exact version of uv (spec 003, T041; E22-17). Beside the test of the
@@ -189,7 +201,9 @@ jobs:
   # published after a merge fails the next PR (plan, "SBOM et scan des images").
   # It writes the SBOM of the images as built from the sources, and its arm64
   # twin below has no cluster to take the place of. Required check of the ruleset
-  # of main (tasks.md, E18-5).
+  # of main (tasks.md, E18-5). Since 2026-12-09 the e2e jobs and scan-images-arm64
+  # run at night and on demand only: on a pull request, this job is the only
+  # scan of the images.
   scan-images:
     name: scan-images
     runs-on: ubuntu-latest
@@ -233,10 +247,12 @@ jobs:
   # with Apple Silicon (D04). GitHub-hosted, free for a public repository
   # (https://docs.github.com/en/actions/reference/runners/github-hosted-runners,
   # read on 2026-11-26). It installs the arm64 binaries of Trivy, conftest and
-  # kubectl, each checked against its SHA-256. A required check of the ruleset
-  # of main, like scan-images.
+  # kubectl, each checked against its SHA-256. At night and on demand only
+  # since 2026-12-09, so no longer a required check of the ruleset of main: a
+  # finding on the arm64 variant alone shows the night after the merge.
   scan-images-arm64:
     name: scan-images-arm64
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     defaults:
@@ -372,13 +388,14 @@ jobs:
   # that one, so that the scan runs once: run.sh says why it is the one (tasks.md,
   # E18-4). Its SBOM directory is IMAGES_SBOM_DIR, kept as an artifact of the run
   # below. The 40 minutes leave the scan of the inventory after the tests of the part.
-  # Skipped when documentation alone changed (job changes): the jobs scan-images
-  # and scan-images-arm64 below do not skip, and a finding published after a
-  # merge still fails the next pull request.
+  # Skipped on every pull request since 2026-12-09: the tests on kind run at
+  # night and on demand only, where the job changes answers code=true. The job
+  # scan-images below runs on every pull request, so a finding published after
+  # a merge still fails the next one.
   e2e-lite-part:
     name: e2e-lite-part (${{ matrix.part }})
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -424,17 +441,17 @@ jobs:
           if-no-files-found: warn
           retention-days: 90
 
-  # The check that stands for the parts. It carries the name e2e-lite that the
-  # ruleset of main requires, and runs whatever happens to the parts: with
-  # always(), a part that fails or is skipped does not leave it pending, which
-  # would block the merge for good (research RS-17). It passes when every
-  # part passed, or, for a pull request of documentation alone, when the
-  # parts were skipped (scripts/ci/e2e-verdict.sh). No path filter, so it
-  # always reports. S34 and tests/ci/e2e-split-test.sh keep this shape.
+  # The check that stands for the parts, under the name e2e-lite. It runs
+  # whatever happens to the parts: with always(), a part that fails or is
+  # skipped does not leave it pending (research RS-17). It passes when every
+  # part passed (scripts/ci/e2e-verdict.sh). At night and on demand only since
+  # 2026-12-09, like its parts, so the ruleset of main no longer requires it:
+  # skipped on a pull request, it would report "Success" there without a test.
+  # S34 and tests/ci/e2e-split-test.sh keep this shape.
   e2e-lite:
     name: e2e-lite
     needs: [changes, e2e-lite-part]
-    if: always()
+    if: ${{ always() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -459,11 +476,11 @@ jobs:
   # of the engine with Flux, Keycloak and Mailpit running, E27 on the images that run
   # and the whole standard inventory, E26 on the SBOM. The scan of the standard
   # inventory runs without a cluster too, in scan-images, which does not skip.
-  # Skipped when documentation alone changed.
+  # At night and on demand only, like the lite parts.
   e2e-standard-part:
     name: e2e-standard-part (${{ matrix.part }})
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -507,11 +524,11 @@ jobs:
   # The check that stands for the parts of the standard profile, as e2e-lite
   # does for the lite ones: same verdict (scripts/ci/e2e-verdict.sh), same
   # always(), so that a part that fails or is skipped never leaves it pending.
-  # Required by the ruleset of main from this PR on.
+  # At night and on demand only, and no longer required, like e2e-lite.
   e2e-standard:
     name: e2e-standard
     needs: [changes, e2e-standard-part]
-    if: always()
+    if: ${{ always() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -532,16 +549,17 @@ jobs:
   # anonymously over HTTPS (the repository is public), so it never reaches a
   # cloud: no credential, and test S17 refuses one. A runner of x64: the images
   # of Config Sync are published for linux/amd64 only. A required check of the
-  # ruleset of main since spec 003 (T014, decision of the DSI of 2026-12-03).
-  # Skipped when documentation alone changed (job changes), since lot 6: "A job
-  # that is skipped will report its status as "Success". It will not prevent a
-  # pull request from merging, even if it is a required check"
+  # ruleset of main from spec 003 (T014, decision of the DSI of 2026-12-03) to
+  # 2026-12-09, when it moved to the night and to demand, out of the ruleset.
+  # Skipped on every pull request: "A job that is skipped will report its
+  # status as "Success". It will not prevent a pull request from merging, even
+  # if it is a required check"
   # (https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions,
-  # read on 2026-12-08), so it never stays pending. Only the answer code=false
-  # skips it: a failed job changes gives no answer, and the job then runs
-  # (S45-2), since !cancelled() replaces the default success() of the
-  # condition: "A default status check of success() is applied unless you
-  # include one of these functions"
+  # read on 2026-12-09), so it never stays pending while a ruleset still names
+  # it. At night, only the answer code=false would skip it: a failed job
+  # changes gives no answer, and the job then runs (S45-2), since !cancelled()
+  # replaces the default success() of the condition: "A default status check
+  # of success() is applied unless you include one of these functions"
   # (https://docs.github.com/en/actions/reference/workflows-and-actions/expressions,
   # read on 2026-12-08). The workflows of
   # the generated project (golden/saas-b2b/.github/workflows/) have no job on
@@ -549,7 +567,7 @@ jobs:
   gcp-on-kind:
     name: gcp-on-kind
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -574,12 +592,12 @@ jobs:
   # public registries in a copy of the golden repo, as BENCH-010 did, and
   # restart without them: the machine's network is never touched. Same tools
   # as e2e-lite. Outside the required checks of the ruleset of main until the
-  # DSI decides (tasks.md, notes). Skipped when documentation alone changed
-  # (job changes), like offline-standard, since lot 6.
+  # DSI decides (tasks.md, notes). At night and on demand only since
+  # 2026-12-09, like offline-standard.
   offline-lite:
     name: offline-lite
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -608,12 +626,12 @@ jobs:
   # asks for the four controllers of Flux, which the node pulls from ghcr.io
   # through the mirror (tasks.md, gap E12-10). One cluster, one runner, as
   # offline-lite. Outside the required checks of the ruleset of main until the
-  # DSI decides (tasks.md, notes). Skipped when documentation alone changed
-  # (job changes), like the parts of e2e-standard.
+  # DSI decides (tasks.md, notes). At night and on demand only, like the parts
+  # of e2e-standard.
   offline-standard:
     name: offline-standard
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
