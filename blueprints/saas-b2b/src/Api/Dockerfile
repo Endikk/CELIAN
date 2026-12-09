@@ -11,7 +11,7 @@
 # - lock-files: packages.lock.json resolved anew (--update-locks);
 # - publish, then runtime: the image of the API.
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0.404@sha256:bef136a371963aaa46ec97882845ef6f54dec15728bb4b128b1c2a400ffbc9b4 AS sdk
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS sdk
 WORKDIR /src
 COPY nuget.config Directory.Build.props ./
 # No usage data sent to Microsoft by the SDK nor by the test platform (research
@@ -57,7 +57,7 @@ RUN dotnet publish Api/Api.csproj --configuration Release --no-restore --output 
 # 2026-12-01 at 19:43 UTC. Nothing in this stage may need a shell: no RUN, and
 # ENTRYPOINT and CMD in exec form (S36). The API stays invariant and uses no
 # time zone (S36). The -extra variant takes an ADR.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled@sha256:bcdfe6b8e923ad3d05f01dfa805ab97c99d742823ce030856002a6db38122712 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled@sha256:2721816bf06e13da5a162a9e3ee759ae475697f75730e25cca647976034896e0 AS runtime
 WORKDIR /app
 COPY --from=publish /app .
 # Non-root user of the image, UID 1654, as the restricted profile wants;
