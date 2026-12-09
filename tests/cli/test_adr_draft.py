@@ -101,7 +101,7 @@ def test_the_text_comes_from_the_spec_the_answers_and_the_catalog(tmp_path: Path
     database = files[HOSTING_ADR["database"]]
 
     assert f"`{name}`" in agent_text(targets, "context")
-    assert "PC et GCP" in agent_text(targets, "context")
+    assert "Local et GCP" in agent_text(targets, "context")
     assert f"kind {kind['version']}" in agent_text(targets, "consequences")
     assert managed["service"] in agent_text(database, "consequences")
     assert f"{operator['service']} est écartée" in agent_text(database, "consequences")

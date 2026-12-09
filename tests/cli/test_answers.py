@@ -30,6 +30,7 @@ from answers_testing import (
     DEFAULT_ORDER,
     HOSTING_IDS,
     MAX_QUESTIONS,
+    QUESTIONS,
     accept_defaults,
     answers_file,
     combination_overrides,
@@ -467,3 +468,17 @@ def test_answers_without_an_action_is_refused_with_code_2(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert run(capsys, str(answers_file(tmp_path / "notes"))).code == 2
+
+
+def test_the_local_target_is_called_local_and_never_pc_or_on_premise() -> None:
+    """Decision of 2026-12-09: `local` is a kind cluster on the machines of the user."""
+    question = next(
+        q for q in yaml.safe_load(QUESTIONS.read_text(encoding="utf-8"))["questions"] if q["id"] == "targets"
+    )
+
+    assert [c["label"] for c in question["choices"]] == ["Local et GCP", "Local seul", "GCP seul"]
+    assert "en local" in question["text"]
+    assert "kind" in question["effect"]
+    assert "poste ou serveur" in question["effect"]
+    shown = " ".join([question["text"], question["effect"], *(c["label"] for c in question["choices"])])
+    assert not re.search(r"\bPC\b|on-premise", shown)
