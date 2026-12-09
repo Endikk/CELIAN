@@ -40,9 +40,9 @@
 #   each of the two is scanned by a job of its own, the arm64 one on an arm64
 #   runner that builds natively;
 # - when the golden repo sits in CELIAN, each CI job of the scan keeps its
-#   SBOM as an artifact of the run, and one of them is the arm64 job; a job
-#   that runs on pull requests is a required check of the ruleset of main,
-#   and the arm64 one may run at night only, then not required.
+#   SBOM as an artifact of the run, and one of them is the arm64 job; each
+#   is a required check of the ruleset of main, and the arm64 one alone may
+#   run on a full run only (the night, on demand, or the label ci:full).
 # The scan script runs against a fake trivy and a fake docker
 # (tests/static/fakes/), so that what it passes to them is read, not guessed,
 # and nothing goes out or is built.
@@ -520,10 +520,12 @@ if grep -q '^ARGS build|' "$docker_log"; then
   report "$scan builds an image before it knows that the vulnerability database is reachable."
 fi
 
-# 6. The jobs of the scan that run on a pull request are required checks of
-# main. A job of the night, skipped on a pull request without the label
-# ci:full (decisions of 2026-12-09), is not: it would pass there without
-# scanning anything. Only the arm64 one may run on a full run alone.
+# 6. Every job of the scan is a required check of main (FR-022). A job of the
+# night, skipped on a pull request without the label ci:full (decisions of
+# 2026-12-09), reports "Success" there, and on a full run its failure blocks
+# the merge (verdict of [SECU] of 2026-12-09, M1). Only the arm64 one may
+# run on a full run alone: the images of every pull request are scanned for
+# linux/amd64.
 if [ "$in_celian" -eq 1 ]; then
   ruleset="$celian_root/.github/rulesets/main.json"
   # One line per job that runs the scan: its name, then 1 or 0 for: the SBOM
@@ -554,15 +556,11 @@ if [ "$in_celian" -eq 1 ]; then
   amd_jobs=0
   while IFS='|' read -r name sbom_dir upload strict arm armrunner keep night; do
     [ -n "$name" ] || continue
-    if [ "$night" = 1 ]; then
-      if grep -q -F "\"context\": \"$name\"" "$ruleset"; then
-        report "$ruleset: the job $name of the scan runs at night only, yet is a required check of main: skipped on a pull request, it passes without scanning anything."
-      fi
-      if [ "$arm" != 1 ]; then
-        report "the job $name scans linux/amd64 at night only: the images of a pull request would reach main unscanned (FR-022)."
-      fi
-    elif ! grep -q -F "\"context\": \"$name\"" "$ruleset"; then
-      report "$ruleset: the job $name of the scan is not a required check of main (FR-022)."
+    if ! grep -q -F "\"context\": \"$name\"" "$ruleset"; then
+      report "$ruleset: the job $name of the scan is not a required check of main (FR-022): a failed scan would not block the merge."
+    fi
+    if [ "$night" = 1 ] && [ "$arm" != 1 ]; then
+      report "the job $name scans linux/amd64 on a full run only: the images of a pull request would reach main unscanned (FR-022)."
     fi
     if [ "$sbom_dir" != 1 ] || [ "$upload" != 1 ] || [ "$strict" != 1 ]; then
       report "the job $name of the scan does not keep its SBOM as an artifact of the run: it passes --sbom-dir to the scan, then an actions/upload-artifact step with if-no-files-found: error keeps that directory (FR-020)."

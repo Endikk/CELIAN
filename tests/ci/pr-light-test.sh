@@ -22,13 +22,23 @@
 #   only with always();
 # - the verdict of the matrix requires its 21 jobs on the same full runs as
 #   the jobs of the night: its CI_FULL is FULL_RUN;
-# - the ruleset of main requires the checks of a pull request listed below,
-#   exactly, and no job of the night: skipped on most pull requests, such a
-#   check would pass there without proving anything;
+# - the ruleset of main requires the checks listed below, exactly: those of a
+#   pull request, and the four jobs of the night that stand for a check,
+#   e2e-lite, e2e-standard, gcp-on-kind and scan-images-arm64. Skipped on a
+#   light run, they report "Success" there; on a full run, a red one blocks
+#   the merge of a pull request labelled ci:full, the pin or a security fix
+#   (verdict of [SECU] of 2026-12-09, M1). No part of a matrix, and no other
+#   job of the night, is required;
+# - the security updates of Renovate carry the label ci:full
+#   (vulnerabilityAlerts.labels of renovate.json), so that their pull request
+#   plays the whole matrix, as principle VI asks (verdict of [SECU] of
+#   2026-12-09, M2);
 # - the job pre-commit of ci.yml skips the hooks cli-tests and blueprint-tests,
 #   exactly those two, because the job cli runs their pytest on every pull
 #   request: the folders of their entry are among those of the job cli, which
-#   covers tests/cli, tests/spec, tests/blueprint and tests/matrix.
+#   covers tests/cli, tests/spec, tests/blueprint and tests/matrix, and
+#   installs conftest before, as the job pre-commit does, so that the tests
+#   that need it do not skip (F3).
 #
 # Usage: bash tests/ci/pr-light-test.sh
 set -euo pipefail
@@ -101,13 +111,23 @@ workflow_dispatch||1"
 # The required checks of main, sorted.
 readonly REQUIRED_CHECKS="blueprint-matrix
 cli
+e2e-lite
+e2e-standard
 envoy-render
+gcp-on-kind
 golden-render
 pre-commit
 scan-images
+scan-images-arm64
 secrets (full history)
 static
 unit"
+
+# The jobs of the night that the ruleset requires, by name.
+readonly NIGHT_REQUIRED="e2e-lite
+e2e-standard
+gcp-on-kind
+scan-images-arm64"
 
 # The hooks that the job pre-commit skips, sorted, and the folders of tests
 # that the job cli must run.
@@ -408,12 +428,41 @@ required="$(sed -n -E 's/^ *"context": "(.*)",?$/\1/p' "$ruleset" | LC_ALL=C sor
   fail "the ruleset of main requires '$(tr '\n' ',' <<<"$required")', expected '$(tr '\n' ',' <<<"$REQUIRED_CHECKS")'"
 while IFS= read -r context; do
   [ -n "$context" ] || continue
-  if grep -q -x -F -e "$context" <<<"$night_names"; then
-    fail "the ruleset of main requires $context, a job of the night: skipped on a pull request without $LABEL, it would pass without proving anything"
-  elif ! grep -q -x -F -e "$context" <<<"$pull_request_names"; then
-    fail "the ruleset of main requires $context, which is not the name of a job of a pull request"
-  fi
+  grep -q -x -F -e "$context" <<<"$pull_request_names"$'\n'"$NIGHT_REQUIRED" ||
+    fail "the ruleset of main requires $context, which is neither a job of a pull request nor one of the jobs of the night that stand for a check"
 done <<<"$required"
+# Each job of the night that stands for a check is required: on a full run, a
+# red one must block the merge. Skipped on a light run, it reports "Success"
+# (control-jobs-with-conditions, quoted at the top). Any other job of the
+# night, a part above all, is not: its aggregate stands for it.
+while IFS= read -r name; do
+  [ -n "$name" ] || continue
+  if grep -q -x -F -e "$name" <<<"$NIGHT_REQUIRED"; then
+    grep -q -x -F -e "$name" <<<"$required" ||
+      fail "the ruleset of main does not require $name: on a pull request labelled $LABEL, a red $name would not block the merge"
+  elif grep -q -x -F -e "$name" <<<"$required"; then
+    fail "the ruleset of main requires $name, a job of the night that no check stands for"
+  fi
+done <<<"$night_names"
+while IFS= read -r name; do
+  grep -q -x -F -e "$name" <<<"$night_names" ||
+    fail "$name is not the name of a job of the night, yet this test requires it as one"
+done <<<"$NIGHT_REQUIRED"
+
+# --- the security updates of Renovate -----------------------------------------------
+
+# vulnerabilityAlerts "customize vulnerability-fix PRs", and its example sets
+# labels (https://docs.renovatebot.com/configuration-options/, read on
+# 2026-12-09). The fixes that osv.dev raises get the same settings: the rule
+# that Renovate builds for them forces packageFileConfig.vulnerabilityAlerts
+# (lib/workers/repository/process/vulnerabilities.ts, branch main, read on
+# 2026-12-09).
+renovate="$root/renovate.json"
+if ! command -v jq >/dev/null 2>&1; then
+  fail "jq is not on the PATH: the labels of the security updates of renovate.json cannot be read"
+elif ! jq -e --arg label "$LABEL" '.vulnerabilityAlerts.labels | index($label) != null' "$renovate" >/dev/null 2>&1; then
+  fail "renovate.json: vulnerabilityAlerts.labels does not hold $LABEL: a security update taken without the 7 days would merge on a light run (principle VI)"
+fi
 
 # --- one pytest per pull request ----------------------------------------------------
 
@@ -444,6 +493,23 @@ for folder in $CLI_FOLDERS; do
   [[ $cli_folders == *" $folder "* ]] ||
     fail "ci.yml: the job cli no longer runs pytest on $folder, whose hook the job pre-commit skips"
 done
+
+# conftest on the PATH of the job cli, before its pytest, from the installer
+# of the golden repo as in the job pre-commit: without it, the tests of the
+# scan in tests/blueprint skip without a word (F3).
+# shellcheck disable=SC2016 # the text of the workflow, matched as written
+install_line='bash golden/saas-b2b/tests/tools/install.sh "$RUNNER_TEMP/tools" conftest'
+# shellcheck disable=SC2016 # the text of the workflow, matched as written
+path_line='echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"'
+install_at="$(grep -n -x -F -e "          $install_line" <<<"$cli" | head -n 1 | cut -d: -f1 || true)"
+pytest_at="$(grep -n -F -e "$pytest_line" <<<"$cli" | head -n 1 | cut -d: -f1 || true)"
+if [ -z "$install_at" ]; then
+  fail "ci.yml: the job cli does not install conftest ($install_line): the tests of the scan in tests/blueprint skip there"
+elif [ -z "$pytest_at" ] || [ "$install_at" -gt "$pytest_at" ]; then
+  fail "ci.yml: the job cli installs conftest after its pytest"
+fi
+block_has "$cli" -x -F -e "          $path_line" ||
+  fail "ci.yml: the job cli does not put the tools it installs on the PATH ($path_line)"
 
 while IFS= read -r hook; do
   entry="$(awk -v head="      - id: $hook" '

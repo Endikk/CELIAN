@@ -12,7 +12,8 @@
 #   pull request labelled ci:full), like its parts (decision of 2026-12-09,
 #   tests/ci/pr-light-test.sh); the matrix lists the parts of
 #   local/tests/e2e/run.sh, no part takes the name of the aggregate, and the
-#   ruleset of main requires neither, since both skip on most pull requests.
+#   ruleset of main requires both aggregates, never a part: skipped on a light
+#   run, an aggregate reports "Success", and on a full run it blocks.
 #
 # Usage: bash tests/ci/e2e-split-test.sh
 set -euo pipefail
@@ -210,12 +211,12 @@ elif [ "$matrix" != "$declared" ]; then
   fail "the matrix of e2e-lite-part ($matrix) is not the list of the parts of run.sh ($declared)"
 fi
 
-# Skipped on a pull request without ci:full since 2026-12-09: a required
-# e2e-lite would pass there without a test on kind.
+# Required, though skipped on a pull request without ci:full since
+# 2026-12-09: there it reports "Success", and on a full run a red one blocks
+# the merge (verdict of [SECU] of 2026-12-09, M1).
 for check in e2e-lite e2e-standard; do
-  if grep -q -F -e "\"context\": \"$check\"" "$ruleset"; then
-    fail "the ruleset of main requires $check, which runs on a full run only"
-  fi
+  grep -q -F -e "\"context\": \"$check\"" "$ruleset" ||
+    fail "the ruleset of main does not require $check: on a pull request labelled ci:full, a red $check would not block the merge"
 done
 if grep -q -F -e 'e2e-lite-part' "$ruleset"; then
   fail "the ruleset of main requires a part: a matrix job gets one context per part"

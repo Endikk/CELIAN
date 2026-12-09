@@ -7,7 +7,12 @@
 #   a pull request with no label or another one than ci:full, where the parts
 #   of the night (boot, update, trial) must be skipped and the others pass as
 #   before; true on a full run, the night, on demand or a pull request
-#   labelled ci:full, where every part must pass;
+#   labelled ci:full, where every part must pass. Its second argument is PIN,
+#   true when the pull request changes apps/plugin/celian.pin: a light run
+#   then fails and says to label it ci:full (F1, verdict of [SECU] of
+#   2026-12-09);
+# - scripts/ci/changed-pin.sh, which tells from the changed files whether the
+#   pin of the plugin changed, and the job changes that calls it;
 # - the shape of the job blueprint-matrix in .github/workflows/blueprint-matrix.yml:
 #   it keeps the required name, runs with if: always(), needs changes and every
 #   kind of part, and gives the script the result of each kind under its name,
@@ -40,6 +45,8 @@ golden_workflow="$root/.github/workflows/golden-saas-b2b.yml"
 ruleset="$root/.github/rulesets/main.json"
 readonly REQUIRED="blueprint-matrix"
 readonly SKIPPED_LINE="blueprint-matrix: no file checked by the matrix changed"
+readonly PIN_LINE="blueprint-matrix: this pull request changes apps/plugin/celian.pin, so it plays the whole matrix: label it ci:full (S45-4)."
+pin_check="$root/scripts/ci/changed-pin.sh"
 # The end of the name of a matrix job: each entry gets its combination there.
 # tests/ci/matrix-workflow-test.sh checks that each matrix lists the five
 # combinations.
@@ -99,34 +106,34 @@ if [ ! -f "$verdict" ]; then
 else
   # A full run (CI_FULL=true): the night, on demand, or a pull request
   # labelled ci:full. Every part runs and must pass.
-  run_verdict true success true "$S1=success" "$S2=success" "$B1=success"
+  run_verdict true false success true "$S1=success" "$S2=success" "$B1=success"
   expect "every part passed" ok
 
-  run_verdict true success true "$S1=success" "$S2=failure" "$B1=success"
+  run_verdict true false success true "$S1=success" "$S2=failure" "$B1=success"
   expect "a static part failed" refused "blueprint-matrix: $S2: failure"
 
-  run_verdict true success true "$S1=success" "$S2=success" "$B1=cancelled"
+  run_verdict true false success true "$S1=success" "$S2=success" "$B1=cancelled"
   expect "a boot part was cancelled, or ran out of time" refused "blueprint-matrix: $B1: cancelled"
 
-  run_verdict true success true "$S1=success" "$S2=" "$B1=success"
+  run_verdict true false success true "$S1=success" "$S2=" "$B1=success"
   expect "a part is missing" refused "blueprint-matrix: $S2: missing"
 
-  run_verdict true success true "$S1=failure" "$S2=success" "$B1=failure"
+  run_verdict true false success true "$S1=failure" "$S2=success" "$B1=failure"
   expect "two parts failed, both named" refused "blueprint-matrix: $S1: failure" "blueprint-matrix: $B1: failure"
 
-  run_verdict true success true "$S1=skipped" "$S2=success" "$B1=success"
+  run_verdict true false success true "$S1=skipped" "$S2=success" "$B1=success"
   expect "a part skipped though code changed" refused "blueprint-matrix: $S1: skipped"
 
-  run_verdict true success true "$S1=success" "$S2=success" "$B1=skipped"
+  run_verdict true false success true "$S1=success" "$S2=success" "$B1=skipped"
   expect "a part of the night skipped on a full run" refused "blueprint-matrix: $B1: skipped"
 
-  run_verdict true failure "" "$S1=skipped" "$S2=skipped" "$B1=skipped"
+  run_verdict true "" failure "" "$S1=skipped" "$S2=skipped" "$B1=skipped"
   expect "the change check failed" refused
 
-  run_verdict true cancelled "" "$S1=skipped" "$S2=skipped" "$B1=skipped"
+  run_verdict true "" cancelled "" "$S1=skipped" "$S2=skipped" "$B1=skipped"
   expect "the change check was cancelled" refused
 
-  run_verdict true success "" "$S1=skipped" "$S2=skipped" "$B1=skipped"
+  run_verdict true false success "" "$S1=skipped" "$S2=skipped" "$B1=skipped"
   expect "no answer of the change check" refused
 
   # The kinds of part, as the job blueprint-matrix names them.
@@ -137,87 +144,140 @@ else
   # A pull request labelled ci:full: a full run, so the parts of the night
   # run there and must pass.
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict true success true $(pr_parts success success success success success)
+  run_verdict true false success true $(pr_parts success success success success success)
   expect "ci:full, every part passed" ok "blueprint-matrix: every part passed (5)."
 
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict true success true $(pr_parts success success skipped skipped skipped)
+  run_verdict true false success true $(pr_parts success success skipped skipped skipped)
   expect "ci:full, yet the parts of the night skipped" refused \
     "blueprint-matrix: matrix-boot: skipped" "blueprint-matrix: matrix-update: skipped" "blueprint-matrix: matrix-trial: skipped"
 
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict true success true $(pr_parts success success success failure success)
+  run_verdict true false success true $(pr_parts success success success failure success)
   expect "ci:full, the update trial failed" refused "blueprint-matrix: matrix-update: failure"
 
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict true success false $(pr_parts skipped skipped skipped skipped skipped)
+  run_verdict true false success false $(pr_parts skipped skipped skipped skipped skipped)
   expect "ci:full on documentation alone, every part skipped" ok "$SKIPPED_LINE"
 
   # A light run (CI_FULL=false): a pull request without ci:full, with no label
   # or another one. The parts of the night skip, the others pass as before.
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict false success true $(pr_parts success success skipped skipped skipped)
+  run_verdict false false success true $(pr_parts success success skipped skipped skipped)
   expect "a pull request without a label, its parts passed and those of the night skipped" ok \
     "blueprint-matrix: every part of a light run passed (2); the 3 part(s) of a full run were skipped."
 
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict false success true $(pr_parts success success skipped skipped skipped)
+  run_verdict false false success true $(pr_parts success success skipped skipped skipped)
   expect "a pull request with another label, the same as without one" ok
 
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict false success true $(pr_parts success success success skipped skipped)
+  run_verdict false false success true $(pr_parts success success success skipped skipped)
   expect "a part of the night ran on a light run" refused \
     "blueprint-matrix: matrix-boot: success in a light run, where it runs on a full run only"
 
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict false success true $(pr_parts success success skipped skipped failure)
+  run_verdict false false success true $(pr_parts success success skipped skipped failure)
   expect "a part of the night failed on a light run" refused \
     "blueprint-matrix: matrix-trial: failure in a light run, where it runs on a full run only"
 
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict false success true $(pr_parts success success skipped "" skipped)
+  run_verdict false false success true $(pr_parts success success skipped "" skipped)
   expect "a part of the night missing on a light run" refused "blueprint-matrix: matrix-update: missing"
 
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict false success true $(pr_parts success skipped skipped skipped skipped)
+  run_verdict false false success true $(pr_parts success skipped skipped skipped skipped)
   expect "a part of a light run skipped though code changed" refused "blueprint-matrix: matrix-ci: skipped"
 
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict false success true $(pr_parts failure success skipped skipped skipped)
+  run_verdict false false success true $(pr_parts failure success skipped skipped skipped)
   expect "a part of a light run failed" refused "blueprint-matrix: matrix-static: failure"
 
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict false success false $(pr_parts skipped skipped skipped skipped skipped)
+  run_verdict false false success false $(pr_parts skipped skipped skipped skipped skipped)
   expect "documentation alone, every part skipped" ok "$SKIPPED_LINE"
 
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict false success false $(pr_parts skipped success skipped skipped skipped)
+  run_verdict false false success false $(pr_parts skipped success skipped skipped skipped)
   expect "documentation alone, yet a part ran" refused "blueprint-matrix: matrix-ci: success"
 
   # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
-  run_verdict false failure "" $(pr_parts skipped skipped skipped skipped skipped)
+  run_verdict false "" failure "" $(pr_parts skipped skipped skipped skipped skipped)
   expect "the change check failed on a light run" refused
+
+  # The pin of the plugin (F1, verdict of [SECU] of 2026-12-09): a pull
+  # request that changes apps/plugin/celian.pin plays the whole matrix, so a
+  # light run fails and says to label it ci:full.
+  # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
+  run_verdict false true success true $(pr_parts success success skipped skipped skipped)
+  expect "the pin changed on a light run" refused "$PIN_LINE"
+
+  # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
+  run_verdict false true success true $(pr_parts success success success success success)
+  expect "the pin changed, every part ran, yet CI_FULL is false" refused "$PIN_LINE"
+
+  # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
+  run_verdict true true success true $(pr_parts success success success success success)
+  expect "the pin changed on a pull request labelled ci:full" ok "blueprint-matrix: every part passed (5)."
+
+  # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
+  run_verdict true true success true $(pr_parts success success skipped skipped skipped)
+  expect "the pin changed, ci:full, yet the parts of the night skipped" refused "blueprint-matrix: matrix-boot: skipped"
+
+  # PIN: true or false once the change check answered, nothing else.
+  for value in yes "" True 1; do
+    # shellcheck disable=SC2046 # one argument per line of pr_parts, none with a space
+    run_verdict false "$value" success true $(pr_parts success success skipped skipped skipped)
+    expect "PIN='$value'" refused
+  done
 
   # CI_FULL: true or false, given first, nothing else.
   for value in yes "" True pull_request; do
-    run_verdict "$value" success true "$S1=success" "$S2=success" "$B1=success"
+    run_verdict "$value" false success true "$S1=success" "$S2=success" "$B1=success"
     expect "CI_FULL='$value'" refused
   done
 
   run_verdict success true "$S1=success" "$S2=success" "$B1=success"
   expect "no CI_FULL" refused
 
-  run_verdict true success true
+  run_verdict true false success true
   expect "no part at all" refused
 
-  run_verdict true success true "$S1"
+  run_verdict true false success true "$S1"
   expect "a part without its result" refused
 
-  run_verdict true success true "$S1=success" "$S1=success"
+  run_verdict true false success true "$S1=success" "$S1=success"
   expect "the same part twice" refused
 
   run_verdict true success
   expect "too few arguments" refused
+fi
+
+# --- the pin of the plugin -----------------------------------------------------------
+
+# expect_pin NAME EXPECTED PATH...: the paths go in, one per line.
+expect_pin() {
+  local name="$1" expected="$2" got
+  shift 2
+  if ! got="$(printf '%s\n' "$@" | bash "$pin_check" 2>&1)"; then
+    fail "$name: changed-pin.sh failed: $got"
+    return
+  fi
+  [ "$got" = "pin=$expected" ] || fail "$name: expected pin=$expected, got: $got"
+}
+
+if [ ! -f "$pin_check" ]; then
+  fail "scripts/ci/changed-pin.sh is missing"
+else
+  expect_pin "the pin alone" true apps/plugin/celian.pin
+  expect_pin "the pin among other files" true docs/vision.md apps/plugin/celian.pin apps/cli/pyproject.toml
+  expect_pin "another file of the plugin" false apps/plugin/scripts/celian
+  expect_pin "documentation alone" false ROADMAP.md docs/adr/ADR-017-ci.md
+  expect_pin "a name that ends like the pin" false other/apps/plugin/celian.pin
+  expect_pin "a name that starts like the pin" false apps/plugin/celian.pin.orig
+  # No path at all: the diff could not be read, so the pin may have changed.
+  got="$(printf '' | bash "$pin_check" 2>&1)" || got="the script failed: $got"
+  [ "$got" = "pin=true" ] || fail "no changed file: expected pin=true, got: $got"
 fi
 
 # --- jobs of the run -------------------------------------------------------------
@@ -443,8 +503,11 @@ else
     block_has "$aggregate" -x -e '      - changes' ||
       fail "the job $REQUIRED does not need changes"
     # shellcheck disable=SC2016 # the text of the workflow, matched as written
-    block_has "$aggregate" -F -e 'scripts/ci/matrix-verdict.sh "$CI_FULL" "$CHANGES_RESULT" "$CODE"' ||
-      fail "the job $REQUIRED does not call scripts/ci/matrix-verdict.sh with CI_FULL, the result and the output of changes"
+    block_has "$aggregate" -F -e 'scripts/ci/matrix-verdict.sh "$CI_FULL" "$PIN" "$CHANGES_RESULT" "$CODE"' ||
+      fail "the job $REQUIRED does not call scripts/ci/matrix-verdict.sh with CI_FULL, PIN, the result and the code output of changes"
+    # shellcheck disable=SC2016 # the text of the workflow, matched as written
+    block_has "$aggregate" -x -F -e '          PIN: ${{ needs.changes.outputs.pin }}' ||
+      fail "the job $REQUIRED does not read the pin output of changes in env:"
     # CI_FULL, in the env: of both steps: the verdict and the jobs of the run
     # tell a light run from a full one with it. The expression gives true or
     # false; the label stays in the expression, never in the script.
@@ -488,6 +551,21 @@ else
     [ -z "$expressions" ] ||
       fail "the job $REQUIRED has an expression outside an env: value: $expressions"
   fi
+
+  # The job changes tells whether the pin of the plugin changed, from the
+  # same list of files as the code output; without that list, on a pull
+  # request, the pin may have changed, and outside one it plays no part, a
+  # full run playing the whole matrix anyway.
+  changes="$(job_block "$workflow" changes)"
+  # shellcheck disable=SC2016 # the text of the workflow, matched as written
+  for line in \
+    '      pin: ${{ steps.classify.outputs.pin }}' \
+    '            bash scripts/ci/changed-pin.sh < "$RUNNER_TEMP/changed-files" >> "$GITHUB_OUTPUT"' \
+    "            echo 'pin=true' >> \"\$GITHUB_OUTPUT\"" \
+    "            echo 'pin=false' >> \"\$GITHUB_OUTPUT\""; do
+    block_has "$changes" -x -F -e "$line" ||
+      fail "the job changes of the matrix lacks the line: $line"
+  done
 
   # Every part: a job whose name starts with matrix-. The verdict needs it and
   # gives the script its result under its name, without the combination of a
@@ -543,9 +621,10 @@ if grep -q -E -e '"context": "(matrix-|blueprint-matrix \()' "$ruleset"; then
 fi
 # E16 on the golden repo (decision of the DSI of 2026-12-03, T014). Since
 # 2026-12-09 it runs on a full run only (the night, on demand, or a pull
-# request labelled ci:full), and the ruleset no longer requires it
-# (tests/ci/pr-light-test.sh). S45-2 still holds there: a failed job changes
-# gives no answer, and must not skip it: only the answer code=false does.
+# request labelled ci:full); the ruleset still requires it, so that a red run
+# blocks a pull request labelled ci:full (tests/ci/pr-light-test.sh). S45-2
+# still holds there: a failed job changes gives no answer, and must not skip
+# it: only the answer code=false does.
 readonly GCP_GUARD="    if: \${{ !cancelled() && ($FULL_RUN) && needs.changes.outputs.code != 'false' }}"
 block_has "$(job_block "$golden_workflow" gcp-on-kind)" -x -F -e "$GCP_GUARD" ||
   fail "gcp-on-kind is skipped on a full run when the job changes fails (S45-2), or runs on a light run"
