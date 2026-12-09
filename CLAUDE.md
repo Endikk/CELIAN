@@ -254,6 +254,18 @@ Ajout de Lucas du 2026-12-01 au soir :
   (`CELIAN-recherche/<date>/`). Un fait repris dans le dépôt se revérifie à sa
   source. Le code, les relectures et les mesures restent sur Sonnet.
 
+Décision de Lucas du 2026-12-09 : tests rapides pendant le travail, passage
+complet la nuit (étape 56 de `specs/004-claude-code-plugin/tasks.md`).
+
+- Une PR ne lance que les jobs rapides, 24 au lieu de 47. Les e2e, le mode
+  sans registre public, `gcp-on-kind`, le scan arm64, `matrix-boot`,
+  `matrix-trial` et `matrix-update` tournent la nuit et à la demande.
+- Un agent qui touche `blueprints/saas-b2b/src/` lance
+  `pre-commit run golden-render --hook-stage manual`, puis `task test` dans
+  `golden/saas-b2b` (tests unitaires de l'API .NET, du front et du scan, en
+  Docker, environ 1 min), avant de committer. Le job `unit` reste le contrôle
+  de fusion : un test local peut être sauté, la CI non.
+
 ## Conventions
 
 - Langue : docs de cadrage, ADR, benchmarks et README en français. Code,
