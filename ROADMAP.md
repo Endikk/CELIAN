@@ -146,10 +146,13 @@ PR de code lance 24 jobs au lieu de 47, les tests sur kind, `offline-*`,
 `gcp-on-kind`, `scan-images-arm64`, `matrix-boot`, `matrix-update` et
 `matrix-trial` sautent sur PR et tournent à 02:41 UTC et à la demande, et
 `pre-commit` laisse à `cli` le pytest des hooks. Une PR qui porte l'étiquette
-`ci:full` joue toute la CI : la PR du pin, et tout correctif de sécurité pris
-sans le délai de 7 jours (principe VI). Le ruleset du dépôt n'exige
-plus `e2e-lite`, `e2e-standard`, `gcp-on-kind` ni `scan-images-arm64` : Lucas
-l'applique avec `scripts/github/apply-settings.sh`.
+`ci:full` joue toute la CI : la PR du pin, que le verdict de la matrice refuse
+sur un run léger, et tout correctif de sécurité pris sans le délai de 7 jours
+(principe VI), que Renovate étiquette lui-même. Le ruleset exige toujours
+`e2e-lite`, `e2e-standard`, `gcp-on-kind` et `scan-images-arm64` : sautés sur
+une PR légère, ils comptent comme réussis, et sur un run complet ils bloquent
+(verdict [SECU] du 09/12, M1). Rien à appliquer pour Lucas. Au backlog : un
+run léger peut remplacer un run complet sur le même commit (E56-18).
 
 Prochain :
 
