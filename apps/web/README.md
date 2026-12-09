@@ -1,7 +1,7 @@
 # CELIAN, version web locale
 
 La même démarche que le plugin Claude Code, dans une page servie par la CLI
-sur le PC, sans API Claude. Le texte que le plugin confie à un agent, celui
+sur votre poste, sans API Claude. Le texte que le plugin confie à un agent, celui
 des ADR, vient ici de règles écrites à partir de la spec et du catalogue.
 
 ## Lancer

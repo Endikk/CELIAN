@@ -297,7 +297,7 @@ celian adr-check <dossier> [--questions FILE] [--catalog DIR] [--schema FILE]
 
 `adr-write` écrit dans `docs/adr/` du projet généré un ADR par champ de la spec
 qui modifie l'architecture : les cibles avec la région, le profil, et un par
-brique dotée d'un mode d'hébergement. Soit 2 ADR pour un projet PC seul, 5 pour
+brique dotée d'un mode d'hébergement. Soit 2 ADR pour un projet local seul, 5 pour
 GCP seul, 6 pour les deux. La CLI rend les faits depuis la spec, les questions
 de l'entretien et le catalogue ; le contexte et les conséquences reviennent à
 l'agent du plugin, entre les lignes `<!-- celian:agent context -->` (ou
