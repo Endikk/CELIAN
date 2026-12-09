@@ -377,7 +377,7 @@ function renderProject() {
       el("h2", { text: "Ce que les vérifications lancent" }),
       el("p", {
         text:
-          "Les hooks du projet, ses contrôles statiques, ses tests, qui construisent des images, puis, si le projet a la cible PC, " +
+          "Les hooks du projet, ses contrôles statiques, ses tests, qui construisent des images, puis, si le projet a la cible locale, " +
           "task up : un cluster kind et un conteneur miroir, des images publiques téléchargées, les ports 18080 et 18443 ouverts " +
           "sur 127.0.0.1 et la mémoire du profil. Le premier passage télécharge beaucoup et peut dépasser quinze minutes.",
       }),

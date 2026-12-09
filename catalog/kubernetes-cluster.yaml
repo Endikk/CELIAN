@@ -3,7 +3,7 @@
 # and docs/adr/ADR-008-modules-opentofu-gcp.md for the GKE mode.
 schema_version: 2
 id: kubernetes-cluster
-summary: Cluster Kubernetes qui porte la stack du projet généré, sur le PC comme sur le cloud.
+summary: Cluster Kubernetes qui porte la stack du projet généré, en local comme sur le cloud.
 declared_by: target
 targets:
   local:

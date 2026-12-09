@@ -13,15 +13,15 @@ requests:
     prd_row: AWS et Azure
     source: PRD, section 6
     topics: [AWS, Azure, Amazon, Microsoft]
-    answer: "Le MVP de CELIAN couvre un PC et GCP seulement. AWS viendra en premier après le MVP, puis Azure."
-    offer: "Les cibles PC et GCP, PC seul, ou GCP seul."
+    answer: "Le MVP de CELIAN couvre le local (un cluster kind sur vos machines) et GCP seulement. AWS viendra en premier après le MVP, puis Azure."
+    offer: "Local et GCP, Local seul, ou GCP seul."
 
   - id: on-prem-sovereign
     prd_row: On-prem serveurs et cloud souverain
     source: PRD, section 6
     topics: [on-prem, serveurs sur site, cloud souverain, Talos, RKE2, OVHcloud, Scaleway]
     answer: Les serveurs sur site et le cloud souverain sont hors du MVP.
-    offer: "PC seul, ou GCP dans la région de votre choix."
+    offer: "Local seul (un cluster kind pour le développement et les tests), ou GCP dans la région de votre choix."
 
   - id: other-blueprints
     prd_row: Autres blueprints

@@ -35,7 +35,7 @@ targets:
     pending:
       - topic: flux-source
         owner: Lucas
-        note: Ce que lit Flux sur le PC, source servie dans le cluster ou dépôt distant (ADR-010, question 1).
+        note: Ce que lit Flux dans le cluster local, source servie dans le cluster ou dépôt distant (ADR-010, question 1).
         blocking: false
         blocking_reason: "Le golden repo livre Flux avec sa liaison suspendue et sans source (décision de Lucas du 2026-11-21) ; la source réelle reste à choisir."
       - topic: flux-controllers

@@ -29,19 +29,19 @@ constants:
 questions:
   - id: targets
     kind: choice
-    text: "Où le projet doit-il tourner : PC et GCP, PC seul, ou GCP seul ?"
+    text: "Où le projet doit-il tourner : en local et sur GCP, en local seulement, ou sur GCP seulement ?"
     choices:
       - id: local-and-gcp
-        label: PC et GCP
+        label: Local et GCP
         value: [local, gcp]
       - id: local
-        label: PC seul
+        label: Local seul
         value: [local]
       - id: gcp
         label: GCP seul
         value: [gcp]
     default: local-and-gcp
-    effect: "PC seul retire le dossier gcp/ et le code OpenTofu, GCP seul retire le dossier local/ et task up, les deux gardent les deux couches."
+    effect: "En local veut dire sur vos machines, poste ou serveur, dans un cluster kind pour le développement et les tests. Local seul retire le dossier gcp/ et le code OpenTofu, GCP seul retire le dossier local/ et task up, les deux gardent les deux couches."
     spec_field: targets
 
   - id: project-name

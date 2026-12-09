@@ -23,7 +23,7 @@ hosting:
     reason: Seule option couverte par la matrice, aucune équipe pour exploiter une base.
   cache:
     mode: managed
-    reason: Seule option couverte par la matrice, même moteur que sur le PC.
+    reason: Seule option couverte par la matrice, même moteur qu'en local.
   gateway:
     mode: managed
     reason: Seule option couverte par la matrice, le contrôleur du cluster.

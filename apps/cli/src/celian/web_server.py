@@ -1,4 +1,4 @@
-"""`celian web`: the page of CELIAN on the loopback of the PC (lot 8 of phase 5).
+"""`celian web`: the page of CELIAN on the loopback of your machine (lot 8 of phase 5).
 
 The server of the standard library, `http.server.ThreadingHTTPServer`, "uses
 threads to handle requests", and the module "only implements basic security
@@ -14,7 +14,7 @@ read on 2026-12-08). So this module adds its own, on every request:
   constant-time compare" (<https://docs.python.org/3/library/secrets.html>,
   same version and date). The address of the page holds, in its fragment, a
   one-time code that `/api/session` trades once for the token: the address
-  reaches the arguments of the browser, where another account of the PC can
+  reaches the arguments of the browser, where another account of the machine can
   read it (S46-1);
 - no CORS header, ever: a page of another origin cannot read an answer, nor
   send the token header without a preflight that the server refuses;

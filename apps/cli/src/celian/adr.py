@@ -55,7 +55,7 @@ HOSTING = {
 }
 MODE_KIND = {"managed": "managed", "self-hosted": "oss"}
 MODE_LABEL = {"managed": "managé", "self-hosted": "auto-hébergé dans le cluster"}
-WHERE = {"local": "sur le PC", "gcp": "sur GCP"}
+WHERE = {"local": "en local", "gcp": "sur GCP"}
 NOTE = (
     "Les faits de cet ADR viennent de la spec, de l'entretien et du catalogue de CELIAN ; "
     "`celian adr-check` vérifie qu'ils n'ont pas changé. Le texte placé entre les marques "
@@ -232,9 +232,9 @@ def _profile(context: AdrContext) -> Parts:
         for one in question.choices
     ]
     shown = _local_options(context.catalog, _union(added.values()))
-    header = ("Option", "Profil", "Briques ajoutées sur le PC", "Verdict")
+    header = ("Option", "Profil", "Briques ajoutées en local", "Verdict")
     options = [CHOICES, "", *_table(header, rows), ""]
-    options.append("Briques qu'un profil ajoute sur le PC, d'après le catalogue de CELIAN.")
+    options.append("Briques qu'un profil ajoute en local, d'après le catalogue de CELIAN.")
     for brick, option in shown:
         options.extend(["", f"### {brick} : {option.service}", "", *_facts(option, "local")])
     chosen = question.choice(profile)
@@ -246,7 +246,7 @@ def _profile(context: AdrContext) -> Parts:
 
 
 def _added_bricks(profiles: Sequence[str]) -> dict[str, tuple[str, ...]]:
-    """For each profile, the bricks it runs on the PC that another profile does not."""
+    """For each profile, the bricks it runs locally that another profile does not."""
     bricks = {profile: deduced_bricks("local", profile) for profile in profiles}
     common = set.intersection(*(set(one) for one in bricks.values())) if bricks else set()
     return {
@@ -337,7 +337,7 @@ def _mode(option: Option, target: str) -> str:
         return "aucun service (`absent`)"
     if target == "gcp":
         return "auto-hébergé dans le cluster (`self-hosted`)"
-    return "libre, dans le cluster du PC (`oss`)"
+    return "libre, dans le cluster local (`oss`)"
 
 
 def _matrix(option: Option) -> str:
