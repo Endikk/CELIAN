@@ -22,6 +22,8 @@ REQUIRED_VALID = {
     "both-lite.yaml",
     "gcp-only.yaml",
     "second-project.yaml",
+    "gcp-medium.yaml",
+    "gcp-large.yaml",
 }
 # Cases of contracts/spec-v1.md that the schema alone refuses. The strict YAML
 # cases (alias, duplicate key) and the trailing newline of a reason belong to
@@ -53,6 +55,8 @@ REQUIRED_INVALID = {
     "gcp-without-repository.yaml",
     "gcp-name-too-short.yaml",
     "gcp-name-too-long.yaml",
+    "load-unknown.yaml",
+    "load-without-gcp.yaml",
 }
 
 

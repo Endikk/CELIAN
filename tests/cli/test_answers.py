@@ -123,7 +123,7 @@ def test_the_defaults_give_a_spec_that_passes_validate(
     assert _validate(capsys, spec) == 0
 
 
-def test_the_default_path_asks_the_eight_questions_with_both_targets(
+def test_the_default_path_asks_the_nine_questions_with_both_targets(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     asked = accept_defaults(capsys, answers_file(tmp_path / "notes"))
@@ -336,7 +336,14 @@ def test_a_session_resumes_on_the_questions_left(
 
     left = [question["id"] for question in pending(capsys, answers, ACCOUNT)]
 
-    assert left == ["project-description", "repository", "owners", "gcp-project-id", "gcp-region"]
+    assert left == [
+        "project-description",
+        "repository",
+        "owners",
+        "gcp-project-id",
+        "gcp-region",
+        "load",
+    ]
 
 
 def test_the_answers_file_holds_the_version_the_answers_and_the_date(

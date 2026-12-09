@@ -34,6 +34,7 @@ DEFAULT_ORDER = (
     "owners",
     "gcp-project-id",
     "gcp-region",
+    "load",
 )
 HOSTING_IDS = ("hosting-compliance", "hosting-operations", "hosting-priority")
 ACCOUNT = ("--github-account", "octo")

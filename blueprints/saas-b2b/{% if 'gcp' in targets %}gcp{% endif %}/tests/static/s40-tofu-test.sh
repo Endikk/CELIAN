@@ -177,6 +177,7 @@ expected_failures=(
   "No API may be disabled at destroy"
   "The cluster must have deletion protection on by default"
   "The quota preference must never ignore the usage check"
+  "A large load must give Cloud SQL high availability"
 )
 
 check_mutations() {
@@ -193,6 +194,7 @@ check_mutations() {
   mutate modules/database/main.tf 'ssl_mode( *)= "ENCRYPTED_ONLY"' 'ssl_mode\1= "ALLOW_UNENCRYPTED_AND_ENCRYPTED"'
   mutate modules/database/main.tf 'ipv4_enabled( *)= false' 'ipv4_enabled\1= true'
   mutate modules/database/main.tf 'disk_autoresize_limit( *)= var\.database_disk_autoresize_limit_gb' 'disk_autoresize_limit\1= 0'
+  mutate modules/database/main.tf 'availability_type( *)= var\.availability_type' 'availability_type\1= "ZONAL"'
   mutate modules/cache/main.tf 'authorization_mode( *)= "TOKEN_AUTH"' 'authorization_mode\1= "AUTH_DISABLED"'
   mutate modules/cache/main.tf 'transit_encryption_mode( *)= "SERVER_AUTHENTICATION"' 'transit_encryption_mode\1= "TRANSIT_ENCRYPTION_DISABLED"'
   # Plain secret_data in place of the write-only attribute: the value would be

@@ -65,6 +65,8 @@ variables {
   name                              = "demo"
   state_encryption_key              = "projects/celian-test-project/locations/europe-west9/keyRings/test-ring/cryptoKeys/test-key"
   database_tier                     = "db-f1-micro"
+  availability_type                 = "ZONAL"
+  load                              = "small"
   database_disk_autoresize_limit_gb = 20
   database_retained_backups         = 3
   owner                             = "test"
@@ -126,6 +128,11 @@ run "cloud_sql_is_encrypted_private_and_protected" {
   assert {
     condition     = google_sql_database_instance.main[0].settings[0].disk_autoresize == true && google_sql_database_instance.main[0].settings[0].disk_autoresize_limit == 20
     error_message = "The Cloud SQL disk must grow up to the limit of the variable, never without limit."
+  }
+
+  assert {
+    condition     = google_sql_database_instance.main[0].settings[0].availability_type == var.availability_type && var.availability_type == "ZONAL"
+    error_message = "A small or medium load must keep Cloud SQL in a single zone (availability_type ZONAL)."
   }
 
   assert {
@@ -319,4 +326,65 @@ run "unbounded_disk_is_rejected" {
   }
 
   expect_failures = [var.database_disk_autoresize_limit_gb]
+}
+
+# The load of the project (decision of 2026-12-09): large gives Cloud SQL high
+# availability, and a shared-core tier, out of the SLA, is refused with it.
+# Sources, read on 2026-12-09: https://cloud.google.com/sql/sla and
+# https://docs.cloud.google.com/sql/docs/postgres/high-availability.
+run "cloud_sql_is_regional_for_a_large_load" {
+  command = plan
+
+  module {
+    source = "../../modules/database"
+  }
+
+  variables {
+    availability_type = "REGIONAL"
+    database_tier     = "db-custom-2-7680"
+  }
+
+  assert {
+    condition     = google_sql_database_instance.main[0].settings[0].availability_type == "REGIONAL"
+    error_message = "A large load must give Cloud SQL high availability (availability_type REGIONAL)."
+  }
+}
+
+run "high_availability_refuses_a_shared_core_tier" {
+  command = plan
+
+  module {
+    source = "../../modules/database"
+  }
+
+  variables {
+    availability_type = "REGIONAL"
+    database_tier     = "db-f1-micro"
+  }
+
+  expect_failures = [google_sql_database_instance.main]
+}
+
+run "unknown_availability_is_rejected" {
+  command = plan
+
+  module {
+    source = "../../modules/database"
+  }
+
+  variables {
+    availability_type = "HA"
+  }
+
+  expect_failures = [var.availability_type]
+}
+
+run "unknown_load_is_rejected" {
+  command = plan
+
+  variables {
+    load = "huge"
+  }
+
+  expect_failures = [var.load]
 }
