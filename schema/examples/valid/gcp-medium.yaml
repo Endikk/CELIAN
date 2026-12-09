@@ -1,9 +1,9 @@
-# Valid example: a PC and GCP with a medium load (50 to 250 users). The gcp layer runs two replicas
+# Valid example: local and GCP with a medium load (50 to 250 users). The gcp layer runs two replicas
 # of the API and of the front, a disruption budget for each, and spreads them across zones; Cloud SQL stays in one zone.
 schema_version: 1
 project:
   name: demo-medium
-  description: Projet de charge moyenne sur un PC et sur GCP.
+  description: Projet de charge moyenne en local et sur GCP.
   owners: ["@celian-owners"]
   repository: celian-owners/example
 targets: [local, gcp]
