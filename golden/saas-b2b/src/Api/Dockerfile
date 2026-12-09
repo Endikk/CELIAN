@@ -1,7 +1,7 @@
 # API of the SaaS B2B golden repo (spec 001, step 3). Build context: src/.
-# Base images pinned by digest (S01): the SDK 10.0.404 built on 2026-11-18, and
-# for the runtime the chiseled ASP.NET Core 10.0.15 (ADR-018). Dates and sources:
-# research RS-18 of spec 001.
+# Base images pinned by digest (S01): the SDK 10.0.405 and, for the runtime, the
+# chiseled ASP.NET Core 10.0.16 (ADR-018), both taken on 2026-12-09. Earlier
+# dates and sources: research RS-18 of spec 001.
 # Renovate has no publication date for mcr.microsoft.com, so these digests
 # move by hand, after their 7 days (research RS-17 and RS-18).
 #
@@ -11,7 +11,7 @@
 # - lock-files: packages.lock.json resolved anew (--update-locks);
 # - publish, then runtime: the image of the API.
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0.404@sha256:bef136a371963aaa46ec97882845ef6f54dec15728bb4b128b1c2a400ffbc9b4 AS sdk
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS sdk
 WORKDIR /src
 COPY nuget.config Directory.Build.props ./
 # No usage data sent to Microsoft by the SDK nor by the test platform (research
@@ -50,14 +50,15 @@ COPY --from=openapi /out/openapi.json /
 FROM build AS publish
 RUN dotnet publish Api/Api.csproj --configuration Release --no-restore --output /app
 
-# Runtime: ASP.NET Core 10.0.15 on Ubuntu 24.04 chiseled (ADR-018, BENCH-016): no
-# shell, no package manager, no ICU, no tzdata. The digest entered
-# dotnet/versions on 2026-11-24 at 19:43:27 UTC (commit 482691fd of
-# build-info/docker/image-info.dotnet-dotnet-docker-main.json), 7 days on
-# 2026-12-01 at 19:43 UTC. Nothing in this stage may need a shell: no RUN, and
+# Runtime: ASP.NET Core 10.0.16 on Ubuntu 24.04 chiseled (ADR-018, BENCH-016): no
+# shell, no package manager, no ICU, no tzdata. Taken on 2026-12-09 without the
+# 7 days, because 10.0.16 and the SDK 10.0.405 fix published vulnerabilities
+# (release notes of .NET 10.0.16 in dotnet/core, read on 2026-12-09). This
+# digest was built on 2026-12-08 at 01:41 UTC (dotnet/versions), still with
+# libc6 2.39-0ubuntu8.12. Nothing in this stage may need a shell: no RUN, and
 # ENTRYPOINT and CMD in exec form (S36). The API stays invariant and uses no
 # time zone (S36). The -extra variant takes an ADR.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled@sha256:bcdfe6b8e923ad3d05f01dfa805ab97c99d742823ce030856002a6db38122712 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled@sha256:2721816bf06e13da5a162a9e3ee759ae475697f75730e25cca647976034896e0 AS runtime
 WORKDIR /app
 COPY --from=publish /app .
 # Non-root user of the image, UID 1654, as the restricted profile wants;
