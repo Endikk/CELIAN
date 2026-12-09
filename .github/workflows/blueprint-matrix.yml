@@ -73,6 +73,11 @@ jobs:
   # merge commit: its first parent is the base, so the diff of the two is what
   # the pull request changes, and two commits of history are enough. Without
   # that merge commit, or on a night or manual run, the answer is code=true.
+  # pin says whether the pull request changes apps/plugin/celian.pin
+  # (scripts/ci/changed-pin.sh): the verdict then refuses a light run (F1,
+  # verdict of [SECU] of 2026-12-09). Without the diff, on a pull request,
+  # pin=true; outside one, pin=false, a full run playing the whole matrix
+  # anyway.
   changes:
     name: changes
     runs-on: ubuntu-latest
@@ -81,6 +86,7 @@ jobs:
       contents: read
     outputs:
       code: ${{ steps.classify.outputs.code }}
+      pin: ${{ steps.classify.outputs.pin }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,8 +101,13 @@ jobs:
           if [ "$EVENT" = pull_request ] && git rev-parse --verify --quiet 'HEAD^2' >/dev/null; then
             git -c core.quotePath=false diff --name-only --no-renames 'HEAD^1' HEAD > "$RUNNER_TEMP/changed-files"
             bash scripts/ci/changed-code.sh < "$RUNNER_TEMP/changed-files" >> "$GITHUB_OUTPUT"
+            bash scripts/ci/changed-pin.sh < "$RUNNER_TEMP/changed-files" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = pull_request ]; then
+            echo 'code=true' >> "$GITHUB_OUTPUT"
+            echo 'pin=true' >> "$GITHUB_OUTPUT"
           else
             echo 'code=true' >> "$GITHUB_OUTPUT"
+            echo 'pin=false' >> "$GITHUB_OUTPUT"
           fi
 
   # The static parts (spec 002, T097; FR-001): the render of one combination by
@@ -446,6 +457,7 @@ jobs:
       - name: Check every part of the matrix
         env:
           CI_FULL: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full') || github.event.label.name == 'ci:full' }}
+          PIN: ${{ needs.changes.outputs.pin }}
           CHANGES_RESULT: ${{ needs.changes.result }}
           CODE: ${{ needs.changes.outputs.code }}
           STATIC_PARTS: ${{ needs.static.result }}
@@ -454,7 +466,7 @@ jobs:
           CI_PARTS: ${{ needs.ci.result }}
           TRIAL_PARTS: ${{ needs.trial.result }}
         run: |
-          bash scripts/ci/matrix-verdict.sh "$CI_FULL" "$CHANGES_RESULT" "$CODE" \
+          bash scripts/ci/matrix-verdict.sh "$CI_FULL" "$PIN" "$CHANGES_RESULT" "$CODE" \
             "matrix-static=$STATIC_PARTS" \
             "matrix-boot=$BOOT_PARTS" \
             "matrix-update=$UPDATE_PART" \

@@ -119,6 +119,17 @@ jobs:
           uv venv "$RUNNER_TEMP/venv"
           uv pip install --python "$RUNNER_TEMP/venv/bin/python" --require-hashes --only-binary :all: --no-deps -r apps/cli/requirements.lock
 
+      # conftest, as in the job pre-commit: the tests of the scan of a
+      # gcp-only render in tests/blueprint need it, and skip without it. They
+      # ran in the hook blueprint-tests of the job pre-commit until it skipped
+      # that hook (2026-12-09; F3, verdict of [SECU] of 2026-12-09). From the
+      # installer of the golden repo, the archive checked against
+      # golden/saas-b2b/tests/tools/SHA256SUMS.
+      - name: Install conftest
+        run: |
+          bash golden/saas-b2b/tests/tools/install.sh "$RUNNER_TEMP/tools" conftest
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
       - name: Test the CLI, the spec, the blueprint and the matrix
         run: |
           "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider -q tests/cli tests/spec tests/blueprint tests/matrix

@@ -110,9 +110,11 @@ jobs:
 
       # The split between a pull request and the night (2026-12-09): each job
       # of the night skips on a pull request without the label ci:full, the
-      # ruleset requires none of them, the verdict of the matrix gets CI_FULL
-      # from the same condition, and the job pre-commit leaves to the job cli
-      # the pytest of the hooks cli-tests and blueprint-tests.
+      # ruleset requires the four that stand for a check and no part, the
+      # verdict of the matrix gets CI_FULL from the same condition, the
+      # security updates of Renovate carry ci:full, and the job pre-commit
+      # leaves to the job cli the pytest of the hooks cli-tests and
+      # blueprint-tests.
       - name: Test the split between a pull request and the night
         working-directory: .
         run: bash tests/ci/pr-light-test.sh
@@ -256,9 +258,11 @@ jobs:
   # (https://docs.github.com/en/actions/reference/runners/github-hosted-runners,
   # read on 2026-11-26). It installs the arm64 binaries of Trivy, conftest and
   # kubectl, each checked against its SHA-256. On a full run only since
-  # 2026-12-09 (the night, on demand, or ci:full), so no longer a required
-  # check of the ruleset of main: a finding on the arm64 variant alone shows
-  # the night after the merge, unless the pull request carries ci:full.
+  # 2026-12-09 (the night, on demand, or ci:full): a finding on the arm64
+  # variant alone shows the night after the merge, unless the pull request
+  # carries ci:full. Still a required check of the ruleset of main: skipped on
+  # a light run, it reports "Success" there, and on a full run a finding
+  # blocks the merge (verdict of [SECU] of 2026-12-09, M1).
   scan-images-arm64:
     name: scan-images-arm64
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full') || github.event.label.name == 'ci:full'
@@ -454,9 +458,10 @@ jobs:
   # whatever happens to the parts: with always(), a part that fails or is
   # skipped does not leave it pending (research RS-17). It passes when every
   # part passed (scripts/ci/e2e-verdict.sh). On a full run only since
-  # 2026-12-09 (the night, on demand, or ci:full), like its parts, so the
-  # ruleset of main no longer requires it: skipped on a pull request without
-  # ci:full, it would report "Success" there without a test.
+  # 2026-12-09 (the night, on demand, or ci:full), like its parts. Still a
+  # required check of the ruleset of main: skipped on a pull request without
+  # ci:full, it reports "Success" there without a test, and on a full run a
+  # red e2e-lite blocks the merge (verdict of [SECU] of 2026-12-09, M1).
   # S34 and tests/ci/e2e-split-test.sh keep this shape.
   e2e-lite:
     name: e2e-lite
@@ -534,7 +539,7 @@ jobs:
   # The check that stands for the parts of the standard profile, as e2e-lite
   # does for the lite ones: same verdict (scripts/ci/e2e-verdict.sh), same
   # always(), so that a part that fails or is skipped never leaves it pending.
-  # On a full run only, and no longer required, like e2e-lite.
+  # On a full run only, and still required, like e2e-lite.
   e2e-standard:
     name: e2e-standard
     needs: [changes, e2e-standard-part]
@@ -559,14 +564,16 @@ jobs:
   # anonymously over HTTPS (the repository is public), so it never reaches a
   # cloud: no credential, and test S17 refuses one. A runner of x64: the images
   # of Config Sync are published for linux/amd64 only. A required check of the
-  # ruleset of main from spec 003 (T014, decision of the DSI of 2026-12-03) to
-  # 2026-12-09, when it moved to a full run (the night, on demand, or
-  # ci:full), out of the ruleset. Skipped on a pull request without ci:full:
-  # "A job that is skipped will report its status as "Success". It will not
-  # prevent a pull request from merging, even if it is a required check"
+  # ruleset of main since spec 003 (T014, decision of the DSI of 2026-12-03).
+  # Since 2026-12-09 it runs on a full run only (the night, on demand, or
+  # ci:full), and stays required (verdict of [SECU] of 2026-12-09, M1).
+  # Skipped on a pull request without ci:full: "A job that is skipped will
+  # report its status as "Success". It will not prevent a pull request from
+  # merging, even if it is a required check"
   # (https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions,
-  # read on 2026-12-09), so it never stays pending while a ruleset still names
-  # it. On a full run, only the answer code=false would skip it: a failed job
+  # read on 2026-12-09), so it never stays pending there, and on a full run a
+  # red one blocks the merge. On a full run, only the answer code=false would
+  # skip it: a failed job
   # changes gives no answer, and the job then runs (S45-2), since !cancelled()
   # replaces the default success() of the condition: "A default status check
   # of success() is applied unless you include one of these functions"

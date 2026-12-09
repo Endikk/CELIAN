@@ -6,9 +6,15 @@
 # matrix of combinations since lot 6, and names each kind of part
 # that did not pass, with its result.
 #
-# Usage: matrix-verdict.sh <full> <result of changes> <code output of changes> <part>=<result>...
+# Usage: matrix-verdict.sh <full> <pin> <result of changes> <code output of changes> <part>=<result>...
 # <full> is CI_FULL, true or false, which the workflow computes in env:
-# (decisions of 2026-12-09); any other value is a wrong call. A part is the
+# (decisions of 2026-12-09); any other value is a wrong call. <pin> is the pin
+# output of changes, true when the pull request changes apps/plugin/celian.pin
+# (scripts/ci/changed-pin.sh): such a pull request plays the whole matrix, so
+# a light run fails and says to label it ci:full (S45-4; F1, verdict of
+# [SECU] of 2026-12-09). Once changes succeeded, <pin> is true or false, or
+# the call is wrong; when changes did not succeed, the verdict fails anyway
+# and <pin> is not read. A part is the
 # name of its job, such as "matrix-static"; its result is the one of the needs
 # context (success, failure, cancelled or skipped), empty when the job is
 # missing from needs. On a light run (false), a part of the night, one with no
@@ -33,15 +39,16 @@ rule="$here/e2e-verdict.sh"
 jobs_list="$here/matrix-jobs.sh"
 
 usage() {
-  echo "usage: matrix-verdict.sh <full> <result of changes> <code output of changes> <part>=<result>...; <full>: true or false" >&2
+  echo "usage: matrix-verdict.sh <full> <pin> <result of changes> <code output of changes> <part>=<result>...; <full> and <pin>: true or false" >&2
   exit 2
 }
 
-[ "$#" -ge 4 ] || usage
+[ "$#" -ge 5 ] || usage
 full="$1"
-changes="$2"
-code="$3"
-shift 3
+pin="$2"
+changes="$3"
+code="$4"
+shift 4
 case "$full" in
   true | false) ;;
   *) usage ;;
@@ -94,6 +101,16 @@ case "$changes:$code" in
     exit 1
     ;;
 esac
+
+# The pin of the plugin plays the whole matrix.
+case "$pin" in
+  true | false) ;;
+  *) usage ;;
+esac
+if [ "$pin" = true ] && [ "$full" = false ]; then
+  echo "$CHECK: this pull request changes apps/plugin/celian.pin, so it plays the whole matrix: label it ci:full (S45-4)." >&2
+  exit 1
+fi
 
 failed=0
 night=0
