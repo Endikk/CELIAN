@@ -112,9 +112,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_PREREQUISITES,
         help="the list of tools (default: apps/plugin/data/prerequisites.yaml of the repository)",
     )
-    subcommands.add_parser(
+    web = subcommands.add_parser(
         "web",
         help="serve the interview of the current folder as a page on 127.0.0.1, until Ctrl+C",
+    )
+    web.add_argument(
+        "--github-account",
+        type=_github_account,
+        help="your GitHub account, for the proposals of the repository and owners",
     )
     _add_answers(subcommands)
     _add_adr(subcommands)
@@ -245,7 +250,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "doctor":
         return _doctor(args.prerequisites)
     if args.command == "web":
-        return _web()
+        return _web(args.github_account)
     if args.command in ("adr-write", "adr-check"):
         return _adr(args)
     if args.command == "answers":
@@ -257,10 +262,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     return _generate(args)
 
 
-def _web() -> int:
+def _github_account(value: str) -> str:
+    """The same form as answers --github-account (S37-10)."""
+    from celian.answers import ACCOUNT
+
+    if not ACCOUNT.fullmatch(value):
+        raise argparse.ArgumentTypeError(f"{value!r} is not a GitHub account")
+    return value
+
+
+def _web(github_account: str | None) -> int:
     from celian import web_server
 
-    return web_server.serve(Path.cwd())
+    return web_server.serve(Path.cwd(), github_account=github_account)
 
 
 def _commit(project: Path) -> int:

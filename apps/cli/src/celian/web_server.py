@@ -202,9 +202,11 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
-def serve(workdir: Path, open_page: Callable[[str], bool] = webbrowser.open) -> int:
+def serve(
+    workdir: Path, open_page: Callable[[str], bool] = webbrowser.open, github_account: str | None = None
+) -> int:
     """Serve the page for the interview of `workdir` until Ctrl+C."""
-    server = WebServer(Api(Settings(workdir=workdir)))
+    server = WebServer(Api(Settings(workdir=workdir, github_account=github_account)))
     print(f"CELIAN web : {server.url}")
     print("Ouvrez cette adresse si le navigateur ne s'ouvre pas. Ctrl+C arrête le serveur.")
     # Beside the server: a browser in text mode blocks the call that starts it (S46-2).

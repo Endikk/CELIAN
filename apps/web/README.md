@@ -9,8 +9,11 @@ des ADR, vient ici de règles écrites à partir de la spec et du catalogue.
 Depuis le dossier où vivront les réponses de l'entretien :
 
 ```bash
-celian web
+celian web --github-account <votre-compte>
 ```
+
+Le compte GitHub est facultatif : il sert de proposition pour le dépôt
+(`compte/nom`) et les relecteurs. La CLI ne lance pas `gh` pour le trouver.
 
 La commande imprime l'adresse de la page, puis ouvre le navigateur. Le
 serveur écoute sur `127.0.0.1` seulement, sur un port libre ; `Ctrl+C`
@@ -40,9 +43,8 @@ l'onglet le perd, relancez `celian web`.
     officielle des régions de Compute Engine, lue le 2026-12-09, et vivent
     dans `proposals.yaml`, avec leur source.
   - Dépôt, relecteurs, identifiant GCP, nom : seulement la valeur dérivée du
-    compte GitHub et du nom du projet. Sans compte GitHub connu de la page,
-    le dépôt n'a pas de proposition et garde son champ. La CLI ne lance pas
-    `gh` : un appelant de `Settings` passe le compte avec `github_account`.
+    compte GitHub et du nom du projet. Sans `--github-account`, le dépôt n'a
+    pas de proposition et garde son champ.
 - Elle écrit et valide `celian-spec.yaml`, génère le projet dans un dossier
   absolu absent ou vide, puis écrit ses ADR.
 - Elle lance `celian check` en tâche de fond et en montre le rapport, avec
