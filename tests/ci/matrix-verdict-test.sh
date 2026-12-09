@@ -272,6 +272,9 @@ else
   expect_pin "the pin alone" true apps/plugin/celian.pin
   expect_pin "the pin among other files" true docs/vision.md apps/plugin/celian.pin apps/cli/pyproject.toml
   expect_pin "another file of the plugin" false apps/plugin/scripts/celian
+  # A release of the plugin changes its version, pin or not (#176).
+  expect_pin "the manifest of the plugin" true apps/plugin/.claude-plugin/plugin.json
+  expect_pin "a name that ends like the manifest" false other/apps/plugin/.claude-plugin/plugin.json
   expect_pin "documentation alone" false ROADMAP.md docs/adr/ADR-017-ci.md
   expect_pin "a name that ends like the pin" false other/apps/plugin/celian.pin
   expect_pin "a name that starts like the pin" false apps/plugin/celian.pin.orig
