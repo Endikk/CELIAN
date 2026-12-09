@@ -384,12 +384,47 @@ def test_the_check_runs_in_the_background_and_its_install_line_passes_as_is(
 def test_the_web_command_starts_the_server_of_the_folder(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    seen: list[Path] = []
+    seen: list[tuple[Path, str | None]] = []
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(web_server, "serve", lambda workdir: seen.append(workdir) or 0)
+    monkeypatch.setattr(
+        web_server, "serve", lambda workdir, github_account=None: seen.append((workdir, github_account)) or 0
+    )
 
     assert cli.main(["web"]) == 0
-    assert seen == [tmp_path.resolve()]
+    assert cli.main(["web", "--github-account", "Endikk"]) == 0
+    assert seen == [(tmp_path.resolve(), None), (tmp_path.resolve(), "Endikk")]
+
+
+@pytest.mark.parametrize("account", ["a/b", "-Endikk", "End--ikk", "a" * 40, ""])
+def test_the_web_command_refuses_a_github_account_out_of_its_form(
+    monkeypatch: pytest.MonkeyPatch, account: str
+) -> None:
+    # The account becomes the default of the repository and the owners: the
+    # same rule as answers --github-account (S37-10).
+    monkeypatch.setattr(web_server, "serve", lambda workdir, github_account=None: 0)
+    with pytest.raises(SystemExit) as refused:
+        cli.main(["web", "--github-account", account])
+    assert refused.value.code == 2
+
+
+def test_serve_gives_the_github_account_to_the_api(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    built: list[web_server.Api] = []
+
+    class FakeServer:
+        url = "http://127.0.0.1:1/"
+
+        def __init__(self, api: web_server.Api) -> None:
+            built.append(api)
+
+        def serve_forever(self) -> None:
+            raise KeyboardInterrupt
+
+        def server_close(self) -> None:
+            pass
+
+    monkeypatch.setattr(web_server, "WebServer", FakeServer)
+    assert web_server.serve(tmp_path, open_page=lambda url: True, github_account="Endikk") == 0
+    assert built[0].settings.github_account == "Endikk"
 
 
 def _with_account(page: Page, account: str | None = "Endikk") -> None:
