@@ -1,8 +1,8 @@
-# Valid example: a PC only, standard profile.
+# Valid example: local only, standard profile.
 schema_version: 1
 project:
   name: demo-standard
-  description: Projet de démonstration sur un PC, profil standard.
+  description: Projet de démonstration en local, profil standard.
   owners: ["@celian-owners", "@celian-owners/platform"]
 targets: [local]
 profile: standard

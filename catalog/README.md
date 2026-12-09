@@ -79,7 +79,7 @@ Ce que le schéma exige :
 - une option `oss` sur `gcp` les porte aussi quand elle est seule ;
 - une option `managed` seule peut les omettre : les entrées écrites avant ce changement restent valides telles quelles ;
 - `validation: not-covered` impose `offered: false`, et `offered` demande `validation`. Une option que la matrice ne couvre pas n'est jamais proposée par l'entretien (principe I) ;
-- `local` refuse ces trois champs : pas de choix d'hébergement sur le PC.
+- `local` refuse ces trois champs : pas de choix d'hébergement en local.
 
 `managed_gap` n'existe plus : un composant libre sur un cloud n'a plus à justifier l'absence de service managé. Aucune entrée du catalogue ne l'employait, et le schéma le refuse comme n'importe quelle clé inconnue.
 
@@ -103,7 +103,7 @@ Depuis la version 2 (décision du DSI sur H14, confirmée par Lucas à la GATE 3
 
 Sur une cible cloud, quand rien ne tourne et qu'aucun service managé ne joue le rôle (ADR-014), l'entrée écrit `type: absent` au lieu de se taire. Quatre règles :
 
-1. permis sur `gcp` seulement, jamais sur `local` : le PC fait tourner toutes les briques de son profil ;
+1. permis sur `gcp` seulement, jamais sur `local` : le cluster local fait tourner toutes les briques de son profil ;
 2. permis pour une brique `declared_by: target` seulement : une brique déclarée par la spec existe sur les deux cibles ;
 3. obligatoires : `type`, `reason` (500 caractères au plus), `readme_gap` (la ligne d'écart du README, sur une ligne), `verified_on`, `sources` et `decisions`. Facultatifs : `pending`, `notes`. Tout le reste est refusé : `service`, `version`, `license`, `provider`, `governance`, `status`, `last_release_on`, `standards`, `artifacts`, `managed_gap` ;
 4. les échéances de six mois s'appliquent comme ailleurs, et l'avertissement « aucun standard en commun » ne s'applique pas à une brique qui a une cible `absent`.
