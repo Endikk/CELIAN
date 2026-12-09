@@ -61,3 +61,22 @@ def test_the_page_loads_its_own_module_and_style_only() -> None:
     assert re.search(r'<link rel="stylesheet" href="/style\.css">', page)
     assert "<style" not in page and " style=" not in page
     assert "<script>" not in page
+
+
+def test_a_free_question_offers_the_proposals_then_an_other_option_that_opens_the_field() -> None:
+    text = (WEB / "app.js").read_text(encoding="utf-8")
+
+    assert "question.proposals" in text
+    assert "Autre, je l'écris" in text
+    assert "proposé par CELIAN" in text
+    # Same controls as a choice question: a fieldset, a legend, labels, radios.
+    assert '"legend"' in text
+    assert "proposal-other" in text
+    assert ".focus()" in text
+
+
+def test_the_proposals_use_the_style_of_the_choices_and_add_no_effect() -> None:
+    css = re.sub(r"/\*.*?\*/", "", (WEB / "style.css").read_text(encoding="utf-8"), flags=re.DOTALL)
+
+    assert "animation" not in css and "transition" not in css
+    assert "box-shadow" not in css and "gradient" not in css

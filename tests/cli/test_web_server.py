@@ -16,7 +16,7 @@ import http.client
 import json
 import threading
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -390,3 +390,70 @@ def test_the_web_command_starts_the_server_of_the_folder(
 
     assert cli.main(["web"]) == 0
     assert seen == [tmp_path.resolve()]
+
+
+def _with_account(page: Page, account: str | None = "Endikk") -> None:
+    api = page.server.api
+    api.settings = replace(api.settings, github_account=account)
+
+
+def _question(page: Page, name: str) -> dict[str, Any]:
+    data = call(page, "GET", "/api/interview").data
+    return next(one for one in data["questions"] if one["id"] == name)
+
+
+def _answer(page: Page, name: str, value: str) -> None:
+    assert call(page, "POST", "/api/answer", {"id": name, "value": value}).status == 200
+
+
+def test_a_free_question_comes_with_proposals_the_first_being_the_default_of_celian(
+    page: Page,
+) -> None:
+    _with_account(page)
+    _answer(page, "targets", "local-and-gcp")
+    _answer(page, "project-name", "essai2")
+
+    repository = _question(page, "repository")
+    description = _question(page, "project-description")
+    region = _question(page, "gcp-region")
+
+    assert repository["proposals"][0] == {
+        "value": "Endikk/essai2",
+        "label": "Endikk/essai2",
+        "note": None,
+        "default": True,
+    }
+    assert description["proposals"][0]["value"] == "Application SaaS B2B essai2."
+    assert any("PC et GCP" in one["value"] for one in description["proposals"])
+    assert region["proposals"][0]["value"] == "europe-west9"
+    assert all(one["note"] for one in region["proposals"])
+    assert _question(page, "owners")["proposals"] != []
+
+
+def test_a_choice_question_and_a_question_without_account_carry_no_proposals(page: Page) -> None:
+    assert "proposals" not in _question(page, "targets")
+    assert "proposals" not in _question(page, "repository")
+
+
+def test_every_proposal_is_accepted_by_the_answer_route_as_a_typed_answer(page: Page) -> None:
+    _with_account(page)
+    _answer(page, "targets", "local-and-gcp")
+    _answer(page, "project-name", "essai2")
+    for name in ("project-description", "repository", "owners", "gcp-project-id", "gcp-region"):
+        for proposal in _question(page, name)["proposals"]:
+            reply = call(page, "POST", "/api/answer", {"id": name, "value": proposal["value"]})
+            assert reply.status == 200, (name, proposal, reply.data)
+
+
+def test_a_broken_proposals_file_is_a_server_error_not_a_page_without_reason(
+    page: Page, tmp_path: Path
+) -> None:
+    broken = tmp_path / "proposals.yaml"
+    broken.write_text("version: 2\n", encoding="utf-8")
+    api = page.server.api
+    api.settings = replace(api.settings, proposals=broken)
+
+    reply = call(page, "GET", "/api/interview")
+
+    assert reply.status == 500
+    assert "proposals" in reply.data["error"]
