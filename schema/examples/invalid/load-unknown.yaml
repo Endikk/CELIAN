@@ -1,0 +1,31 @@
+# Invalid example: a load that is none of small, medium and large
+# expect: /load enum
+schema_version: 1
+project:
+  name: demo-load-unknown
+  description: Cas invalide minimal.
+  owners: ["@celian-owners"]
+  repository: celian-owners/example
+targets: [gcp]
+gcp:
+  project_id: celian-invalid-case
+  region: europe-west9
+load: huge
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret
+hosting:
+  database:
+    mode: managed
+    reason: Seule option couverte.
+  cache:
+    mode: managed
+    reason: Seule option couverte.
+  gateway:
+    mode: managed
+    reason: Seule option couverte.
+  secrets:
+    mode: managed
+    reason: Seule option couverte.

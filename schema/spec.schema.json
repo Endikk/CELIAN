@@ -88,6 +88,11 @@
         }
       }
     },
+    "load": {
+      "description": "The load the project expects, abstract: small (fewer than 50 users, one team), medium (50 to 250 users) or large (more than 250 users, or a critical service). It sizes the gcp layer: Cloud SQL availability, replicas, disruption budgets and spread across zones. Allowed with the gcp target, forbidden without it (the local environment keeps one replica whatever the load). Optional: a spec without it reads as small. Decision of 2026-12-09.",
+      "type": "string",
+      "enum": ["small", "medium", "large"]
+    },
     "components": {
       "description": "The bricks that the spec declares, by abstract name. The catalog turns each one into a service for each target.",
       "type": "object",
@@ -150,7 +155,7 @@
           }
         }
       },
-      "else": { "properties": { "gcp": { "not": {} }, "hosting": { "not": {} } } }
+      "else": { "properties": { "gcp": { "not": {} }, "hosting": { "not": {} }, "load": { "not": {} } } }
     }
   ],
   "$defs": {

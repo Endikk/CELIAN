@@ -17,6 +17,7 @@ profile: standard
 gcp:
   project_id: celian-golden-example
   region: europe-west9
+load: small
 components:
   database: postgres
   cache: redis
@@ -52,6 +53,7 @@ Les valeurs ci-dessus sont des exemples. Les identifiants `project_id` et le dé
 | `profile` | si `local` ∈ `targets` | `lite` ou `standard` | interdit sinon (H8) |
 | `gcp.project_id` | si `gcp` ∈ `targets` | identifiant du projet GCP | `^[a-z][a-z0-9-]{4,28}[a-z0-9]$` (6 à 30 caractères), sans `google` ni `ssl` (RS-15) ; interdit sans `gcp` |
 | `gcp.region` | si `gcp` ∈ `targets` | région | `^[a-z]+-[a-z]+[0-9]{1,2}$`, 30 caractères au plus, déduit du tableau des régions et non écrit par la source (RS-15) ; interdit sans `gcp` |
+| `load` | non, permis seulement si `gcp` ∈ `targets` | charge attendue : `small`, `medium` ou `large` ; absent, il vaut `small` | énumération fermée, interdit sans `gcp` (décision de Lucas du 2026-12-09). Elle dimensionne la couche `gcp` : disponibilité de Cloud SQL, réplicas, PodDisruptionBudget, répartition entre zones ; la cible locale garde un réplica quoi qu'il arrive |
 | `components.database` | oui | `postgres` | énumération fermée ; le catalogue en tire l'entrée `database` |
 | `components.cache` | oui | `redis` | énumération fermée (condition 2 de l'ADR-001) ; l'entrée `cache` la sert par Valkey |
 | `components.gateway` | oui | `gateway-api` | énumération fermée |

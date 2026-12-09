@@ -1,0 +1,15 @@
+# Invalid example: a load without the gcp target
+# expect: /load not
+schema_version: 1
+project:
+  name: demo-load-local
+  description: Cas invalide minimal.
+  owners: ["@celian-owners"]
+targets: [local]
+profile: lite
+load: large
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret

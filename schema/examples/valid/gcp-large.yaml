@@ -1,0 +1,31 @@
+# Valid example: GCP only with a large load (more than 250 users, or a critical service). On top of the medium
+# layer, Cloud SQL runs in high availability and refuses the shared-core tiers, which are out of its SLA.
+schema_version: 1
+project:
+  name: demo-large
+  description: Projet de grande charge sur GCP seulement.
+  owners: ["@celian-owners"]
+  repository: celian-owners/example
+targets: [gcp]
+gcp:
+  project_id: celian-demo-large
+  region: europe-west9
+load: large
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret
+hosting:
+  database:
+    mode: managed
+    reason: Seule option couverte par la matrice.
+  cache:
+    mode: managed
+    reason: Seule option couverte par la matrice.
+  gateway:
+    mode: managed
+    reason: Seule option couverte par la matrice.
+  secrets:
+    mode: managed
+    reason: Seule option couverte par la matrice.

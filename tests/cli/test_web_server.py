@@ -324,7 +324,7 @@ def test_the_full_path_questions_answers_validate_generate_and_adr(
     generated = call(page, "POST", "/api/generate", {"destination": str(destination)})
     adr = call(page, "POST", "/api/adr", {})
 
-    assert answered["progress"]["answered"] == answered["progress"]["total"] == 8
+    assert answered["progress"]["answered"] == answered["progress"]["total"] == 9
     assert spec.status == 200, spec.data
     assert (page.workdir / "celian-spec.yaml").is_file()
     assert REPOSITORY in spec.data["spec"]

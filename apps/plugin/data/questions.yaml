@@ -113,6 +113,21 @@ questions:
     rule: "Le nom d'une région GCP, comme europe-west9 : des minuscules, un tiret, des minuscules puis un ou deux chiffres."
     spec_field: gcp.region
 
+  - id: load
+    kind: choice
+    text: "Quelle charge attendez-vous sur GCP : moins de 50 utilisateurs, de 50 à 250, ou plus ?"
+    choices:
+      - id: small
+        label: Moins de 50 utilisateurs, une équipe
+      - id: medium
+        label: De 50 à 250 utilisateurs
+      - id: large
+        label: Plus de 250 utilisateurs, ou service critique
+    default: small
+    when: ["targets contains gcp"]
+    effect: "Petite charge : une base dans une seule zone, un réplica pour l'API et pour le front. Moyenne : deux réplicas de chacun, répartis entre zones, qui ne s'arrêtent jamais ensemble lors d'une maintenance. Grande : la même chose, plus une base en haute disponibilité (deux fois le prix de la base) qui refuse les petits tiers hors garantie de disponibilité. Sur le PC, un seul réplica quoi que vous répondiez."
+    spec_field: load
+
   # Questions d'hébergement (US-013, R3 section 2.2) : affichées seulement quand
   # une brique a deux options proposables. Au MVP, aucune ne s'affiche
   # (décision de Lucas du 2026-12-05). Leurs réponses ne vont pas telles quelles
