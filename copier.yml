@@ -58,6 +58,12 @@ gcp_region:
   type: str
   default: ""
 
+# The expected load, from the spec (gcp target only). A spec without it reads as
+# small, the gcp layer as it was before the field existed.
+load:
+  type: str
+  default: small
+
 repository:
   type: str
   default: ""

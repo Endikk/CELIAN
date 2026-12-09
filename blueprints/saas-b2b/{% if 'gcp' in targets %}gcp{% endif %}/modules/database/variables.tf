@@ -35,6 +35,18 @@ variable "database_tier" {
   }
 }
 
+variable "availability_type" {
+  description = "Availability of the Cloud SQL instance: ZONAL (one zone) or REGIONAL (high availability, a standby in a second zone, twice the price of the instance). The environment root derives it from the load of the project."
+  type        = string
+
+  # No default: the load of the project decides it. No backslash in the pattern:
+  # S15 reads it and tries values against it.
+  validation {
+    condition     = can(regex("^(ZONAL|REGIONAL)$", var.availability_type))
+    error_message = "availability_type: ZONAL or REGIONAL."
+  }
+}
+
 variable "database_disk_autoresize_limit_gb" {
   description = "Upper limit, in GB, of the automatic growth of the Cloud SQL disk (R-17)."
   type        = number

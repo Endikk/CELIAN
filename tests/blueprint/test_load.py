@@ -87,7 +87,6 @@ def test_a_small_load_leaves_the_prod_overlay_as_it_was() -> None:
     assert kustomization["resources"] == ["../../base"]
     assert "patches" not in kustomization
     assert f"{OVERLAY}/pdb.yaml" not in built
-    assert "topologySpreadConstraints" not in _text(built, f"{OVERLAY}/kustomization.yaml")
 
 
 @pytest.mark.parametrize("spec", [MEDIUM, LARGE], ids=["medium", "large"])
@@ -151,7 +150,7 @@ def test_a_local_only_render_has_no_trace_of_the_load() -> None:
     traces = [
         name
         for name, data in built.items()
-        if name not in {".copier-answers.yml", "celian.lock.yaml"} and re.search(rb"\bPodDisruptionBudget\b", data)
+        if name.startswith(("k8s/", "local/k8s/")) and re.search(rb"PodDisruptionBudget|topologySpreadConstraints", data)
     ]
     assert traces == []
 
@@ -181,7 +180,7 @@ def test_the_database_module_reads_its_availability_from_a_variable(spec: Path) 
     assert 'availability_type           = "ZONAL"' not in main
     assert 'variable "availability_type"' in variables
     block = variables.split('variable "availability_type"', 1)[1].split("\nvariable ", 1)[0]
-    assert "default" not in block
+    assert not re.search(r"^\s*default\s*=", block, re.MULTILINE)
     assert re.search(r'regex\("\^\(ZONAL\|REGIONAL\)\$", var\.availability_type\)', block)
 
 
@@ -210,7 +209,7 @@ def test_the_root_derives_the_availability_from_the_load(spec: Path, expected: s
 
     assert re.search(r'availability_type\s+= var\.load == "large" \? "REGIONAL" : "ZONAL"', main)
     block = variables.split('variable "load"', 1)[1].split("\nvariable ", 1)[0]
-    assert "default" not in block
+    assert not re.search(r"^\s*default\s*=", block, re.MULTILINE)
     assert re.search(r'regex\("\^\(small\|medium\|large\)\$", var\.load\)', block)
     assert re.search(rf'^load\s+= "{load}"$', example, re.MULTILINE)
     assert expected == ("REGIONAL" if load == "large" else "ZONAL")

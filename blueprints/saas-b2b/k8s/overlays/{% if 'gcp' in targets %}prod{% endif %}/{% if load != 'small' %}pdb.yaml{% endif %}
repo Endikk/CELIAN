@@ -1,0 +1,29 @@
+# The disruption budgets of the API and of the front, for a medium or a large
+# load (spec field load, decision of 2026-12-09): one pod of each stays up while
+# a node is drained, which two replicas make possible. minAvailable only:
+# "You can specify only one of maxUnavailable and minAvailable in a single
+# PodDisruptionBudget." (https://kubernetes.io/docs/tasks/run-application/configure-pdb/,
+# apiVersion policy/v1, read on 2026-12-09). The namespace comes from the base.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: api
+  labels:
+    app.kubernetes.io/name: api
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: api
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: front
+  labels:
+    app.kubernetes.io/name: front
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: front

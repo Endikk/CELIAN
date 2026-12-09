@@ -76,6 +76,12 @@ variables:
     golden_value: standard
     why: 'Weight of the local environment (lite or standard), from the spec. It decides the flux lines of local/vendor/SHA256SUMS, which the lite render drops (T076, E9-2). No scan: the profile is a condition of the template, not a value to replace in the golden.'
 
+  load:
+    origin: spec
+    spec_field: load
+    golden_value: small
+    why: 'Expected load of the project (small, medium or large), from the spec, gcp target only (decision of 2026-12-09). It sizes the gcp layer: the replicas, the PodDisruptionBudget and the spread across zones of k8s/overlays/prod, the TOFU_VARS example of gcp/README.md and the value of gcp/envs/prod/terraform.tfvars.example. No scan: the load is a condition of the template, not a value to replace in the golden; the golden holds small, which is also what a spec without the field gives.'
+
 # Values that platform.yaml keeps once and that other files repeat (S21). Each
 # repeating file carries an image tag and its digest, or a name bound to a
 # version, so the value is a constant of the blueprint commit, not a variable:
@@ -197,8 +203,8 @@ patterns:
     layer: gcp
     owner: blueprint
     template: true
-    variables: [project_name]
-    why: 'D12 of 2026-12-02. The blueprint writes name and app_namespace, both equal to the project name, so that the access of the application to its secrets does not break without a message (terraform.tfvars.example.jinja).'
+    variables: [project_name, load]
+    why: 'D12 of 2026-12-02. The blueprint writes name and app_namespace, both equal to the project name, so that the access of the application to its secrets does not break without a message (terraform.tfvars.example.jinja). It also writes load, the load of the spec, which sets the availability of Cloud SQL.'
   - paths:
       - 'Taskfile.yml'
     layer: common
@@ -211,8 +217,8 @@ patterns:
     layer: gcp
     owner: blueprint
     template: true
-    variables: [repository, gcp_project_id, gcp_region, project_name]
-    why: 'Names the project: namespace, prefix, image host or client id. Holds the GCP project placeholder. Holds the GCP region placeholder. Holds the placeholder of the GitHub repository that Config Sync reads.'
+    variables: [repository, gcp_project_id, gcp_region, project_name, load]
+    why: 'Writes the load of the spec in the TOFU_VARS example. Names the project: namespace, prefix, image host or client id. Holds the GCP project placeholder. Holds the GCP region placeholder. Holds the placeholder of the GitHub repository that Config Sync reads.'
   - paths:
       - 'gcp/k8s/admission/admission.yaml'
       - 'gcp/k8s/bootstrap/namespace.yaml'
@@ -358,9 +364,10 @@ patterns:
       - 'k8s/overlays/prod/kustomization.yaml'
     layer: common
     owner: blueprint
-    template: false
+    template: true
+    variables: [load]
     when_targets: [gcp]
-    why: 'Exists only in a render that has the gcp target.'
+    why: 'Exists only in a render that has the gcp target. A medium or large load adds the replicas, the spread across zones and pdb.yaml here, and nowhere else (decision of 2026-12-09).'
   - paths:
       - 'local/data/cache/kustomization.yaml'
       - 'local/data/kustomization.yaml'
@@ -1224,3 +1231,8 @@ rendered_only:
     owner: blueprint
     required: true
     why: Written by the template {{_copier_conf.answers_file}}.jinja. It changes with each commit of the blueprint.
+  - path: k8s/overlays/prod/pdb.yaml
+    layer: common
+    owner: blueprint
+    required: false
+    why: The two PodDisruptionBudgets of the API and of the front, written only for a medium or a large load (decision of 2026-12-09). The golden repo has a small load, so it holds no such file.
