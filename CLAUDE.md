@@ -259,7 +259,12 @@ complet la nuit (étape 56 de `specs/004-claude-code-plugin/tasks.md`).
 
 - Une PR ne lance que les jobs rapides, 24 au lieu de 47. Les e2e, le mode
   sans registre public, `gcp-on-kind`, le scan arm64, `matrix-boot`,
-  `matrix-trial` et `matrix-update` tournent la nuit et à la demande.
+  `matrix-trial` et `matrix-update` tournent la nuit, à la demande, et sur
+  une PR qui porte l'étiquette `ci:full`.
+- `ci:full` est obligatoire sur la PR d'un pin ou d'une version du plugin
+  (le verdict de la matrice refuse sinon), et sur un correctif de sécurité
+  pris sans le délai de 7 jours (principe VI). Renovate la pose sur ses PR de
+  sécurité ; une PR ouverte à la main la reçoit de qui l'ouvre.
 - Un agent qui touche `blueprints/saas-b2b/src/` lance
   `pre-commit run golden-render --hook-stage manual`, puis `task test` dans
   `golden/saas-b2b` (tests unitaires de l'API .NET, du front et du scan, en
