@@ -281,6 +281,14 @@ else
   # No path at all: the diff could not be read, so the pin may have changed.
   got="$(printf '' | bash "$pin_check" 2>&1)" || got="the script failed: $got"
   [ "$got" = "pin=true" ] || fail "no changed file: expected pin=true, got: $got"
+  # The paths above are the files the launcher and the plugin read: a move of
+  # one of them would leave changed-pin.sh watching nothing.
+  for watched in apps/plugin/celian.pin apps/plugin/.claude-plugin/plugin.json; do
+    [ -f "$root/$watched" ] || fail "changed-pin.sh watches $watched, which does not exist"
+  done
+  # shellcheck disable=SC2016 # the literal text of the launcher, not expanded
+  grep -qF '"$plugin_root/celian.pin"' "$root/apps/plugin/scripts/celian" \
+    || fail "apps/plugin/scripts/celian no longer reads \$plugin_root/celian.pin: update changed-pin.sh"
 fi
 
 # --- jobs of the run -------------------------------------------------------------
