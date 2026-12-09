@@ -34,7 +34,7 @@ argument-hint: "<dossier du projet>"
 Avant le premier passage, préviens le tech lead en une phrase : les
 vérifications lancent les hooks du projet, ses contrôles statiques (la couche
 GCP comprise, sans compte), ses tests, qui construisent des images, puis, si
-le projet a la cible PC, `task up` : un cluster kind et un conteneur miroir,
+le projet a la cible locale, `task up` : un cluster kind et un conteneur miroir,
 des images publiques téléchargées, les ports 18080 et 18443 ouverts sur
 127.0.0.1, et la mémoire du profil (3584 Mio en standard, 2048 Mio en lite).
 Le premier passage télécharge beaucoup et peut dépasser quinze minutes.

@@ -1,7 +1,7 @@
 """Why each option of a question exists, and which one to take (lot 8 of phase 5, web version).
 
 `option_notes` explains the options of a choice from the catalog alone: the
-cluster of each target for `targets`, the bricks a profile adds on the PC for
+cluster of each target for `targets`, the bricks a profile adds locally for
 `profile`. `recommend` reads apps/web/recommendations.yaml: for a question, the
 first rule whose conditions hold, on the answers before it, gives the choice
 and its reason. A condition has the syntax of questions.yaml (`<id> contains
@@ -39,7 +39,7 @@ DEFAULT_RULES = REPO_ROOT / "apps" / "web" / "recommendations.yaml"
 REQUIRED_KEYS = frozenset({"id", "question", "choice", "reason"})
 RULE_KEYS = REQUIRED_KEYS | {"when"}
 MAX_REASON = 300
-PLACES = {"local": "Sur le PC", "gcp": "Sur GCP"}
+PLACES = {"local": "En local", "gcp": "Sur GCP"}
 
 
 class RulesUnavailable(Exception):

@@ -131,7 +131,7 @@ durée sur la sortie d'erreur, sous la forme `celian: <commande>: N s`. Pour les
 GitHub par `gh api user --jq .login` pour proposer une valeur par défaut au
 dépôt et aux propriétaires du code ; si `gh` n'est pas connecté, ces deux
 questions restent sans défaut. L'entretien pose huit questions au plus, une à
-la fois : cibles, nom, description, profil (cible PC), dépôt, propriétaires,
+la fois : cibles, nom, description, profil (cible locale), dépôt, propriétaires,
 projet GCP et région (cible GCP). Trois questions d'hébergement existent aussi,
 affichées seulement si une brique a deux options couvertes, ce qui n'arrive pas
 au MVP (RS-05).
@@ -182,7 +182,7 @@ appel de la CLI, qui télécharge CELIAN et ses paquets Python.
 montre une ligne par vérification : nom, statut, durée. Avant le premier
 passage, il dit en une phrase ce qui va démarrer. La table de la section
 suivante donne le détail : hooks, contrôles statiques, tests qui construisent
-des images, puis `task up` si le projet a la cible PC. Ce premier passage
+des images, puis `task up` si le projet a la cible locale. Ce premier passage
 télécharge beaucoup et peut dépasser quinze minutes.
 
 Sur le code 1, seul un ADR échoue : l'agent corrige le texte entre les marques
@@ -292,7 +292,7 @@ du code ; seule l'entrée `hooks-agent` reçoit en plus une liste de chemins.
 | `hooks-agent` | `pre-commit run --show-diff-on-failure --files <chemin>...` | `check`, quand l'agent a écrit des ADR | les mêmes hooks, sur les seuls ADR ; chaque chemin vient de `git status` et doit valoir `^docs/adr/[0-9A-Za-z][0-9A-Za-z._-]*\.md$` | 900 s |
 | `static` | `task -x check` | `check` | les contrôles statiques du projet, couche GCP comprise, sans compte GCP ; le réseau pour `tofu init` et la base de Trivy | 1 200 s |
 | `test` | `task -x test` | `check` | les tests U01 à U03 du projet, qui construisent des images | 1 800 s |
-| `up` | `task -x up` | `check`, si le projet a la cible PC (`local/`) | un cluster kind et un conteneur miroir, des images publiques téléchargées, les ports 18080 et 18443 ouverts sur 127.0.0.1, `~/.kube/kind-<cluster>`, des Secrets dans le cluster, la mémoire du profil (3584 Mio en standard, 2048 Mio en lite) | 2 400 s |
+| `up` | `task -x up` | `check`, si le projet a la cible locale (`local/`) | un cluster kind et un conteneur miroir, des images publiques téléchargées, les ports 18080 et 18443 ouverts sur 127.0.0.1, `~/.kube/kind-<cluster>`, des Secrets dans le cluster, la mémoire du profil (3584 Mio en standard, 2048 Mio en lite) | 2 400 s |
 | `hooks-install` | `pre-commit install --overwrite` | `commit` | `.git/hooks/pre-commit` et `.git/hooks/commit-msg`, à la place de tout hook déjà posé | 120 s |
 | `commit` | `git commit -q -m "chore: generate the project from the CELIAN blueprint"` | `commit` | le premier commit, avec les hooks du projet ; seule entrée qui reçoit `SSH_AUTH_SOCK` et `GPG_AGENT_INFO`, pour un poste qui signe ses commits | 900 s |
 

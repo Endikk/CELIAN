@@ -177,7 +177,7 @@ def test_the_targets_adr_names_the_answer_the_region_and_their_effect(
     assert f"> {effects['targets']}\n" in text
     assert f"> {effects['gcp-region']}\n" in text
     assert "`europe-west1`" in text
-    assert "PC et GCP" in text
+    assert "Local et GCP" in text
 
 
 def test_a_targets_adr_without_gcp_names_no_region(

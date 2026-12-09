@@ -343,7 +343,7 @@ def test_every_line_names_the_file_the_field_and_the_rule(
     project = written(capsys, tmp_path / "project", "both-standard")
     _adr(project, HOSTING_ADR["secrets"]).unlink()
     _extra_adr(project, ["/components/cache"])
-    _edit(_adr(project, TARGETS_ADR), "PC et GCP", "PC, GCP")
+    _edit(_adr(project, TARGETS_ADR), "Local et GCP", "Local, GCP")
 
     result = adr_check(capsys, project)
 

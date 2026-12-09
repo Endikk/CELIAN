@@ -6,7 +6,7 @@
 schema_version: 2
 id: database
 abstract_value: postgres
-summary: Base de données relationnelle du projet généré, sur le PC comme sur le cloud.
+summary: Base de données relationnelle du projet généré, en local comme sur le cloud.
 declared_by: spec
 targets:
   local:

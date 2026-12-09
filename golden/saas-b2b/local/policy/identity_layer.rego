@@ -30,7 +30,7 @@
 #   NetworkPolicy that admits the pods of Keycloak on 5432;
 # - condition 11: requests and a memory limit on the container;
 # - conditions 14 and 16: the layer is the one place that names Keycloak, and
-#   the settings of the PC (HTTP, hostname, import of the realm) live here.
+#   the settings of the local cluster (HTTP, hostname, import of the realm) live here.
 #
 # Input: the files given to `conftest test --combine`, one entry per YAML
 # document (research RS-18): local/tests/static/s33-identity-layer.sh renders

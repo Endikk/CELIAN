@@ -1,8 +1,8 @@
-# Valid example: a PC only, lite profile. No gcp block, no hosting.
+# Valid example: local only, lite profile. No gcp block, no hosting.
 schema_version: 1
 project:
   name: demo-local
-  description: Projet de démonstration sur un PC, profil léger.
+  description: Projet de démonstration en local, profil léger.
   owners: ["@celian-owners"]
 targets: [local]
 profile: lite

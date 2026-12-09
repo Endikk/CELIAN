@@ -1,8 +1,8 @@
-# Valid example: a PC and GCP, lite profile (the profile only concerns local).
+# Valid example: local and GCP, lite profile (the profile only concerns local).
 schema_version: 1
 project:
   name: demo-both
-  description: Projet sur un PC et sur GCP, profil léger en local.
+  description: Projet en local et sur GCP, profil léger en local.
   owners: ["@celian-owners"]
   repository: celian-owners/example
 targets: [gcp, local]

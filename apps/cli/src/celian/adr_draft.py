@@ -30,7 +30,7 @@ from celian.adr import (
 from celian.catalog import Entry, Option
 from celian.neutral import neutral_reason
 
-PLACES = {"local": "Sur le PC", "gcp": "Sur GCP"}
+PLACES = {"local": "En local", "gcp": "Sur GCP"}
 # What the blueprint does with a target: its folder, and how it starts.
 LAYERS = {
     "local": "le dossier `local/` porte cette couche, et `task up` la démarre",
@@ -98,7 +98,7 @@ def _profile(context: AdrContext) -> tuple[list[str], list[str]]:
     chosen = question.choice(profile)
     label = chosen.label if chosen is not None else profile
     found = [
-        "Le profil règle ce que le cluster du PC fait tourner en plus du socle commun "
+        "Le profil règle ce que le cluster local fait tourner en plus du socle commun "
         f"aux profils. Profil retenu à l'entretien : {label}."
     ]
     added = _added_bricks(tuple(one.id for one in question.choices))
@@ -106,15 +106,15 @@ def _profile(context: AdrContext) -> tuple[list[str], list[str]]:
     others = [brick for key, bricks in added.items() if key != profile for brick in bricks]
     consequences: list[str] = []
     if own:
-        consequences.extend(["Le PC fait tourner en plus ces briques du catalogue :", ""])
+        consequences.extend(["Le cluster local fait tourner en plus ces briques du catalogue :", ""])
         consequences.extend(_brick_lines(context, own))
     missing = [brick for brick in dict.fromkeys(others) if brick not in own]
     if missing:
         if consequences:
             consequences.append("")
-        consequences.extend(["Le PC ne fait pas tourner ces briques d'un autre profil :", ""])
+        consequences.extend(["Le cluster local ne fait pas tourner ces briques d'un autre profil :", ""])
         consequences.extend(_brick_lines(context, missing))
-    return found, consequences or ["Le PC fait tourner le socle commun, sans brique de plus."]
+    return found, consequences or ["Le cluster local fait tourner le socle commun, sans brique de plus."]
 
 
 def _hosting(brick: str, context: AdrContext) -> tuple[list[str], list[str]]:

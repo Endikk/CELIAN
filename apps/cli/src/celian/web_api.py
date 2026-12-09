@@ -315,7 +315,7 @@ def _captured(action: Callable[[], int]) -> tuple[int, list[str]]:
 
     shortcut: redirect_stdout swaps sys.stdout for the whole process, so a line that
     another thread prints meanwhile lands in this reply (S46-4); nothing leaves the
-    PC. Pass a stream to the commands if that ever matters.
+    the machine. Pass a stream to the commands if that ever matters.
     """
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):

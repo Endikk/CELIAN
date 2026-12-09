@@ -45,8 +45,8 @@ flowchart LR
 ```
 
 Le critère du MVP : une personne qui découvre CELIAN, mais qui connaît son propre projet, lance la commande, répond aux
-questions, et obtient en moins de 15 minutes l'architecture de son projet sous forme de code : un dépôt qui démarre sur
-son PC, prêt à se déployer sur son GCP, avec une CI verte et le schéma C4 de son architecture.
+questions, et obtient en moins de 15 minutes l'architecture de son projet sous forme de code : un dépôt qui démarre en
+local, prêt à se déployer sur son GCP, avec une CI verte et le schéma C4 de son architecture.
 
 ## Où en est le projet
 
@@ -54,7 +54,7 @@ Le générateur tourne. Le plugin Claude Code, en version 0.1.1, mène l'entreti
 le dépôt, écrit ses ADR, lance les vérifications et fait le premier commit. Le premier essai complet, cible GCP, a pris
 7 min 17 s de la première question au premier commit (T022, 2026-12-07).
 
-Il reste un second essai, cible PC et GCP, puis l'essai d'une personne qui ne connaît pas le projet.
+Il reste un second essai, cible locale et GCP, puis l'essai d'une personne qui ne connaît pas le projet.
 
 | Phase | Objet | État |
 | :--- | :--- | :--- |
@@ -93,7 +93,7 @@ Le [README du plugin](apps/plugin/README.md) et celui de la [page web](apps/web/
 
 ## Prérequis
 
-Le parcours complet passe par ces outils : générer le dépôt, passer ses hooks et ses contrôles, le démarrer sur le PC,
+Le parcours complet passe par ces outils : générer le dépôt, passer ses hooks et ses contrôles, le démarrer en local,
 faire le premier commit, pousser. `celian doctor` les cherche sur le `PATH` avant la première question de l'entretien.
 Il nomme chaque outil absent avec son lien d'installation officiel, puis s'arrête avec le code 2. Pour les outils que
 le script `tests/tools/install.sh` du projet installe, il donne à la place une seule commande, ce script, qui fige leur

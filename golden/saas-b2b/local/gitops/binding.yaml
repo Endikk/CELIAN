@@ -5,7 +5,7 @@
 # - spec.suspend: true. A suspended Kustomization reconciles nothing, and
 #   Flux corrects no drift on it, so task reload stays the only owner of the
 #   objects of the application (ADR-010, question 3);
-# - no GitRepository, no OCIRepository: what Flux reads on the PC is not
+# - no GitRepository, no OCIRepository: what Flux reads in the local cluster is not
 #   chosen, and a choice made without the project team would put a Git identifier on the
 #   machine or an unmeasured image in the profile. The sourceRef below names a
 #   source that does not exist, and the object is admitted all the same

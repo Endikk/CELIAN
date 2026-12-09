@@ -14,15 +14,15 @@ rules:
   - id: targets-both
     question: targets
     choice: local-and-gcp
-    reason: "Le même dépôt sert au développement sur le PC, dans un cluster kind, et au déploiement sur votre projet GCP, par le code OpenTofu du dossier gcp/."
+    reason: "Le même dépôt sert au développement en local, dans un cluster kind, et au déploiement sur votre projet GCP, par le code OpenTofu du dossier gcp/."
 
   - id: profile-with-gcp
     question: profile
     when: ["targets contains gcp"]
     choice: standard
-    reason: "Sur GCP, Config Sync synchronise le cluster depuis le dépôt ; le profil standard fait de même sur le PC avec Flux, et ajoute Keycloak et Mailpit."
+    reason: "Sur GCP, Config Sync synchronise le cluster depuis le dépôt ; le profil standard fait de même en local avec Flux, et ajoute Keycloak et Mailpit."
 
   - id: profile-local-only
     question: profile
     choice: standard
-    reason: "Le PC est la seule cible : le profil standard y fait tourner l'authentification de l'API (Keycloak) et les mails de test (Mailpit). Lite sert à un poste qui ne peut pas donner 3584 Mio au moteur de conteneurs."
+    reason: "Le local est la seule cible : le profil standard y fait tourner l'authentification de l'API (Keycloak) et les mails de test (Mailpit). Lite sert à un poste qui ne peut pas donner 3584 Mio au moteur de conteneurs."
