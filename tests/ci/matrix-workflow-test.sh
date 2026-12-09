@@ -15,7 +15,9 @@
 #   decision of 2026-12-09), which no other part runs;
 # - every part waits for changes and skips on documentation alone, renders
 #   through the composite action, reads the repository only and keeps no
-#   credential in the checkout;
+#   credential in the checkout; matrix-boot, matrix-update and matrix-trial
+#   also skip on every pull request, and run at night and on demand only
+#   (decision of 2026-12-09, tests/ci/pr-light-test.sh);
 # - every third-party action is pinned by a full SHA with its tag in a comment;
 # - ci.yml no longer runs the matrix;
 # - a part matrix-ci (<combination>) replays, on the render of each of the five
@@ -31,7 +33,8 @@
 # - every workflow that runs on a pull request and not on a push also runs
 #   every night and on demand (S45-3);
 # - the list of jobs of scripts/ci/matrix-jobs.sh is the entries of the
-#   matrices of the workflow (S45-1).
+#   matrices of the workflow (S45-1): all of them at night and on demand, and
+#   on a pull request those of the parts that do not skip there.
 #
 # Usage: bash tests/ci/matrix-workflow-test.sh
 set -euo pipefail
@@ -45,6 +48,8 @@ render_ci="$root/blueprints/saas-b2b/.github/workflows/ci.yml"
 combinations="$root/tests/matrix/test_matrix_combinations.py"
 readonly ACTION_USE="uses: ./.github/actions/render-combination"
 readonly GUARD="if: needs.changes.outputs.code == 'true'"
+# The guard of the parts of the night: skipped on every pull request.
+readonly NIGHT_GUARD="$GUARD && github.event_name != 'pull_request'"
 # The end of the name of a matrix job: each entry gets its combination there.
 # shellcheck disable=SC2016 # the text of the workflow, matched as written
 readonly EACH=' (${{ matrix.combination }})'
@@ -257,13 +262,14 @@ static_table="$(table_of STATIC_ONLY)"
 [ "$(awk '{ print $1 }' <<<"$static_table" | sort | tr '\n' ' ')" = "$STATIC_EXTRA" ] ||
   fail "tests/matrix/test_matrix_combinations.py: STATIC_ONLY lists '$(awk '{ print $1 }' <<<"$static_table" | tr '\n' ' ')', expected $STATIC_EXTRA"
 
-# check_part NAME: the job named NAME exists once, waits for changes, skips on
-# documentation alone and renders through the composite action. Sets
-# part_block to its lines, empty when there is no such job. Not called in a
-# subshell: fail counts in this shell.
+# check_part NAME [GUARD]: the job named NAME exists once, waits for changes,
+# skips on documentation alone (and, with NIGHT_GUARD, on every pull request)
+# and renders through the composite action. Sets part_block to its lines,
+# empty when there is no such job. Not called in a subshell: fail counts in
+# this shell.
 part_block=""
 check_part() {
-  local name="$1" id count
+  local name="$1" guard="${2:-$GUARD}" id count
   part_block=""
   count="$(grep -c -x -F -e "    name: $name" "$workflow" || true)"
   [ "$count" -le 1 ] || fail "$count jobs carry the name $name"
@@ -275,8 +281,8 @@ check_part() {
   part_block="$(job_block "$workflow" "$id")"
   block_has "$part_block" -E -e '^    needs:( \[)? ?changes' -e '^      - changes$' ||
     fail "$name does not need the job changes"
-  block_has "$part_block" -x -F -e "    $GUARD" ||
-    fail "$name does not skip on documentation alone ($GUARD)"
+  block_has "$part_block" -x -F -e "    $guard" ||
+    fail "$name does not carry the guard: $guard"
   block_has "$part_block" -F -e "$ACTION_USE" ||
     fail "$name does not render through .github/actions/render-combination"
 }
@@ -322,7 +328,7 @@ fi
 # research RS-01), and for no other combination: one cluster per job, since the
 # ports of the gateway are fixed. The example spec of each is <combination>.yaml.
 readonly BOOT_COMBINATIONS="both-lite local-lite local-standard "
-check_part "matrix-boot$EACH"
+check_part "matrix-boot$EACH" "$NIGHT_GUARD"
 block="$part_block"
 if [ -n "$block" ]; then
   [ "$(matrix_combinations "$block")" = "$BOOT_COMBINATIONS" ] ||
@@ -351,7 +357,7 @@ fi
 # One part replays an update from N to N+1 (FR-010, research RS-06). It needs
 # the whole history: N and HEAD^1 must be in the clone that Copier reproduces,
 # and a shallow clone skews the version that refuses a downgrade.
-check_part "matrix-update"
+check_part "matrix-update" "$NIGHT_GUARD"
 block="$part_block"
 if [ -n "$block" ]; then
   block_has "$block" -x -F -e '          fetch-depth: 0' ||
@@ -514,7 +520,7 @@ readonly TRIAL_TOOLS="task conftest kubeconform kustomize tofu trivy betterleaks
 render_pre_commit=""
 [ ! -f "$render_ci" ] || render_pre_commit="$(sed -n -E 's/^  PRE_COMMIT_VERSION: (.*)$/\1/p' "$render_ci" | head -n 1)"
 name="matrix-trial"
-check_part "$name$EACH"
+check_part "$name$EACH" "$NIGHT_GUARD"
 block="$part_block"
 if [ -n "$block" ]; then
   [ "$(matrix_combinations "$block")" = "$all_combinations" ] ||
@@ -573,28 +579,40 @@ grep -q -x -F -e "      if: inputs.kind-kubectl == 'true'" "$action" ||
 # scripts/ci/matrix-jobs.sh holds the jobs of the matrix in a list of its own
 # (S45-1): one name per entry of the matrices of this workflow, as the name:
 # of the job gives it with the combination of the entry, and the jobs named
-# matrix-... without a matrix as they are.
+# matrix-... without a matrix as they are. At night and on demand, every
+# entry; on a pull request, the entries of the parts without NIGHT_GUARD.
 jobs_script="$root/scripts/ci/matrix-jobs.sh"
 if [ ! -f "$jobs_script" ]; then
   fail "scripts/ci/matrix-jobs.sh is missing: no job of the matrix is counted one by one (S45-1)"
 else
   from_workflow=""
+  from_workflow_pr=""
   while IFS= read -r id; do
     block="$(job_block "$workflow" "$id")"
     name="$(sed -n -E 's/^    name: (.*)$/\1/p' <<<"$block" | head -n 1)"
+    entries=""
     case "$name" in
       matrix-*"$EACH")
         for combination in $(matrix_combinations "$block"); do
-          from_workflow+="${name%"$EACH"} ($combination)"$'\n'
+          entries+="${name%"$EACH"} ($combination)"$'\n'
         done
         ;;
-      matrix-*) from_workflow+="$name"$'\n' ;;
+      matrix-*) entries="$name"$'\n' ;;
     esac
+    from_workflow+="$entries"
+    block_has "$block" -x -F -e "    $NIGHT_GUARD" || from_workflow_pr+="$entries"
   done < <(job_ids "$workflow")
   from_workflow="$(printf '%s' "$from_workflow" | sort)"
-  from_script="$(bash "$jobs_script" --expected 2>&1 | sort || true)"
-  [ "$from_script" = "$from_workflow" ] ||
-    fail "matrix-jobs.sh does not list the entries of the matrices of the workflow: $(diff <(printf '%s\n' "$from_workflow") <(printf '%s\n' "$from_script") | tr '\n' ' ')"
+  from_workflow_pr="$(printf '%s' "$from_workflow_pr" | sort)"
+  for event in schedule workflow_dispatch pull_request; do
+    expected="$from_workflow"
+    [ "$event" != pull_request ] || expected="$from_workflow_pr"
+    from_script="$(bash "$jobs_script" --expected "$event" 2>&1 | sort || true)"
+    [ "$from_script" = "$expected" ] ||
+      fail "matrix-jobs.sh --expected $event does not list the entries of the matrices that run on $event: $(diff <(printf '%s\n' "$expected") <(printf '%s\n' "$from_script") | tr '\n' ' ')"
+  done
+  [ "$(wc -l <<<"$from_workflow_pr" | tr -d ' ')" -eq 12 ] ||
+    fail "a pull request runs $(wc -l <<<"$from_workflow_pr" | tr -d ' ') entries of the matrix, expected the 12 of matrix-static and matrix-ci"
 fi
 
 # --- ci.yml ----------------------------------------------------------------------

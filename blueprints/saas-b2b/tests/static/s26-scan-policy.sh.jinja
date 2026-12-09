@@ -41,9 +41,10 @@
 # - the platform of the run: linux/amd64 or linux/arm64, nothing else, and
 #   each of the two is scanned by a job of its own, the arm64 one on an arm64
 #   runner that builds natively;
-{% if 'local' in targets %}# - when the golden repo sits in CELIAN, the CI jobs of the scan are among
-#   the required checks of the ruleset of main, each keeps its SBOM as an
-#   artifact of the run, and one of them is the arm64 job.{% else %}# - the job scan-images of the project is a required check of its ruleset,
+{% if 'local' in targets %}# - when the golden repo sits in CELIAN, each CI job of the scan keeps its
+#   SBOM as an artifact of the run, and one of them is the arm64 job; a job
+#   that runs on pull requests is a required check of the ruleset of main,
+#   and the arm64 one may run at night only, then not required.{% else %}# - the job scan-images of the project is a required check of its ruleset,
 #   .github/rulesets/main.json (S32 reads the job itself).{% endif %}
 # The scan script runs against a fake trivy and a fake docker
 # (tests/static/fakes/), so that what it passes to them is read, not guessed,
@@ -564,12 +565,16 @@ if grep -q '^ARGS build|' "$docker_log"; then
   report "$scan builds an image before it knows that the vulnerability database is reachable."
 fi
 
-{% if 'local' in targets %}# 6. The jobs of the scan are required checks of main.
+{% if 'local' in targets %}# 6. The jobs of the scan that run on a pull request are required checks of
+# main. A job of the night, skipped on every pull request (decision of
+# 2026-12-09), is not: it would pass there without scanning anything. Only
+# the arm64 one may run at night alone.
 if [ "$in_celian" -eq 1 ]; then
   ruleset="$celian_root/.github/rulesets/main.json"
   # One line per job that runs the scan: its name, then 1 or 0 for: the SBOM
   # directory is given, an upload-artifact step keeps it, that step fails
-  # when it finds no file, the job scans for arm64, its runner is an arm64 one.
+  # when it finds no file, the job scans for arm64, its runner is an arm64 one,
+  # the step keeps the SBOM 90 days, and its if: skips it on every pull request.
   jobs_of_scan="$(awk '
     /^jobs:/ { in_jobs = 1; next }
     in_jobs && /^  [A-Za-z0-9_-]+:[ \t]*$/ { job = $1; sub(/:$/, "", job); name[job] = job; next }
@@ -582,17 +587,25 @@ if [ "$in_celian" -eq 1 ]; then
       if (/retention-days:[ \t]*90([ \t]|$)/) keep[job] = 1
       if (/--platform linux\/arm64/) arm[job] = 1
       if (/runs-on:.*-arm/) armrunner[job] = 1
+      if (/^    if:.*github\.event_name != .pull_request./) night[job] = 1
     }
-    END { for (j in scan) print name[j] "|" (sbom[j] + 0) "|" (upload[j] + 0) "|" (strict[j] + 0) "|" (arm[j] + 0) "|" (armrunner[j] + 0) "|" (keep[j] + 0) }
+    END { for (j in scan) print name[j] "|" (sbom[j] + 0) "|" (upload[j] + 0) "|" (strict[j] + 0) "|" (arm[j] + 0) "|" (armrunner[j] + 0) "|" (keep[j] + 0) "|" (night[j] + 0) }
   ' "$celian_root/.github/workflows/golden-$(basename "$root").yml" | LC_ALL=C sort)"
   if [ -z "$jobs_of_scan" ]; then
     report "$celian_root/.github/workflows/golden-$(basename "$root").yml: no job runs the scan of tests/scan/ (T117)."
   fi
   arm_jobs=0
   amd_jobs=0
-  while IFS='|' read -r name sbom_dir upload strict arm armrunner keep; do
+  while IFS='|' read -r name sbom_dir upload strict arm armrunner keep night; do
     [ -n "$name" ] || continue
-    if ! grep -q -F "\"context\": \"$name\"" "$ruleset"; then
+    if [ "$night" = 1 ]; then
+      if grep -q -F "\"context\": \"$name\"" "$ruleset"; then
+        report "$ruleset: the job $name of the scan runs at night only, yet is a required check of main: skipped on a pull request, it passes without scanning anything."
+      fi
+      if [ "$arm" != 1 ]; then
+        report "the job $name scans linux/amd64 at night only: the images of a pull request would reach main unscanned (FR-022)."
+      fi
+    elif ! grep -q -F "\"context\": \"$name\"" "$ruleset"; then
       report "$ruleset: the job $name of the scan is not a required check of main (FR-022)."
     fi
     if [ "$sbom_dir" != 1 ] || [ "$upload" != 1 ] || [ "$strict" != 1 ]; then

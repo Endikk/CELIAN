@@ -4,13 +4,15 @@
 # - scripts/ci/changed-code.sh: which changed files let a pull request skip
 #   the tests on kind (documentation alone, never the README that S18 reads);
 # - scripts/ci/e2e-verdict.sh: the verdict of the jobs e2e-lite and
-#   e2e-standard, the ones that the ruleset of main requires, on the result of
-#   the parts; its messages name the check that calls it (spec 003, T012),
-#   never another one;
+#   e2e-standard on the result of the parts; its messages name the check that
+#   calls it (spec 003, T012), never another one;
 # - the shape of the workflow and of the ruleset that the verdict relies on:
-#   the aggregate job keeps the required name and runs even when a part
-#   fails or is skipped (research RS-17), the matrix lists the parts of
-#   local/tests/e2e/run.sh, and no part takes the required name.
+#   the aggregate job keeps its name and runs even when a part fails or is
+#   skipped (research RS-17), at night and on demand only, like its parts
+#   (decision of 2026-12-09, tests/ci/pr-light-test.sh); the matrix lists the
+#   parts of local/tests/e2e/run.sh, no part takes the name of the aggregate,
+#   and the ruleset of main requires neither, since both skip on every pull
+#   request.
 #
 # Usage: bash tests/ci/e2e-split-test.sh
 set -euo pipefail
@@ -143,9 +145,9 @@ if [ -z "$aggregate" ]; then
   fail "the workflow has no job e2e-lite"
 else
   block_has "$aggregate" -x -e '    name: e2e-lite' ||
-    fail "the job e2e-lite does not carry the name e2e-lite that the ruleset requires"
-  block_has "$aggregate" -x -e '    if: always()' ||
-    fail "the job e2e-lite has no if: always(): a failed or skipped part would skip it and leave the check pending (research RS-17)"
+    fail "the job e2e-lite does not carry the name e2e-lite"
+  block_has "$aggregate" -x -F -e "    if: \${{ always() && github.event_name != 'pull_request' }}" ||
+    fail "the job e2e-lite has no if: always() at night alone: a failed or skipped part would skip it and leave the check pending (research RS-17), or it would judge parts skipped on a pull request"
   block_has "$aggregate" -E '^    needs:.*e2e-lite-part' ||
     fail "the job e2e-lite does not need e2e-lite-part"
   block_has "$aggregate" -E '^    needs:.*changes' ||
@@ -164,6 +166,8 @@ else
   # shellcheck disable=SC2016 # the text of the workflow, matched as written
   block_has "$standard" -F -e 'scripts/ci/e2e-verdict.sh e2e-standard "$CHANGES_RESULT"' ||
     fail "the job e2e-standard does not call scripts/ci/e2e-verdict.sh with its own name"
+  block_has "$standard" -x -F -e "    if: \${{ always() && github.event_name != 'pull_request' }}" ||
+    fail "the job e2e-standard has no if: always() at night alone, as e2e-lite"
 fi
 
 if [ -z "$part" ]; then
@@ -191,7 +195,7 @@ else
 fi
 
 count="$(grep -c -x -e '    name: e2e-lite' "$workflow" || true)"
-[ "$count" -eq 1 ] || fail "$count jobs carry the name e2e-lite; the ruleset needs exactly one"
+[ "$count" -eq 1 ] || fail "$count jobs carry the name e2e-lite; exactly one stands for the parts"
 
 # The matrix lists exactly the parts of run.sh.
 matrix="$(printf '%s\n' "$part" | sed -n -E 's/^ *part: \[([a-z, ]*)\] *$/\1/p' | tr -d ' ' | tr ',' '\n' | sort | tr '\n' ' ')"
@@ -202,8 +206,13 @@ elif [ "$matrix" != "$declared" ]; then
   fail "the matrix of e2e-lite-part ($matrix) is not the list of the parts of run.sh ($declared)"
 fi
 
-grep -q -F -e '"context": "e2e-lite"' "$ruleset" ||
-  fail "the ruleset of main no longer requires e2e-lite"
+# Skipped on every pull request since 2026-12-09: a required e2e-lite would
+# pass there without a test on kind.
+for check in e2e-lite e2e-standard; do
+  if grep -q -F -e "\"context\": \"$check\"" "$ruleset"; then
+    fail "the ruleset of main requires $check, which runs at night and on demand only"
+  fi
+done
 if grep -q -F -e 'e2e-lite-part' "$ruleset"; then
   fail "the ruleset of main requires a part: a matrix job gets one context per part"
 fi
