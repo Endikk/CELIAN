@@ -10,4 +10,25 @@
 #     expires: "2027-02-23"               # at most max_exception_days later
 # S27 refuses an incomplete or expired entry; the decision of the scan
 # ignores it (policy/scan_exceptions.rego).
-exceptions: []
+exceptions:
+  - vulnerability: CVE-2026-136270
+    image: {{ project_name }}.invalid/api
+    justification: >-
+      libc6 2.39-0ubuntu8.12 of the runtime base of src/Api/Dockerfile, aspnet
+      10.0.16-noble-chiseled, whose last digest was built on 2026-12-08. Ubuntu
+      fixes it in 2.39-0ubuntu8.13 (USN-9730-1 and
+      https://ubuntu.com/security/CVE-2026-136270, read on 2026-12-09), and no
+      aspnet chiseled image carries that version yet; a chiseled image has no
+      package manager to update libc6 in place. The flaw is a local privilege
+      escalation: glibc mishandles the OUTPUT_CHARSET environment variable in
+      AT_SECURE programs, the ones that a setuid or setgid bit or file
+      capabilities raise. A client of the API sets no environment variable,
+      and the API starts no program. Someone who already runs code in the
+      container gains nothing either: it runs as UID 1654, with
+      allowPrivilegeEscalation false, so no_new_privs is set and setuid,
+      setgid and file capabilities grant nothing, and with every capability
+      dropped (k8s/base/api.yaml, checked by policy/app_workloads.rego).
+      Lifted by an aspnet chiseled image with libc6 2.39-0ubuntu8.13 or
+      later: take its digest in src/Api/Dockerfile, then remove this entry.
+    written: "2026-12-09"
+    expires: "2026-12-16"
