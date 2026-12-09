@@ -1,7 +1,7 @@
 # API of the SaaS B2B golden repo (spec 001, step 3). Build context: src/.
 # Base images pinned by digest (S01): the SDK 10.0.405 and, for the runtime, the
-# chiseled ASP.NET Core 10.0.16 (ADR-018), both from the Renovate PR of
-# 2026-12-09. Earlier dates and sources: research RS-18 of spec 001.
+# chiseled ASP.NET Core 10.0.16 (ADR-018), both taken on 2026-12-09. Earlier
+# dates and sources: research RS-18 of spec 001.
 # Renovate has no publication date for mcr.microsoft.com, so these digests
 # move by hand, after their 7 days (research RS-17 and RS-18).
 #
@@ -51,11 +51,11 @@ FROM build AS publish
 RUN dotnet publish Api/Api.csproj --configuration Release --no-restore --output /app
 
 # Runtime: ASP.NET Core 10.0.16 on Ubuntu 24.04 chiseled (ADR-018, BENCH-016): no
-# shell, no package manager, no ICU, no tzdata. Taken on 2026-12-09 from the
-# Renovate PR approved by Lucas, without the 7 days: the scan of the images
-# blocked CVE-2026-136270 (HIGH, libc6 2.39-0ubuntu8.12) in 10.0.15, and a
-# security fix passes once its PR passes the whole matrix (constitution,
-# principle VI). Nothing in this stage may need a shell: no RUN, and
+# shell, no package manager, no ICU, no tzdata. Taken on 2026-12-09 without the
+# 7 days, because 10.0.16 and the SDK 10.0.405 fix published vulnerabilities
+# (release notes of .NET 10.0.16 in dotnet/core, read on 2026-12-09). This
+# digest was built on 2026-12-08 at 01:41 UTC (dotnet/versions), still with
+# libc6 2.39-0ubuntu8.12. Nothing in this stage may need a shell: no RUN, and
 # ENTRYPOINT and CMD in exec form (S36). The API stays invariant and uses no
 # time zone (S36). The -extra variant takes an ADR.
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled@sha256:2721816bf06e13da5a162a9e3ee759ae475697f75730e25cca647976034896e0 AS runtime
