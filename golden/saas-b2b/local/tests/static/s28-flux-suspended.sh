@@ -3,7 +3,7 @@
 # carries: FR-006; ADR-010, question 1; research RS-14
 #
 # Flux in the standard profile reconciles nothing, as long as question 1 of
-# ADR-010 (what Flux reads on the PC) stays open. It renders local/gitops
+# ADR-010 (what Flux reads in the local cluster) stays open. It renders local/gitops
 # with the Kustomize of kubectl, then local/policy/flux_suspended.rego reads
 # it: spec.suspend: true on every Kustomization, and no source object
 # delivered. The suspended binding is the blueprint decision of 2026-11-21.
