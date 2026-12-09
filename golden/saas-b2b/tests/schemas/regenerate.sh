@@ -30,7 +30,7 @@ SCHEMA_DIR="v1.36.7-standalone-strict"
 # layer hold, named as kubeconform names it: <kind>-<group>-<version>, or
 # <kind>-<version> for the core group. A kind that a later step adds is
 # written here, then the script is run again.
-KUBERNETES_FILES="namespace-v1 configmap-v1 serviceaccount-v1 service-v1 deployment-apps-v1 networkpolicy-networking-v1 role-rbac-v1 rolebinding-rbac-v1 clusterrole-rbac-v1 validatingadmissionpolicy-admissionregistration-v1 validatingadmissionpolicybinding-admissionregistration-v1"
+KUBERNETES_FILES="namespace-v1 configmap-v1 serviceaccount-v1 service-v1 deployment-apps-v1 networkpolicy-networking-v1 role-rbac-v1 rolebinding-rbac-v1 clusterrole-rbac-v1 validatingadmissionpolicy-admissionregistration-v1 validatingadmissionpolicybinding-admissionregistration-v1 poddisruptionbudget-policy-v1"
 
 here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 

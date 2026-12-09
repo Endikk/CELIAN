@@ -49,6 +49,25 @@ variable "database_tier" {
   }
 }
 
+# The expected load of the project, the value of the field load of celian.spec.yaml
+# (decision of 2026-12-09). It sets the availability of Cloud SQL here: large gives
+# REGIONAL (high availability, twice the price, covered by the SLA of Cloud SQL
+# https://cloud.google.com/sql/sla), small and medium give ZONAL. The replicas, the
+# disruption budgets and the spread across zones are in gcp/k8s/ and k8s/overlays/prod/,
+# written from the same field: keep both equal to the spec. A shared-core tier is
+# refused with large (gcp/modules/database/).
+variable "load" {
+  description = "Expected load of the project: small, medium or large, as in celian.spec.yaml. Large runs Cloud SQL in high availability, which doubles its price."
+  type        = string
+
+  # No default: no size is chosen here before the project team says its load.
+  # No backslash in the pattern: S15 reads it.
+  validation {
+    condition     = can(regex("^(small|medium|large)$", var.load))
+    error_message = "load: small, medium or large."
+  }
+}
+
 variable "database_disk_autoresize_limit_gb" {
   description = "Upper limit, in GB, of the automatic growth of the Cloud SQL disk (R-17). Without a limit the disk grows, and bills, with no bound."
   type        = number

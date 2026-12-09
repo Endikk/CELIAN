@@ -11,6 +11,7 @@ profile: standard
 gcp:
   project_id: celian-golden-example
   region: europe-west9
+load: small
 components:
   database: postgres
   cache: redis
