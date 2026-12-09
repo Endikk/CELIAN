@@ -25,6 +25,24 @@ l'onglet le perd, relancez `celian web`.
   Une session commencée dans le plugin se reprend dans la page.
 - Pour chaque option, elle montre ce que le catalogue en dit, et l'option
   conseillée avec sa raison, d'après `recommendations.yaml`.
+- Pour une question libre (nom, description, dépôt, relecteurs, projet et
+  région GCP), elle propose des réponses au lieu de seulement un champ :
+  d'abord la valeur par défaut de CELIAN, marquée « proposé par CELIAN »,
+  puis des valeurs dérivées de vos réponses précédentes, et enfin « Autre, je
+  l'écris », qui ouvre le champ habituel. Le serveur les calcule et les passe
+  à la même validation que la saisie ; une proposition refusée n'est pas
+  montrée.
+  - Description : des lignes qui décrivent l'architecture (API .NET, front
+    React, Postgres, Redis) et les cibles choisies. Elles ne lisent que les
+    réponses posées avant elle.
+  - Région GCP : une courte liste de régions européennes, chacune avec le lieu
+    où les données résident. Les noms et les villes viennent de la page
+    officielle des régions de Compute Engine, lue le 2026-12-09, et vivent
+    dans `proposals.yaml`, avec leur source.
+  - Dépôt, relecteurs, identifiant GCP, nom : seulement la valeur dérivée du
+    compte GitHub et du nom du projet. Sans compte GitHub connu de la page,
+    le dépôt n'a pas de proposition et garde son champ. La CLI ne lance pas
+    `gh` : un appelant de `Settings` passe le compte avec `github_account`.
 - Elle écrit et valide `celian-spec.yaml`, génère le projet dans un dossier
   absolu absent ou vide, puis écrit ses ADR.
 - Elle lance `celian check` en tâche de fond et en montre le rapport, avec

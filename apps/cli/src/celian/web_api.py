@@ -7,8 +7,9 @@ by answer_form.py, as `--set` and `--set-file` do; nothing typed in the page
 reaches a shell or a command line. The routes, in the order of the page:
 
 - `GET /api/interview`: every question shown, answered or not, each with its
-  default, the explanation of its options from the catalog and the option
-  recommended by apps/web/recommendations.yaml;
+  default, the explanation of its options from the catalog, the option
+  recommended by apps/web/recommendations.yaml and, for a free question, its
+  `proposals` (web_proposals.py, apps/web/proposals.yaml);
 - `POST /api/answer` `{id, value}`: one answer; a refusal comes with the
   message of the CLI, which ends with the rule of the field (E43-4);
 - `POST /api/validate`: `celian answers --out celian-spec.yaml`, which writes
@@ -78,6 +79,13 @@ from celian.recommend import (
 )
 from celian.strict_yaml import load_spec
 from celian.validate import DEFAULT_SCHEMA, REPO_ROOT, SchemaUnavailable, load_schema
+from celian.web_proposals import (
+    DEFAULT_PROPOSALS,
+    Proposals,
+    ProposalsUnavailable,
+    load_proposals,
+    propose,
+)
 
 ANSWERS_FILE = "celian-answers.yaml"
 SPEC_FILE = "celian-spec.yaml"
@@ -94,7 +102,11 @@ class Settings:
     catalog: Path = DEFAULT_CATALOG
     questions: Path = DEFAULT_QUESTIONS
     rules: Path = DEFAULT_RULES
+    proposals: Path = DEFAULT_PROPOSALS
     blueprint: Path = REPO_ROOT
+    # The login that `gh api user` gives the plugin; the CLI starts no process, so the
+    # page has one only when its caller passes it. Without it, `repository` has no default.
+    github_account: str | None = None
 
 
 @dataclass(frozen=True)
@@ -109,6 +121,7 @@ class Loaded:
     catalog: Catalog
     context: Context
     rules: tuple[Rule, ...]
+    proposals: Proposals
 
 
 @dataclass
@@ -147,7 +160,7 @@ class Api:
                 return Reply(REFUSED, {"error": str(exc)})
             except (QuestionsUnavailable, CatalogUnavailable) as exc:
                 return Reply(BROKEN, {"error": "\n".join(exc.problems)})
-            except (RulesUnavailable, SchemaUnavailable, OSError) as exc:
+            except (RulesUnavailable, ProposalsUnavailable, SchemaUnavailable, OSError) as exc:
                 return Reply(BROKEN, {"error": str(exc)})
 
     # The interview.
@@ -158,15 +171,20 @@ class Api:
         catalog = load_catalog(settings.catalog, settings.schema.parent / ENTRY_SCHEMA_NAME)
         forms = load_forms(load_schema(settings.schema), interview)
         folder = self.answers_path.resolve().parent.name
-        context = Context(None, folder, has_choice(catalog, interview.bricks), forms)
-        return Loaded(interview, catalog, context, load_rules(settings.rules, interview))
+        context = Context(settings.github_account, folder, has_choice(catalog, interview.bricks), forms)
+        rules = load_rules(settings.rules, interview)
+        proposals = load_proposals(settings.proposals, interview)
+        return Loaded(interview, catalog, context, rules, proposals)
 
     def interview(self, dropped: tuple[str, ...] = ()) -> Reply:
         loaded = self._load()
         stored = read_answers(self.answers_path, loaded.interview, loaded.context.forms)
         state = evaluate(loaded.interview, stored.answers, loaded.context)
         values = {one.id: state.kept.get(one.id, state.defaults[one.id]) for one in state.shown}
-        questions = [_with_choices(item, loaded, values) for item in _every_question(state)]
+        questions = [
+            _with_proposals(_with_choices(item, loaded, values), loaded, values, state.defaults)
+            for item in _every_question(state)
+        ]
         for item in questions:
             item["answered"] = item["id"] in state.kept
             if item["answered"]:
@@ -309,6 +327,19 @@ def _with_choices(
         item["recommended"] = {"choice": rule.choice, "reason": rule.reason, "rule": rule.id}
     return item
 
+
+def _with_proposals(
+    item: dict[str, Any], loaded: Loaded, values: Mapping[str, Any], defaults: Mapping[str, Any]
+) -> dict[str, Any]:
+    """The proposals of a free question, when it has any: the page shows them above its field."""
+    question = loaded.interview.get(item["id"])
+    if question is None:
+        return item
+    default = defaults[question.id]
+    found = propose(loaded.proposals, loaded.interview, question, values, default, loaded.context)
+    if found:
+        item["proposals"] = found
+    return item
 
 def _captured(action: Callable[[], int]) -> tuple[int, list[str]]:
     """The exit code of a command of the CLI, and the lines it printed, errors first.

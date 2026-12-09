@@ -404,3 +404,8 @@ thead th {
     width: 100%;
   }
 }
+
+.choice .field {
+  grid-column: 2;
+  margin-top: 0.5rem;
+}

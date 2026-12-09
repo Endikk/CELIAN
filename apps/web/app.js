@@ -6,6 +6,7 @@
 
 const TOKEN_KEY = "celian-token";
 const POLL_MS = 3000;
+const OTHER_ID = "proposal-other";
 const REASONS = {
   missing_tool: "un outil manque sur le poste",
   tool_in_project: "un outil se trouve dans le dossier du projet",
@@ -149,7 +150,7 @@ function questionForm(question) {
   const index = questions.indexOf(question);
   const previous = questions.slice(0, index).filter((one) => one.answered).at(-1);
   const error = el("p", { id: "answer-error", class: "error", hidden: true });
-  const field = question.kind === "choice" ? choiceField(question) : textField(question);
+  const field = fieldFor(question);
   const submit = el("button", { type: "submit", class: "primary", text: "Valider la réponse" });
   const form = el(
     "form",
@@ -226,12 +227,70 @@ function choiceField(question) {
   return el("fieldset", { "aria-labelledby": "question-title", "aria-describedby": "answer-error" }, reason, options);
 }
 
-function textField(question) {
-  const value = question.answered ? question.value : question.default;
+function fieldFor(question) {
+  if (question.kind === "choice") return choiceField(question);
+  return question.proposals?.length ? proposalField(question) : textField(question);
+}
+
+// A free question with proposals from the server: the same radios as a choice, the first
+// being the default of CELIAN, then "Autre" that opens the usual field. The server checked
+// each proposal as it checks a typed answer; the page only shows them.
+function proposalField(question) {
+  const given = question.answered ? textOf(question.value) : null;
+  const known = question.proposals.find((one) => one.value === given);
+  const chosen = question.answered ? known : question.proposals[0];
+  const options = question.proposals.map((proposal, index) => {
+    const id = `proposal-${index}`;
+    const note = proposal.note ? el("ul", { id: `${id}-note`, class: "why" }, el("li", { text: proposal.note })) : null;
+    return el(
+      "div",
+      { class: "choice" },
+      el("input", {
+        type: "radio",
+        name: "proposal",
+        id,
+        value: proposal.value,
+        checked: proposal === chosen,
+        "aria-describedby": note ? `${id}-note` : null,
+      }),
+      el("label", { for: id }, proposal.label, proposal.default ? el("span", { class: "tag", text: "proposé par CELIAN" }) : null),
+      note,
+    );
+  });
+  const isOther = !chosen;
+  const other = el(
+    "div",
+    { class: "choice" },
+    el("input", { type: "radio", name: "proposal", id: OTHER_ID, value: "", checked: isOther }),
+    el("label", { for: OTHER_ID, text: "Autre, je l'écris" }),
+    textField(question, isOther ? given : "", !isOther),
+  );
+  const group = el(
+    "fieldset",
+    { "aria-describedby": "question-title answer-error" },
+    el("legend", { class: "hint", text: "Choisissez une proposition, ou écrivez votre réponse" }),
+    options,
+    other,
+  );
+  group.addEventListener("change", () => {
+    const open = document.getElementById(OTHER_ID).checked;
+    const field = group.querySelector(".field");
+    field.hidden = !open;
+    if (open) field.querySelector("#answer").focus();
+  });
+  return group;
+}
+
+function textOf(value) {
+  return Array.isArray(value) ? value.join(", ") : (value ?? "");
+}
+
+function textField(question, given = null, hidden = false) {
+  const value = given ?? (question.answered ? question.value : question.default);
   const label = question.kind === "list" ? "Vos réponses, séparées par des virgules" : "Votre réponse";
   return el(
     "div",
-    { class: "field" },
+    { class: "field", hidden },
     el("label", { for: "answer", text: label }),
     el("p", { id: "answer-rule", class: "hint", text: question.rule }),
     el("input", {
@@ -240,13 +299,18 @@ function textField(question) {
       type: "text",
       autocomplete: "off",
       spellcheck: "false",
-      value: Array.isArray(value) ? value.join(", ") : (value ?? ""),
+      value: textOf(value),
       "aria-describedby": "answer-rule answer-error",
     }),
   );
 }
 
 function answerOf(form, question) {
+  if (question.proposals?.length) {
+    const picked = form.querySelector("input[name=proposal]:checked");
+    if (!picked) return null;
+    return picked.id === OTHER_ID ? form.querySelector("#answer").value : picked.value;
+  }
   if (question.kind === "choice") return form.querySelector("input[name=answer]:checked")?.value ?? null;
   return form.querySelector("#answer").value;
 }
@@ -254,7 +318,10 @@ function answerOf(form, question) {
 function refuse(form, error, text) {
   error.textContent = text;
   error.hidden = false;
-  const input = form.querySelector("#answer") ?? form.querySelector("input[name=answer]");
+  const typed = form.querySelector("#answer");
+  const input = typed && !typed.closest("[hidden]")
+    ? typed
+    : form.querySelector("input[name=answer], input[name=proposal]:checked");
   input?.setAttribute("aria-invalid", "true");
   input?.focus();
   announce(text);
