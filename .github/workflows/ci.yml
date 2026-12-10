@@ -40,7 +40,7 @@ jobs:
       # reads this input itself, its github-actions manager knows setup-uv,
       # so it needs no renovate marker comment. One version in every call:
       # tests/ci/setup-uv-version-test.sh.
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.10"
 
@@ -96,7 +96,7 @@ jobs:
           persist-credentials: false
 
       # The uv of the pre-commit job, for the same reason (E22-17).
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.10"
 
@@ -164,7 +164,7 @@ jobs:
           fetch-depth: 0
 
       # The uv of the pre-commit job, for the same reason (E22-17).
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.10"
 
