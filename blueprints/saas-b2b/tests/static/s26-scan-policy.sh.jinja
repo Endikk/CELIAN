@@ -568,7 +568,7 @@ fi
 {% if 'local' in targets %}# 6. Every job of the scan is a required check of main (FR-022). A job of the
 # night, skipped on a pull request without the label ci:full (decisions of
 # 2026-12-09), reports "Success" there, and on a full run its failure blocks
-# the merge (verdict of [SECU] of 2026-12-09, M1). Only the arm64 one may
+# the merge (security review of 2026-12-09, M1). Only the arm64 one may
 # run on a full run alone: the images of every pull request are scanned for
 # linux/amd64.
 if [ "$in_celian" -eq 1 ]; then
