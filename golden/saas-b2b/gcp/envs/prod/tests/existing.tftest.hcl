@@ -85,6 +85,8 @@ variables {
   name                              = "demo"
   state_encryption_key              = "projects/celian-test-project/locations/europe-west9/keyRings/test-ring/cryptoKeys/test-key"
   database_tier                     = "db-f1-micro"
+  availability_type                 = "ZONAL"
+  load                              = "small"
   database_disk_autoresize_limit_gb = 20
   database_retained_backups         = 3
   owner                             = "test"

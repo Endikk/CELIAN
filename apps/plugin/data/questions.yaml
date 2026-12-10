@@ -54,15 +54,6 @@ questions:
     rule: "3 à 40 caractères, 4 à 20 avec GCP : lettres minuscules, chiffres et tirets, une lettre en premier, pas de tiret à la fin (par exemple suivi-stocks)."
     spec_field: project.name
 
-  - id: project-description
-    kind: text
-    text: Le projet, en une ligne ?
-    default:
-      template: "Application SaaS B2B {project-name}."
-    effect: Elle devient la ligne d'en-tête du README du projet.
-    rule: "Une seule ligne de 200 caractères au plus, sans espace au début ni à la fin."
-    spec_field: project.description
-
   - id: profile
     kind: choice
     text: "Profil de l'environnement local : standard ou lite ?"
@@ -112,6 +103,32 @@ questions:
     effect: "Le cluster, la base, le cache et le registre tournent dans cette région : elle fixe la résidence des données."
     rule: "Le nom d'une région GCP, comme europe-west9 : des minuscules, un tiret, des minuscules puis un ou deux chiffres."
     spec_field: gcp.region
+
+  - id: load
+    kind: choice
+    text: "Quelle charge attendez-vous sur GCP : moins de 50 utilisateurs, de 50 à 250, ou plus ?"
+    choices:
+      - id: small
+        label: Moins de 50 utilisateurs, une équipe
+      - id: medium
+        label: De 50 à 250 utilisateurs
+      - id: large
+        label: Plus de 250 utilisateurs, ou service critique
+    default: small
+    when: ["targets contains gcp"]
+    effect: "Petite charge : une base dans une seule zone, un réplica pour l'API et pour le front. Moyenne : deux réplicas de chacun, répartis entre zones, qui ne s'arrêtent jamais ensemble lors d'une maintenance. Grande : la même chose, plus une base en haute disponibilité (deux fois le prix de la base) qui refuse les petits tiers hors garantie de disponibilité. En local, un seul réplica quoi que vous répondiez."
+    spec_field: load
+
+  # Après les choix qui fixent l'architecture : la page web en tire des lignes
+  # de description (apps/web/proposals.yaml).
+  - id: project-description
+    kind: text
+    text: Le projet, en une ligne ?
+    default:
+      template: "Application SaaS B2B {project-name}."
+    effect: Elle devient la ligne d'en-tête du README du projet.
+    rule: "Une seule ligne de 200 caractères au plus, sans espace au début ni à la fin."
+    spec_field: project.description
 
   # Questions d'hébergement (US-013, R3 section 2.2) : affichées seulement quand
   # une brique a deux options proposables. Au MVP, aucune ne s'affiche

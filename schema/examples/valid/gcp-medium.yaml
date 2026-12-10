@@ -1,0 +1,32 @@
+# Valid example: local and GCP with a medium load (50 to 250 users). The gcp layer runs two replicas
+# of the API and of the front, a disruption budget for each, and spreads them across zones; Cloud SQL stays in one zone.
+schema_version: 1
+project:
+  name: demo-medium
+  description: Projet de charge moyenne en local et sur GCP.
+  owners: ["@celian-owners"]
+  repository: celian-owners/example
+targets: [local, gcp]
+profile: lite
+gcp:
+  project_id: celian-demo-medium
+  region: europe-west1
+load: medium
+components:
+  database: postgres
+  cache: redis
+  gateway: gateway-api
+  secrets: kubernetes-secret
+hosting:
+  database:
+    mode: managed
+    reason: Seule option couverte par la matrice.
+  cache:
+    mode: managed
+    reason: Seule option couverte par la matrice.
+  gateway:
+    mode: managed
+    reason: Seule option couverte par la matrice.
+  secrets:
+    mode: managed
+    reason: Seule option couverte par la matrice.

@@ -136,7 +136,7 @@ ACCOUNT = re.compile(r"(?=[A-Za-z0-9-]{1,39}\Z)[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
 UPDATED_AT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\+00:00")
 UPDATED_AT_FORM = "such as 2026-12-01T09:00:00+00:00, quoted"
 NAME_MIN, NAME_MAX = 4, 20
-TOP_ORDER = ("schema_version", "project", "targets", "profile", "gcp", "components", "hosting")
+TOP_ORDER = ("schema_version", "project", "targets", "profile", "gcp", "load", "components", "hosting")
 PROJECT_ORDER = ("name", "description", "repository", "owners")
 ANSWERS_HEADER = "# Réponses de l'entretien CELIAN, écrites par celian answers. Aucun secret.\n"
 SPEC_HEADER = "# Spec du projet, écrite par celian answers depuis les réponses de l'entretien.\n"

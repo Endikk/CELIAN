@@ -38,6 +38,7 @@ SETTINGS_TEXT = "defaults: {}\n"
 MAJOR = re.compile(r"\d+")
 LINE = re.compile(r"\d+\.\d+")
 MESSAGE_LIMIT = 500
+DEFAULT_LOAD = "small"
 
 
 class RenderFailed(Exception):
@@ -153,6 +154,8 @@ def copier_data(
         gcp = spec["gcp"]
         data["gcp_project_id"] = gcp["project_id"]
         data["gcp_region"] = gcp["region"]
+        # Absent from a spec written before the field existed: small, the layer as it was.
+        data["load"] = spec.get("load", DEFAULT_LOAD)
     data.update(c4_blocks(spec, resolution))
     data.update(extra or {})
     return data

@@ -1,6 +1,6 @@
 # Feuille de route
 
-Mise à jour le 07/12/2026, phase 5 en cours, lot 5 après le premier essai T022. Le
+Mise à jour le 09/12/2026, phase 5 en cours, lots A à C après le hook de l'entretien. Le
 DSI tient ce fichier à jour à la fin de chaque session.
 
 ## Phase en cours : 5, plugin Claude Code
@@ -121,12 +121,31 @@ appliqué. Décision du DSI du 08/12/2026 : les nouveaux noms sont gardés, aucu
 projet généré n'a encore été appliqué sur un GCP réel ; le gcp/README.md du
 projet interdit d'appliquer ce plan sur un état existant (E47-1).
 
+### Hook de l'entretien et lots A à C, 09/12/2026
+
+PR du pin 0.1.3 (#175) fusionnée. Second passage de T022 lancé par Lucas le
+08/12 au soir, en `claude --permission-mode default`. Il mesure E40-10 :
+chaque réponse coûtait une ou deux demandes d'autorisation. Le skill `start`
+porte maintenant un hook `PreToolUse` qui n'autorise que l'appel `answers` et
+l'écriture d'un fichier de réponse (étapes 50 et 51). Exception à T017
+acceptée par Lucas. PR #176, plugin 0.1.4.
+
+Trois lots demandés par Lucas le 09/12 (étapes 52 à 55, verdict [SECU] :
+fusionnables) :
+
+- A, #179 : la cible locale s'appelle « Local », jamais « PC » ni
+  « on-premise », puisque l'on-prem serveurs reste hors MVP ;
+- C, #180 : la page web propose des réponses aux questions libres, avec
+  « Autre, je l'écris » ; `celian web --github-account` ;
+- B : une question de charge attendue (`small`, `medium`, `large`) qui
+  dimensionne la couche GCP (réplicas, PDB, Cloud SQL `REGIONAL` pour `large`).
+  La description se pose après les choix d'architecture, et ses propositions
+  les disent.
+
 Prochain :
 
-1. PR du pin : plugin 0.1.3 sur 84bdf8ac (lots 6 à 9).
-2. Second passage de T022 par Lucas, en cible PC et GCP (`task up` sur le
-   poste) et en `claude --permission-mode default`, pour mesurer les invites
-   de Write dans `.celian-answer-files/` (E40-10).
+1. Fusion de #179, #180 et du lot B, puis PR du pin 0.1.5.
+2. Fin du second passage de T022 : compte des demandes et des durées.
 3. GATE 5. Si un run de la matrice dépasse la cible de 15 minutes d'ici là,
    arbitrage du DSI (E36-10, E38-2).
 

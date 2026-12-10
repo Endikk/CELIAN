@@ -9,5 +9,9 @@
 # one of this folder, prod: the names are <name>-prod-<component>. The owner
 # label and the other inputs are yours to set, on the command line or in your
 # own file.
+# load is the expected load of the spec (celian.spec.yaml): large runs Cloud SQL
+# in high availability, which doubles its price. The manifests of k8s/overlays/prod/
+# are written from the same field, so keep the two equal.
+load          = "{{ load }}"
 name          = "{{ project_name }}"
 app_namespace = "{{ project_name }}"

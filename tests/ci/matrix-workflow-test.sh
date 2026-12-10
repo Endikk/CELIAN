@@ -10,7 +10,9 @@
 # - a job changes tells code from documentation with scripts/ci/changed-code.sh;
 # - one job per kind of part, whose strategy.matrix lists its combinations,
 #   fail-fast off: matrix-static (<combination>) for the five combinations of
-#   tests/matrix/test_matrix_combinations.py, each on its own example spec;
+#   tests/matrix/test_matrix_combinations.py, each on its own example spec, and
+#   for both-medium and gcp-large (STATIC_ONLY there, the load of the spec,
+#   decision of 2026-12-09), which no other part runs;
 # - every part waits for changes and skips on documentation alone, renders
 #   through the composite action, reads the repository only and keeps no
 #   credential in the checkout;
@@ -240,9 +242,20 @@ done
 
 # --- the static parts ------------------------------------------------------------
 
-table="$(sed -n -E 's/^    "([a-z-]+)": \("([a-z.-]+\.yaml)", .*/\1 \2/p' "$combinations")"
+# table_of NAME: the "<combination> <spec>" lines of the dict NAME of the file.
+table_of() {
+  awk -v head="$1 = {" '$0 == head { inside = 1; next } inside && /^}/ { exit } inside { print }' "$combinations" |
+    sed -n -E 's/^    "([a-z-]+)": \("([a-z.-]+\.yaml)", .*/\1 \2/p'
+}
+table="$(table_of COMBINATIONS)"
 [ "$(wc -l <<<"$table" | tr -d ' ')" -eq 5 ] ||
   fail "tests/matrix/test_matrix_combinations.py does not list five combinations: $table"
+# The two renders of the static job alone (load medium and large, 2026-12-09):
+# not combinations of targets and profile, so the other parts do not run them.
+readonly STATIC_EXTRA="both-medium gcp-large "
+static_table="$(table_of STATIC_ONLY)"
+[ "$(awk '{ print $1 }' <<<"$static_table" | sort | tr '\n' ' ')" = "$STATIC_EXTRA" ] ||
+  fail "tests/matrix/test_matrix_combinations.py: STATIC_ONLY lists '$(awk '{ print $1 }' <<<"$static_table" | tr '\n' ' ')', expected $STATIC_EXTRA"
 
 # check_part NAME: the job named NAME exists once, waits for changes, skips on
 # documentation alone and renders through the composite action. Sets
@@ -272,16 +285,16 @@ check_part() {
 # prints them.
 all_combinations="$(awk '{ print $1 }' <<<"$table" | sort | tr '\n' ' ')"
 
-# check_specs KIND BLOCK: each include entry of the matrix of BLOCK renders the
-# example spec of its combination in the table, and the job renders the spec
-# of its entry.
+# check_specs KIND BLOCK [TABLE]: each include entry of the matrix of BLOCK
+# renders the example spec of its combination in the table (the five
+# combinations unless TABLE is given), and the job renders the spec of its entry.
 check_specs() {
   local combination spec
   while read -r combination spec; do
     [ -n "$combination" ] || continue
     [ "$(matrix_spec "$2" "$combination")" = "$spec" ] ||
       fail "$1 ($combination) does not render $spec"
-  done <<<"$table"
+  done <<<"${3:-$table}"
   # shellcheck disable=SC2016 # the text of the workflow, matched as written
   block_has "$2" -x -F -e '          spec: ${{ matrix.spec }}' ||
     fail "$1 does not render the spec of its matrix entry (spec: \${{ matrix.spec }})"
@@ -290,9 +303,10 @@ check_specs() {
 check_part "matrix-static$EACH"
 block="$part_block"
 if [ -n "$block" ]; then
-  [ "$(matrix_combinations "$block")" = "$all_combinations" ] ||
-    fail "matrix-static runs '$(matrix_combinations "$block")', expected the five combinations: $all_combinations"
-  check_specs matrix-static "$block"
+  static_combinations="$(printf '%s %s' "$all_combinations" "$STATIC_EXTRA" | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ')"
+  [ "$(matrix_combinations "$block")" = "$static_combinations" ] ||
+    fail "matrix-static runs '$(matrix_combinations "$block")', expected the five combinations and the two of the static job alone: $static_combinations"
+  check_specs matrix-static "$block" "$table"$'\n'"$static_table"
   block_has "$block" -F -e 'bash tests/run-static.sh' ||
     fail "matrix-static does not run tests/run-static.sh on the render"
   block_has "$block" -x -F -e "$COMBINATION_ENV" ||

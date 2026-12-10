@@ -130,9 +130,10 @@ durée sur la sortie d'erreur, sous la forme `celian: <commande>: N s`. Pour les
 `/celian:start [dossier]`. Le skill lance `celian doctor`, puis lit le compte
 GitHub par `gh api user --jq .login` pour proposer une valeur par défaut au
 dépôt et aux propriétaires du code ; si `gh` n'est pas connecté, ces deux
-questions restent sans défaut. L'entretien pose huit questions au plus, une à
-la fois : cibles, nom, description, profil (cible locale), dépôt, propriétaires,
-projet GCP et région (cible GCP). Trois questions d'hébergement existent aussi,
+questions restent sans défaut. L'entretien pose neuf questions au plus, une à
+la fois : cibles, nom, profil (cible locale), dépôt, propriétaires, projet GCP,
+région et charge attendue (cible GCP), puis la description, posée après les
+choix qui fixent l'architecture. Trois questions d'hébergement existent aussi,
 affichées seulement si une brique a deux options couvertes, ce qui n'arrive pas
 au MVP (RS-05).
 

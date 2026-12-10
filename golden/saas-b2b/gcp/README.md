@@ -53,6 +53,28 @@ Le dépôt n'en génère qu'un, `envs/prod/`. Pour une préproduction :
 4. Prenez un projet GCP par environnement. Copiez aussi `bootstrap/`, dont l'état reste en local dans son dossier, et `budget/`, puis lancez-les sur ce projet avec `TF_VAR_env=stg`.
 5. Les manifestes de `gcp/k8s/` nomment les secrets de `prod` : l'environnement a besoin de ses propres valeurs. Le workflow `gcp-plan.yml` et les contrôles S14, S15 et S40 (`gcp/tests/static/`) ne lisent que `envs/prod/` : ajoutez-y le nouveau dossier.
 
+## La charge attendue : ce que chaque choix change
+
+L'entretien pose une question, « charge attendue », quand la cible GCP est choisie. Sa réponse est le champ `load` de `celian.spec.yaml`, et `load` de `envs/prod/` doit lui être égal (l'exemple de `TOFU_VARS` plus bas l'écrit). Elle ne change rien sur la cible locale : un seul réplica en local, quoi que vous répondiez.
+
+| Choix | Cloud SQL | API et front | PodDisruptionBudget | Répartition entre zones |
+| --- | --- | --- | --- | --- |
+| `small` : moins de 50 utilisateurs, une équipe | `ZONAL`, tier libre | 1 réplica chacun | non | non |
+| `medium` : de 50 à 250 utilisateurs | `ZONAL`, tier libre | 2 réplicas chacun | oui, `minAvailable: 1` par déploiement | oui, `topologySpreadConstraints` sur `topology.kubernetes.io/zone` |
+| `large` : plus de 250 utilisateurs, ou service critique | `REGIONAL` (haute disponibilité), tiers shared-core refusés | 2 réplicas chacun | oui | oui |
+
+Les réplicas, les budgets et la répartition sont dans `k8s/overlays/prod/` (`kustomization.yaml` et `pdb.yaml`), que Config Sync applique par `gcp/k8s/prod/`. La disponibilité de Cloud SQL est dans `modules/database/`, déduite de `load` par `envs/prod/main.tf`. Si vous changez la charge en cours de route, changez le champ de la spec, les manifestes et la valeur de `load` ensemble : ils ne se lisent pas l'un l'autre.
+
+**Le coût.** La haute disponibilité de `large` double le prix de l'instance. Google : « An HA-configured instance costs twice as much as a standalone instance. » Le dépôt n'a pas d'estimation de coût exploitable (voir `budget/README.md`) : lisez le plan et le budget avant d'appliquer un `large`.
+
+**La disponibilité.** Même page : « In the event of an instance or zone failure, the standby instance becomes the new primary instance. » (<https://docs.cloud.google.com/sql/docs/postgres/high-availability>, lue le 2026-12-09). Le SLA de Cloud SQL ne couvre pas tout : « Shared-core Instances and single-zone Instances are excluded from the Covered Service. » (<https://cloud.google.com/sql/sla>, lue le 2026-12-09). Une instance `ZONAL` est donc hors SLA, et `large` refuse `db-f1-micro` et `db-g1-small`, que la même phrase exclut : la haute disponibilité y serait payée sans la garantie. La page de la haute disponibilité ne dit pas si un tier shared-core accepte `REGIONAL` ; le refus ne dépend pas de cette réponse. Le pourcentage de disponibilité du SLA n'a pas été relu ici : lisez-le à la source avant de vous engager sur un chiffre.
+
+**Les budgets d'interruption.** Un seul des deux champs est permis : « You can specify only one of maxUnavailable and minAvailable in a single PodDisruptionBudget. » (<https://kubernetes.io/docs/tasks/run-application/configure-pdb/>, `apiVersion: policy/v1`, lue le 2026-12-09). Le blueprint écrit `minAvailable: 1`, ce qui demande deux réplicas pour qu'un nœud puisse être vidé.
+
+**La répartition.** GKE recommande `topologySpreadConstraints` pour répartir les pods entre zones (<https://docs.cloud.google.com/kubernetes-engine/docs/how-to/gke-zonal-topology>, lue le 2026-12-09). Le blueprint écrit `maxSkew: 1` et `whenUnsatisfiable: ScheduleAnyway` : un pod qui ne peut pas respecter la répartition est tout de même planifié, l'écart est seulement réduit (<https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/>, lue le 2026-12-09).
+
+**Avec un projet existant.** Si `existing_database_instance` est donné, l'instance est lue et non créée : sa disponibilité et son tier sont ceux de son propriétaire, et la vérification des tiers de `large` ne s'applique pas.
+
 ## Projet neuf, pas à pas
 
 ### 1. Le projet et la facturation (manuel)
@@ -135,6 +157,7 @@ project_id                        = "<celian-golden-example>"
 region                            = "europe-west9"
 name                              = "saas-b2b"
 state_encryption_key              = "<state_encryption_key>"
+load                              = "small"
 database_tier                     = "<tier validé avec l'équipe du projet>"
 database_disk_autoresize_limit_gb = <limite en Go>
 database_retained_backups         = <nombre>

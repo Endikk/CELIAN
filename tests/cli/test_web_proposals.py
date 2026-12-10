@@ -136,8 +136,60 @@ def test_the_description_lines_describe_the_architecture_from_the_answers(
     assert len(lines) >= 2
     assert all(len(one) <= 200 and "\n" not in one for one in lines)
     assert all("essai2" in one for one in lines)
-    assert any(both_label(interview) in one for one in lines)
+    targets = load_proposals(DATA, interview).phrases["targets"]["local-and-gcp"]
+    assert any(targets in one for one in lines)
     assert not any(one["default"] for one in found[1:])
+
+
+def test_the_description_is_asked_after_the_choices_that_shape_the_architecture(
+    interview: Interview,
+) -> None:
+    ids = [one.id for one in interview.questions]
+
+    assert ids.index("project-description") > max(ids.index("profile"), ids.index("load"))
+
+
+def test_the_proposed_description_changes_with_the_load_answered(interview: Interview) -> None:
+    phrases = load_proposals(DATA, interview).phrases["load"]
+
+    small = [one["value"] for one in _proposed(interview, "project-description", {**BOTH, "load": "small"})]
+    large = [one["value"] for one in _proposed(interview, "project-description", {**BOTH, "load": "large"})]
+
+    assert any(phrases["large"] in one for one in large)
+    assert not any(phrases["large"] in one for one in small)
+    assert any(phrases["small"] in one for one in small)
+
+
+def test_a_local_project_gets_a_description_with_its_profile_and_no_load(
+    interview: Interview,
+) -> None:
+    phrases = load_proposals(DATA, interview).phrases
+    answers = {"targets": "local", "profile": "lite", "project-name": "essai2"}
+
+    lines = [one["value"] for one in _proposed(interview, "project-description", answers)]
+
+    assert any(phrases["profile"]["lite"] in one for one in lines)
+    assert not any(any(text in one for text in phrases["load"].values()) for one in lines)
+
+
+@pytest.mark.parametrize(
+    ("phrases", "refused"),
+    [
+        ("  load: {tiny: pour personne}\n", "tiny"),
+        ('  hosting-compliance: {"no": sans contrainte}\n', "hosting-compliance"),
+        ("  project-name: {essai2: un nom}\n", "project-name"),
+    ],
+)
+def test_a_phrase_for_no_choice_before_the_description_is_refused(
+    interview: Interview, tmp_path: Path, phrases: str, refused: str
+) -> None:
+    data = tmp_path / "proposals.yaml"
+    data.write_text(
+        "version: 1\nregions: []\ndescriptions: []\nphrases:\n" + phrases, encoding="utf-8"
+    )
+
+    with pytest.raises(ProposalsUnavailable, match=refused):
+        load_proposals(data, interview)
 
 
 def test_a_line_that_needs_a_missing_answer_is_left_out(interview: Interview) -> None:
@@ -184,7 +236,7 @@ def test_any_answer_before_the_description_can_be_read_without_code(
 
 @pytest.mark.parametrize(
     "template",
-    ["{unknown} sert à rien.", "{profile} se pose après la description."],
+    ["{unknown} sert à rien.", "{hosting-compliance} se pose après la description."],
 )
 def test_a_template_that_reads_no_earlier_question_is_refused(
     interview: Interview, tmp_path: Path, template: str

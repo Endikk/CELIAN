@@ -93,9 +93,9 @@ def test_the_real_profile_files_follow_the_rule(files: list[str], inventory: dic
 
 
 def test_the_inventory_lists_the_files_that_only_a_render_holds(inventory: dict[str, Any]) -> None:
-    """Since T094 the golden repo holds the other files of the render: only the two that depend on the commit remain."""
+    """Since T094 the golden repo holds the other files of the render: the two that depend on the commit remain, and the budgets of a medium or large load (2026-12-09)."""
     listed = {entry["path"]: entry for entry in rendered_only_of(inventory)}
-    assert set(listed) == {"celian.lock.yaml", ".copier-answers.yml"}
+    assert set(listed) == {"celian.lock.yaml", ".copier-answers.yml", "k8s/overlays/prod/pdb.yaml"}
     assert listed["celian.lock.yaml"]["owner"] == "blueprint"
     assert listed[".copier-answers.yml"]["owner"] == "blueprint"
 

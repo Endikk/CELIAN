@@ -151,8 +151,8 @@ deny contains msg if {
 	msg := sprintf("%s: %s: settings.user_labels is not local.labels", [label("labels"), where(block)])
 }
 
-# Cloud SQL: R-05 and R-17, demo profile decided by the blueprint (zonal, no high
-# availability, ENTERPRISE edition, at most 2 vCPU).
+# Cloud SQL: R-05 and R-17, demo profile decided by the blueprint (ENTERPRISE
+# edition, at most 2 vCPU; zonal unless the load of the project is large).
 
 tier_accepted := ["db-f1-micro", "db-g1-small", "db-custom-1-3840", "db-custom-2-7680"]
 
@@ -248,11 +248,63 @@ deny contains msg if {
 	msg := sprintf("%s: %s: edition is '%v'; the tiers of the demo profile need ENTERPRISE", [label("cloud sql"), where(instance), edition])
 }
 
+# Availability: the load of the project decides it (decision of 2026-12-09), so the
+# setting is the literal ZONAL or "${var.<name>}", never a literal REGIONAL written by
+# hand. The variable has no default and a validation that accepts ZONAL and REGIONAL
+# and nothing else, tried here on samples as the tiers are.
+
+availability_accepted := ["ZONAL", "REGIONAL"]
+
+availability_refused := ["", "zonal", "regional", "HA", "ZONAL ", "REGIONAL2", "ZONAL|REGIONAL"]
+
+availability_ref(instance) := var_ref(object.get(settings_of(instance), "availability_type", ""))
+
+sized_names contains name if {
+	some instance in instances
+	name := availability_ref(instance)
+}
+
 deny contains msg if {
 	some instance in instances
 	availability := object.get(settings_of(instance), "availability_type", "")
 	availability != "ZONAL"
-	msg := sprintf("%s: %s: availability_type is '%v'; the demo profile is ZONAL, without high availability", [label("cloud sql"), where(instance), availability])
+	not availability_ref(instance)
+	msg := sprintf("%s: %s: availability_type is '%v'; write ZONAL or \"${var.<name>}\", the load of the project decides high availability", [label("cloud sql"), where(instance), availability])
+}
+
+deny contains msg if {
+	some instance in instances
+	name := availability_ref(instance)
+	count(variable_named(name)) == 0
+	msg := sprintf("%s: %s: variable %s is missing; availability_type reads it", [label("cloud sql"), where(instance), name])
+}
+
+deny contains msg if {
+	some instance in instances
+	name := availability_ref(instance)
+	some v in variable_named(name)
+	count(patterns(v.body)) == 0
+	msg := sprintf("%s: %s: variable %s: no validation block with a regex(\"<pattern>\", var.%s) condition", [label("cloud sql availability"), v.path, name, name])
+}
+
+deny contains msg if {
+	some instance in instances
+	name := availability_ref(instance)
+	some v in variable_named(name)
+	some pattern in patterns(v.body)
+	some sample in availability_refused
+	regex.match(pattern, sample)
+	msg := sprintf("%s: %s: variable %s: its validation accepts the availability '%v', which Cloud SQL does not know", [label("cloud sql availability"), v.path, name, sample])
+}
+
+deny contains msg if {
+	some instance in instances
+	name := availability_ref(instance)
+	some v in variable_named(name)
+	some pattern in patterns(v.body)
+	some sample in availability_accepted
+	not regex.match(pattern, sample)
+	msg := sprintf("%s: %s: variable %s: its validation refuses the availability '%v'", [label("cloud sql availability"), v.path, name, sample])
 }
 
 deny contains msg if {

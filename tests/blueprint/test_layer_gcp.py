@@ -165,7 +165,8 @@ def test_the_tfvars_example_gives_the_name_to_name_and_app_namespace(case: str) 
         assert match["key"] not in assigned, f"{match['key']} is assigned twice"
         assigned[match["key"]] = match["value"]
     name = _spec(spec)["project"]["name"]
-    assert assigned == {key: name for key in TFVARS_KEYS}
+    # `load` is the load of the spec, small when it gives none (decision of 2026-12-09).
+    assert assigned == {**{key: name for key in TFVARS_KEYS}, "load": _spec(spec).get("load", "small")}
 
 
 @pytest.mark.parametrize("case", sorted(CASES))

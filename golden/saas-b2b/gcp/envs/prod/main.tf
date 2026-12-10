@@ -80,6 +80,7 @@ module "database" {
   labels                            = local.labels
   network_id                        = module.network.network_id
   database_tier                     = var.database_tier
+  availability_type                 = var.load == "large" ? "REGIONAL" : "ZONAL"
   database_disk_autoresize_limit_gb = var.database_disk_autoresize_limit_gb
   database_retained_backups         = var.database_retained_backups
   deletion_protection               = var.deletion_protection

@@ -474,6 +474,43 @@ Verdict [SECU] du 2026-12-09 sur la branche `feat/plugin-answer-permit` : fusion
 
 Preuves : `tests/cli/test_plugin_permit_answers.py`, 89 cas, rouges sur les 19 nouveaux avant le correctif.
 
+### Étape 52, lot A, la cible locale s'appelle « local » (#179)
+
+Demande de Lucas du 2026-12-09 : ne plus dire « PC », parce que la cible locale ne tourne pas forcément sur le poste de l'utilisateur. Challenge du DSI : kind sert au développement et aux tests (ADR-004), et l'on-prem serveurs reste hors MVP (constitution). Lucas a choisi un libellé vrai : « Local et GCP », « Local seul », « GCP seul », et l'effet de la question dit « sur vos machines, poste ou serveur, dans un cluster kind pour le développement et les tests ».
+
+- E52-1. Les `id` des choix (`local-and-gcp`, `local`, `gcp`) ne changent pas : les fichiers de réponses déjà écrits restent lisibles. Les ADR générés avec l'ancien libellé « PC et GCP » ne passent plus `adr-check` ; aucun projet n'est encore livré.
+- E52-2. Le catalogue (database, kubernetes-cluster, gitops, identity), `schema/catalog-entry.schema.json` et les exemples de `schema/examples/valid/` disent « local ». « PC » reste dans `ROADMAP.md`, `specs/` et `docs/`, documents datés.
+- E52-3. L'agent a lancé `python3` à la main pour des remplacements de texte, contre la consigne. Le diff a été relu.
+
+### Étape 53, lot C, propositions de réponse de la page web (#180)
+
+Demande de Lucas du 2026-12-09 : pour une question libre, la page propose des réponses au lieu d'un seul champ, avec « Autre, je l'écris ». `celian.web_proposals` lit `apps/web/proposals.yaml` : la valeur par défaut d'abord, puis cinq régions européennes avec le lieu de résidence des données (page officielle des régions de Compute Engine, lue le 2026-12-09), et des lignes de description. Chaque proposition passe par `parse_value`, comme une saisie. `celian web --github-account` donne le compte qui sert au dépôt et aux relecteurs ; la CLI ne lance pas `gh`.
+
+- E53-1. L'agent a committé le code avant les tests. Ordre rétabli avant la poussée, branche jamais poussée, sauvegarde dans `backup/web-proposals-order`.
+- E53-2. Les tests écrivaient le libellé « PC et GCP » en dur : ils le lisent maintenant dans `questions.yaml`.
+
+### Étape 54, lot B, la charge attendue sur GCP
+
+Validé par Lucas le 2026-12-09 : une question `load`, posée par le plugin et par la page quand la cible comprend GCP, qui dimensionne la couche GCP. Faits relevés le 2026-12-09 dans `CELIAN-recherche/2026-12-09/sizing-gcp.md`.
+
+- E54-1. Trois choix : `small` (moins de 50 utilisateurs, défaut), `medium` (50 à 250), `large` (plus de 250, ou service critique). Le schéma porte `load` à la racine, interdit sans GCP.
+- E54-2. `medium` et `large` : deux réplicas de l'API et du front, répartis entre zones (`topologySpreadConstraints`), et un PodDisruptionBudget dans l'overlay prod. `large` ajoute `availability_type = "REGIONAL"` sur Cloud SQL, qui double le prix de l'instance ; une precondition refuse alors les tiers partagés, hors SLA. En local, un seul réplica quoi que l'on réponde.
+- E54-3. S15 (`tofu_finops.rego`) accepte `availability_type` en `${var.<nom>}` si la variable n'a pas de défaut et valide `ZONAL|REGIONAL` ; un `REGIONAL` littéral reste refusé.
+- E54-4. Exemples `gcp-medium.yaml` et `gcp-large.yaml`, rendus par `matrix-static` sous `both-medium` et `gcp-large` ; `matrix-jobs.sh` attend 21 jobs. Ces deux rendus n'ont jamais tourné en local : la CI les prouve.
+- E54-5. La description se pose maintenant après le profil et la charge. `proposals.yaml` gagne `phrases`, les mots de chaque choix dans une ligne de description : une description proposée dit les cibles, le profil local et la charge. Une phrase ne vaut que pour une question à choix posée avant la description.
+- E54-6. L'agent a réintroduit « Sur le PC » dans trois textes. Corrigé avant la poussée.
+
+### Étape 55, relecture [SECU] des lots A, B et C
+
+Verdict [SECU] du 2026-12-09 : les trois lots sont fusionnables, aucun secret, aucun constat de gravité moyenne ou plus. `conftest verify` passe : 679 cas sur la politique gcp, 394 sur la locale. Les propositions de la page n'atteignent le DOM que par `textContent`.
+
+- S55-1, faible. Backlog. S15 ne regarde que la ressource Cloud SQL : un `"REGIONAL"` écrit en dur dans `envs/prod/main.tf` ne serait vu que par le test pytest du rendu. Correction : un `tofu test` de la racine avec `load = "small"` qui attend `ZONAL`.
+- S55-2, faible. Backlog. Les échantillons refusés de S15 n'ont pas de valeur inconnue comme `FOO`.
+- S55-3, très faible. Voulu. « poste ou serveur » dans l'effet de `targets` : Lucas veut dire ses machines, pas seulement son poste, et la phrase borne l'usage au développement et aux tests.
+- S55-4, très faible. Fermé ici. « Sur le PC » dans la question `load`.
+
+E54-5 est venu après cette relecture. Il ne touche que des chaînes du dépôt, chaque ligne composée passe par `parse_value` et la page la rend par `textContent` : pas de nouvelle relecture.
+
 ### Étape 57, exception courte pour CVE-2026-136270
 
 Le scan des images (E27) refuse l'image de l'API de la PR #183 : « CVE-2026-136270 (HIGH) in libc6 2.39-0ubuntu8.12, fixed in 2.39-0ubuntu8.13 ». Lucas a validé le 2026-12-09 une exception courte, parce qu'aucune correction n'est disponible. Sa règle reste : jamais d'exception à la place d'une correction disponible.

@@ -17,6 +17,7 @@ FORBIDDEN_WITHOUT = {
     ("profile",): "profile is not allowed without the local target",
     ("gcp",): "gcp is not allowed without the gcp target",
     ("hosting",): "hosting is not allowed without the gcp target",
+    ("load",): "load is not allowed without the gcp target",
 }
 
 

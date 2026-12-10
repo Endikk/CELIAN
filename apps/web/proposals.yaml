@@ -33,14 +33,29 @@ regions:
     residence: Les données résident à Zurich, en Suisse.
 
 # Lignes proposées pour project-description. `{id}` lit la réponse (ou la
-# valeur par défaut) d'une question placée avant la description : le libellé du
-# choix pour une question à choix, le texte sinon. Une ligne dont une réponse
-# manque n'est pas proposée. L'ordre de l'entretien borne la lecture : profile se
-# pose après la description, donc aucune ligne ne le nomme. Pour lire une autre
-# réponse, par exemple celle d'une question de charge ajoutée avant la
-# description, il suffit de la nommer ici. Ces lignes décrivent l'architecture
-# du blueprint (.NET, React, Postgres, Redis, comme `constants.components` de
-# questions.yaml) et les cibles choisies.
+# valeur par défaut) d'une question placée avant la description : pour une
+# question à choix, les mots du choix dans `phrases`, ou à défaut son libellé ;
+# le texte sinon. Une ligne dont une réponse manque n'est pas proposée : la
+# charge n'est posée qu'avec GCP, le profil qu'en local. La description se pose
+# après les choix qui fixent l'architecture, pour que ces lignes la décrivent :
+# le blueprint (.NET, React, Postgres, Redis, comme `constants.components` de
+# questions.yaml), les cibles, le profil local et la charge sur GCP.
 descriptions:
-  - "Application SaaS B2B {project-name} : API .NET, front React, Postgres et Redis, cibles {targets}."
+  - "{project-name} : SaaS B2B en .NET et React, Postgres et Redis, {targets}, {load}."
+  - "{project-name} : SaaS B2B en .NET et React, Postgres et Redis, {targets}, {profile}."
   - "{project-name} : API .NET, front React, Postgres et Redis."
+
+# Mots d'un choix dans une ligne de description, par question puis par choix.
+# Ils reprennent l'effet du choix écrit dans questions.yaml.
+phrases:
+  targets:
+    local-and-gcp: en local et sur GCP
+    local: en local
+    gcp: sur GCP
+  profile:
+    standard: profil standard avec Flux, Keycloak et Mailpit
+    lite: profil lite, sans authentification
+  load:
+    small: pour moins de 50 utilisateurs
+    medium: pour 50 à 250 utilisateurs, réplicas répartis entre zones
+    large: pour plus de 250 utilisateurs, base en haute disponibilité

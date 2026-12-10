@@ -8,7 +8,8 @@ answers before the question:
 - `gcp-region`: a short list of regions, each with a sentence that says where
   the data lives;
 - `project-description`: lines composed from the earlier answers, by templates
-  whose `{id}` reads any question placed before the description.
+  whose `{id}` reads any question placed before the description; a choice reads
+  as its phrase from `phrases`, or else as its label.
 
 `repository`, `owners`, `gcp-project-id` and `project-name` have their default
 only: it already derives from the account and the project name.
@@ -39,6 +40,7 @@ REGION = "gcp-region"
 REGION_ID = re.compile(r"[a-z]+-[a-z]+[0-9]{1,2}")
 PLACEHOLDER = re.compile(r"\{([a-z][a-z0-9-]*)\}")
 FILE_KEYS = frozenset({"version", "regions", "descriptions"})
+OPTIONAL_KEYS = frozenset({"phrases"})
 REGION_KEYS = frozenset({"id", "place", "residence"})
 
 
@@ -57,6 +59,7 @@ class Region:
 class Proposals:
     regions: tuple[Region, ...]
     descriptions: tuple[str, ...]
+    phrases: Mapping[str, Mapping[str, str]]
 
 
 def load_proposals(path: Path, interview: Interview) -> Proposals:
@@ -64,13 +67,17 @@ def load_proposals(path: Path, interview: Interview) -> Proposals:
     if loaded.findings:
         raise ProposalsUnavailable("; ".join(finding.render() for finding in loaded.findings))
     data = loaded.data
-    _require(isinstance(data, Mapping) and set(data) == FILE_KEYS, "keys version, regions, descriptions")
+    _require(
+        isinstance(data, Mapping) and FILE_KEYS <= set(data) <= FILE_KEYS | OPTIONAL_KEYS,
+        "keys version, regions, descriptions, and phrases if any",
+    )
     _require(data["version"] == 1, "version must be 1")
     regions = _list(data, "regions")
     descriptions = _list(data, "descriptions")
     found = tuple(_region(item) for item in regions)
     _require(len({one.id for one in found}) == len(found), "regions: an id is used twice")
-    return Proposals(found, tuple(_template(item, interview) for item in descriptions))
+    templates = tuple(_template(item, interview) for item in descriptions)
+    return Proposals(found, templates, _phrases(data.get("phrases", {}), interview))
 
 
 def _require(condition: bool, message: str) -> None:
@@ -98,6 +105,26 @@ def _template(item: Any, interview: Interview) -> str:
     for name in PLACEHOLDER.findall(item):
         _require(name in earlier, f"descriptions: {item!r} reads no question before {DESCRIPTION}: {name}")
     return item
+
+
+def _phrases(data: Any, interview: Interview) -> Mapping[str, Mapping[str, str]]:
+    """The words of each choice, by question: only a choice question before the description."""
+    _require(isinstance(data, Mapping), "phrases must map a question to its choices")
+    earlier = _before(interview, DESCRIPTION)
+    for name, words in data.items():
+        question = interview.get(name)
+        if name not in earlier or question is None or question.kind != "choice":
+            raise ProposalsUnavailable(
+                f"proposals: phrases: {name} is no choice question before {DESCRIPTION}"
+            )
+        _require(isinstance(words, Mapping), f"phrases: {name} must map a choice to its words")
+        for choice, text in words.items():
+            _require(question.choice(choice) is not None, f"phrases: {name} has no choice {choice}")
+            _require(
+                isinstance(text, str) and bool(text) and "\n" not in text,
+                f"phrases: {name}: {choice}: one line",
+            )
+    return data
 
 
 def _before(interview: Interview, question_id: str) -> tuple[str, ...]:
@@ -143,7 +170,8 @@ def _extras(
     builders: Mapping[str, Callable[[], list[tuple[str | None, str | None, str | None]]]] = {
         REGION: lambda: [(one.id, _region_label(one), one.residence) for one in proposals.regions],
         DESCRIPTION: lambda: [
-            (_compose(text, interview, earlier), None, None) for text in proposals.descriptions
+            (_compose(text, interview, earlier, proposals.phrases), None, None)
+            for text in proposals.descriptions
         ],
     }
     build = builders.get(question.id)
@@ -160,13 +188,18 @@ def _text(value: Any) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def _compose(template: str, interview: Interview, earlier: Mapping[str, Any]) -> str | None:
+def _compose(
+    template: str,
+    interview: Interview,
+    earlier: Mapping[str, Any],
+    phrases: Mapping[str, Mapping[str, str]],
+) -> str | None:
     """TEMPLATE filled from the answers before the question; None when one is missing."""
     missing = False
 
     def read(match: re.Match[str]) -> str:
         nonlocal missing
-        found = _said(interview, match[1], earlier.get(match[1]))
+        found = _said(interview, match[1], earlier.get(match[1]), phrases.get(match[1], {}))
         missing = missing or found is None
         return found or ""
 
@@ -174,11 +207,11 @@ def _compose(template: str, interview: Interview, earlier: Mapping[str, Any]) ->
     return None if missing else filled
 
 
-def _said(interview: Interview, name: str, value: Any) -> str | None:
+def _said(interview: Interview, name: str, value: Any, words: Mapping[str, str]) -> str | None:
     question = interview.get(name)
     if question is not None and question.kind == "choice":
         chosen = question.choice(value)
-        return chosen.label if chosen else None
+        return words.get(chosen.id, chosen.label) if chosen else None
     return _text(value)
 
 

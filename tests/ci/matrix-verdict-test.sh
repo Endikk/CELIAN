@@ -133,14 +133,16 @@ fi
 
 # --- jobs of the run -------------------------------------------------------------
 
-# The nineteen jobs of the matrix, written here apart from the list of the
+# The twenty-one jobs of the matrix, written here apart from the list of the
 # script: tests/ci/matrix-workflow-test.sh checks that list against the
 # matrices of the workflow.
 readonly ALL_COMBINATIONS="local-lite local-standard both-lite both-standard gcp-only"
+# The static part alone also renders a medium and a large load (2026-12-09).
+readonly STATIC_COMBINATIONS="$ALL_COMBINATIONS both-medium gcp-large"
 readonly BOOT_ONLY="local-lite local-standard both-lite"
 matrix_jobs() {
   local kind combination
-  for combination in $ALL_COMBINATIONS; do printf 'matrix-static (%s)\n' "$combination"; done
+  for combination in $STATIC_COMBINATIONS; do printf 'matrix-static (%s)\n' "$combination"; done
   for combination in $BOOT_ONLY; do printf 'matrix-boot (%s)\n' "$combination"; done
   printf 'matrix-update\n'
   for kind in ci trial; do
@@ -171,19 +173,25 @@ run_jobs() {
 if [ ! -f "$jobs_check" ]; then
   fail "scripts/ci/matrix-jobs.sh is missing: no job of the run is judged on its own (S45-1)"
 else
-  [ "$(matrix_jobs | wc -l | tr -d ' ')" -eq 19 ] || fail "the test does not list the nineteen jobs of the matrix"
+  [ "$(matrix_jobs | wc -l | tr -d ' ')" -eq 21 ] || fail "the test does not list the twenty-one jobs of the matrix"
   listed="$(bash "$jobs_check" --expected 2>&1 | sort || true)"
   [ "$listed" = "$(matrix_jobs | sort)" ] ||
-    fail "matrix-jobs.sh --expected does not give the nineteen jobs of the matrix: $(tr '\n' ',' <<<"$listed")"
+    fail "matrix-jobs.sh --expected does not give the twenty-one jobs of the matrix: $(tr '\n' ',' <<<"$listed")"
 
   run_jobs "$green"
-  expect "every job of the matrix succeeded" ok "blueprint-matrix: the 19 jobs of the matrix succeeded in this run."
+  expect "every job of the matrix succeeded" ok "blueprint-matrix: the 21 jobs of the matrix succeeded in this run."
 
   run_jobs "$(with "matrix-boot (both-lite)" cancelled)"
   expect "a combination cancelled before it started" refused "blueprint-matrix: matrix-boot (both-lite): cancelled"
 
   run_jobs "$(with "matrix-ci (gcp-only)" failure)"
   expect "a combination still failed after another one passed on a re-run" refused "blueprint-matrix: matrix-ci (gcp-only): failure"
+
+  run_jobs "$(with "matrix-static (gcp-large)" failure)"
+  expect "the large load of the static part failed" refused "blueprint-matrix: matrix-static (gcp-large): failure"
+
+  run_jobs "$(awk -F '\t' '$1 != "matrix-static (both-medium)"' <<<"$green")"
+  expect "the medium load of the static part missing from the run" refused "blueprint-matrix: matrix-static (both-medium): missing"
 
   run_jobs "$(with "matrix-static (local-lite)" skipped)"
   expect "a combination skipped though code changed" refused "blueprint-matrix: matrix-static (local-lite): skipped"

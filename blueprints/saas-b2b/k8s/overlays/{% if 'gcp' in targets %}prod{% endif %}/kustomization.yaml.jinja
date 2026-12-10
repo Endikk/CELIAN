@@ -1,0 +1,48 @@
+# The production environment, neutral towards the tool and the provider
+# (contracts/layers.md; ADR-010, condition 1): its settings join here when an
+# environment needs its own. The gcp target layer composes this overlay
+# with its component in gcp/k8s/prod/, and Config Sync renders that folder
+# (gcp/k8s/bootstrap/root-sync.yaml).
+#
+# The expected load of the project (spec field load, decision of 2026-12-09)
+# sizes this overlay, and only this one: the local layer is built on
+# k8s/overlays/local, which keeps the one replica of the base whatever the load.
+# - small: nothing is added, one replica of the API and of the front.
+# - medium and large: two replicas of each, a PodDisruptionBudget with
+#   minAvailable: 1 for each Deployment (pdb.yaml), and a topology spread
+#   constraint on topology.kubernetes.io/zone. whenUnsatisfiable is
+#   ScheduleAnyway: a pod that cannot respect the spread is still scheduled
+#   and the skew is only minimised, so that the loss of a zone never leaves a
+#   replica pending.
+# This overlay is the one place of the sizing, so the render of the common
+# layer and the render of the gcp layer stay equal (S07).
+#
+# Sources, read on 2026-12-09:
+# - "You can specify only one of maxUnavailable and minAvailable in a single
+#   PodDisruptionBudget." (https://kubernetes.io/docs/tasks/run-application/configure-pdb/,
+#   apiVersion policy/v1);
+# - GKE recommends topologySpreadConstraints to spread pods across zones
+#   (https://docs.cloud.google.com/kubernetes-engine/docs/how-to/gke-zonal-topology);
+# - maxSkew and whenUnsatisfiable: https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base{% if load != 'small' %}
+  - pdb.yaml
+patches:{% for app in ['api', 'front'] %}
+  - target:
+      kind: Deployment
+      name: {{ app }}
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 2
+      - op: add
+        path: /spec/template/spec/topologySpreadConstraints
+        value:
+          - maxSkew: 1
+            topologyKey: topology.kubernetes.io/zone
+            whenUnsatisfiable: ScheduleAnyway
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: {{ app }}{% endfor %}{% endif %}

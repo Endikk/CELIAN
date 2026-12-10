@@ -74,19 +74,29 @@ COMBINATIONS = {
     "both-standard": ("golden.yaml", ("local", "gcp")),
     "gcp-only": ("gcp-only.yaml", ("gcp",)),
 }
-ALL = sorted(COMBINATIONS)
+# Two more renders for the static job alone (decision of 2026-12-09): the load
+# of the spec sizes the gcp layer, which only the static controls cover. They
+# are not combinations of targets and profile, and no other job renders them.
+STATIC_ONLY = {
+    "both-medium": ("gcp-medium.yaml", ("local", "gcp")),
+    "gcp-large": ("gcp-large.yaml", ("gcp",)),
+}
+RENDERED = {**COMBINATIONS, **STATIC_ONLY}
+ALL = sorted(RENDERED)
 
 
 def _spec(name: str) -> Path:
-    return EXAMPLES / COMBINATIONS[name][0]
+    return EXAMPLES / RENDERED[name][0]
 
 
 def _targets(name: str) -> tuple[str, ...]:
-    return COMBINATIONS[name][1]
+    return RENDERED[name][1]
 
 
 def test_the_table_holds_the_five_examples_of_the_spec() -> None:
     assert len(COMBINATIONS) == 5
+    assert sorted(STATIC_ONLY) == ["both-medium", "gcp-large"]
+    assert not set(STATIC_ONLY) & set(COMBINATIONS)
     assert all(_spec(name).is_file() for name in ALL)
 
 

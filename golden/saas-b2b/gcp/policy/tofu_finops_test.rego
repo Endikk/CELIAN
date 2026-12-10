@@ -9,10 +9,12 @@ size_var(condition) := {"validation": [{"condition": condition}]}
 
 tier_var := {"validation": [{"condition": "${can(regex(\"^(db-f1-micro|db-g1-small|db-custom-[12]-[0-9]+)$\", var.database_tier))}"}]}
 
+availability_var := {"validation": [{"condition": "${can(regex(\"^(ZONAL|REGIONAL)$\", var.availability_type))}"}]}
+
 instance := {"settings": [{
 	"tier": "${var.database_tier}",
 	"edition": "ENTERPRISE",
-	"availability_type": "ZONAL",
+	"availability_type": "${var.availability_type}",
 	"disk_autoresize_limit": "${var.disk_limit}",
 	"user_labels": "${local.labels}",
 	"backup_configuration": [{
@@ -27,6 +29,7 @@ valid := {
 		"owner": [label_var],
 		"ttl": [label_var],
 		"database_tier": [tier_var],
+		"availability_type": [availability_var],
 		"disk_limit": [size_var("${var.disk_limit >= 10}")],
 		"retained": [size_var("${var.retained >= 1}")],
 	},
@@ -235,8 +238,44 @@ test_s15_rejects_an_unwritten_edition if {
 	denied_with(patched(drop(sprintf("%s/edition", [settings_path]))), "edition is ''")
 }
 
-test_s15_rejects_high_availability if {
+# Availability: the load of the project decides it (decision of 2026-12-09), so it comes from
+# a variable that accepts ZONAL and REGIONAL and nothing else. A literal REGIONAL stays refused:
+# high availability is a choice of the load, never a line written by hand.
+
+test_s15_accepts_a_literal_zonal if {
+	accepted(patched(swap(sprintf("%s/availability_type", [settings_path]), "ZONAL")))
+}
+
+test_s15_rejects_a_literal_high_availability if {
 	denied_with(patched(swap(sprintf("%s/availability_type", [settings_path]), "REGIONAL")), "availability_type is 'REGIONAL'")
+}
+
+test_s15_rejects_an_unwritten_availability if {
+	denied_with(patched(drop(sprintf("%s/availability_type", [settings_path]))), "availability_type is ''")
+}
+
+test_s15_rejects_an_availability_from_a_missing_variable if {
+	denied_with(patched(drop("/variable/availability_type")), "variable availability_type is missing")
+}
+
+test_s15_rejects_an_availability_variable_with_a_default if {
+	denied_with(patched(set("/variable/availability_type/0/default", "ZONAL")), "variable availability_type has a default")
+}
+
+test_s15_rejects_an_availability_variable_without_validation if {
+	denied_with(patched(swap("/variable/availability_type/0", {"type": "${string}"})), "variable availability_type has no validation block")
+}
+
+test_s15_rejects_an_availability_validation_that_takes_any_text if {
+	denied_with(patched(with_pattern("availability_type", "^[A-Z]+$")), "its validation accepts the availability 'HA'")
+}
+
+test_s15_rejects_an_availability_validation_that_refuses_regional if {
+	denied_with(patched(with_pattern("availability_type", "^ZONAL$")), "its validation refuses the availability 'REGIONAL'")
+}
+
+test_s15_rejects_an_availability_validation_that_refuses_zonal if {
+	denied_with(patched(with_pattern("availability_type", "^REGIONAL$")), "its validation refuses the availability 'ZONAL'")
 }
 
 # VPC flow logs

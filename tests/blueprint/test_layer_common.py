@@ -125,7 +125,8 @@ def test_the_render_writes_the_spec_and_the_lock() -> None:
 
 def test_no_file_of_the_render_is_optional_since_the_golden_is_regenerated(inventory: dict[str, Any]) -> None:
     optional = {entry["path"] for entry in rendered_only_of(inventory) if not entry["required"]}
-    assert optional == set()
+    # The one exception: the budgets of a medium or large load, which the golden (small) does not hold (2026-12-09).
+    assert optional == {"k8s/overlays/prod/pdb.yaml"}
 
 
 def _k8s_expected(

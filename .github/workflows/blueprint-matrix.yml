@@ -87,7 +87,8 @@ jobs:
   # exists with two targets only, and the matrix tests of the combination. The
   # path tests run once, here, on the render of the CLI: pytest skips its own
   # copy of them (E13-16). The combinations are those of
-  # tests/matrix/test_matrix_combinations.py. fail-fast is off, so that every
+  # tests/matrix/test_matrix_combinations.py, plus both-medium and gcp-large,
+  # its STATIC_ONLY renders. fail-fast is off, so that every
   # combination says what it found.
   static:
     name: matrix-static (${{ matrix.combination }})
@@ -111,6 +112,12 @@ jobs:
             spec: golden.yaml
           - combination: gcp-only
             spec: gcp-only.yaml
+          # The load of the spec (decision of 2026-12-09) changes the gcp layer
+          # only, which these controls cover: no boot, replay or trial of them.
+          - combination: both-medium
+            spec: gcp-medium.yaml
+          - combination: gcp-large
+            spec: gcp-large.yaml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

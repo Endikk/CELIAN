@@ -25,6 +25,7 @@ from adr_testing import QUESTIONS, adr_check
 from celian import cli, project_check, web_api, web_server
 from celian.project_check import Outcome
 from celian.questions import load_interview
+from celian.web_proposals import DEFAULT_PROPOSALS, load_proposals
 from celian_catalog_testing import REAL_CATALOG
 from generate_testing import make_blueprint
 
@@ -33,14 +34,10 @@ pytestmark = pytest.mark.usefixtures("isolated_environment")
 WORKDIR = "atelier-web"
 REPOSITORY = "octo/atelier-web"
 TIMEOUT = 120
-# The label of the choice local-and-gcp, whatever its wording in questions.yaml.
-BOTH_LABEL = next(
-    choice.label
-    for question in load_interview(QUESTIONS).questions
-    if question.id == "targets"
-    for choice in question.choices
-    if choice.id == "local-and-gcp"
-)
+# The words of the choice local-and-gcp in a description, whatever proposals.yaml says.
+BOTH_WORDS = load_proposals(DEFAULT_PROPOSALS, load_interview(QUESTIONS)).phrases["targets"][
+    "local-and-gcp"
+]
 
 
 @dataclass(frozen=True)
@@ -333,7 +330,7 @@ def test_the_full_path_questions_answers_validate_generate_and_adr(
     generated = call(page, "POST", "/api/generate", {"destination": str(destination)})
     adr = call(page, "POST", "/api/adr", {})
 
-    assert answered["progress"]["answered"] == answered["progress"]["total"] == 8
+    assert answered["progress"]["answered"] == answered["progress"]["total"] == 9
     assert spec.status == 200, spec.data
     assert (page.workdir / "celian-spec.yaml").is_file()
     assert REPOSITORY in spec.data["spec"]
@@ -468,7 +465,7 @@ def test_a_free_question_comes_with_proposals_the_first_being_the_default_of_cel
         "default": True,
     }
     assert description["proposals"][0]["value"] == "Application SaaS B2B essai2."
-    assert any(BOTH_LABEL in one["value"] for one in description["proposals"])
+    assert any(BOTH_WORDS in one["value"] for one in description["proposals"])
     assert region["proposals"][0]["value"] == "europe-west9"
     assert all(one["note"] for one in region["proposals"])
     assert _question(page, "owners")["proposals"] != []

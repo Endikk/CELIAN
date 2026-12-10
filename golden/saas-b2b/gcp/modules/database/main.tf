@@ -10,7 +10,20 @@ locals {
 
 # Existing project path (T166): with var.existing_database_instance the
 # instance is read, not created; the database and the user below are created
-# on it.
+# on it. Its availability and its tier are then the owner's, and the check
+# below does not run.
+#
+# Availability follows the load of the project (spec field load, decision of
+# 2026-12-09): ZONAL for small and medium, REGIONAL for large, which the
+# environment root derives and passes in var.availability_type. Sources, read on
+# 2026-12-09:
+# - "In the event of an instance or zone failure, the standby instance becomes the new primary instance."
+#   and "An HA-configured instance costs twice as much as a standalone instance."
+#   (https://docs.cloud.google.com/sql/docs/postgres/high-availability);
+# - "Shared-core Instances and single-zone Instances are excluded from the Covered Service."
+#   (https://cloud.google.com/sql/sla). High availability on a shared-core tier
+#   would be paid twice and still be out of the SLA, so the precondition below
+#   refuses it.
 resource "google_sql_database_instance" "main" {
   count   = var.existing_database_instance == null ? 1 : 0
   project = var.project_id
@@ -25,12 +38,19 @@ resource "google_sql_database_instance" "main" {
   # set to false for an apply before the documented teardown.
   deletion_protection = var.deletion_protection
 
+  lifecycle {
+    precondition {
+      condition     = var.availability_type != "REGIONAL" || !contains(["db-f1-micro", "db-g1-small"], var.database_tier)
+      error_message = "A large load runs Cloud SQL in high availability (REGIONAL), and the shared-core tiers db-f1-micro and db-g1-small are out of its SLA: choose a db-custom tier."
+    }
+  }
+
   settings {
     tier = var.database_tier
     # Explicit: from POSTGRES_16 the API defaults to ENTERPRISE_PLUS, which
     # refuses the shared-core and custom tiers. The tier is the project team's.
     edition                     = "ENTERPRISE"
-    availability_type           = "ZONAL"
+    availability_type           = var.availability_type
     deletion_protection_enabled = var.deletion_protection
     user_labels                 = local.labels
     # Logging flags that Trivy asks for (AVD-GCP-0014, 0016, 0020, 0022,
