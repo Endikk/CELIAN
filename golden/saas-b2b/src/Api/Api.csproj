@@ -21,5 +21,13 @@
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
     <PackageReference Include="Npgsql" Version="10.0.4" />
     <PackageReference Include="StackExchange.Redis" Version="3.4.35" />
+    <!-- Transitive, through Microsoft.IdentityModel.Tokens 8.19.2, which asks
+         for 10.0.2. CVE-2026-128145 (GHSA-jhxf-6qff-p2jg, high, denial of
+         service) hits 10.0.0 to 10.0.15 and is fixed in 10.0.16, published on
+         2026-12-08 (advisory and nuget.org read on 2026-12-10). Taken without
+         the 7 days, as a security fix. shortcut: a direct reference that
+         overrides the transitive one, to remove once Microsoft.IdentityModel.Tokens
+         asks for 10.0.16 or later itself. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 </Project>
