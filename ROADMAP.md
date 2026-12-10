@@ -92,12 +92,11 @@ et matrice tournent sur chaque PR, chaque nuit à 02:41 UTC et à la demande. La
 matrice passe à `strategy.matrix` (1007 à 420 lignes), noms exigés inchangés.
 Relecture [SECU] (étape 45) : S45-1, moyen, fermé dans le lot, le contrôle
 `blueprint-matrix` exige aussi par l'API les 19 jobs de la matrice en
-`success` ; S45-2 et S45-3 fermés. S45-4 : avant toute PR du pin, un
-`workflow_dispatch` de ci, golden-saas-b2b et blueprint-matrix sur le SHA
-visé, résultat vert noté dans la PR. Le `ref` d'un dispatch est une branche
-ou un tag, pas un SHA
-(<https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event>,
-lu le 08/12/2026) : `main` quand sa tête est ce SHA.
+`success` ; S45-2 et S45-3 fermés. S45-4, revue le 09/12/2026 (étape 56) :
+la PR du pin porte l'étiquette `ci:full`, qui lui fait jouer toute la CI,
+matrice de 21 jobs comprise, et son résultat vert est noté dans la PR.
+L'étiquette remplace le `workflow_dispatch` sur le SHA visé, que le jeton des
+agents ne peut pas lancer (E49-1).
 
 Lot 8, version web locale (08/12/2026, décision de Lucas) : `celian web` sert
 le parcours du plugin dans une page sur 127.0.0.1, sans API Claude, plugin
@@ -141,6 +140,19 @@ fusionnables) :
   dimensionne la couche GCP (réplicas, PDB, Cloud SQL `REGIONAL` pour `large`).
   La description se pose après les choix d'architecture, et ses propositions
   les disent.
+
+CI légère par PR, complète la nuit (étape 56, décision de Lucas du 09/12) : une
+PR de code lance 24 jobs au lieu de 47, les tests sur kind, `offline-*`,
+`gcp-on-kind`, `scan-images-arm64`, `matrix-boot`, `matrix-update` et
+`matrix-trial` sautent sur PR et tournent à 02:41 UTC et à la demande, et
+`pre-commit` laisse à `cli` le pytest des hooks. Une PR qui porte l'étiquette
+`ci:full` joue toute la CI : la PR du pin, que le verdict de la matrice refuse
+sur un run léger, et tout correctif de sécurité pris sans le délai de 7 jours
+(principe VI), que Renovate étiquette lui-même. Le ruleset exige toujours
+`e2e-lite`, `e2e-standard`, `gcp-on-kind` et `scan-images-arm64` : sautés sur
+une PR légère, ils comptent comme réussis, et sur un run complet ils bloquent
+(verdict [SECU] du 09/12, M1). Rien à appliquer pour Lucas. Au backlog : un
+run léger peut remplacer un run complet sur le même commit (E56-18).
 
 Prochain :
 

@@ -4,13 +4,16 @@
 # - scripts/ci/changed-code.sh: which changed files let a pull request skip
 #   the tests on kind (documentation alone, never the README that S18 reads);
 # - scripts/ci/e2e-verdict.sh: the verdict of the jobs e2e-lite and
-#   e2e-standard, the ones that the ruleset of main requires, on the result of
-#   the parts; its messages name the check that calls it (spec 003, T012),
-#   never another one;
+#   e2e-standard on the result of the parts; its messages name the check that
+#   calls it (spec 003, T012), never another one;
 # - the shape of the workflow and of the ruleset that the verdict relies on:
-#   the aggregate job keeps the required name and runs even when a part
-#   fails or is skipped (research RS-17), the matrix lists the parts of
-#   local/tests/e2e/run.sh, and no part takes the required name.
+#   the aggregate job keeps its name and runs even when a part fails or is
+#   skipped (research RS-17), on a full run only (the night, on demand, or a
+#   pull request labelled ci:full), like its parts (decision of 2026-12-09,
+#   tests/ci/pr-light-test.sh); the matrix lists the parts of
+#   local/tests/e2e/run.sh, no part takes the name of the aggregate, and the
+#   ruleset of main requires both aggregates, never a part: skipped on a light
+#   run, an aggregate reports "Success", and on a full run it blocks.
 #
 # Usage: bash tests/ci/e2e-split-test.sh
 set -euo pipefail
@@ -22,6 +25,10 @@ verdict="$root/scripts/ci/e2e-verdict.sh"
 workflow="$root/.github/workflows/golden-saas-b2b.yml"
 ruleset="$root/.github/rulesets/main.json"
 run_sh="$root/golden/saas-b2b/local/tests/e2e/run.sh"
+# The condition of a full run, as tests/ci/pr-light-test.sh reads it, and the
+# guard of the aggregates.
+readonly FULL_RUN="github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full') || github.event.label.name == 'ci:full'"
+readonly AGGREGATE_GUARD="    if: \${{ always() && ($FULL_RUN) }}"
 
 failures=0
 fail() {
@@ -143,9 +150,9 @@ if [ -z "$aggregate" ]; then
   fail "the workflow has no job e2e-lite"
 else
   block_has "$aggregate" -x -e '    name: e2e-lite' ||
-    fail "the job e2e-lite does not carry the name e2e-lite that the ruleset requires"
-  block_has "$aggregate" -x -e '    if: always()' ||
-    fail "the job e2e-lite has no if: always(): a failed or skipped part would skip it and leave the check pending (research RS-17)"
+    fail "the job e2e-lite does not carry the name e2e-lite"
+  block_has "$aggregate" -x -F -e "$AGGREGATE_GUARD" ||
+    fail "the job e2e-lite has no if: always() on a full run alone: a failed or skipped part would skip it and leave the check pending (research RS-17), or it would judge parts skipped on a light run"
   block_has "$aggregate" -E '^    needs:.*e2e-lite-part' ||
     fail "the job e2e-lite does not need e2e-lite-part"
   block_has "$aggregate" -E '^    needs:.*changes' ||
@@ -164,6 +171,8 @@ else
   # shellcheck disable=SC2016 # the text of the workflow, matched as written
   block_has "$standard" -F -e 'scripts/ci/e2e-verdict.sh e2e-standard "$CHANGES_RESULT"' ||
     fail "the job e2e-standard does not call scripts/ci/e2e-verdict.sh with its own name"
+  block_has "$standard" -x -F -e "$AGGREGATE_GUARD" ||
+    fail "the job e2e-standard has no if: always() on a full run alone, as e2e-lite"
 fi
 
 if [ -z "$part" ]; then
@@ -191,7 +200,7 @@ else
 fi
 
 count="$(grep -c -x -e '    name: e2e-lite' "$workflow" || true)"
-[ "$count" -eq 1 ] || fail "$count jobs carry the name e2e-lite; the ruleset needs exactly one"
+[ "$count" -eq 1 ] || fail "$count jobs carry the name e2e-lite; exactly one stands for the parts"
 
 # The matrix lists exactly the parts of run.sh.
 matrix="$(printf '%s\n' "$part" | sed -n -E 's/^ *part: \[([a-z, ]*)\] *$/\1/p' | tr -d ' ' | tr ',' '\n' | sort | tr '\n' ' ')"
@@ -202,8 +211,13 @@ elif [ "$matrix" != "$declared" ]; then
   fail "the matrix of e2e-lite-part ($matrix) is not the list of the parts of run.sh ($declared)"
 fi
 
-grep -q -F -e '"context": "e2e-lite"' "$ruleset" ||
-  fail "the ruleset of main no longer requires e2e-lite"
+# Required, though skipped on a pull request without ci:full since
+# 2026-12-09: there it reports "Success", and on a full run a red one blocks
+# the merge (verdict of [SECU] of 2026-12-09, M1).
+for check in e2e-lite e2e-standard; do
+  grep -q -F -e "\"context\": \"$check\"" "$ruleset" ||
+    fail "the ruleset of main does not require $check: on a pull request labelled ci:full, a red $check would not block the merge"
+done
 if grep -q -F -e 'e2e-lite-part' "$ruleset"; then
   fail "the ruleset of main requires a part: a matrix job gets one context per part"
 fi

@@ -59,7 +59,16 @@ jobs:
           bash golden/saas-b2b/tests/tools/install.sh "$RUNNER_TEMP/tools" conftest betterleaks
           echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
 
+      # The hooks cli-tests and blueprint-tests run pytest on tests/cli,
+      # tests/spec, tests/blueprint and tests/matrix: the job cli below runs
+      # the same folders on every pull request, on the lock of the CLI, so
+      # they are skipped here rather than run twice (2026-12-09). They still
+      # run at each local commit. SKIP is "a comma separated list of hook ids"
+      # (https://pre-commit.com/#temporarily-disabling-hooks, read on
+      # 2026-12-09). tests/ci/pr-light-test.sh keeps the two lists together.
       - name: Run every hook on every file
+        env:
+          SKIP: cli-tests,blueprint-tests
         run: uvx "pre-commit@${PRE_COMMIT_VERSION}" run --all-files --show-diff-on-failure
 
       # S23 also checks the renovate.json of CELIAN: the delay (ADR-016,
@@ -82,8 +91,9 @@ jobs:
 
   # The celian CLI (spec 002, T007). Installs apps/cli/requirements.lock with every
   # hash required, nothing else, then runs the tests of the CLI, the spec, the
-  # blueprint and the generation matrix. The pre-commit job already runs the
-  # cli-tests and blueprint-tests hooks on pinned copies of the same packages.
+  # blueprint and the generation matrix. It is the one run of that pytest on a
+  # pull request: the pre-commit job skips the cli-tests and blueprint-tests
+  # hooks, which run the same folders on pinned copies of the same packages.
   # The render of each combination, with its path tests, runs in a workflow of
   # its own, blueprint-matrix.yml (spec 003, D24).
   cli:
@@ -108,6 +118,17 @@ jobs:
         run: |
           uv venv "$RUNNER_TEMP/venv"
           uv pip install --python "$RUNNER_TEMP/venv/bin/python" --require-hashes --only-binary :all: --no-deps -r apps/cli/requirements.lock
+
+      # conftest, as in the job pre-commit: the tests of the scan of a
+      # gcp-only render in tests/blueprint need it, and skip without it. They
+      # ran in the hook blueprint-tests of the job pre-commit until it skipped
+      # that hook (2026-12-09; F3, verdict of [SECU] of 2026-12-09). From the
+      # installer of the golden repo, the archive checked against
+      # golden/saas-b2b/tests/tools/SHA256SUMS.
+      - name: Install conftest
+        run: |
+          bash golden/saas-b2b/tests/tools/install.sh "$RUNNER_TEMP/tools" conftest
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
 
       - name: Test the CLI, the spec, the blueprint and the matrix
         run: |
