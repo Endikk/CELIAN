@@ -266,7 +266,7 @@ jobs:
   scan-images-arm64:
     name: scan-images-arm64
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full') || github.event.label.name == 'ci:full'
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
     defaults:
       run:
