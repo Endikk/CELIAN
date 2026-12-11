@@ -505,7 +505,7 @@ Validé par Lucas le 2026-12-09 : une question `load`, posée par le plugin et p
 Verdict [SECU] du 2026-12-09 : les trois lots sont fusionnables, aucun secret, aucun constat de gravité moyenne ou plus. `conftest verify` passe : 679 cas sur la politique gcp, 394 sur la locale. Les propositions de la page n'atteignent le DOM que par `textContent`.
 
 - S55-1, faible. Backlog. S15 ne regarde que la ressource Cloud SQL : un `"REGIONAL"` écrit en dur dans `envs/prod/main.tf` ne serait vu que par le test pytest du rendu. Correction : un `tofu test` de la racine avec `load = "small"` qui attend `ZONAL`.
-- S55-2, faible. Backlog. Les échantillons refusés de S15 n'ont pas de valeur inconnue comme `FOO`.
+- S55-2, faible. Fermé le 2026-12-11. Les échantillons refusés de S15 n'avaient pas de valeur inconnue comme `FOO` : une validation `^(ZONAL|REGIONAL|[A-Z]{3,9})$` passait. `availability_refused` compte désormais `FOO`, et `test_s15_rejects_an_availability_validation_that_takes_an_unknown_word` le prouve (rouge avant, 349 sur 350, puis 350 sur 350). S15 passe toujours sur le golden rendu.
 - S55-3, très faible. Voulu. « poste ou serveur » dans l'effet de `targets` : Lucas veut dire ses machines, pas seulement son poste, et la phrase borne l'usage au développement et aux tests.
 - S55-4, très faible. Fermé ici. « Sur le PC » dans la question `load`.
 

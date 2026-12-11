@@ -255,7 +255,7 @@ deny contains msg if {
 
 availability_accepted := ["ZONAL", "REGIONAL"]
 
-availability_refused := ["", "zonal", "regional", "HA", "ZONAL ", "REGIONAL2", "ZONAL|REGIONAL"]
+availability_refused := ["", "zonal", "regional", "HA", "FOO", "ZONAL ", "REGIONAL2", "ZONAL|REGIONAL"]
 
 availability_ref(instance) := var_ref(object.get(settings_of(instance), "availability_type", ""))
 
