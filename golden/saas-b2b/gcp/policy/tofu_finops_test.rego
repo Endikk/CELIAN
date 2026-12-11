@@ -270,6 +270,12 @@ test_s15_rejects_an_availability_validation_that_takes_any_text if {
 	denied_with(patched(with_pattern("availability_type", "^[A-Z]+$")), "its validation accepts the availability 'HA'")
 }
 
+# A pattern can take one more word that Cloud SQL does not know and still miss
+# every malformed sample: an unknown word in capitals must be refused too.
+test_s15_rejects_an_availability_validation_that_takes_an_unknown_word if {
+	denied_with(patched(with_pattern("availability_type", "^(ZONAL|REGIONAL|[A-Z]{3,9})$")), "its validation accepts the availability 'FOO'")
+}
+
 test_s15_rejects_an_availability_validation_that_refuses_regional if {
 	denied_with(patched(with_pattern("availability_type", "^ZONAL$")), "its validation refuses the availability 'REGIONAL'")
 }
