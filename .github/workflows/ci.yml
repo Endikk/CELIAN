@@ -42,7 +42,7 @@ jobs:
       # tests/ci/setup-uv-version-test.sh.
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          version: "0.13.10"
+          version: "0.13.13"
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -108,7 +108,7 @@ jobs:
       # The uv of the pre-commit job, for the same reason (E22-17).
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          version: "0.13.10"
+          version: "0.13.13"
 
       # UV_PYTHON (3.12, the floor of ADR-003) picks the interpreter of the
       # venv. --require-hashes refuses a package without a matching hash,
@@ -187,7 +187,7 @@ jobs:
       # The uv of the pre-commit job, for the same reason (E22-17).
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          version: "0.13.10"
+          version: "0.13.13"
 
       # Same install as the cli job: the lock, every hash required, nothing
       # else. The CLI runs from the clone (python -m celian, apps/cli/src), not
