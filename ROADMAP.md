@@ -154,9 +154,29 @@ une PR légère, ils comptent comme réussis, et sur un run complet ils bloquent
 (verdict [SECU] du 09/12, M1). Rien à appliquer pour Lucas. Au backlog : un
 run léger peut remplacer un run complet sur le même commit (E56-18).
 
+### Fusions et correctifs de sécurité, 09/12 au 11/12/2026
+
+Les PR #179, #180, le lot B (#182) et la CI légère (#184) sont sur `main`. Le
+premier passage complet de la nuit, le 11/12 à 02:41 UTC sur `3d432e8d`, est
+vert.
+
+Deux failles ont bloqué la construction de l'image de l'API :
+
+- CVE-2026-136270, `libc6` de l'image `aspnet:10.0.16-noble-chiseled` (#183,
+  étape 57) : aucune image corrigée chez Microsoft. Exception courte validée
+  par Lucas, qui expire le 16/12/2026. Aucun pin du plugin tant qu'elle est sur
+  `main`, parce que `copier update` ne la retire pas d'un projet généré (E57-8).
+  À lever dès qu'une image porte `libc6` 2.39-0ubuntu8.13.
+- CVE-2026-128145, `Microsoft.Bcl.Cryptography` 10.0.2, transitif (#185,
+  étape 58) : avis publié le 10/12, toute restauration échouait en NU1903.
+  Référence directe à 10.0.16, prise sans le délai de 7 jours avec `ci:full`.
+
+La PR #186 ferme S55-2 : S15 refuse une validation qui accepte un mot inconnu.
+
 Prochain :
 
-1. Fusion de #179, #180 et du lot B, puis PR du pin 0.1.5.
+1. PR du pin 0.1.5, avec `ci:full`, dès que l'exception de l'étape 57 est
+   levée.
 2. Fin du second passage de T022 : compte des demandes et des durées.
 3. GATE 5. Si un run de la matrice dépasse la cible de 15 minutes d'ici là,
    arbitrage du DSI (E36-10, E38-2).
