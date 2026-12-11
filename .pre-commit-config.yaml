@@ -116,7 +116,7 @@ repos:
         verbose: true
         additional_dependencies:
           - jsonschema==4.26.0
-          - pyyaml==6.0.3
+          - pyyaml==6.0.4
           - attrs==26.1.0
           - jsonschema-specifications==2025.9.1
           - referencing==0.37.0
@@ -130,7 +130,7 @@ repos:
         pass_filenames: false
         additional_dependencies:
           - jsonschema==4.26.0
-          - pyyaml==6.0.3
+          - pyyaml==6.0.4
           - attrs==26.1.0
           - jsonschema-specifications==2025.9.1
           - referencing==0.37.0
@@ -181,7 +181,7 @@ repos:
           - rpds-py==2026.9.1
           - typing-extensions==4.16.0
           - typing-inspection==0.4.5
-          - wcwidth==0.9.5
+          - wcwidth==0.9.6
 
   # Blueprint and generation matrix (spec 002, T006): the trials of step 2 and
   # the tests of steps 6 to 13. Same pins as cli-tests, Copier included.
@@ -222,7 +222,7 @@ repos:
           - rpds-py==2026.9.1
           - typing-extensions==4.16.0
           - typing-inspection==0.4.5
-          - wcwidth==0.9.5
+          - wcwidth==0.9.6
 
   # Regeneration of the golden repo (spec 002, T092; FR-015). Manual stage only:
   # golden/saas-b2b/ is the render of the blueprint, and this hook is the one
@@ -268,7 +268,7 @@ repos:
           - rpds-py==2026.9.1
           - typing-extensions==4.16.0
           - typing-inspection==0.4.5
-          - wcwidth==0.9.5
+          - wcwidth==0.9.6
 
   # Spec examples through the CLI (spec 002, T029): every file of
   # schema/examples/ goes to `celian validate` and its result is compared with
@@ -311,7 +311,7 @@ repos:
           - rpds-py==2026.9.1
           - typing-extensions==4.16.0
           - typing-inspection==0.4.5
-          - wcwidth==0.9.5
+          - wcwidth==0.9.6
 
   - repo: local
     hooks:
