@@ -50,11 +50,22 @@ local, prêt à se déployer sur son GCP, avec une CI verte et le schéma C4 de 
 
 ## Où en est le projet
 
-Le générateur tourne. Le plugin Claude Code, en version 0.1.1, mène l'entretien, fait écrire et valider la spec, génère
-le dépôt, écrit ses ADR, lance les vérifications et fait le premier commit. Le premier essai complet, cible GCP, a pris
-7 min 17 s de la première question au premier commit (T022, 2026-12-07).
+Le générateur tourne. Le plugin Claude Code, publié en version 0.1.4, mène l'entretien, fait écrire et valider la spec,
+génère le dépôt, écrit ses ADR, lance les vérifications et fait le premier commit. Depuis la 0.1.4, les réponses de
+l'entretien ne demandent plus d'autorisation en mode `default`. Le premier essai complet, cible GCP, a pris 7 min 17 s
+de la première question au premier commit (T022, 2026-12-07).
 
-Il reste un second essai, cible locale et GCP, puis l'essai d'une personne qui ne connaît pas le projet.
+Quatre changements sont arrivés sur `main` après le commit que lance le plugin 0.1.4 (`84bdf8ac`, son
+[`celian.pin`](apps/plugin/celian.pin)). La cible locale s'appelle « Local » dans tout ce que voit l'utilisateur, jamais
+« PC » ni « on-premise », puisque les serveurs sur site restent hors du MVP. Une question de charge attendue (`small`,
+`medium`, `large`) dimensionne la couche GCP. La description du projet se demande après les choix qui fixent
+l'architecture. Enfin, la page locale propose des réponses aux questions libres. L'entrée par `celian web`, depuis un
+clone de `main`, a déjà tout cela ; le plugin publié l'aura à sa prochaine version. Le pin 0.1.5 attend qu'une exception
+courte du scan de l'image de l'API soit levée (CVE-2026-136270, étape 57 de la
+[spec 004](specs/004-claude-code-plugin/tasks.md)), parce que `copier update` ne la retirerait pas d'un projet déjà
+généré.
+
+Il reste à finir le second passage de l'essai T022, puis l'essai d'une personne qui ne connaît pas le projet.
 
 | Phase | Objet | État |
 | :--- | :--- | :--- |
@@ -70,7 +81,9 @@ Le détail, phase par phase et décision par décision, est dans la [feuille de 
 
 ## Utiliser CELIAN
 
-Deux portes mènent au même parcours : les mêmes questions, la même CLI, le même dépôt à la fin.
+Deux portes mènent au même parcours : les mêmes questions, la même CLI, le même dépôt à la fin. Le
+[guide utilisateur](docs/guide-utilisateur.md) le suit pas à pas, de l'installation au premier `task up` et à la cible
+GCP, avec ce que change chaque réponse et quoi faire en cas d'échec.
 
 Dans Claude Code, par le plugin :
 
@@ -80,14 +93,18 @@ Dans Claude Code, par le plugin :
 /celian:start
 ```
 
-Sans Claude Code, par la page web locale. La CLI la sert sur `127.0.0.1` et n'appelle aucune API d'IA. Depuis un clone
+Sans Claude Code, par la page web locale. La CLI la sert sur `127.0.0.1` et n'appelle aucune API d'IA. Pour une question
+libre, la page propose la valeur par défaut puis des valeurs tirées des réponses précédentes, et « Autre, je l'écris »
+ouvre le champ. Depuis un clone
 complet de CELIAN, dans le dossier où garder les réponses de l'entretien :
 
 ```bash
 git clone https://github.com/Endikk/CELIAN.git
 pipx install --editable ./CELIAN/apps/cli
-celian web
+celian web --github-account <votre-compte>
 ```
+
+Le compte GitHub est facultatif : il sert à proposer le dépôt et les relecteurs.
 
 Le [README du plugin](apps/plugin/README.md) et celui de la [page web](apps/web/README.md) disent le reste.
 
@@ -183,6 +200,11 @@ prête à lancer sur le GCP de l'utilisateur : une racine d'amorçage (bucket de
 plan OpenTofu sur chaque PR par un compte en lecture seule, aucun `apply` en CI, et un parcours pour reprendre un
 projet ou des ressources qui existent déjà.
 
+La question de charge attendue, posée seulement avec la cible GCP, dimensionne cette couche. `small` garde une base
+Cloud SQL dans une seule zone et un réplica de l'API et du front. `medium` passe à deux réplicas de chacun, répartis
+entre zones et protégés par un PodDisruptionBudget. `large` ajoute une base en haute disponibilité (`REGIONAL`), qui
+coûte deux fois le prix de l'instance. En local, un seul réplica, quoi qu'on réponde.
+
 Sans compte GCP, la preuve est statique : `tofu validate`, conftest, Trivy et `tofu test` avec des providers simulés. Le
 guide dit ce qui ne se vérifie qu'au premier `apply` : l'ordre d'activation des API, le délai de propagation des droits,
 les quotas.
@@ -193,8 +215,9 @@ Une [constitution](.specify/memory/constitution.md) de dix principes fait foi. R
 version ni aucun fait technique n'est écrit de mémoire : chacun est vérifié à sa source et daté. Aucun secret n'entre
 dans le dépôt, et aucune action cloud payante n'a lieu sans accord explicite.
 
-Chaque choix structurant passe par un benchmark pondéré, puis par un ADR : 18 benchmarks et 24 ADR au 2026-12-08. Chaque
-brique du [catalogue](catalog/) porte sa licence, sa gouvernance, son statut et la date de sa dernière vérification. Les
+Jusqu'au 2026-12-08, chaque choix structurant passait par un benchmark pondéré, puis par un ADR : 18 benchmarks et 24
+ADR. Depuis, sur décision de Lucas, le DSI tranche et note la décision ; un benchmark ne sert plus qu'à un choix coûteux
+à défaire, et un ADR garde la trace des choix structurants. Chaque brique du [catalogue](catalog/) porte sa licence, sa gouvernance, son statut et la date de sa dernière vérification. Les
 fonctionnalités se spécifient avec Spec Kit.
 
 Le travail est fait par une équipe d'agents Claude Code, un par rôle (produit, architecture, développement,
@@ -220,7 +243,7 @@ blueprints/      modèle Copier du SaaS B2B, avec local/ et gcp/ en dossiers con
 golden/          rendu de référence du blueprint, comparé au rendu en CI
 catalog/         une fiche par brique : services par cible, licence, gouvernance, date de vérification
 schema/          JSON Schema de la spec projet et du catalogue, avec des exemples
-docs/            vision, PRD, risques, ADR et benchmarks
+docs/            guide utilisateur, vision, PRD, risques, ADR et benchmarks
 specs/           spécifications Spec Kit
 scripts/         scripts de la CI, du golden repo, du catalogue et des réglages GitHub
 tests/           tests de la CLI, du blueprint, de la matrice et de la CI, benchmarks
@@ -230,6 +253,7 @@ tests/           tests de la CLI, du blueprint, de la matrice et de la CI, bench
 
 ## Pour aller plus loin
 
+[Guide utilisateur](docs/guide-utilisateur.md) ·
 [Feuille de route](ROADMAP.md) ·
 [Vision](docs/vision.md) ·
 [PRD du MVP](docs/prd-mvp.md) ·

@@ -173,13 +173,56 @@ Deux failles ont bloqué la construction de l'image de l'API :
 
 La PR #186 ferme S55-2 : S15 refuse une validation qui accepte un mot inconnu.
 
-Prochain :
+### Rapport de GATE 5, 13/12/2026
 
-1. PR du pin 0.1.5, avec `ci:full`, dès que l'exception de l'étape 57 est
-   levée.
-2. Fin du second passage de T022 : compte des demandes et des durées.
-3. GATE 5. Si un run de la matrice dépasse la cible de 15 minutes d'ici là,
-   arbitrage du DSI (E36-10, E38-2).
+Critère du brief : « un projet généré de bout en bout via l'entretien ». Il est
+tenu par le premier passage de T022, le 07/12 : plugin installé depuis la place
+de marché, entretien, `generate`, ADR, `check` vert (26 contrôles sur 26),
+`deliver` jusqu'au commit local, en 7 min 17 s. `matrix-trial` rejoue chaque
+nuit ce parcours, de l'entretien à la livraison, sur cinq combinaisons : vert
+les 11, 12 et 13/12, la plus longue en 12 minutes, sous la cible de 15
+(E36-10, E38-2 : rien à arbitrer).
+
+Ce qui reste ouvert, sans bloquer la gate :
+
+- le second passage de T022 (08/12, plugin 0.1.3) s'est arrêté à la question
+  4 : le parcours en cible Local et GCP, en mode `default`, avec `task up` sur
+  le poste et un vrai dépôt GitHub, n'a pas été fait par une personne ;
+- le plugin publié est 0.1.4 : la question de charge, les propositions de la
+  page web et le libellé « Local » attendent le pin 0.1.5, lui-même bloqué par
+  l'exception de l'étape 57 (CVE-2026-136270), qui expire le 16/12. Un pin posé
+  avant enverrait dans chaque projet généré une exception qui fait échouer sa CI
+  dès le 17/12, et que `copier update` ne retire pas (E57-8) ;
+- le reliquat d'après la GATE 5 : S41-1 à S41-4, S44-1, S44-2, S47-4, S47-8,
+  S47-10, E43-6, E44-4, E56-18, S55-1.
+
+Décision demandée à Lucas : passer la GATE 5 sur ces faits.
+
+## Phase 6, acceptation et démo : plan court
+
+D'après le brief (section 5) : test du critère du MVP par une personne
+extérieure, documentation utilisateur et README, vidéo de démo. GATE 6 : MVP
+livré.
+
+1. Documentation : `README.md` remis à jour et `docs/guide-utilisateur.md`,
+   écrits le 13/12 par [DOC] dans le même lot que ce rapport.
+2. Pin 0.1.5 avec `ci:full`, dès qu'une image `aspnet` chiseled porte
+   `libc6` 2.39-0ubuntu8.13, l'exception retirée dans la même PR. Si
+   Microsoft n'en publie aucune avant le 16/12, l'exception expire et le build
+   de l'API échoue : décision de Lucas à prendre ce jour-là (prolonger de 7
+   jours, ou changer d'image de base par un ADR).
+3. Test du critère par une personne extérieure, organisé par Lucas : elle lance
+   la commande, répond à une dizaine de questions, et obtient en moins de 15
+   minutes un dépôt qui démarre sur son PC et se déploie sur GCP, avec une CI
+   qui passe. Feuille de mesure : [docs/acceptation-mvp.md](docs/acceptation-mvp.md).
+   À trancher avant la session : le PRD (section 7) fait l'apply sur un projet
+   GCP de Lucas, la consigne parle de celui de la personne. La partie GCP
+   demande l'accord écrit de Lucas et un budget validé par [FINOPS]
+   (principe X). Risque relevé par [QA] : la CI du premier envoi, e2e compris,
+   peut à elle seule dépasser 15 minutes.
+4. Vidéo de démo, par Lucas.
+
+Prochain : validation de la GATE 5 par Lucas, puis les points 2 à 4.
 
 Renovate, 07/12/2026 : #155, #149, #145, #152 et #154 fusionnées, #148 fermée
 par Renovate. #151 (`ubuntu-26.04-arm`) attend une version d'actionlint qui
