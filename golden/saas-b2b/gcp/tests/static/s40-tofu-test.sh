@@ -4,7 +4,7 @@
 #
 # The plan tests of the gcp layer, gcp/envs/prod/tests/*.tftest.hcl, run without any
 # Google Cloud account: every provider is mocked and every run is a plan
-# (OpenTofu 1.13, tofu test page, read on 2026-12-01). Three parts:
+# (OpenTofu 1.13, tofu test page, read on 2026-12-01). Its parts:
 # - the files of the tests folder: no run may apply, and none may leave its
 #   command out, which makes it an apply; no real provider block. Each failing
 #   case of gcp/tests/static/s40-cases/ must be refused, with the message its
@@ -14,6 +14,9 @@
 # - a copy of the root and its modules where each value that a key assertion of plan.tftest.hcl
 #   guards is turned over: `tofu test` must fail, and name every assertion by
 #   its message. A test that cannot fail proves nothing;
+# - a copy of the layer per value written in place of the availability that
+#   the environment root derives from var.load: `tofu test` must fail, by the
+#   message of the root run that reads it (S55-1);
 # - the import blocks of imports.tf.example (T166): the root validates with
 #   them active, and fails when one address is wrong.
 #
@@ -37,6 +40,9 @@ need_tool tofu "run tests/tools/install.sh <dir>, then put <dir> on PATH."
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/home" "$work/data"
+
+# The copy that mutate() changes. check_root_availability() sets its own.
+copy_dir="$work/copy"
 
 # Runs its arguments with PATH, a temporary HOME and the data directory only.
 sandboxed() {
@@ -146,11 +152,21 @@ check_cases() {
   fi
 }
 
-# Turns a value of the copy over. $1 file, $2 the line to find (an extended
-# regular expression), $3 its replacement. A pattern that no longer matches
-# fails the control: a renamed value must not leave its guard untested.
+# Copies the root, its modules and platform.yaml under $1, at the same
+# relative paths, without the init directory of the root.
+copy_layer() {
+  mkdir -p "$1/$dir" "$1/$modules_dir"
+  cp -R "$dir"/. "$1/$dir/"
+  cp -R "$modules_dir"/. "$1/$modules_dir/"
+  rm -rf "$1/$dir/.terraform"
+  cp platform.yaml "$1/platform.yaml"
+}
+
+# Turns a value of the copy $copy_dir over. $1 file, $2 the line to find (an
+# extended regular expression), $3 its replacement. A pattern that no longer
+# matches fails the control: a renamed value must not leave its guard untested.
 mutate() {
-  local file="$work/copy/gcp/$1" before
+  local file="$copy_dir/gcp/$1" before
   before="$(cat "$file")"
   # "@" delimits the expression: the patterns hold "|" and "#".
   sed -E -i.bak -e "s@$2@$3@" "$file"
@@ -181,12 +197,7 @@ expected_failures=(
 
 check_mutations() {
   local out status=0 message
-  # The root and its modules, at the same relative paths.
-  mkdir -p "$work/copy/$dir" "$work/copy/$modules_dir"
-  cp -R "$dir"/. "$work/copy/$dir/"
-  cp -R "$modules_dir"/. "$work/copy/$modules_dir/"
-  rm -rf "$work/copy/$dir/.terraform"
-  cp platform.yaml "$work/copy/platform.yaml"
+  copy_layer "$copy_dir"
 
   # Paths relative to gcp/. A pattern turns over every line it matches in its
   # file: the secrets module holds db-auth and cache-auth together.
@@ -224,6 +235,34 @@ check_mutations() {
     printf '%s\n' "$out" >&2
     problems=$((problems + 1))
   fi
+}
+
+# The environment root derives availability_type from var.load (S55-1). Each
+# value below is written in place of the derivation, in a copy of its own: the
+# copy of check_mutations writes ZONAL into the instance itself, and would hide
+# a root that always sends REGIONAL. "<value>|<message of the run that fails>".
+root_availability_cases=(
+  'REGIONAL|must keep Cloud SQL in a single zone for a small load'
+  'ZONAL|must give Cloud SQL high availability for a large load'
+)
+
+check_root_availability() {
+  local case value message out copy_dir
+  for case in "${root_availability_cases[@]}"; do
+    value="${case%%|*}"
+    message="${case#*|}"
+    copy_dir="$work/root-$value"
+    copy_layer "$copy_dir"
+    mutate envs/prod/main.tf 'availability_type( *)= var\.load == "large" \? "REGIONAL" : "ZONAL"' "availability_type\\1= \"$value\""
+    if out="$(sandboxed tofu -chdir="$copy_dir/$dir" test -no-color 2>&1)"; then
+      echo "S40: tofu test passed with availability_type = \"$value\" written in $dir/main.tf: no run of the root guards the load." >&2
+      problems=$((problems + 1))
+    elif ! printf '%s\n' "$out" | tr '\n' ' ' | tr -s ' ' | grep -F -q -e "$message"; then
+      printf '%s\n' "$out" >&2
+      echo "S40: no assertion failed with '$message' when $dir/main.tf writes availability_type = \"$value\"." >&2
+      problems=$((problems + 1))
+    fi
+  done
 }
 
 # The import blocks of gcp/envs/prod/imports.tf.example (T166) are not read by the
@@ -322,6 +361,7 @@ if ! sandboxed tofu -chdir="$dir" test -no-color >"$work/test.log" 2>&1; then
 fi
 
 check_mutations
+check_root_availability
 check_imports_example
 
 if [ "$problems" -gt 0 ]; then

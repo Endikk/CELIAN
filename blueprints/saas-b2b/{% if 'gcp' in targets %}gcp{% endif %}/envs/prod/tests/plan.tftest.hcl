@@ -3,10 +3,11 @@
 # credential is read and no call leaves the machine, so these tests honour
 # principle X. S40 (gcp/tests/static/s40-tofu-test.sh) runs them, refuses a
 # `command = apply` in this folder or at the root of the module, and checks that each key assertion fails
-# on a copy of the layer where its value is turned over. Each run plans the
-# module it checks (a `module` block in the run, tofu test page): an assertion
-# reads the resources of the module under test, which the environment root
-# does not show.
+# on a copy of the layer where its value is turned over. Most runs plan the
+# module they check (a `module` block in the run, tofu test page): an
+# assertion reads the resources of the module under test, which the
+# environment root does not show. The runs without a `module` block plan the
+# root itself, and read a module through its outputs only.
 #
 # What this proves: the values that the HCL sends to the provider, and the
 # shape of the plan. What it does not prove: that Google accepts them, that an
@@ -281,6 +282,43 @@ run "cluster_is_private_and_protected" {
   assert {
     condition     = google_container_cluster.main[0].name == "demo-prod-gke" && google_service_account.nodes[0].account_id == "demo-prod-gke" && google_container_cluster.main[0].resource_labels["component"] == "gke"
     error_message = "The cluster and its node account must be named <name>-<env>-gke, and the cluster carry the label component."
+  }
+}
+
+# The runs of the database module receive availability_type by hand. These two
+# plan the environment root, which derives it from the load, and read what the
+# instance receives through the output of the module (S55-1): a value written
+# in place of the derivation in main.tf fails one of them. The tier is a
+# dedicated one in both, so that the precondition on shared-core tiers does
+# not stop the plan before the assertion runs. They come before the other runs
+# of the root: with REGIONAL written in main.tf, that precondition stops
+# project_bounds_hold, which plans the shared-core tier of the file, with an
+# error, and OpenTofu skips the runs that follow an error.
+run "root_keeps_cloud_sql_zonal_for_a_small_load" {
+  command = plan
+
+  variables {
+    load          = "small"
+    database_tier = "db-custom-2-7680"
+  }
+
+  assert {
+    condition     = module.database.availability_type == "ZONAL"
+    error_message = "The environment root must keep Cloud SQL in a single zone for a small load (availability_type ZONAL)."
+  }
+}
+
+run "root_gives_cloud_sql_high_availability_for_a_large_load" {
+  command = plan
+
+  variables {
+    load          = "large"
+    database_tier = "db-custom-2-7680"
+  }
+
+  assert {
+    condition     = module.database.availability_type == "REGIONAL"
+    error_message = "The environment root must give Cloud SQL high availability for a large load (availability_type REGIONAL)."
   }
 }
 

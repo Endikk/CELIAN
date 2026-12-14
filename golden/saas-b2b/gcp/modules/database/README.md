@@ -17,4 +17,5 @@ Entrées : `project_id`, `region`, `name_prefix`, `labels`, `network_id`,
 `database_retained_backups`, `deletion_protection`,
 `existing_database_instance`, `db_password` (éphémère).
 Sorties : `database_private_ip`, `database_server_ca_cert` (sensible),
-`user_name`.
+`availability_type` (nulle pour une instance réutilisée, lue par les tests de
+la racine), `user_name`.
