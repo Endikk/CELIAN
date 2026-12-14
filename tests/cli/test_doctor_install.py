@@ -207,7 +207,12 @@ def test_a_script_whose_path_would_cut_the_line_gives_no_command(
     # S43-2: a parent folder of the project named with a line break.
     root = tmp_path / f"par{char}ent" / "project"
     script = root / tool_install.SCRIPT
-    script.parent.mkdir(parents=True)
+    try:
+        script.parent.mkdir(parents=True)
+    except OSError as error:
+        # APFS refuses a name that is not valid UTF-8 or holds an unassigned
+        # code point (Errno 92): such a path cannot reach the CLI there.
+        pytest.skip(f"the file system refuses the name: {error.strerror}")
     script.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     monkeypatch.setenv("CELIAN_TOOLS_DIR", str(tmp_path / "tools"))
 
