@@ -221,6 +221,18 @@ livré.
    (principe X). Risque relevé par [QA] : la CI du premier envoi, e2e compris,
    peut à elle seule dépasser 15 minutes.
 4. Vidéo de démo, par Lucas.
+5. Figer ce que reçoit l'utilisateur. `marketplace.json` donne au plugin une
+   source relative, et une place de marché ajoutée sans `ref` « defaults to
+   the repository's default branch »
+   (<https://code.claude.com/docs/en/plugins/marketplace-reference.md>, lu le
+   14/12/2026) : les skills et les questions du plugin suivent `main`, alors
+   que la CLI suit `celian.pin`. Un changement de skill fusionné sur `main`
+   arrive donc chez l'utilisateur sans la PR du pin ni `ci:full`. La même page
+   dit que `claude plugin marketplace add` accepte `owner/repo@ref` ou
+   `owner/repo#ref`, un tag ou un SHA complet. Proposition du DSI : un tag
+   `plugin-v<version>` sur le commit de chaque version du plugin, et
+   l'installation documentée en `Endikk/CELIAN@plugin-v<version>`. Pousser
+   un tag revient à Lucas.
 
 Prochain : validation de la GATE 5 par Lucas, puis les points 2 à 4.
 
