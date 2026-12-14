@@ -18,15 +18,14 @@ set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root"
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh
 
 {% if 'local' in targets %}files="security/scan-exceptions.yaml local/security/scan-exceptions.yaml"
 {% else %}files="security/scan-exceptions.yaml"
 {% endif %}policy_file="security/scan-policy.yaml"
 
-if ! command -v conftest >/dev/null 2>&1; then
-  echo "conftest is not installed: run tests/tools/install.sh <dir>, then put <dir> on PATH." >&2
-  exit 1
-fi
+need_tool conftest "run tests/tools/install.sh <dir>, then put <dir> on PATH."
 
 for file in $files $policy_file; do
   if [ ! -f "$file" ]; then

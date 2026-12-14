@@ -22,12 +22,11 @@ set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root"
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh
 
 for tool in conftest kubectl; do
-  if ! command -v "$tool" >/dev/null 2>&1; then
-    echo "$tool is not installed: S07 renders the layers with the Kustomize of kubectl and reads them with conftest (tests/tools/install.sh, scripts/ci/install-kind-kubectl.sh)." >&2
-    exit 1
-  fi
+  need_tool "$tool" "S07 renders the layers with the Kustomize of kubectl and reads them with conftest (tests/tools/install.sh, scripts/ci/install-kind-kubectl.sh)."
 done
 
 common="k8s/overlays/local"

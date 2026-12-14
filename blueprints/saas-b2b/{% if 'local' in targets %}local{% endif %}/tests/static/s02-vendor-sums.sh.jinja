@@ -28,6 +28,8 @@ set -uo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CDPATH='' cd -- "$root" || exit 2
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh
 # shellcheck disable=SC1091 # lib/command-lines.sh is checked on its own
 . local/tests/static/lib/command-lines.sh
 
@@ -167,10 +169,7 @@ done < <(command_files)
 
 # --- No Kustomization from a URL ------------------------------------------------
 
-if ! command -v conftest >/dev/null 2>&1; then
-  echo "conftest is not installed: run tests/tools/install.sh <dir>, then put <dir> on PATH." >&2
-  exit 1
-fi
+need_tool conftest "run tests/tools/install.sh <dir>, then put <dir> on PATH."
 kustomizations=()
 while IFS= read -r file; do
   kustomizations+=("$file")
