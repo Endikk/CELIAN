@@ -39,13 +39,19 @@ The folder at `--pending`:
   directory, an OSError is raised"
   (<https://docs.python.org/3/library/os.html>, Python 3.15.2, read on
   2026-12-07). A link of that form is removed, never followed.
-- made by the CLI, it gets a .gitignore that holds `*` (S41-4): a session
-  cut between the write and `--set-file` leaves the file of the answer until
-  the next `--pending`, and in a Git repository `git add -A` would take it.
-  "An asterisk "*" matches anything except a slash", and "These patterns
-  match relative to the location of the `.gitignore` file"
-  (<https://git-scm.com/docs/gitignore>, Git 2.55.0, read on 2026-12-08). A
-  folder found there gets none.
+- made or found, it gets a .gitignore that holds `*` when it has none (S41-4,
+  S47-8): a session cut between the write and `--set-file` leaves the file of
+  the answer until the next `--pending`, and in a Git repository `git add -A`
+  would take it. A folder that a plugin 0.1.x made has none. The file is made
+  by the descriptor of the folder with O_CREAT, O_EXCL and O_NOFOLLOW, so a
+  name already taken, a link or a dangling link included, is left as it is:
+  "If O_CREAT and O_EXCL are set, open() shall fail if the file exists", and
+  "If O_EXCL and O_CREAT are set, and path names a symbolic link, open() shall
+  fail and set errno to [EEXIST], regardless of the contents of the symbolic
+  link" (<https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html>,
+  read on 2026-12-14). "An asterisk "*" matches anything except a slash", and
+  "These patterns match relative to the location of the `.gitignore` file"
+  (<https://git-scm.com/docs/gitignore>, Git 2.55.0, read on 2026-12-08).
 
 The file at `--set-file`, checked by descriptors and never by its path alone
 (S40-2):
@@ -120,9 +126,8 @@ def prepare_folder(folder: Path, leftover: re.Pattern[str]) -> None:
         raise AnswerFolderRefused("this system cannot list a folder by its descriptor")
     try:
         os.mkdir(folder, FOLDER_MODE)
-        made = True
     except FileExistsError:
-        made = False  # what is there is checked below, without following a link
+        pass  # what is there is checked below, without following a link
     try:
         handle = os.open(folder, FOLDER_FLAGS)
     except OSError as exc:
@@ -137,8 +142,7 @@ def prepare_folder(folder: Path, leftover: re.Pattern[str]) -> None:
             )
         if stat.S_IMODE(found.st_mode) & PERMISSIONS != FOLDER_MODE:
             os.fchmod(handle, FOLDER_MODE)
-        if made:
-            _write_ignore(handle)
+        _write_ignore(handle)
         _remove_leftovers(handle, leftover)
     finally:
         os.close(handle)
@@ -149,7 +153,7 @@ def _write_ignore(folder: int) -> None:
     try:
         handle = os.open(IGNORE_FILE, IGNORE_FLAGS, 0o600, dir_fd=folder)
     except FileExistsError:
-        return  # put there since the folder was made: left as it is
+        return  # a .gitignore, or a link in its place: left as it is, never followed
     try:
         os.write(handle, IGNORE_ALL)
     finally:
