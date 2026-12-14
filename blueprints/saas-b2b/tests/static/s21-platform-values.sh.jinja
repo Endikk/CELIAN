@@ -16,7 +16,7 @@
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root"
 # shellcheck disable=SC1091 # sourced file, checked on its own
-. tests/tools/need-tool.sh
+. tests/tools/need-tool.sh || exit 1
 
 {% if 'local' in targets %}inputs="platform.yaml local/kind/cluster.yaml local/data/statefulset.yaml"
 inputs="$inputs local/data/cache/deployment.yaml local/data/cache/probe/job.yaml"

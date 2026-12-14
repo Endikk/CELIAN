@@ -51,14 +51,12 @@ GOLDEN = REPO_ROOT / "golden" / "saas-b2b"
 # What a line `missing:` says for such a tool, in place of its link.
 PINNED_NOTE = "the install line below, at the version the project pins"
 LINE_SEPARATORS = frozenset("\u2028\u2029")
-# Control (Cc) and format (Cf) characters (E44-4).
-REFUSED_CATEGORIES = frozenset({"Cc", "Cf"})
 
 
 def is_printable_path(value: str) -> bool:
-    """True for an absolute path with no character of category Cc or Cf and no U+2028 or U+2029."""
+    """True for an absolute path with no character of a category C (E44-4, S59-3) and no U+2028 or U+2029."""
     return value.startswith("/") and not any(
-        char in LINE_SEPARATORS or unicodedata.category(char) in REFUSED_CATEGORIES for char in value
+        char in LINE_SEPARATORS or unicodedata.category(char).startswith("C") for char in value
     )
 
 
