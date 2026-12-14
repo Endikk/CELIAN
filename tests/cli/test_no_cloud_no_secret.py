@@ -240,15 +240,22 @@ def _import_problems(path: Path, tree: ast.Module) -> list[str]:
 
 
 def _quoting_problems(path: Path, tree: ast.Module) -> list[str]:
-    """In the modules of QUOTING_ONLY, the module is used for its `quote` alone."""
+    """In the modules of QUOTING_ONLY, the module is used for its `quote` alone.
+
+    Each use of the name must be the value of a `.quote` attribute: bound to
+    another name, passed to getattr or put in a list, the module escaped the
+    check of its attributes (S47-10).
+    """
     modules = {module for name, module in QUOTING_ONLY if name == path.name}
-    return [
-        f"{path.name}:{node.lineno}: {node.value.id}.{node.attr}"  # type: ignore[attr-defined]
+    quoted = {
+        id(node.value)
         for node in ast.walk(tree)
-        if isinstance(node, ast.Attribute)
-        and isinstance(node.value, ast.Name)
-        and node.value.id in modules
-        and node.attr != "quote"
+        if isinstance(node, ast.Attribute) and node.attr == "quote"
+    }
+    return [
+        f"{path.name}:{node.lineno}: {node.id} used outside {node.id}.quote"
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name) and node.id in modules and id(node) not in quoted
     ]
 
 

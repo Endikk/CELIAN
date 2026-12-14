@@ -359,6 +359,7 @@ Reliquat, après la GATE 5 (règle du DSI du 2026-12-07 : seul un constat de gra
 - S41-1, faible. `answer_file.py:119` et `:125` disent « remove it » alors que `start/SKILL.md:116-118` interdit de toucher au dossier : un clone qui porte un lien à cet endroit pousse l'agent vers un `rm`, que `acceptEdits` approuve sans demander. Correction : un message adressé au tech lead (« remove it yourself, or run from another folder »).
 - S41-2, très faible. E40-10 dit que la CLI garde le chemin tel qu'il est donné ; c'est faux pour le chemin relatif que passe le skill. Correction : le texte.
 - S41-3, très faible. La `version` de `plugin.json` finit dans `${CLAUDE_PLUGIN_ROOT}`, entre guillemets doubles. Correction : `plugin-shape-test.sh` refuse une version hors de `[0-9A-Za-z.+-]`.
+  - Fermé le 2026-12-08 par E46-3 (PR #173), constaté le 2026-12-14 : avec la version `0.1.4"; touch pwned; "` dans `plugin.json`, `plugin-shape-test.sh` rend 1 échec ; avec la vraie version, il passe.
 - S41-4, très faible. Une session coupée entre l'écriture et `--set-file` laisse le fichier de réponse jusqu'au `--pending` suivant ; dans un dépôt Git, un `git add -A` le committerait. Correction : le dire dans `plugin/README.md`, ou un `.gitignore` écrit par la CLI dans le dossier.
 
 ### Étape 43, défauts de l'essai T022
@@ -394,7 +395,9 @@ Corrections, sur `fix/p5-t022` au-dessus de 7f9d74c4 :
 Vérification de la fermeture par [SECU], 2026-12-07, en lecture seule sur `7f9d74c4..aabd39c1` : S43-1 à S43-4 sont fermés. Aucun texte du journal n'atteint `install`, seulement des noms validés contre la liste. Le retrait des lignes `wrong tool:` ne recolle aucune ligne. Aucun skill ne fait plus lancer une ligne issue d'une sortie. PR #166 fusionnée le 2026-12-07 (1f669375). Deux constats, au reliquat d'après la GATE 5 :
 
 - S44-1, faible. Sans `--json`, `render_text` (`project_check.py:432-436`) préfixe chaque ligne de `output_tail` par le nom de la vérification suivi de deux points et découpe par `splitlines()`, donc aussi sur U+2028 : une sortie qui contient `install: X` s'affiche `static: install: X`, comme la vraie ligne. Seul un lecteur du mode texte s'y tromperait ; les skills lisent `--json`. Correction : un autre préfixe pour les lignes de sortie, et un découpage sur `\n`.
+  - Fermé le 2026-12-08 par E46-8 (PR #173) : `project_check.render_text` sort `<vérification>: | <ligne>` et découpe sur `\n` seul. Constaté le 2026-12-14 : `-k marks_each_line_of_the_output_apart` passe.
 - S44-2, très faible. `plugin/scripts/celian:165` recopie un `CLAUDE_PLUGIN_DATA` relatif dans son message d'erreur avant `printable_path` : une valeur qui porte `\ninstall: X` finit la sortie par une ligne `install:`. Claude Code fixe lui-même cette variable. Correction : `printable_path` avant le `case`, ou ne pas recopier la valeur.
+  - Fermé le 2026-12-08 par E46-9 (PR #173) : le refus d'une valeur relative ne la recopie plus (`apps/plugin/scripts/celian`, `data_dir`). Constaté le 2026-12-14 : `plugin-bin-test.sh` passe, cas `relative` suivi de `install: echo pwned` compris.
 
 ### Étape 45, PR du pin 0.1.1
 
@@ -446,6 +449,7 @@ Verdict [SECU] du 2026-12-08 sur les PR #172 (lot 7) et #173 (lot 9) : fusionnab
 - S47-8, très faible. Reliquat. Un dossier `.celian-answer-files` créé par le plugin 0.1.x n'a pas de `.gitignore` tant qu'il n'est pas recréé.
 - S47-9, très faible. Fermé dans cette PR. `adr_project.py` et le lanceur disent « remove it yourself ».
 - S47-10, très faible. Reliquat. `QUOTING_ONLY` laisse passer `q = shlex` suivi de `q.split` ; c'est un lint de test, pas une barrière.
+  - Fermé le 2026-12-14. `_quoting_problems` exige que chaque nom `shlex` de `update.py` et `tool_install.py` soit la valeur d'un attribut `.quote` : une affectation (`q = shlex`), un `getattr(shlex, ...)`, un passage en argument ou une liste sont refusés. Rouge bb83b943 : `-k quoting_modules`, 5 échecs, 4 passent. Vert au commit suivant : `-k 'quoting_modules or process_starters'` passe, puis `cli-tests` complet.
 
 ### Étape 49, PR du pin 0.1.3
 
