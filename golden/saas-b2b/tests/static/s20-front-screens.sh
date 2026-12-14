@@ -49,7 +49,7 @@ here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 root="$(CDPATH='' cd -- "$here/../.." && pwd)"
 CDPATH='' cd -- "$root"
 # shellcheck disable=SC1091 # sourced file, checked on its own
-. tests/tools/need-tool.sh
+. tests/tools/need-tool.sh || exit 1
 
 if [ "$#" -eq 1 ]; then
   front="$(CDPATH='' cd -- "$1" && pwd)"

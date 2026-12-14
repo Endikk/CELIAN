@@ -28,7 +28,7 @@ set -euo pipefail
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CDPATH='' cd -- "$root"
 # shellcheck disable=SC1091 # sourced file, checked on its own
-. tests/tools/need-tool.sh
+. tests/tools/need-tool.sh || exit 1
 
 images_dir="local/tests/images"
 e25="$images_dir/e25-running-images.sh"
