@@ -369,6 +369,41 @@ def test_the_quoting_modules_refuse_an_alias_of_shlex(source: str) -> None:
     assert problems
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import shlex\nq = shlex\nq.split('x')\n",
+        "import shlex\nq, r = shlex, 1\n",
+        "import shlex\nsplit = getattr(shlex, 'split')\n",
+        "import shlex\nrun(shlex)\n",
+        "import shlex\nmodules = [shlex]\n",
+    ],
+)
+def test_the_quoting_modules_refuse_shlex_outside_its_quote(source: str) -> None:
+    # S47-10: bound to another name, or passed as a value, shlex escaped the
+    # check of its `quote` alone.
+    tree = ast.parse(source)
+
+    problems = [*_import_problems(Path("update.py"), tree), *_quoting_problems(Path("update.py"), tree)]
+
+    assert problems
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import shlex\nline = shlex.quote('x')\n",
+        "import shlex\nwords = ' '.join(map(shlex.quote, ['a', 'b']))\n",
+    ],
+)
+def test_the_quoting_modules_keep_shlex_quote(source: str) -> None:
+    tree = ast.parse(source)
+
+    problems = [*_import_problems(Path("update.py"), tree), *_quoting_problems(Path("update.py"), tree)]
+
+    assert not problems
+
+
 def test_only_process_starters_are_git_and_the_closed_table() -> None:
     names = {path.name for path in MODULES}
     assert PROCESS_MODULES <= names
