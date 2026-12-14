@@ -15,7 +15,7 @@ set -uo pipefail
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root" || exit 2
 # shellcheck disable=SC1091 # sourced file, checked on its own
-. tests/tools/need-tool.sh
+. tests/tools/need-tool.sh || exit 1
 
 for tool in conftest kubectl; do
   need_tool "$tool" "S06 renders the common layer with kubectl kustomize and reads it with conftest."

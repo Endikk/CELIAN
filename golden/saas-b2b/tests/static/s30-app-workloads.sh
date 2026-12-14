@@ -16,7 +16,7 @@ set -euo pipefail
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root"
 # shellcheck disable=SC1091 # sourced file, checked on its own
-. tests/tools/need-tool.sh
+. tests/tools/need-tool.sh || exit 1
 
 # The overlay that the targets leave: local, or prod without the local target.
 overlay=k8s/overlays/local

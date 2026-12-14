@@ -66,6 +66,10 @@ Il demande Claude Code 2.1.324 ou plus récent. Dans une session :
 /celian:start
 ```
 
+Cette place de marché suit la branche `main` de CELIAN : les skills et les questions se mettent à jour
+à chaque fusion, alors que la CLI suit la version figée du plugin. Une installation figée sur une
+version, par une étiquette `plugin-v<version>`, est prévue (ROADMAP, phase 6, point 5).
+
 Le premier appel de la CLI clone CELIAN depuis GitHub et installe ses paquets Python. Il demande le réseau et quelques
 minutes, et le skill vous prévient avant. Le skill lit ensuite votre compte GitHub par `gh` pour proposer le dépôt et
 les relecteurs ; sans `gh` connecté, ces deux questions restent sans valeur par défaut.

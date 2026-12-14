@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Sourced by the controls of tests/static/, the target layers and tests/unit/,
-# from the root of the project: `. tests/tools/need-tool.sh`, then
+# from the root of the project: `. tests/tools/need-tool.sh || exit 1`, then
 # `need_tool <tool> <why>` before the first use of a tool.
 #
 # A missing tool is a fact of the machine, not a defect of the project. The

@@ -138,7 +138,9 @@ CONTROL_DIRS = frozenset({"static", "unit", "preflight"})
 # "command -v x ... || ...". "if command -v sha256sum" picks a command and
 # stops nothing.
 OWN_LOOKUP = re.compile(r"^\s*(?:if\s+!\s+command\s+-v\b|command\s+-v\b.*\|\|)")
-SOURCES_NEED_TOOL = re.compile(r"^\.\s+tests/tools/need-tool\.sh\s*$", re.MULTILINE)
+# `|| exit 1`: without it, a control in `set -uo pipefail` goes on when the
+# helper is missing, and need_tool then answers 127 (S59-6).
+SOURCES_NEED_TOOL = re.compile(r"^\.\s+tests/tools/need-tool\.sh \|\| exit 1\s*$", re.MULTILINE)
 
 
 def _controls() -> list[Path]:

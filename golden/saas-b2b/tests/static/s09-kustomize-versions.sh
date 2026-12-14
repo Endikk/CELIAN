@@ -33,7 +33,7 @@ set -uo pipefail
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root" || exit 2
 # shellcheck disable=SC1091 # sourced file, checked on its own
-. tests/tools/need-tool.sh
+. tests/tools/need-tool.sh || exit 1
 
 # Read on 2026-11-30 (see above). One line each: the release, and what it runs.
 readonly FLUX_KUSTOMIZE_CONTROLLER="v1.10.2"

@@ -183,11 +183,11 @@ lue. Elle ne garde du `PATH` que les dossiers absolus qui existent, comme
   `CELIAN_TOOLS_DIR`, que le lanceur du plugin fixe à
   `${CLAUDE_PLUGIN_DATA}/tools` et met en tête du `PATH` de la CLI (E43-1).
   Sans cette variable, ou quand le dossier ou le chemin du script porte un
-  caractère de contrôle ou de format (catégories Unicode Cc et Cf), U+2028 ou
-  U+2029, il n'y a pas de ligne `install:` et chaque outil garde son lien : le
-  skill `start` lance la ligne telle quelle (S43-2, S43-4, E44-4). Les lettres
-  hors ASCII passent. Le lanceur refuse les mêmes caractères dans
-  `CLAUDE_PLUGIN_DATA`, Cf excepté ; ou une
+  caractère d'une catégorie Unicode qui commence par C (Cc, Cf, Cs, Co, Cn),
+  U+2028 ou U+2029, il n'y a pas de ligne `install:` et chaque outil garde son
+  lien : le skill `start` lance la ligne telle quelle (S43-2, S43-4, E44-4,
+  S59-3). Les lettres hors ASCII passent. Le lanceur refuse dans
+  `CLAUDE_PLUGIN_DATA` les seuls Cc, U+2028 et U+2029 ; ou une
   ligne `error: ...` quand
   la liste est illisible ou qu'une entrée n'a pas un nom simple, un lien
   `https://` sans espace ni caractère de contrôle, une date de lecture et au
