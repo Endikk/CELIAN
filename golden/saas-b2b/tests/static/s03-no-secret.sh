@@ -12,11 +12,10 @@ set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root"
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh
 
-if ! command -v conftest >/dev/null 2>&1; then
-  echo "conftest is not installed: run tests/tools/install.sh <dir>, then put <dir> on PATH." >&2
-  exit 1
-fi
+need_tool conftest "run tests/tools/install.sh <dir>, then put <dir> on PATH."
 
 # The files read: every *.yaml, *.yml and *.json of the golden repo, but
 # under .git, node_modules and the .NET build outputs. The vendored

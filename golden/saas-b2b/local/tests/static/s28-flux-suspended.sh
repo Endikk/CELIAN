@@ -11,12 +11,11 @@ set -uo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CDPATH='' cd -- "$root" || exit 2
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh
 
 for tool in conftest kubectl; do
-  if ! command -v "$tool" >/dev/null 2>&1; then
-    echo "$tool is not on PATH: S28 renders local/gitops with kubectl kustomize and reads it with conftest." >&2
-    exit 1
-  fi
+  need_tool "$tool" "S28 renders local/gitops with kubectl kustomize and reads it with conftest."
 done
 if [ ! -f local/gitops/kustomization.yaml ]; then
   echo "local/gitops/kustomization.yaml is missing: the suspended binding of Flux is not written yet (spec 001, T143)." >&2

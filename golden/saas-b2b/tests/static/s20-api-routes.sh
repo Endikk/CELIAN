@@ -14,14 +14,13 @@ set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root"
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh
 
 routes_file="tests/static/s20-contract-routes.yaml"
 inputs="src/Api/openapi.json $routes_file"
 
-if ! command -v conftest >/dev/null 2>&1; then
-  echo "conftest is not installed: run tests/tools/install.sh <dir>, then put <dir> on PATH." >&2
-  exit 1
-fi
+need_tool conftest "run tests/tools/install.sh <dir>, then put <dir> on PATH."
 
 for file in $inputs; do
   if [ ! -f "$file" ]; then

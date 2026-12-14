@@ -16,12 +16,11 @@ set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root"
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh
 
 for tool in conftest kubectl; do
-  if ! command -v "$tool" >/dev/null 2>&1; then
-    echo "$tool is not installed: S01 reads the Dockerfiles and the renders with conftest, and renders with the Kustomize of kubectl (tests/tools/install.sh, scripts/ci/install-kind-kubectl.sh)." >&2
-    exit 1
-  fi
+  need_tool "$tool" "S01 reads the Dockerfiles and the renders with conftest, and renders with the Kustomize of kubectl (tests/tools/install.sh, scripts/ci/install-kind-kubectl.sh)."
 done
 
 # The names conftest reads with its Dockerfile parser (research RS-18).

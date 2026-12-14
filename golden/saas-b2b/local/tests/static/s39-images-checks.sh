@@ -27,6 +27,8 @@ set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CDPATH='' cd -- "$root"
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh
 
 images_dir="local/tests/images"
 e25="$images_dir/e25-running-images.sh"
@@ -48,10 +50,7 @@ for file in "$e25" "$e26" "$images_dir/lib/images.sh" "$fixture_pods" local/scri
     exit 1
   fi
 done
-if ! command -v kubectl >/dev/null 2>&1; then
-  echo "kubectl is not on PATH: S39 renders the inventory with kubectl kustomize." >&2
-  exit 1
-fi
+need_tool kubectl "S39 renders the inventory with kubectl kustomize."
 real_kubectl="$(command -v kubectl)"
 
 work="$(mktemp -d)"

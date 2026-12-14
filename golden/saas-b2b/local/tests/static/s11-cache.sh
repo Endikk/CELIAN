@@ -14,16 +14,15 @@ set -uo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CDPATH='' cd -- "$root" || exit 2
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh
 
 layer="local/data/cache"
 probe="$layer/probe/job.yaml"
 script="$layer/init/write-config.sh"
 
 for tool in conftest kubectl; do
-  if ! command -v "$tool" >/dev/null 2>&1; then
-    echo "$tool is not on PATH: S11 renders the cache layer with kubectl kustomize and reads it with conftest." >&2
-    exit 1
-  fi
+  need_tool "$tool" "S11 renders the cache layer with kubectl kustomize and reads it with conftest."
 done
 for file in "$layer/kustomization.yaml" "$probe" "$script"; do
   if [ ! -f "$file" ]; then

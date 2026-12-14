@@ -15,6 +15,8 @@ set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root"
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh
 
 inputs="platform.yaml local/kind/cluster.yaml local/data/statefulset.yaml"
 inputs="$inputs local/data/cache/deployment.yaml local/data/cache/probe/job.yaml"
@@ -28,10 +30,7 @@ if [ -d gcp ]; then
   inputs="$inputs $*"
 fi
 
-if ! command -v conftest >/dev/null 2>&1; then
-  echo "conftest is not installed: run tests/tools/install.sh <dir>, then put <dir> on PATH." >&2
-  exit 1
-fi
+need_tool conftest "run tests/tools/install.sh <dir>, then put <dir> on PATH."
 
 for file in $inputs; do
   if [ ! -f "$file" ]; then

@@ -19,14 +19,13 @@ set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CDPATH='' cd -- "$root"
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh
 
 roots="gcp/envs/prod gcp/budget gcp/bootstrap"
 modules_dir="gcp/modules"
 
-if ! command -v tofu >/dev/null 2>&1; then
-  echo "OpenTofu is not installed: run tests/tools/install.sh <dir>, then put <dir> on PATH." >&2
-  exit 1
-fi
+need_tool tofu "run tests/tools/install.sh <dir>, then put <dir> on PATH."
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
