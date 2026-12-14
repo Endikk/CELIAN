@@ -193,8 +193,10 @@ Ce qui reste ouvert, sans bloquer la gate :
   l'exception de l'étape 57 (CVE-2026-136270), qui expire le 16/12. Un pin posé
   avant enverrait dans chaque projet généré une exception qui fait échouer sa CI
   dès le 17/12, et que `copier update` ne retire pas (E57-8) ;
-- le reliquat d'après la GATE 5 : S41-1 à S41-4, S44-1, S44-2, S47-4, S47-8,
-  S47-10, E43-6, E44-4, E56-18, S55-1.
+- le reliquat d'après la GATE 5 : S47-4, documenté dans `gcp/README.md` sans
+  correction (le contournement par un plan ciblé n'a pas été joué, principe
+  X), et E56-18. S41-1 à S41-3, S44-1 et S44-2 étaient fermés depuis le 08/12 ;
+  S41-4, S47-8, S47-10, E43-6, E44-4 et S55-1 l'ont été le 14/12.
 
 Décision demandée à Lucas : passer la GATE 5 sur ces faits.
 
