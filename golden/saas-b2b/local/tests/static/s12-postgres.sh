@@ -16,15 +16,14 @@ set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CDPATH='' cd -- "$root"
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh
 
 composition="local/k8s/lite"
 common="k8s/overlays/local"
 
 for tool in conftest kubectl; do
-  if ! command -v "$tool" >/dev/null 2>&1; then
-    echo "$tool is not installed: S12 renders the layers with the Kustomize of kubectl and reads them with conftest (tests/tools/install.sh)." >&2
-    exit 1
-  fi
+  need_tool "$tool" "S12 renders the layers with the Kustomize of kubectl and reads them with conftest (tests/tools/install.sh)."
 done
 for dir in "$composition" "$common"; do
   if [ ! -f "$dir/kustomization.yaml" ]; then

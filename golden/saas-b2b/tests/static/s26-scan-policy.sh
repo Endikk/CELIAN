@@ -50,6 +50,8 @@ set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root"
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh
 
 self="tests/static/s26-scan-policy.sh"
 policy_file="security/scan-policy.yaml"
@@ -78,10 +80,7 @@ for file in "$policy_file" "$scan" "$e27" "$inventory" "$classes" policy/scan_de
     exit 1
   fi
 done
-if ! command -v conftest >/dev/null 2>&1; then
-  echo "conftest is not installed: run tests/tools/install.sh <dir>, then put <dir> on PATH." >&2
-  exit 1
-fi
+need_tool conftest "run tests/tools/install.sh <dir>, then put <dir> on PATH."
 
 # 1. The threshold, written once.
 count="$(grep -c -E '^[[:space:]]*severity_threshold:' "$policy_file" || true)"
