@@ -183,10 +183,11 @@ lue. Elle ne garde du `PATH` que les dossiers absolus qui existent, comme
   `CELIAN_TOOLS_DIR`, que le lanceur du plugin fixe à
   `${CLAUDE_PLUGIN_DATA}/tools` et met en tête du `PATH` de la CLI (E43-1).
   Sans cette variable, ou quand le dossier ou le chemin du script porte un
-  caractère de contrôle (catégorie Unicode Cc), U+2028 ou U+2029, il n'y a
-  pas de ligne `install:` et chaque outil garde son lien : le skill `start`
-  lance la ligne telle quelle (S43-2, S43-4). Les lettres hors ASCII passent.
-  Le lanceur refuse les mêmes caractères dans `CLAUDE_PLUGIN_DATA` ; ou une
+  caractère de contrôle ou de format (catégories Unicode Cc et Cf), U+2028 ou
+  U+2029, il n'y a pas de ligne `install:` et chaque outil garde son lien : le
+  skill `start` lance la ligne telle quelle (S43-2, S43-4, E44-4). Les lettres
+  hors ASCII passent. Le lanceur refuse les mêmes caractères dans
+  `CLAUDE_PLUGIN_DATA`, Cf excepté ; ou une
   ligne `error: ...` quand
   la liste est illisible ou qu'une entrée n'a pas un nom simple, un lien
   `https://` sans espace ni caractère de contrôle, une date de lecture et au
@@ -240,7 +241,9 @@ suivantes, jamais dans la ligne de commande, où le shell interpréterait
 `--pending` crée le dossier `.celian-answer-files` en 0700 à côté du fichier
 de réponses, ou le referme en 0700 : un dépôt cloné le laisse ouvert, Git ne
 garde aucun droit de dossier. Un lien, un objet qui n'est pas un dossier ou un
-dossier d'un autre compte est refusé, code 2. Puis il retire du dossier les
+dossier d'un autre compte est refusé, code 2. Il y écrit un `.gitignore` qui
+porte `*` quand il en manque un, y compris dans un dossier créé par le plugin
+0.1.x, sans suivre de lien (S41-4, S47-8). Puis il retire du dossier les
 fichiers dont le nom a la forme d'un délimiteur, laissés par un refus avant
 lecture ou par une session coupée, sans suivre de lien et sans toucher à un
 dossier (S40-4).

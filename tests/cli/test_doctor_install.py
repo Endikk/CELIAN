@@ -14,15 +14,16 @@ The folder is CELIAN_TOOLS_DIR, which the launcher of the plugin sets to
 a valid folder, or with a script whose path would cut the line, there is no
 line `install:` and each tool keeps its link (S43-2, S43-4): the skill start
 runs that line as it is. Valid means absolute, with no character of category
-Cc and no U+2028 or U+2029; letters beyond ASCII pass. The launcher refuses
-the same characters in CLAUDE_PLUGIN_DATA. doctor still starts no process:
-test_doctor.py proves it.
+Cc or Cf and no U+2028 or U+2029; letters beyond ASCII pass. The launcher
+refuses the same characters in CLAUDE_PLUGIN_DATA, Cf excepted (E44-4).
+doctor still starts no process: test_doctor.py proves it.
 """
 
 from __future__ import annotations
 
 import re
 import shlex
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -136,12 +137,27 @@ CUTTING = {
     "line-separator": "\u2028",
     "paragraph-separator": "\u2029",
 }
+# Format characters, category Cf: they cut no line but can hide part of one
+# on screen, as answer_form.py refuses them in an answer (S39-1). The CLI
+# refuses them since E44-4; the launcher, in Bash 3.2, does not.
+HIDING = {
+    "soft-hyphen": "\u00ad",
+    "zero-width-space": "\u200b",
+    "right-to-left-override": "\u202e",
+    "left-to-right-isolate": "\u2066",
+    "byte-order-mark": "\ufeff",
+}
+REFUSED = {**CUTTING, **HIDING}
+
+
+def test_the_hiding_characters_are_of_category_cf() -> None:
+    assert {name: unicodedata.category(char) for name, char in HIDING.items()} == dict.fromkeys(HIDING, "Cf")
 
 
 @pytest.mark.parametrize(
     "value",
-    ["relative/tools", "", *(f"/data/to{char}ols" for char in CUTTING.values())],
-    ids=["relative", "empty", *CUTTING],
+    ["relative/tools", "", *(f"/data/to{char}ols" for char in REFUSED.values())],
+    ids=["relative", "empty", *REFUSED],
 )
 def test_a_folder_that_is_not_a_printable_absolute_path_gives_no_install_line(
     value: str,
@@ -175,7 +191,7 @@ def test_a_folder_with_letters_beyond_ascii_gets_the_install_line(
     assert err[-1] == f"install: bash {shlex.quote(str(GOLDEN_SCRIPT))} {shlex.quote(str(folder))} kustomize conftest"
 
 
-@pytest.mark.parametrize("char", CUTTING.values(), ids=list(CUTTING))
+@pytest.mark.parametrize("char", REFUSED.values(), ids=list(REFUSED))
 def test_a_script_whose_path_would_cut_the_line_gives_no_command(
     char: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
