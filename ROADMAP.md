@@ -164,8 +164,10 @@ Deux failles ont bloqué la construction de l'image de l'API :
 
 - CVE-2026-136270, `libc6` de l'image `aspnet:10.0.16-noble-chiseled` (#183,
   étape 57) : aucune image corrigée chez Microsoft. Exception courte validée
-  par Lucas, qui expire le 16/12/2026. Aucun pin du plugin tant qu'elle est sur
-  `main`, parce que `copier update` ne la retire pas d'un projet généré (E57-8).
+  par Lucas, qui expirait le 16/12/2026, prolongée le 15/12 jusqu'au 22/12 sur
+  décision de Lucas (étape 60), pour poser le pin 0.1.5 sans attendre
+  Microsoft. Un projet généré avant le correctif retire l'entrée à la main à
+  son expiration, parce que `copier update` ne la retire pas (E57-8).
   À lever dès qu'une image porte `libc6` 2.39-0ubuntu8.13.
 - CVE-2026-128145, `Microsoft.Bcl.Cryptography` 10.0.2, transitif (#185,
   étape 58) : avis publié le 10/12, toute restauration échouait en NU1903.
@@ -208,11 +210,9 @@ livré.
 
 1. Documentation : `README.md` remis à jour et `docs/guide-utilisateur.md`,
    écrits le 13/12 par [DOC] dans le même lot que ce rapport.
-2. Pin 0.1.5 avec `ci:full`, dès qu'une image `aspnet` chiseled porte
-   `libc6` 2.39-0ubuntu8.13, l'exception retirée dans la même PR. Si
-   Microsoft n'en publie aucune avant le 16/12, l'exception expire et le build
-   de l'API échoue : décision de Lucas à prendre ce jour-là (prolonger de 7
-   jours, ou changer d'image de base par un ADR).
+2. Pin 0.1.5 avec `ci:full`. Le 15/12, aucune image `aspnet` chiseled ne
+   portait `libc6` 2.39-0ubuntu8.13 : Lucas a choisi de prolonger l'exception
+   de 7 jours, jusqu'au 22/12, et de poser le pin sans attendre (étape 60).
 3. Test du critère par une personne extérieure, organisé par Lucas : elle lance
    la commande, répond à une dizaine de questions, et obtient en moins de 15
    minutes un dépôt qui démarre sur son PC et se déploie sur GCP, avec une CI

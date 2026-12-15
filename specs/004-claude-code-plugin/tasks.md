@@ -586,3 +586,11 @@ Le lot fusionne en local, sur `docs/phase-6`, les branches `work/cli-a` (S41-4, 
 - S59-5, faible. Fermé le 2026-12-14 pour le texte. `docs/guide-utilisateur.md` dit que la place de marché suit `main`, en attendant l'étiquette `plugin-v<version>` (point 5 du plan de la phase 6).
 - S59-6, très faible. Fermé le 2026-12-14. Quinze contrôles en `set -uo pipefail` continuaient si `need-tool.sh` manquait. Les 37 contrôles sourcent désormais `. tests/tools/need-tool.sh || exit 1`, exigé par `test_wrong_tool_marker.py`.
 - S59-7, très faible. Backlog. cosign n'est pas dans `apps/plugin/data/prerequisites.yaml` : avec `NETWORK_CONTROLS=1`, un cosign absent est classé `blueprint` au lieu de l'environnement. Erreur de classement, pas de contournement.
+
+### Étape 60, prolongation de l'exception de CVE-2026-136270
+
+Le 2026-12-15, le dernier condensat de `aspnet:10.0.16-noble-chiseled` restait celui construit le 2026-12-08 (`build-info/docker/image-info.dotnet-dotnet-docker-main.json` de dotnet/versions, mis à jour les 14 et 15/12 sans nouvelle image chiseled). Décision de Lucas du même jour : prolonger l'exception de 7 jours et poser le pin 0.1.5 sans attendre Microsoft.
+
+- E60-1. L'entrée de `security/scan-exceptions.yaml.jinja` passe à `written: "2026-12-15"`, `expires: "2026-12-22"`, sous `max_exception_days` (90). Sa justification dit ce que fait l'utilisateur à l'expiration : retirer l'entrée si l'image est corrigée, sinon la prolonger de 7 jours au plus.
+- E60-2. Risque accepté par Lucas (E57-8) : un projet généré avant le correctif garde l'entrée, que `copier update` ne retire pas ; sa CI échoue le 2026-12-23 tant que l'entrée n'est pas retirée ou prolongée à la main.
+- E60-3. Preuves en local sur le golden rendu : S26 et S27 passent (7 tests sur les fichiers). La PR porte `ci:full` (correctif de sécurité, CLAUDE.md).
