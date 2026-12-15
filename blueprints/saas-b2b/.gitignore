@@ -34,6 +34,8 @@ dist/
 *.tfstate
 *.tfstate.*
 *.tfplan
+# The plans that `tofu plan -out` saves, named tfplan in the README (S59-4).
+tfplan*
 crash.log
 
 # OpenTofu variable files and cloud credentials: a session on GCP leaves them

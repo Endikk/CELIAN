@@ -26,6 +26,8 @@ set -uo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CDPATH='' cd -- "$root" || exit 2
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh || exit 1
 
 tasks_file="local/tasks/local.yml"
 gateway_api="local/vendor/gateway-api/standard-install.yaml"
@@ -36,10 +38,7 @@ app_namespace_file="k8s/base/namespace.yaml"
 platform_script="local/scripts/platform.sh"
 fake_kubectl="local/tests/preflight/fakes/kubectl"
 
-if ! command -v conftest >/dev/null 2>&1; then
-  echo "conftest is not installed: run tests/tools/install.sh <dir>, then put <dir> on PATH." >&2
-  exit 1
-fi
+need_tool conftest "run tests/tools/install.sh <dir>, then put <dir> on PATH."
 for file in "$gateway_api" "$crds_render" "$helm_render" "$namespace_file" "$app_namespace_file"; do
   if [ ! -f "$file" ]; then
     echo "$file is missing: the platform of task up is not vendored yet (spec 001, T058)." >&2

@@ -48,6 +48,8 @@ fi
 here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 root="$(CDPATH='' cd -- "$here/../.." && pwd)"
 CDPATH='' cd -- "$root"
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh || exit 1
 
 if [ "$#" -eq 1 ]; then
   front="$(CDPATH='' cd -- "$1" && pwd)"
@@ -61,10 +63,7 @@ sources="$front/src"
 routes_file="tests/static/s20-contract-routes.yaml"
 client="$sources/api.ts"
 
-if ! command -v conftest >/dev/null 2>&1; then
-  echo "conftest is not installed: run tests/tools/install.sh <dir>, then put <dir> on PATH." >&2
-  exit 1
-fi
+need_tool conftest "run tests/tools/install.sh <dir>, then put <dir> on PATH."
 
 for file in "$front/package.json" "$routes_file"; do
   if [ ! -f "$file" ]; then

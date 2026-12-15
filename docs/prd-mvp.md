@@ -485,7 +485,7 @@ pas. L'ordre de reprise vient du brief, section 9.
 | On-prem serveurs et cloud souverain | Talos, RKE2, OVHcloud, Scaleway | Troisième étape |
 | Autres blueprints | Data platform, IoT, mobile, et tout SaaS B2B dans une autre stack que .NET et React | Data platform en quatrième étape |
 | Agent comparateur intégré | Pendant l'entretien, les choix viennent des ADR de phase 1, sans comparaison ni mesure | Cinquième étape |
-| Interface web, application autonome, version hébergée | CELIAN n'existe que comme plugin Claude Code et CLI | Non planifié |
+| Application autonome, version hébergée | CELIAN existe comme plugin Claude Code, CLI et page web locale (`celian web`, décision de Lucas du 2026-12-08) : ni application à installer à part, ni service en ligne | Non planifié |
 | Autres CI | GitLab CI et Forgejo Actions : le projet généré vit sur GitHub | Plus tard (brief, section 6) |
 | Changer le mode d'hébergement d'une brique déployée | Migration de données entre un service managé et un composant auto-hébergé, et inversement | À instruire avec la migration de cible |
 | Idées de la section 12 du brief | Auditeur de projets existants, alertes catalogue, migration de cible, estimation des coûts avant génération, pack conformité, badge OpenSSF Scorecard, site de documentation | Gardées dans `ROADMAP.md` |

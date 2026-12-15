@@ -392,7 +392,9 @@ nom caché ne peut pas être celui d'un projet : un nom de projet de l'entretien
 commence par une lettre minuscule. La CLI crée le dossier en 0700, ou le
 referme en 0700 :
 Git ne garde aucun droit de dossier, un clone le laisse ouvert. Elle refuse un
-lien, un objet qui n'est pas un dossier, ou un dossier d'un autre compte. Il
+lien, un objet qui n'est pas un dossier, ou un dossier d'un autre compte. Elle
+y écrit un `.gitignore` qui porte `*` quand il en manque un, même dans un
+dossier créé par le plugin 0.1.x, sans suivre de lien (S41-4, S47-8). Il
 reçoit le fichier d'une réponse libre, nommé d'après le délimiteur, que
 l'agent écrit avec l'outil Write et que `celian answers --set-file` lit par le
 descripteur du dossier puis retire (S39-2, S40-2). Chaque `--pending` retire

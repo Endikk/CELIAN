@@ -25,6 +25,8 @@ set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root"
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh || exit 1
 
 leak_code=77
 failed=0
@@ -43,10 +45,7 @@ if [ -z "$pinned" ]; then
   echo "S38: no BETTERLEAKS_VERSION in tests/tools/install.sh." >&2
   exit 1
 fi
-if ! command -v betterleaks >/dev/null 2>&1; then
-  echo "wrong tool: betterleaks: expected $pinned, found none on the PATH: run tests/tools/install.sh <dir> betterleaks, then put <dir> on PATH (ADR-017, condition 5)." >&2
-  exit 1
-fi
+need_tool betterleaks "S38 runs Betterleaks $pinned: run tests/tools/install.sh <dir> betterleaks, then put <dir> on PATH (ADR-017, condition 5)."
 found_version="$(betterleaks version 2>/dev/null | head -n 1 | tr -d '[:space:]')"
 if [ "$found_version" != "$pinned" ]; then
   echo "wrong tool: betterleaks: expected $pinned, found '$found_version': the installer pins $pinned. Run tests/tools/install.sh <dir> betterleaks and put <dir> first on the PATH." >&2

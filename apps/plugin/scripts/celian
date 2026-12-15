@@ -133,9 +133,11 @@ read_pin() {
 }
 
 # printable_path PATH: true when PATH holds no character of category Cc
-# (U+0000 to U+001F, U+007F to U+009F) and neither U+2028 nor U+2029, the rule
-# of tool_install.is_printable_path for the folder of the tools, which enters
-# the line `install:` of the CLI that the skills run as it is (S43-2, S43-4).
+# (U+0000 to U+001F, U+007F to U+009F) and neither U+2028 nor U+2029. The
+# folder of the tools enters the line `install:` of the CLI that the skills run
+# as it is (S43-2, S43-4). tool_install.is_printable_path also refuses Cf, Cs,
+# Co and Cn (E44-4, S59-3) and then prints no line `install:`: this check
+# stays on bytes.
 # Letters beyond ASCII pass. The bytes of UTF-8 are matched in the C locale,
 # in a subshell: "LC_ALL: This variable overrides the value of LANG and any
 # other LC_ variable specifying a locale category", and LC_CTYPE "determines

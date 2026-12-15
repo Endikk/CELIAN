@@ -216,10 +216,29 @@ tofu plan -out=tfplan -var 'existing_network=mon-reseau' -var 'existing_cluster=
 
 Ce que chaque objet réutilisé doit avoir, et que la racine ne gère pas :
 
-- le cluster : la synchronisation des secrets activée et l'inscription dans une flotte. Le plan s'arrête avec une phrase si l'une manque (postconditions de `data.google_container_cluster.existing`, `modules/gke/main.tf`). Le reste de ce que la racine pose sur un cluster qu'elle crée (nœuds privés, endpoint DNS seul, Workload Identity, Gateway API) n'est pas vérifié pour le cluster réutilisé : c'est à son propriétaire de le contrôler, et les politiques de `gcp/policy/` lisent le code, pas l'objet réel ;
+- le cluster : la synchronisation des secrets activée et l'inscription dans une flotte. Le plan s'arrête avec une phrase si l'une manque (postconditions de `data.google_container_cluster.existing`, `modules/gke/main.tf`), ou l'apply au premier passage (voir « Le premier plan » plus bas). Le reste de ce que la racine pose sur un cluster qu'elle crée (nœuds privés, endpoint DNS seul, Workload Identity, Gateway API) n'est pas vérifié pour le cluster réutilisé : c'est à son propriétaire de le contrôler, et les politiques de `gcp/policy/` lisent le code, pas l'objet réel ;
 - l'instance : une adresse privée dans le réseau utilisé, TLS exigé et sa propre autorité de certification, ce que la racine pose sur celle qu'elle crée. Les sorties `database_private_ip` et `database_server_ca_cert` lisent l'instance réutilisée ;
 - le réseau : des plages libres pour le sous-réseau (`10.0.0.0/20`, pods `10.16.0.0/14`, services `10.20.0.0/20`) et pour la connexion de services privés. Un chevauchement se voit à l'apply, par une erreur de Google. Si le réseau a déjà une connexion de services privés vers `servicenetworking.googleapis.com`, la racine veut la sienne : c'est un point non résolu, à traiter par un import de `module.network.google_service_networking_connection.private_services` (identifiant `<réseau>:servicenetworking.googleapis.com`, page du provider 8.12.0 lue le 2026-12-01) ou à signaler avant d'appliquer ;
 - les secrets : la racine ajoute une version dans chaque secret réutilisé, et lit seulement leurs noms, jamais leurs versions (S15 refuse la source `google_secret_manager_secret_version`, qui mettrait une valeur en clair dans le state).
+
+**Le premier plan.** Les modules `network`, `gke` et `secrets` attendent les API de `envs/prod/apis.tf` (`depends_on` dans `envs/prod/main.tf`), pour qu'aucun objet ne soit créé avant que son API soit active. Tant que ces API restent à activer, donc au premier plan d'un projet où la racine n'a jamais été appliquée, OpenTofu lit leurs sources pendant l'apply et non pendant le plan. Le plan l'écrit pour chaque source `existing_*` de ces trois modules, et pour `data.google_project.main` du module `secrets` :
+
+```text
+# module.gke.data.google_container_cluster.existing[0] will be read during apply
+# (depends on a resource or a module with changes pending)
+```
+
+Les valeurs qui en viennent sont `(known after apply)`. Ce que cela change : les postconditions du cluster réutilisé ne jouent qu'à l'apply. Un cluster sans synchronisation des secrets ou hors flotte arrête l'apply, et non le plan, une fois créés les objets qui n'en dépendent pas, Cloud SQL et Memorystore compris. Un nom d'objet réutilisé qui n'existe pas se découvre de même à l'apply. L'instance Cloud SQL réutilisée est lue au plan : le module `database` n'attend pas les API. Constat fait avec OpenTofu 1.13.9 et des providers simulés le 2026-12-14 ; la page `depends_on` d'OpenTofu prévient qu'une dépendance de module rend plus de valeurs inconnues au plan (<https://opentofu.org/docs/language/meta-arguments/depends_on/>, lue le 2026-12-14).
+
+Pour garder ces contrôles au plan quand vous passez une entrée `existing_*`, activez d'abord les API seules, puis planifiez le reste :
+
+```text
+tofu plan -out=tfplan-apis -target=google_project_service.apis ...
+tofu apply tfplan-apis
+tofu plan -out=tfplan -var 'existing_network=mon-reseau' -var 'existing_cluster=mon-cluster' ...
+```
+
+Le premier plan ne contient que les seize `google_project_service` de `apis.tf` : relisez-le avant de l'appliquer. OpenTofu réserve `-target` aux circonstances exceptionnelles, dont le contournement d'une limite d'OpenTofu (page `tofu plan`, <https://opentofu.org/docs/cli/commands/plan/>, lue le 2026-12-14) ; c'en est une, et elle ne sert qu'une fois. Les plans suivants lisent tout au plan.
 
 Le cas `existing-secret` du catalogue de CELIAN (brique `secrets`) est un autre sujet : c'est la conduite de la synchronisation de GKE face à un Secret Kubernetes de même nom (`db-auth`, `cache-auth`) déjà présent dans le cluster. La page de Google sur la synchronisation (lue le 2026-12-01 pour cette tâche) ne le dit pas, et le test de la condition 3 de l'ADR-007 ne l'a pas encore tranché. Sur un cluster réutilisé qui a déjà un Secret de ce nom, ne pas déployer avant ce test.
 
@@ -268,8 +287,9 @@ Les tests prouvent la forme du code et du plan :
 - aucun secret n'arrive par un attribut en clair : les valeurs passent par `secret_data_wo` et `password_wo`, jamais stockés dans le state ;
 - chaque secret a un réplica dans la région du cluster et une lecture donnée au principal Workload Identity de l'application seul ;
 - le réseau est privé : nœuds privés, aucun point d'accès IP du plan de contrôle, accès privé aux API Google ;
-- les bornes de coût tiennent : limite de croissance du disque, un shard sans réplica pour le cache, aucune API coupée à la destruction, quinze API activées ;
-- le chemin « projet existant » (`existing.tftest.hcl`) : par défaut tout se crée, chaque entrée `existing_*` lit l'objet au lieu de le créer, et un cluster sans synchronisation des secrets ou hors flotte fait échouer le plan.
+- les bornes de coût tiennent : limite de croissance du disque, un shard sans réplica pour le cache, aucune API coupée à la destruction, seize API activées ;
+- la racine déduit la disponibilité de Cloud SQL de `load` : `ZONAL` pour `small`, `REGIONAL` pour `large`. Deux `run` planifient la racine elle-même et lisent la sortie `availability_type` du module `database` ;
+- le chemin « projet existant » (`existing.tftest.hcl`) : par défaut tout se crée, chaque entrée `existing_*` lit l'objet au lieu de le créer, et un cluster sans synchronisation des secrets ou hors flotte fait échouer le plan du module (à la racine, au premier plan, voir « Le premier plan »).
 
 Ils ne prouvent pas que Google accepte ces valeurs, qu'une API activée est prête, que l'IAM s'est propagé, qu'un quota tient, ni que le nom d'un objet réutilisé existe. Un mock génère les attributs calculés et ne peut pas changer une valeur de configuration. Trois limites relevées avec OpenTofu 1.13.9, lues à l'exécution le 2026-12-01 :
 

@@ -31,6 +31,8 @@ set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CDPATH='' cd -- "$root"
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh || exit 1
 
 part="${1:-both}"
 dir="gcp/envs/prod"
@@ -71,13 +73,6 @@ case "$part" in
     exit 1
     ;;
 esac
-
-need() {
-  if ! command -v "$1" >/dev/null 2>&1; then
-    echo "$1 is not installed: run tests/tools/install.sh <dir>, then put <dir> on PATH." >&2
-    exit 1
-  fi
-}
 
 # Value of the "# <key>: <value>" line of file $2, in its first lines.
 header_value() {
@@ -210,7 +205,7 @@ check_protection_cases() {
 
 run_policy() {
   local package main_present budget_present bootstrap_present
-  need conftest
+  need_tool conftest "run tests/tools/install.sh <dir>, then put <dir> on PATH."
   # One package per run: conftest says nothing about a package it does not
   # find (research RS-18), and tests/run-static.sh refuses a policy that no
   # control script names.
@@ -412,7 +407,7 @@ check_scan_applies_checks() {
 # Trivy in an emptied environment. Its cache is a temporary directory.
 run_scan() {
   local work out scanned root_dir modules main_present=0
-  need trivy
+  need_tool trivy "run tests/tools/install.sh <dir>, then put <dir> on PATH."
   scanned=()
   if root_present "$dir"; then
     main_present=1

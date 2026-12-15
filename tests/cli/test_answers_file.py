@@ -54,7 +54,8 @@ FOLDER_MODE = 0o700
 UNREAD = "left unread"
 # A name that a delimiter takes, and that --pending removes (S40-4).
 LEFT = "CELIAN_ANSWER_" + "0" * 32
-# What the CLI writes in the folder it makes (S41-4): every file of it ignored.
+# What the CLI writes in the folder when it misses one (S41-4, S47-8): every
+# file of it ignored.
 IGNORE = ".gitignore"
 
 
@@ -138,7 +139,7 @@ def test_pending_closes_an_open_folder_again(
 
     assert result.code == 0, result.err
     assert _mode(folder) == FOLDER_MODE
-    assert not (folder / IGNORE).exists()
+    assert (folder / IGNORE).read_bytes() == b"*\n"
 
 
 def test_git_sees_no_file_of_the_folder_that_pending_makes(
@@ -158,6 +159,51 @@ def test_git_sees_no_file_of_the_folder_that_pending_makes(
 
     assert (answers.parent / FOLDER / IGNORE).read_bytes() == b"*\n"
     assert FOLDER not in seen
+
+
+def test_pending_gives_its_gitignore_to_a_found_folder_without_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """S47-8: the folder that a plugin 0.1.x made has no .gitignore; the answer left there stays hidden."""
+    answers = answers_file(tmp_path / "notes")
+    subprocess.run(["git", "init", "-q", str(answers.parent)], check=True)
+    folder = answers.parent / FOLDER
+    folder.mkdir(mode=FOLDER_MODE)
+    _write(_pending(capsys, answers), b"Suivi des stocks.\n")
+
+    seen = subprocess.run(
+        ["git", "-C", str(answers.parent), "status", "--porcelain", "--untracked-files=all"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+
+    assert (folder / IGNORE).read_bytes() == b"*\n"
+    assert _mode(folder / IGNORE) == 0o600
+    assert FOLDER not in seen
+
+
+@pytest.mark.parametrize("target_exists", [True, False], ids=["to-a-file", "dangling"])
+def test_pending_never_follows_a_gitignore_that_is_a_link(
+    target_exists: bool, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """S47-8: the .gitignore is made without following a link, and a link found there is left as it is."""
+    answers = answers_file(tmp_path / "notes")
+    folder = answers.parent / FOLDER
+    folder.mkdir(mode=FOLDER_MODE)
+    target = tmp_path / "elsewhere.txt"
+    if target_exists:
+        target.write_bytes(b"Texte d'un autre fichier du compte.\n")
+    (folder / IGNORE).symlink_to(target)
+
+    result = run(capsys, str(answers), "--pending")
+
+    assert result.code == 0, result.err
+    assert (folder / IGNORE).is_symlink()
+    if target_exists:
+        assert target.read_bytes() == b"Texte d'un autre fichier du compte.\n"
+    else:
+        assert not os.path.lexists(target)
 
 
 def _refused_before_anything(result: Run, answers: Path) -> None:
@@ -646,7 +692,7 @@ def test_pending_removes_only_the_names_that_a_delimiter_takes(
     result = run(capsys, str(answers), "--pending")
 
     assert result.code == 0, result.err
-    assert sorted(path.name for path in folder.iterdir()) == sorted(kept)
+    assert sorted(path.name for path in folder.iterdir()) == sorted([*kept, IGNORE])
     assert all((folder / name).read_bytes() == b"kept\n" for name in kept)
 
 

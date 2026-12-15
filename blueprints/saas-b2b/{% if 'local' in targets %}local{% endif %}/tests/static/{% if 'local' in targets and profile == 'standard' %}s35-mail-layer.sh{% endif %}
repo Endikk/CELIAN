@@ -19,6 +19,8 @@ set -uo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CDPATH='' cd -- "$root" || exit 2
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh || exit 1
 
 layer="local/mail"
 lite="local/k8s/lite"
@@ -29,10 +31,7 @@ readme="docs/blueprint.md"
 gap_line="Aucun serveur de mails de test sur GCP"
 
 for tool in conftest kubectl; do
-  if ! command -v "$tool" >/dev/null 2>&1; then
-    echo "$tool is not on PATH: S35 renders the mail layer with kubectl kustomize and reads it with conftest." >&2
-    exit 1
-  fi
+  need_tool "$tool" "S35 renders the mail layer with kubectl kustomize and reads it with conftest."
 done
 for file in "$layer/kustomization.yaml" "$lite/kustomization.yaml" "$standard/kustomization.yaml" "$readme"; do
   if [ ! -f "$file" ]; then

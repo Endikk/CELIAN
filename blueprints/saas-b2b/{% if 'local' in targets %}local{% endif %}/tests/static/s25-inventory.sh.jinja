@@ -21,6 +21,8 @@ set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CDPATH='' cd -- "$root"
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh || exit 1
 
 script="local/scripts/image-inventory.sh"
 unlisted="local/security/unlisted-images"
@@ -37,10 +39,7 @@ for file in "$script" "$unlisted"; do
     exit 1
   fi
 done
-if ! command -v kubectl >/dev/null 2>&1; then
-  echo "kubectl is not on PATH: S25 renders a fixture with kubectl kustomize." >&2
-  exit 1
-fi
+need_tool kubectl "S25 renders a fixture with kubectl kustomize."
 
 digest='@sha256:[0-9a-f]{64}$'
 

@@ -125,3 +125,93 @@ def test_the_blueprint_writes_the_same_lines_as_the_golden_repo() -> None:
     for name in (S09.name, S38.name):
         source = REPO / "blueprints" / "saas-b2b" / "tests" / "static" / f"{name}.jinja"
         assert source.read_text("utf-8").count("wrong tool: ") >= 2, name
+
+
+# The other controls looked for their tools with their own message, without the
+# line, so `celian check` blamed the blueprint for a conftest or a tofu missing
+# on the machine (E43-6). Every control now looks for a tool through need_tool,
+# of tests/tools/need-tool.sh, which writes the line.
+BLUEPRINT = REPO / "blueprints" / "saas-b2b"
+NEED_TOOL = GOLDEN / "tests" / "tools" / "need-tool.sh"
+CONTROL_DIRS = frozenset({"static", "unit", "preflight"})
+# A presence test whose failure stops the control: "if ! command -v x" or
+# "command -v x ... || ...". "if command -v sha256sum" picks a command and
+# stops nothing.
+OWN_LOOKUP = re.compile(r"^\s*(?:if\s+!\s+command\s+-v\b|command\s+-v\b.*\|\|)")
+# `|| exit 1`: without it, a control in `set -uo pipefail` goes on when the
+# helper is missing, and need_tool then answers 127 (S59-6).
+SOURCES_NEED_TOOL = re.compile(r"^\.\s+tests/tools/need-tool\.sh \|\| exit 1\s*$", re.MULTILINE)
+
+
+def _controls() -> list[Path]:
+    """The scripts of the blueprint that `task check` and `task test` run, the helpers of their lib/ left out."""
+    return sorted(
+        path
+        for path in BLUEPRINT.rglob("*")
+        if path.is_file()
+        and ".sh" in path.name
+        and path.parent.name in CONTROL_DIRS
+        and path.parent.parent.name == "tests"
+    )
+
+
+def test_the_controls_are_found() -> None:
+    assert len(_controls()) > 30
+
+
+def test_every_control_looks_for_its_tools_through_need_tool() -> None:
+    found = [
+        f"{path.relative_to(BLUEPRINT)}:{number}: {line.strip()}"
+        for path in _controls()
+        for number, line in enumerate(path.read_text("utf-8").splitlines(), start=1)
+        if OWN_LOOKUP.search(line)
+    ]
+
+    assert not found, "write need_tool <tool> <why> instead:\n" + "\n".join(found)
+
+
+def test_a_control_that_calls_need_tool_sources_it() -> None:
+    missing = [
+        str(path.relative_to(BLUEPRINT))
+        for path in _controls()
+        if "need_tool " in path.read_text("utf-8") and not SOURCES_NEED_TOOL.search(path.read_text("utf-8"))
+    ]
+
+    assert not missing, missing
+
+
+def _need_tool(tmp_path: Path, tool: str) -> subprocess.CompletedProcess[str]:
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    (folder / "present").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    (folder / "present").chmod(0o755)
+    bash = shutil.which("bash") or "/bin/bash"
+    return subprocess.run(
+        [bash, "-c", f'. tests/tools/need-tool.sh; need_tool {tool} "S99 reads the files with it."; echo after'],
+        cwd=GOLDEN,
+        env={"PATH": str(folder), "HOME": str(tmp_path), "LC_ALL": "C"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_need_tool_writes_the_line_and_stops_for_a_missing_tool(tmp_path: Path) -> None:
+    assert NEED_TOOL.is_file(), "the golden repo has no tests/tools/need-tool.sh"
+
+    done = _need_tool(tmp_path, "conftest")
+
+    assert done.returncode == 1
+    assert "after" not in done.stdout
+    assert set(_markers(done)) == {"conftest"}, done.stderr
+    assert "S99 reads the files with it." in _markers(done)["conftest"]
+
+
+def test_need_tool_lets_a_present_tool_pass_without_a_word(tmp_path: Path) -> None:
+    assert NEED_TOOL.is_file(), "the golden repo has no tests/tools/need-tool.sh"
+
+    done = _need_tool(tmp_path, "present")
+
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == "after\n"
+    assert done.stderr == ""

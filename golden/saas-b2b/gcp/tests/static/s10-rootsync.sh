@@ -17,12 +17,11 @@ set -uo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CDPATH='' cd -- "$root" || exit 2
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh || exit 1
 
 for tool in conftest kubectl; do
-  if ! command -v "$tool" >/dev/null 2>&1; then
-    echo "$tool is not on PATH: S10 renders gcp/k8s/bootstrap with the render of the cluster client and reads it with conftest." >&2
-    exit 1
-  fi
+  need_tool "$tool" "S10 renders gcp/k8s/bootstrap with the render of the cluster client and reads it with conftest."
 done
 if [ ! -f gcp/k8s/bootstrap/kustomization.yaml ]; then
   echo "gcp/k8s/bootstrap/kustomization.yaml is missing: the RootSync of gcp is not written yet (spec 001, T134)." >&2

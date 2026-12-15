@@ -16,14 +16,13 @@ set -uo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CDPATH='' cd -- "$root" || exit 2
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh || exit 1
 
 registries="local/mirror/registries"
 local_env="local/scripts/lib/local-env.sh"
 
-if ! command -v conftest >/dev/null 2>&1; then
-  echo "conftest is not installed: run tests/tools/install.sh <dir>, then put <dir> on PATH." >&2
-  exit 1
-fi
+need_tool conftest "run tests/tools/install.sh <dir>, then put <dir> on PATH."
 for file in "$registries" "$local_env" local/mirror/zot/config.json local/kind/cluster.yaml; do
   if [ ! -f "$file" ]; then
     echo "$file is missing: the mirror of task up is not written yet (spec 001, T046 to T049)." >&2

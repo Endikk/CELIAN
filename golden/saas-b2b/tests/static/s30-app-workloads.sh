@@ -15,16 +15,15 @@ set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root"
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh || exit 1
 
 # The overlay that the targets leave: local, or prod without the local target.
 overlay=k8s/overlays/local
 [ -d "$overlay" ] || overlay=k8s/overlays/prod
 
 for tool in conftest kubectl; do
-  if ! command -v "$tool" >/dev/null 2>&1; then
-    echo "$tool is not installed: S30 renders the common layer with the Kustomize of kubectl and reads it with conftest (tests/tools/install.sh, scripts/ci/install-kind-kubectl.sh)." >&2
-    exit 1
-  fi
+  need_tool "$tool" "S30 renders the common layer with the Kustomize of kubectl and reads it with conftest (tests/tools/install.sh, scripts/ci/install-kind-kubectl.sh)."
 done
 
 work="$(mktemp -d)"

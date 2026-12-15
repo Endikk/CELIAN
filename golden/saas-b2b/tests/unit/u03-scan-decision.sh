@@ -20,6 +20,8 @@ set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root"
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh || exit 1
 
 reports="tests/scan-reports"
 problems=0
@@ -29,10 +31,7 @@ fail() {
   problems=$((problems + 1))
 }
 
-if ! command -v conftest >/dev/null 2>&1; then
-  printf 'U03: conftest is not installed: run tests/tools/install.sh <dir>, then put <dir> on PATH.\n' >&2
-  exit 1
-fi
+need_tool conftest "run tests/tools/install.sh <dir>, then put <dir> on PATH."
 
 conftest verify --no-color --policy policy --namespace scan_decision || fail "the tests of policy package scan_decision fail."
 

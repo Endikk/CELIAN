@@ -47,7 +47,7 @@ Write et que `celian answers --set-file` lit puis retire (S39-2).
 
 | Élément | Règle |
 | --- | --- |
-| dossier `.celian-answer-files` | à côté du fichier de réponses, hors de `~/.claude/` (S40-1) ; créé en 0700 ou refermé en 0700 par chaque `--pending` ; un lien, un objet qui n'est pas un dossier ou un dossier d'un autre compte rend le code 2 ; jamais destination de `celian generate` |
+| dossier `.celian-answer-files` | à côté du fichier de réponses, hors de `~/.claude/` (S40-1) ; créé en 0700 ou refermé en 0700 par chaque `--pending`, qui y écrit un `.gitignore` portant `*` s'il en manque un (S41-4, S47-8) ; un lien, un objet qui n'est pas un dossier ou un dossier d'un autre compte rend le code 2 ; jamais destination de `celian generate` |
 | nom du fichier | le délimiteur du dernier `--pending`, donc neuf à chaque réponse ; `--pending` imprime son chemin absolu, `answer_file`, et `--set-file ID` le reconstruit |
 | contenu | la réponse, une ligne, 4096 octets au plus, en UTF-8 ; vide pour la réponse vide |
 | lecture | par le descripteur du dossier, ouvert sans suivre de lien et vérifié (propriétaire, 0700) ; fichier ouvert sans suivre de lien ni attendre, régulier, de l'utilisateur (S40-2) |

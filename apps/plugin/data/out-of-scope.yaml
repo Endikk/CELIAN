@@ -38,11 +38,11 @@ requests:
     offer: "Les ADR et les benchmarks de CELIAN, dans docs/adr/ et docs/benchmarks/ de son dépôt."
 
   - id: other-forms
-    prd_row: Interface web, application autonome, version hébergée
+    prd_row: Application autonome, version hébergée
     source: PRD, section 6
-    topics: [interface web, site, application autonome, version hébergée, SaaS de CELIAN]
-    answer: CELIAN n'existe que comme plugin Claude Code et CLI.
-    offer: Le plugin, dans Claude Code.
+    topics: [site en ligne, application autonome, version hébergée, SaaS de CELIAN]
+    answer: CELIAN existe comme plugin Claude Code, CLI et page web locale ; il n'existe ni comme application à installer à part, ni comme service en ligne.
+    offer: Le plugin dans Claude Code, ou la page locale lancée par celian web sur le poste.
 
   - id: other-ci
     prd_row: Autres CI

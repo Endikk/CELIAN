@@ -30,12 +30,11 @@ set -uo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root" || exit 2
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh || exit 1
 
 for tool in kubeconform kubectl; do
-  if ! command -v "$tool" >/dev/null 2>&1; then
-    echo "$tool is not on PATH: S08 renders with kubectl kustomize and validates with kubeconform (tests/tools/install.sh installs the second)." >&2
-    exit 1
-  fi
+  need_tool "$tool" "S08 renders with kubectl kustomize and validates with kubeconform (tests/tools/install.sh installs the second)."
 done
 
 schemas="tests/schemas"

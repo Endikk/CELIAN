@@ -14,12 +14,11 @@ set -uo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root" || exit 2
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh || exit 1
 
 for tool in conftest kubectl; do
-  if ! command -v "$tool" >/dev/null 2>&1; then
-    echo "$tool is not on PATH: S06 renders the common layer with kubectl kustomize and reads it with conftest." >&2
-    exit 1
-  fi
+  need_tool "$tool" "S06 renders the common layer with kubectl kustomize and reads it with conftest."
 done
 # The overlays that a project holds follow its targets: staging always, local
 # with the local layer, prod with the gcp layer.

@@ -240,15 +240,22 @@ def _import_problems(path: Path, tree: ast.Module) -> list[str]:
 
 
 def _quoting_problems(path: Path, tree: ast.Module) -> list[str]:
-    """In the modules of QUOTING_ONLY, the module is used for its `quote` alone."""
+    """In the modules of QUOTING_ONLY, the module is used for its `quote` alone.
+
+    Each use of the name must be the value of a `.quote` attribute: bound to
+    another name, passed to getattr or put in a list, the module escaped the
+    check of its attributes (S47-10).
+    """
     modules = {module for name, module in QUOTING_ONLY if name == path.name}
-    return [
-        f"{path.name}:{node.lineno}: {node.value.id}.{node.attr}"  # type: ignore[attr-defined]
+    quoted = {
+        id(node.value)
         for node in ast.walk(tree)
-        if isinstance(node, ast.Attribute)
-        and isinstance(node.value, ast.Name)
-        and node.value.id in modules
-        and node.attr != "quote"
+        if isinstance(node, ast.Attribute) and node.attr == "quote"
+    }
+    return [
+        f"{path.name}:{node.lineno}: {node.id} used outside {node.id}.quote"
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name) and node.id in modules and id(node) not in quoted
     ]
 
 
@@ -367,6 +374,41 @@ def test_the_quoting_modules_refuse_an_alias_of_shlex(source: str) -> None:
     problems = [*_import_problems(Path("update.py"), tree), *_quoting_problems(Path("update.py"), tree)]
 
     assert problems
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import shlex\nq = shlex\nq.split('x')\n",
+        "import shlex\nq, r = shlex, 1\n",
+        "import shlex\nsplit = getattr(shlex, 'split')\n",
+        "import shlex\nrun(shlex)\n",
+        "import shlex\nmodules = [shlex]\n",
+    ],
+)
+def test_the_quoting_modules_refuse_shlex_outside_its_quote(source: str) -> None:
+    # S47-10: bound to another name, or passed as a value, shlex escaped the
+    # check of its `quote` alone.
+    tree = ast.parse(source)
+
+    problems = [*_import_problems(Path("update.py"), tree), *_quoting_problems(Path("update.py"), tree)]
+
+    assert problems
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import shlex\nline = shlex.quote('x')\n",
+        "import shlex\nwords = ' '.join(map(shlex.quote, ['a', 'b']))\n",
+    ],
+)
+def test_the_quoting_modules_keep_shlex_quote(source: str) -> None:
+    tree = ast.parse(source)
+
+    problems = [*_import_problems(Path("update.py"), tree), *_quoting_problems(Path("update.py"), tree)]
+
+    assert not problems
 
 
 def test_only_process_starters_are_git_and_the_closed_table() -> None:

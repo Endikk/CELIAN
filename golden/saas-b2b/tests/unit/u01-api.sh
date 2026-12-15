@@ -17,6 +17,8 @@ set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root"
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh || exit 1
 
 dockerfile="src/Api/Dockerfile"
 context="src"
@@ -26,9 +28,7 @@ fail() {
   exit 1
 }
 
-if ! command -v docker >/dev/null 2>&1; then
-  fail "docker is not installed: the unit tests run in the build image of the API (research RS-06)."
-fi
+need_tool docker "the unit tests run in the build image of the API (research RS-06)."
 if [ ! -f "$dockerfile" ]; then
   fail "$dockerfile is missing: its test stage runs the unit tests of the API (spec 001, T025)."
 fi

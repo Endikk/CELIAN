@@ -16,11 +16,10 @@ set -euo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CDPATH='' cd -- "$root"
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh || exit 1
 
-if ! command -v kubectl >/dev/null 2>&1; then
-  echo "kubectl is not installed: AU31 renders the compositions with its Kustomize (tests/tools/install.sh, scripts/ci/install-kind-kubectl.sh)." >&2
-  exit 1
-fi
+need_tool kubectl "AU31 renders the compositions with its Kustomize (tests/tools/install.sh, scripts/ci/install-kind-kubectl.sh)."
 
 # value_of <render> <key>: the value of a key of the ConfigMap app-config in the render.
 value_of() {

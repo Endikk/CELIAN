@@ -13,7 +13,7 @@ point 2f). Une entrée vide, `.` ou relative ne compte pas (S37-6).
 | Code | Sens |
 | --- | --- |
 | 0 | tout est présent |
-| 2 | un outil manque ; une ligne `missing: <outil>: <lien officiel>` par outil ; pour un outil que pose `tests/tools/install.sh`, la ligne ne porte pas de lien, et une dernière ligne `install: bash <script> <dossier> <outils>` donne la seule commande à proposer : le script du golden repo du clone, qui fige chaque version et vérifie chaque SHA-256, vers `CELIAN_TOOLS_DIR`, que le lanceur met en tête du `PATH` de la CLI (E43-1). Sans dossier valide (absolu, sans caractère de catégorie Cc, ni U+2028 ni U+2029 ; les lettres hors ASCII passent), ou quand le chemin du script porte un tel caractère, aucune ligne `install:` et chaque outil garde son lien (S43-2, S43-4) ; le lanceur refuse les mêmes caractères dans `CLAUDE_PLUGIN_DATA` |
+| 2 | un outil manque ; une ligne `missing: <outil>: <lien officiel>` par outil ; pour un outil que pose `tests/tools/install.sh`, la ligne ne porte pas de lien, et une dernière ligne `install: bash <script> <dossier> <outils>` donne la seule commande à proposer : le script du golden repo du clone, qui fige chaque version et vérifie chaque SHA-256, vers `CELIAN_TOOLS_DIR`, que le lanceur met en tête du `PATH` de la CLI (E43-1). Sans dossier valide (absolu, sans caractère d'une catégorie qui commence par C, ni U+2028 ni U+2029, S59-3 ; les lettres hors ASCII passent), ou quand le chemin du script porte un tel caractère, aucune ligne `install:` et chaque outil garde son lien (S43-2, S43-4) ; le lanceur refuse les mêmes caractères dans `CLAUDE_PLUGIN_DATA`, Cf excepté (E44-4) |
 
 ## `celian answers <réponses> --out <spec>`
 
@@ -92,7 +92,10 @@ Code.
   réponses et le délimiteur donné.
 - `--pending` crée ce dossier en 0700, ou le referme en 0700 ; il refuse un
   lien, un objet qui n'est pas un dossier ou un dossier d'un autre compte
-  (code 2, rien d'écrit ni d'imprimé). Il retire ensuite, par le descripteur
+  (code 2, rien d'écrit ni d'imprimé). Il y écrit un `.gitignore` qui porte
+  `*` quand il en manque un, par le descripteur du dossier, en
+  `O_CREAT|O_EXCL|O_NOFOLLOW` : un nom déjà pris, lien compris, reste tel quel
+  (S41-4, S47-8). Il retire ensuite, par le descripteur
   du dossier et sans suivre de lien, chaque entrée dont le nom entier a la
   forme d'un délimiteur, un dossier excepté.
 - `--set-file` ouvre le dossier en `O_DIRECTORY|O_NOFOLLOW`, vérifie par

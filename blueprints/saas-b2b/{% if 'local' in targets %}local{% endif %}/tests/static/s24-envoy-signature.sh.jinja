@@ -30,15 +30,14 @@ set -uo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CDPATH='' cd -- "$root" || exit 2
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh || exit 1
 
 tasks_file="local/tasks/local.yml"
 readonly ISSUER="https://token.actions.githubusercontent.com"
 readonly WORKFLOW="https://github.com/envoyproxy/gateway/.github/workflows/release.yaml"
 
-if ! command -v cosign >/dev/null 2>&1; then
-  echo "cosign is not installed: run tests/tools/install.sh <dir> cosign, then put <dir> on PATH." >&2
-  exit 1
-fi
+need_tool cosign "run tests/tools/install.sh <dir> cosign, then put <dir> on PATH."
 
 image="$(awk '$1 == "ENVOY_GATEWAY_IMAGE:" { print $2; exit }' "$tasks_file" 2>/dev/null)"
 if ! [[ $image =~ ^docker\.io/envoyproxy/gateway:(v[0-9]+\.[0-9]+\.[0-9]+)@sha256:[0-9a-f]{64}$ ]]; then

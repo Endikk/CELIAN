@@ -32,6 +32,8 @@ set -uo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 CDPATH='' cd -- "$root" || exit 2
+# shellcheck disable=SC1091 # sourced file, checked on its own
+. tests/tools/need-tool.sh || exit 1
 
 # Read on 2026-11-30 (see above). One line each: the release, and what it runs.
 readonly FLUX_KUSTOMIZE_CONTROLLER="v1.10.2"
@@ -44,14 +46,8 @@ readonly CONFIG_SYNC_STAND_IN="v5.4.2"
 {% endif %}{% if 'gcp' in targets %}config_sync_file="gcp/modules/config-sync/main.tf"
 {% else %}config_sync_file=""
 {% endif %}
-if ! command -v kubectl >/dev/null 2>&1; then
-  echo "wrong tool: kubectl: expected a kubectl that embeds Kustomize $FLUX_KUSTOMIZE, found none on the PATH: S09 renders with the Kustomize of Flux (kubectl kustomize)." >&2
-  exit 1
-fi
-if ! command -v kustomize >/dev/null 2>&1; then
-  echo "wrong tool: kustomize: expected $CONFIG_SYNC_STAND_IN, found none on the PATH: S09 renders with the stand-in of the Kustomize of Config Sync (tests/tools/install.sh <dir> kustomize)." >&2
-  exit 1
-fi
+need_tool kubectl "S09 renders with the Kustomize of Flux (kubectl kustomize): use a kubectl that embeds Kustomize $FLUX_KUSTOMIZE."
+need_tool kustomize "S09 renders with the stand-in of the Kustomize of Config Sync, $CONFIG_SYNC_STAND_IN (tests/tools/install.sh <dir> kustomize)."
 
 embedded="$(kubectl version --client 2>/dev/null | sed -n 's/^Kustomize Version: //p')"
 if [ "$embedded" != "$FLUX_KUSTOMIZE" ]; then

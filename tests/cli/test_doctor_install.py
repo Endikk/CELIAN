@@ -14,15 +14,17 @@ The folder is CELIAN_TOOLS_DIR, which the launcher of the plugin sets to
 a valid folder, or with a script whose path would cut the line, there is no
 line `install:` and each tool keeps its link (S43-2, S43-4): the skill start
 runs that line as it is. Valid means absolute, with no character of category
-Cc and no U+2028 or U+2029; letters beyond ASCII pass. The launcher refuses
-the same characters in CLAUDE_PLUGIN_DATA. doctor still starts no process:
-test_doctor.py proves it.
+any category of C (Cc, Cf, Cs, Co, Cn) and no U+2028 or U+2029; letters beyond
+ASCII pass. The launcher refuses Cc, U+2028 and U+2029 in CLAUDE_PLUGIN_DATA
+(E44-4, S59-3).
+doctor still starts no process: test_doctor.py proves it.
 """
 
 from __future__ import annotations
 
 import re
 import shlex
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -136,12 +138,35 @@ CUTTING = {
     "line-separator": "\u2028",
     "paragraph-separator": "\u2029",
 }
+# Format characters, category Cf: they cut no line but can hide part of one
+# on screen, as answer_form.py refuses them in an answer (S39-1). The CLI
+# refuses them since E44-4; the launcher, in Bash 3.2, does not.
+HIDING = {
+    "soft-hyphen": "\u00ad",
+    "zero-width-space": "\u200b",
+    "right-to-left-override": "\u202e",
+    "left-to-right-isolate": "\u2066",
+    "byte-order-mark": "\ufeff",
+}
+# The other categories of C (S59-3): a byte that is not UTF-8 reaches Python
+# as a lone surrogate (Cs), a private use glyph can hide part of a line (Co),
+# and an unassigned code point (Cn) may be Cf in a newer Unicode.
+OTHER = {"surrogate": "\udcff", "private-use": "\ue000", "unassigned": "\u0378"}
+REFUSED = {**CUTTING, **HIDING, **OTHER}
+
+
+def test_the_hiding_characters_are_of_category_cf() -> None:
+    assert {name: unicodedata.category(char) for name, char in HIDING.items()} == dict.fromkeys(HIDING, "Cf")
+
+
+def test_the_other_characters_are_of_categories_cs_co_and_cn() -> None:
+    assert [unicodedata.category(char) for char in OTHER.values()] == ["Cs", "Co", "Cn"]
 
 
 @pytest.mark.parametrize(
     "value",
-    ["relative/tools", "", *(f"/data/to{char}ols" for char in CUTTING.values())],
-    ids=["relative", "empty", *CUTTING],
+    ["relative/tools", "", *(f"/data/to{char}ols" for char in REFUSED.values())],
+    ids=["relative", "empty", *REFUSED],
 )
 def test_a_folder_that_is_not_a_printable_absolute_path_gives_no_install_line(
     value: str,
@@ -175,14 +200,19 @@ def test_a_folder_with_letters_beyond_ascii_gets_the_install_line(
     assert err[-1] == f"install: bash {shlex.quote(str(GOLDEN_SCRIPT))} {shlex.quote(str(folder))} kustomize conftest"
 
 
-@pytest.mark.parametrize("char", CUTTING.values(), ids=list(CUTTING))
+@pytest.mark.parametrize("char", REFUSED.values(), ids=list(REFUSED))
 def test_a_script_whose_path_would_cut_the_line_gives_no_command(
     char: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # S43-2: a parent folder of the project named with a line break.
     root = tmp_path / f"par{char}ent" / "project"
     script = root / tool_install.SCRIPT
-    script.parent.mkdir(parents=True)
+    try:
+        script.parent.mkdir(parents=True)
+    except OSError as error:
+        # APFS refuses a name that is not valid UTF-8 or holds an unassigned
+        # code point (Errno 92): such a path cannot reach the CLI there.
+        pytest.skip(f"the file system refuses the name: {error.strerror}")
     script.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     monkeypatch.setenv("CELIAN_TOOLS_DIR", str(tmp_path / "tools"))
 
