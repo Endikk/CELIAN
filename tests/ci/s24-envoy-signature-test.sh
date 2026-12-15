@@ -14,6 +14,7 @@ set -euo pipefail
 
 here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 s24="$here/../../golden/saas-b2b/local/tests/static/s24-envoy-signature.sh"
+need_tool="$here/../../golden/saas-b2b/tests/tools/need-tool.sh"
 
 workdir="$(mktemp -d)"
 trap 'rm -rf "$workdir"' EXIT
@@ -28,8 +29,9 @@ failures=0
 # new_golden DIR [IMAGE]: a golden repo that holds S24 and local.yml.
 new_golden() {
   local dir="$1" ref="${2:-$image}"
-  mkdir -p "$dir/local/tests/static" "$dir/local/tasks"
+  mkdir -p "$dir/local/tests/static" "$dir/local/tasks" "$dir/tests/tools"
   cp "$s24" "$dir/local/tests/static/s24-envoy-signature.sh"
+  cp "$need_tool" "$dir/tests/tools/need-tool.sh"
   printf 'vars:\n  ENVOY_GATEWAY_IMAGE: %s\n' "$ref" >"$dir/local/tasks/local.yml"
 }
 
@@ -83,7 +85,7 @@ run_s24 "$workdir/good" any
 expect_fail "a verifier that accepts a wrong identity fails the control" "wrong identity"
 
 run_s24 "$workdir/good" strict "/usr/bin:/bin"
-expect_fail "a missing cosign is refused" "cosign is not installed"
+expect_fail "a missing cosign is refused" "wrong tool: cosign"
 
 new_golden "$workdir/no-digest" "docker.io/envoyproxy/gateway:v1.10.0"
 run_s24 "$workdir/no-digest" strict
