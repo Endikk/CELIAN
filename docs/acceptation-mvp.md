@@ -65,8 +65,8 @@ l'installation prend le plugin tel qu'il est sur `main` le jour du test.
 
 | Version | Commit de CELIAN figé (`apps/plugin/celian.pin`) | Questions en Local et GCP |
 | --- | --- | --- |
-| 0.1.4, publiée | `84bdf8ac62034abb345ad14558ed24a31aacd2f7` | 8 : `targets`, `project-name`, `project-description`, `profile`, `repository`, `owners`, `gcp-project-id`, `gcp-region` |
-| 0.1.5, à venir | pas encore posé | 9 : les mêmes, plus `load`, et la description posée en dernier |
+| 0.1.4 | `84bdf8ac62034abb345ad14558ed24a31aacd2f7` | 8 : `targets`, `project-name`, `project-description`, `profile`, `repository`, `owners`, `gcp-project-id`, `gcp-region` |
+| 0.1.5, publiée | `83bcd27bdc2d723089086b0d4c6963472f9bd6eb` | 9 : les mêmes, plus `load`, et la description posée en dernier |
 
 Les trois questions d'hébergement n'apparaissent que si une brique a deux
 options couvertes, ce qui n'arrive pas au MVP (`apps/plugin/README.md`).

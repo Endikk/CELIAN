@@ -595,3 +595,11 @@ Le 2026-12-15, Lucas avait choisi de prolonger l'exception de 7 jours (PR #189),
 - E60-2. Preuves. [SECU] a scanné le condensat à distance (`trivy image --image-src remote`), sur amd64 et arm64 : `libc6` 2.39-0ubuntu8.13, plus de CVE-2026-136270, aucune faille HIGH ni CRITICAL, seulement des MEDIUM sans correctif, sous le seuil `HIGH`. En local sur le golden rendu : S26 et S27 passent. La PR porte `ci:full` (correctif de sécurité pris sans le délai de 7 jours, principe VI).
 - E60-3. Une mise à jour d'image de mcr.microsoft.com attend d'ordinaire la case de Lucas sur le tableau de bord de Renovate (ADR-016). Cette PR manuelle a son accord explicite du 2026-12-16.
 - E60-4. Gravité inchangée : priorité High chez Ubuntu, CVSS 3.1 de 7.8, élévation de privilèges locale, aucune exploitation connue (<https://ubuntu.com/security/CVE-2026-136270>, lu le 2026-12-16).
+
+### Étape 61, PR du pin 0.1.5
+
+`apps/plugin/celian.pin` passe à `83bcd27bdc2d723089086b0d4c6963472f9bd6eb`, le squash de la PR #190 sur `main`, qui porte la phase 5 entière (#179, #180, #182), la CI légère (#184), les correctifs de sécurité (#185, #186, #190) et le lot d'après la GATE 5 (#188). `plugin.json` passe à 0.1.5. Le README racine, celui du plugin, le guide utilisateur et la fiche d'acceptation nomment la nouvelle version.
+
+- E61-1. Le commit épinglé ne porte aucune exception de scan : un projet généré par la 0.1.5 n'hérite d'aucune entrée que `copier update` ne retirerait pas (E57-8 sans objet).
+- E61-2. La PR porte `ci:full`, obligatoire sur la PR d'une version du plugin.
+- E61-3. Reste à Lucas : poser l'étiquette `plugin-v0.1.5` sur le commit de fusion de cette PR, puis mettre à jour le plugin dans Claude Code. Tant que la place de marché n'est pas figée sur l'étiquette, ses skills suivent `main` (S59-5).
