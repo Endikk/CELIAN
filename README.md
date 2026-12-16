@@ -50,20 +50,16 @@ local, prêt à se déployer sur son GCP, avec une CI verte et le schéma C4 de 
 
 ## Où en est le projet
 
-Le générateur tourne. Le plugin Claude Code, publié en version 0.1.4, mène l'entretien, fait écrire et valider la spec,
+Le générateur tourne. Le plugin Claude Code, publié en version 0.1.5, mène l'entretien, fait écrire et valider la spec,
 génère le dépôt, écrit ses ADR, lance les vérifications et fait le premier commit. Depuis la 0.1.4, les réponses de
 l'entretien ne demandent plus d'autorisation en mode `default`. Le premier essai complet, cible GCP, a pris 7 min 17 s
 de la première question au premier commit (T022, 2026-12-07).
 
-Quatre changements sont arrivés sur `main` après le commit que lance le plugin 0.1.4 (`84bdf8ac`, son
-[`celian.pin`](apps/plugin/celian.pin)). La cible locale s'appelle « Local » dans tout ce que voit l'utilisateur, jamais
-« PC » ni « on-premise », puisque les serveurs sur site restent hors du MVP. Une question de charge attendue (`small`,
-`medium`, `large`) dimensionne la couche GCP. La description du projet se demande après les choix qui fixent
-l'architecture. Enfin, la page locale propose des réponses aux questions libres. L'entrée par `celian web`, depuis un
-clone de `main`, a déjà tout cela ; le plugin publié l'aura à sa prochaine version. Le pin 0.1.5 attend qu'une exception
-courte du scan de l'image de l'API soit levée (CVE-2026-136270, étape 57 de la
-[spec 004](specs/004-claude-code-plugin/tasks.md)), parce que `copier update` ne la retirerait pas d'un projet déjà
-généré.
+La 0.1.5 lance la CLI au commit de la PR #190 (son [`celian.pin`](apps/plugin/celian.pin)). La cible locale s'appelle
+« Local » dans tout ce que voit l'utilisateur, jamais « PC » ni « on-premise », puisque les serveurs sur site restent
+hors du MVP. Une question de charge attendue (`small`, `medium`, `large`) dimensionne la couche GCP. La description du
+projet se demande après les choix qui fixent l'architecture. Enfin, la page locale propose des réponses aux questions
+libres.
 
 Il reste à finir le second passage de l'essai T022, puis l'essai d'une personne qui ne connaît pas le projet.
 

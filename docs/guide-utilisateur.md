@@ -78,10 +78,9 @@ En mode `default`, Claude Code vous demande votre accord avant les commandes. De
 passer sans demande les seules réponses de l'entretien. `doctor`, la génération, les ADR, les vérifications et la
 livraison gardent leur demande.
 
-Une limite de la version publiée. Le plugin 0.1.4 lance la CLI au commit `84bdf8ac` de CELIAN, d'avant quatre
-changements de `main` : le nom « Local » de la cible locale, la question de charge attendue, la description posée après
-les choix d'architecture et les propositions de réponses de la page locale. Il les aura à sa prochaine version. D'ici
-là, la page locale lancée depuis un clone de `main` les a déjà.
+Le plugin 0.1.5 lance la CLI au commit `83bcd27b` de CELIAN : la cible locale s'appelle « Local », la question de
+charge attendue dimensionne la couche GCP, la description se pose après les choix d'architecture, et la page locale
+propose des réponses aux questions libres.
 
 ### La page locale, `celian web`
 

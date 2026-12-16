@@ -208,8 +208,9 @@ livré.
 
 1. Documentation : `README.md` remis à jour et `docs/guide-utilisateur.md`,
    écrits le 13/12 par [DOC] dans le même lot que ce rapport.
-2. Pin 0.1.5 avec `ci:full`, sur le commit qui prend l'image `aspnet`
-   chiseled corrigée et retire l'exception (étape 60).
+2. Pin 0.1.5 avec `ci:full`, sur `83bcd27b`, le commit de la PR #190 qui prend
+   l'image `aspnet` chiseled corrigée et retire l'exception (étapes 60 et 61).
+   Après la fusion, Lucas pose l'étiquette `plugin-v0.1.5` (point 5).
 3. Test du critère par une personne extérieure, organisé par Lucas : elle lance
    la commande, répond à une dizaine de questions, et obtient en moins de 15
    minutes un dépôt qui démarre sur son PC et se déploie sur GCP, avec une CI

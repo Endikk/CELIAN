@@ -13,9 +13,8 @@ Les identifiants cités plus bas (RS-01, E35-1...) renvoient aux décisions de
 
 ## État
 
-Version 0.1.4. [`celian.pin`](celian.pin) nomme le commit
-`84bdf8ac62034abb345ad14558ed24a31aacd2f7` de `main`, celui des lots 6 à 9 de
-la phase 5 : le lanceur `scripts/celian` clone CELIAN à ce commit et en lance la
+Version 0.1.5. [`celian.pin`](celian.pin) nomme le commit
+`83bcd27bdc2d723089086b0d4c6963472f9bd6eb` de `main`, celui de la PR #190 : le lanceur `scripts/celian` clone CELIAN à ce commit et en lance la
 CLI (E35-1). `claude plugin validate --strict` passe sur le poste avec Claude
 Code 2.1.337 (seul reste l'avis sur l'icône manquante, qui ne change pas le
 résultat), mais pas en CI, où `claude` manque (E35-6).
@@ -41,6 +40,14 @@ compris (S47-1, gcp/README.md du projet).
 La 0.1.4 garde le même pin et ajoute le hook de l'entretien (section « Le hook
 de l'entretien ») : en mode `default`, les réponses ne demandent plus
 d'autorisation.
+
+La 0.1.5 épingle le commit de la PR #190, qui porte la phase 5 entière et le
+reliquat d'après la GATE 5. La cible locale s'appelle « Local », une question
+de charge attendue (`small`, `medium`, `large`) dimensionne la couche GCP, la
+description se demande après les choix d'architecture, et la page locale
+propose des réponses aux questions libres. L'image de l'API prend l'image
+aspnet chiseled corrigée de CVE-2026-136270 : le projet généré ne porte aucune
+exception de scan (étape 60).
 
 Avant la version 0.1.0, `celian.pin` valait `unreleased` et chaque skill
 s'arrêtait au premier appel de la CLI, sur ce message, que le lanceur garde
