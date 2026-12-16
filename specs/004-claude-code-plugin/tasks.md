@@ -586,3 +586,12 @@ Le lot fusionne en local, sur `docs/phase-6`, les branches `work/cli-a` (S41-4, 
 - S59-5, faible. Fermé le 2026-12-14 pour le texte. `docs/guide-utilisateur.md` dit que la place de marché suit `main`, en attendant l'étiquette `plugin-v<version>` (point 5 du plan de la phase 6).
 - S59-6, très faible. Fermé le 2026-12-14. Quinze contrôles en `set -uo pipefail` continuaient si `need-tool.sh` manquait. Les 37 contrôles sourcent désormais `. tests/tools/need-tool.sh || exit 1`, exigé par `test_wrong_tool_marker.py`.
 - S59-7, très faible. Backlog. cosign n'est pas dans `apps/plugin/data/prerequisites.yaml` : avec `NETWORK_CONTROLS=1`, un cosign absent est classé `blueprint` au lieu de l'environnement. Erreur de classement, pas de contournement.
+
+### Étape 60, image aspnet corrigée, exception de CVE-2026-136270 levée
+
+Le 2026-12-15, Lucas avait choisi de prolonger l'exception de 7 jours (PR #189), faute d'image corrigée. La relecture [SECU] du 2026-12-16 a trouvé l'image publiée entre-temps : `aspnet:10.0.16-noble-chiseled@sha256:b0d2fb5222beaf8dd6501192a8cafbef42a04fcfcc72602ecd4c4e756aacc2fb`, liste multi-architecture construite le 2026-12-15 à 16:53 UTC (`build-info/docker/image-info.dotnet-dotnet-docker-main.json` de dotnet/versions, du commit `9187a8c` au commit `4ddca2f` du 2026-12-16). #189 est fermée sans fusion.
+
+- E60-1. `src/Api/Dockerfile` prend ce condensat, et `security/scan-exceptions.yaml.jinja` revient à `exceptions: []`. Rien d'autre ne nommait l'ancien condensat.
+- E60-2. Preuves. [SECU] a scanné le condensat à distance (`trivy image --image-src remote`), sur amd64 et arm64 : `libc6` 2.39-0ubuntu8.13, plus de CVE-2026-136270, aucune faille HIGH ni CRITICAL, seulement des MEDIUM sans correctif, sous le seuil `HIGH`. En local sur le golden rendu : S26 et S27 passent. La PR porte `ci:full` (correctif de sécurité pris sans le délai de 7 jours, principe VI).
+- E60-3. Une mise à jour d'image de mcr.microsoft.com attend d'ordinaire la case de Lucas sur le tableau de bord de Renovate (ADR-016). Cette PR manuelle a son accord explicite du 2026-12-16.
+- E60-4. Gravité inchangée : priorité High chez Ubuntu, CVSS 3.1 de 7.8, élévation de privilèges locale, aucune exploitation connue (<https://ubuntu.com/security/CVE-2026-136270>, lu le 2026-12-16).
