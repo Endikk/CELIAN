@@ -62,7 +62,7 @@ RUN --network=none npm run build
 FROM sources AS unit
 RUN --network=none npm test
 
-FROM nginx:1.30.7-alpine-slim@sha256:8c950211a641ec5b23f265450517001f6bcca533666120ebe36cb4cff3d00a55 AS runtime
+FROM nginx:1.30.9-alpine-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682 AS runtime
 # No configuration script at start (templates, IPv6 listen, resolvers), no
 # default site: nginx.conf below is the whole configuration.
 RUN rm -f /docker-entrypoint.d/* /etc/nginx/conf.d/default.conf \
